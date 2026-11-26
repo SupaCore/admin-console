@@ -11,9 +11,8 @@ const router = createBrowserRouter(routes)
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ThemeProvider>
-      <Toast.Provider>
-        <RouterProvider router={router} />
-      </Toast.Provider>
+      <Toast.Provider />
+      <RouterProvider router={router} />
     </ThemeProvider>
   </StrictMode>,
 )
