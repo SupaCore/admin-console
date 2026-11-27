@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import Settlements from './Settlements'
+import {
+  errorResponse,
+  installFetchMock,
+  jsonResponse,
+  lastFetchCall,
+  renderWithRouter,
+} from '../test-helpers'
+
+const PAGE = { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 }
+
+const ROWS = [
+  {
+    id: 'st_1',
+    institutionId: 'inst_a',
+    rail: 'swift',
+    corridor: 'NG-KE',
+    amountMinor: 125000,
+    currency: 'NGN',
+    fx: { quoteId: 'q_1', rate: '0.00065', fromCurrency: 'NGN', toCurrency: 'KES', expiresAt: '2026-11-27T08:05:00Z' },
+    fees: { amountMinor: 2500, currency: 'NGN', scheduleId: 'fee_std' },
+    status: 'confirmed',
+    idempotencyKey: 'key-1',
+    createdAt: '2026-11-27T07:00:00Z',
+    updatedAt: '2026-11-27T07:30:00Z',
+  },
+  {
+    id: 'st_2',
+    institutionId: 'inst_b',
+    rail: 'sepa',
+    corridor: 'NG-EU',
+    amountMinor: 0,
+    currency: 'EUR',
+    fx: null,
+    fees: null,
+    status: 'pending',
+    createdAt: '2026-11-27T06:00:00Z',
+    updatedAt: '2026-11-27T06:30:00Z',
+  },
+]
+
+describe('Settlements list (A2)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    fetchMock = installFetchMock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('loads with pageSize 25 and renders rows with exact money and the backend FX/fee breakdown', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+
+    const firstCall = lastFetchCall(fetchMock)
+    expect(firstCall.url).toContain('/api/v1/admin/settlements?page=1&pageSize=25')
+    expect(firstCall.url).toContain('sort=updatedAt%3Adesc')
+
+    // Exact minor-unit money, never a float.
+    expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
+    expect(screen.getByText('EUR 0.00')).toBeInTheDocument()
+    // FX/fee breakdown exactly as returned.
+    expect(screen.getByText(/FX NGN→KES @ 0\.00065 \(q_1\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Fee/)).toBeInTheDocument()
+    expect(screen.getByText('NGN 25.00')).toBeInTheDocument()
+    expect(screen.getByText(/fee_std/)).toBeInTheDocument()
+    // Rows without a breakdown say so, rather than showing a zero.
+    expect(screen.getByText('no FX')).toBeInTheDocument()
+    expect(screen.getByText('no fees')).toBeInTheDocument()
+    // IDs link to detail.
+    expect(screen.getByRole('link', { name: 'st_1' })).toHaveAttribute('href', '/settlements/st_1')
+  })
+
+  it('passes URL filters (status from an Overview deep link) to E04', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements?status=failed&rail=swift')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    const { url } = lastFetchCall(fetchMock)
+    expect(url).toContain('status=failed')
+    expect(url).toContain('rail=swift')
+  })
+
+  it('shows the empty state when no settlements match', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('No settlements match')).toBeInTheDocument())
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('shows the 403 state and the service-unavailable state', async () => {
+    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    const { unmount } = renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+    unmount()
+
+    fetchMock.mockResolvedValue(errorResponse('service unavailable', 'down', 503))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument())
+  })
+
+  it('initiate (sandbox, E08) is confirm-gated and sends one Idempotency-Key', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/settlements') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { id: 'st_new' } }, 202))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    expect(screen.getByText('Sandbox only')).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
+    expect(screen.getByText(/Confirm sandbox initiation/)).toBeInTheDocument()
+    // The amount appears twice: the table row and the confirm sentence.
+    expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(2)
+
+    // No POST has happened yet — the confirm step gates it.
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
+
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() => expect(screen.getByText(/Settlement submitted \(sandbox\)\. ID: st_new/)).toBeInTheDocument())
+    const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')
+    expect(posts).toHaveLength(1)
+    const [url, init] = posts[0] as [string, RequestInit]
+    expect(url).toContain('/api/v1/settlements')
+    expect(new Headers(init.headers).get('Idempotency-Key')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+    expect(JSON.parse(init.body as string)).toEqual({
+      institutionId: 'inst_a',
+      amountMinor: 125000,
+      currency: 'NGN',
+      assetClass: 'fiat',
+    })
+  })
+
+  it('initiate validates the form before any call', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() =>
+      expect(screen.getByText(/positive whole minor-unit amount/)).toBeInTheDocument(),
+    )
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
+  })
+})

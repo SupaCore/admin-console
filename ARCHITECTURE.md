@@ -23,11 +23,12 @@ Vite 8, React 19, Tailwind v4, HeroUI v3, lazy `react-router-dom` v7, pnpm 10, o
 
 | Path | What lives there |
 |------|------------------|
-| `src/api/` | Gateway-only client: `client.ts` (fetch, tracing/idempotency/CSRF), `errors.ts` (typed `ApiError`), `ids.ts` (UUIDs), `pagination.ts` (page/pageSize 25/100), `endpoints.ts` (BFF path table + contract status), `types.ts` (envelope, money, errors) |
+| `src/api/` | Gateway-only client: `client.ts` (fetch, tracing/idempotency/CSRF), `errors.ts` (typed `ApiError`), `ids.ts` (UUIDs), `pagination.ts` (page/pageSize 25/100), `endpoints.ts` (BFF path table + contract status), `types.ts` (envelope, money, errors), `admin.ts` (Phase A1 domain types + E01–E22 calls) |
+| `src/lib/` | `cn.ts`, `slots.ts`, `variants.ts`, `money.ts` (exact BigInt minor-unit formatting, Africa/Lagos time) |
 | `src/config/` | `app.ts` (portal identity), `navigation.ts` (A1–A26 nav + route titles), `env.ts` (`VITE_API_URL`, the only `VITE_*` var) |
 | `src/routes/` | Route table (`index.tsx`) + lazy page components (`pages.ts`). No static page imports. |
-| `src/pages/` | `Overview.tsx` (A1, calls E01), `BackendNotReady.tsx` + `sections.ts` (A2–A26 honest unavailable states), `Settings.tsx`, `DesignSystem.tsx` (`/_ui`), `NotFound.tsx` |
-| `src/components/ui/` | Canonical design-system primitives + `ApiState.tsx`/`dataState.ts` (loading/empty/error/403/404/unavailable states) + `UI_VERSION.json` pin |
+| `src/pages/` | `Overview.tsx` (A1, E01 + E02/E03 fallback), `Settlements.tsx` (A2, E04 + E08 initiate), `SettlementDetail.tsx` (A3, E06/E10; E09/E11 disabled), `Ledger.tsx` (A4, E13 + E14 fallback), `JournalDetail.tsx` (A5, E17, immutable), `LedgerCorrections.tsx` (A6, E21/E19), `BackendNotReady.tsx` + `sections.ts` (A7–A26 honest unavailable states), `Settings.tsx`, `DesignSystem.tsx` (`/_ui`), `NotFound.tsx` |
+| `src/components/ui/` | Canonical design-system primitives + `ApiState.tsx`/`dataState.ts` (loading/empty/error/403/404/unavailable states) + `Money.tsx` (exact minor-unit display, "unavailable" never zero) + `PaginationControls.tsx` (pageSize 25/50/100) + `UI_VERSION.json` pin |
 | `src/components/layout/` | `AppHeader`, `AppSidebar` (grouped A1–A26 nav) |
 | `src/layouts/` | `DashboardLayout` (Suspense + Outlet) |
 | `src/styles/` | `index.css`, `tokens.css` (canonical brand tokens) |
