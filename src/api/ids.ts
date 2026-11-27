@@ -14,7 +14,7 @@
 
 function fallbackUuid(): string {
   const hex = (n: number) => Math.floor(Math.random() * n).toString(16)
-  const segment = (length: number) => Array.from({ length }, () => hex(16)).join()
+  const segment = (length: number) => Array.from({ length }, () => hex(16)).join('')
   return `${segment(8)}-${segment(4)}-4${segment(3)}-${['8', '9', 'a', 'b'][Math.floor(Math.random() * 4)]}${segment(3)}-${segment(12)}`
 }
 
