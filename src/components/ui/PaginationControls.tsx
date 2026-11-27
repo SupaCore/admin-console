@@ -1,0 +1,69 @@
+import { Button, ListBox, Select } from '@heroui/react'
+import type { PageInfo } from '../../api'
+
+/**
+ * Pagination controls for every list (BFF contract §2.3): pageSize 25
+ * default, maximum 100, no unbounded fetch. The page owns the state; this
+ * component only renders the controls.
+ */
+export function PaginationControls({
+  page,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  page: PageInfo
+  onPageChange: (page: number) => void
+  onPageSizeChange: (pageSize: number) => void
+}) {
+  const { page: current, pageSize, totalItems, totalPages } = page
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3">
+      <Button
+        variant="secondary"
+        size="sm"
+        isDisabled={current <= 1}
+        onPress={() => onPageChange(current - 1)}
+      >
+        Previous
+      </Button>
+      <span className="text-sm text-fg-muted" aria-live="polite">
+        Page {current} of {Math.max(totalPages, 1)}
+        {totalItems > 0 ? ` — ${totalItems} item${totalItems === 1 ? '' : 's'}` : ' — no items'}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        isDisabled={current >= totalPages || totalPages === 0}
+        onPress={() => onPageChange(current + 1)}
+      >
+        Next
+      </Button>
+      <label className="ml-auto flex items-center gap-2 text-sm text-fg-muted">
+        Per page
+        <Select
+          aria-label="Items per page"
+          selectedKey={String(pageSize)}
+          onSelectionChange={(key) => {
+            const next = Number(key)
+            if (Number.isFinite(next)) onPageSizeChange(next)
+          }}
+          className="w-24"
+        >
+          <Select.Trigger>
+            <Select.Value />
+            <Select.Indicator />
+          </Select.Trigger>
+          <Select.Popover>
+            <ListBox>
+              {[25, 50, 100].map((size) => (
+                <ListBox.Item key={String(size)} id={String(size)}>
+                  {String(size)}
+                </ListBox.Item>
+              ))}
+            </ListBox>
+          </Select.Popover>
+        </Select>
+      </label>
+    </div>
+  )
+}
