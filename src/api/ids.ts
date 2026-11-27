@@ -1,0 +1,30 @@
+/**
+ * UUID generation for request tracing and idempotency (BFF contract §2.1).
+ *
+ * - `newRequestId()` — one per call; sent as `X-Request-ID`.
+ * - `newCorrelationId()` — one per user action; sent as `X-Correlation-ID` and
+ *   shared across every call that action makes.
+ * - `newIdempotencyKey()` — one per user action, NOT per retry; sent as
+ *   `Idempotency-Key` on every mutation. Replaying the same key returns the
+ *   original result, never a second effect.
+ *
+ * Uses `crypto.randomUUID()` where available with a non-cryptographic
+ * fallback for older environments. These IDs are traceability, not secrets.
+ */
+
+function fallbackUuid(): string {
+  const hex = (n: number) => Math.floor(Math.random() * n).toString(16)
+  const segment = (length: number) => Array.from({ length }, () => hex(16)).join()
+  return `${segment(8)}-${segment(4)}-4${segment(3)}-${['8', '9', 'a', 'b'][Math.floor(Math.random() * 4)]}${segment(3)}-${segment(12)}`
+}
+
+export function newUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return fallbackUuid()
+}
+
+export const newRequestId = newUuid
+export const newCorrelationId = newUuid
+export const newIdempotencyKey = newUuid
