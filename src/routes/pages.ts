@@ -14,27 +14,19 @@ import { lazy } from 'react'
  * ready" state — until its BFF endpoint lands.
  */
 export const Overview = lazy(() => import('../pages/Overview'))
+export const Settlements = lazy(() => import('../pages/Settlements'))
+export const SettlementDetail = lazy(() => import('../pages/SettlementDetail'))
+export const Ledger = lazy(() => import('../pages/Ledger'))
+export const JournalDetail = lazy(() => import('../pages/JournalDetail'))
+export const LedgerCorrections = lazy(() => import('../pages/LedgerCorrections'))
 export const Settings = lazy(() => import('../pages/Settings'))
 export const DesignSystem = lazy(() => import('../pages/DesignSystem'))
 export const NotFound = lazy(() => import('../pages/NotFound'))
 
 // One lazy import of the shared stub module per section, each resolving to
 // that section's wrapper component. All wrappers share one small chunk.
-export const Settlements = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.SettlementsUnavailable })),
-)
-export const SettlementDetail = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.SettlementDetailUnavailable })),
-)
-export const Ledger = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.LedgerUnavailable })),
-)
-export const JournalDetail = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.JournalDetailUnavailable })),
-)
-export const LedgerCorrections = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.LedgerCorrectionsUnavailable })),
-)
+// Phase A1: A1–A6 routes above are real pages; A7–A26 remain stubs here
+// until their backend endpoints land.
 export const Rails = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.RailsUnavailable })),
 )

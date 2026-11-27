@@ -31,13 +31,54 @@ const bff = (path: string, contractId: string, backendItem: string): AdminEndpoi
   backendItem,
 })
 
+/**
+ * Proxied endpoint that EXISTS today (contract §3). A `proxy` row is only
+ * listed where the contract explicitly keeps it as the Phase A1 route:
+ * E08 initiate, E14 single-balance fallback and E02/E03 analytics fallback.
+ * Everything else stays on its BFF row above — Admin reads go through the
+ * BFF (contract §1, correction 2: the gateway groups for the proxied mounts
+ * allow `admin` only, so `read-only` / `compliance` views cannot use them).
+ */
+const proxy = (path: string, contractId: string, backendItem: string): AdminEndpoint => ({
+  path,
+  contractId,
+  status: 'exists',
+  backendItem,
+})
+
 export const ADMIN_ENDPOINTS = {
   overview: bff('/overview', 'E01', 'B-01/B-02'),
   settlements: bff('/settlements', 'E04', 'B-06'),
   settlementDetail: (id: string) => bff(`/settlements/${encodeURIComponent(id)}`, 'E06', 'B-06'),
+  /** E10 cancel (pre-submission only). MISSING until B-09/B-23 lands. */
+  settlementCancel: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/cancel`, 'E10', 'B-09/B-23'),
+  /**
+   * E09 retry / E11 reverse — MISSING until B-09/B-23 lands, and DISABLED in
+   * the Phase A1 UI with the reason "requires dual control — Phase A4".
+   * Page code must never call these in A1; they are listed so the
+   * disabled-button reason names the exact contract row.
+   */
+  settlementRetry: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/retry`, 'E09', 'B-09/B-23'),
+  settlementReverse: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/reverse`, 'E11', 'B-09/B-23'),
+  /**
+   * E08 initiate — EXISTS as a proxied route (`POST /api/v1/settlements`,
+   * `settlements.create`). Sandbox only in v1. The BFF initiation wrapper
+   * is pending B-09/B-23; until it lands the page calls the contract path
+   * through the gateway client and surfaces a 404/503 honestly.
+   */
+  settlementCreate: proxy('/api/v1/settlements', 'E08', 'B-09/B-23'),
   ledgerAccounts: bff('/ledger/accounts', 'E13', 'B-07'),
+  /** E14 single-balance — EXISTS proxy; fallback ONLY for a specific account. */
+  ledgerBalance: (accountId: string) =>
+    proxy(`/api/v1/ledgers/${encodeURIComponent(accountId)}/balances`, 'E14', 'B-07'),
+  journalList: bff('/ledger/journals', 'E16', 'B-07'),
   journalDetail: (id: string) => bff(`/ledger/journals/${encodeURIComponent(id)}`, 'E17', 'B-07'),
   ledgerCorrections: bff('/ledger/corrections', 'E21', 'B-07/B-23'),
+  /** E19 create correction — same path as E21, POST. MISSING until B-07/B-23. */
+  correctionCreate: bff('/ledger/corrections', 'E19', 'B-07/B-23'),
+  /** E02/E03 — EXISTS proxy; Overview fallback only when E01 is unavailable. */
+  analyticsExecutive: proxy('/api/v1/analytics/executive', 'E02', 'B-01/B-02'),
+  analyticsSettlement: proxy('/api/v1/analytics/settlement', 'E03', 'B-01/B-02'),
   rails: bff('/rails', 'E23', 'B-12'),
   railDetail: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}`, 'E24', 'B-12'),
   reconciliationBreaks: bff('/reconciliation/breaks', 'E29', 'B-14'),

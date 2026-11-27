@@ -17,6 +17,7 @@ export {
 } from './pagination'
 export { ADMIN_ENDPOINTS, PROXIED_ENDPOINTS_NOT_FOR_DIRECT_USE } from './endpoints'
 export type { AdminEndpoint, EndpointStatus } from './endpoints'
+export * from './admin'
 export type {
   MoneyMinor,
   PageParams,
