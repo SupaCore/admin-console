@@ -1,0 +1,20 @@
+import { formatMinor } from '../../lib/money'
+
+/**
+ * Render a backend-returned minor-unit amount exactly as returned.
+ * A missing amount renders "unavailable" — never a fake zero (BFF contract
+ * §2.2: a page must never silently show 0 for a source it could not read).
+ */
+export function Money({
+  amountMinor,
+  currency,
+}: {
+  amountMinor: number | bigint | string | null | undefined
+  currency: string
+}) {
+  const formatted = formatMinor(amountMinor, currency)
+  if (formatted === null) {
+    return <span className="text-fg-muted">unavailable</span>
+  }
+  return <span className="font-mono">{formatted}</span>
+}
