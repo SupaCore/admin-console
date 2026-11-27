@@ -3,20 +3,22 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { AppHeader } from '../components/layout/AppHeader'
 import { AppSidebar } from '../components/layout/AppSidebar'
 import { LoadingPage } from '../components/ui'
+import { routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
 
-const routeTitles: Record<string, string> = {
-  '/': 'Overview',
-  '/tenants': 'Tenants',
-  '/operations': 'Operations',
-  '/settings': 'Settings',
-  '/_ui': 'Design system',
+function titleForPathname(pathname: string): string {
+  if (routeTitles[pathname]) return routeTitles[pathname]
+  // Detail routes: /settlements/<id>, /ledger/journals/<id>, /rails/<rail>.
+  if (pathname.startsWith('/settlements/')) return routeTitles['/settlements/:id']
+  if (pathname.startsWith('/ledger/journals/')) return routeTitles['/ledger/journals/:id']
+  if (pathname.startsWith('/rails/')) return routeTitles['/rails/:rail']
+  return 'Dashboard'
 }
 
 export default function DashboardLayout() {
   const { pathname } = useLocation()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
-  const title = routeTitles[pathname] ?? 'Dashboard'
+  const title = titleForPathname(pathname)
 
   return (
     <div className="flex min-h-screen bg-canvas">
