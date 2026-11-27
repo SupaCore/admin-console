@@ -20,27 +20,35 @@ export function AppSidebar({ collapsed }: { collapsed?: boolean }) {
           </div>
         ) : null}
       </div>
-      <nav className="flex-1 space-y-1 p-2" aria-label="Primary">
-        {primaryNav.map((item) => {
+      <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Primary">
+        {primaryNav.map((item, index) => {
           const Icon = item.icon
+          const previousSection = index === 0 ? undefined : primaryNav[index - 1].section
+          const showHeading = item.section !== undefined && item.section !== previousSection
           return (
-            <NavLink
-              key={item.href}
-              to={item.href}
-              end={item.end}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-fg-muted transition-colors',
-                  'hover:bg-canvas-subtle hover:text-fg',
-                  isActive && 'bg-accent/10 text-accent',
-                  collapsed && 'justify-center px-2',
-                )
-              }
-              title={collapsed ? item.label : undefined}
-            >
-              <Icon className="h-5 w-5 shrink-0" aria-hidden />
-              {!collapsed ? <span>{item.label}</span> : null}
-            </NavLink>
+            <div key={item.href}>
+              {showHeading && !collapsed ? (
+                <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+                  {item.section}
+                </p>
+              ) : null}
+              <NavLink
+                to={item.href}
+                end={item.end}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-fg-muted transition-colors',
+                    'hover:bg-canvas-subtle hover:text-fg',
+                    isActive && 'bg-accent/10 text-accent',
+                    collapsed && 'justify-center px-2',
+                  )
+                }
+                title={collapsed ? item.label : undefined}
+              >
+                <Icon className="h-5 w-5 shrink-0" aria-hidden />
+                {!collapsed ? <span>{item.label}</span> : null}
+              </NavLink>
+            </div>
           )
         })}
       </nav>
