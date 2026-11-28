@@ -1,0 +1,58 @@
+import type { ReactNode } from 'react'
+import { isApiError } from '../../api'
+
+/**
+ * Data states every Admin data screen handles (BFF contract §2.4, ProdGrade
+ * spec §3 bar 9): loading, empty (with a next action), error (backend
+ * message + retry), 403, 404, service-unavailable. No blank screen, no
+ * infinite spinner, no fake zero.
+ *
+ * `stateForError` maps a thrown value to the state to render; pages render
+ * the matching component from `./ApiState`. A 403 shows a plain message and
+ * no data — never a partial list. A missing backend shows "unavailable —
+ * backend not ready", never a fabricated number.
+ */
+export type DataState =
+  | { status: 'loading' }
+  | { status: 'empty'; title: string; description: string; action?: ReactNode }
+  | { status: 'error'; message: string; onRetry?: () => void; requestId?: string | null }
+  | { status: 'forbidden'; message?: string }
+  | { status: 'not-found'; message?: string }
+  | { status: 'unavailable'; detail: string; onRetry?: () => void; requestId?: string | null }
+  | { status: 'not-configured'; message: string }
+
+export function stateForError(error: unknown): DataState {
+  if (isApiError(error)) {
+    switch (error.kind) {
+      case 'config':
+        return { status: 'not-configured', message: error.message }
+      case 'unauthorized':
+        // 401 `missing claims`: no session yet. Until the BFF login flow
+        // lands (B-03), this is an unavailable backend, not a login loop.
+        return {
+          status: 'unavailable',
+          detail:
+            'No admin session exists yet. Sign-in is provided by the Admin BFF (Keycloak, server-managed session) — that backend work (B-03) has not landed, so this page cannot load data.',
+          requestId: error.requestId,
+        }
+      case 'forbidden':
+        return { status: 'forbidden', message: error.message }
+      case 'not-found':
+        return { status: 'not-found', message: error.message }
+      case 'network':
+      case 'service-unavailable':
+        return {
+          status: 'unavailable',
+          detail:
+            'The Admin API (api-gateway) could not be reached or reported itself unavailable. The data is unknown — it is not zero.',
+          requestId: error.requestId,
+        }
+      default:
+        return { status: 'error', message: error.message, requestId: error.requestId }
+    }
+  }
+  return {
+    status: 'error',
+    message: error instanceof Error ? error.message : 'An unexpected error occurred.',
+  }
+}
