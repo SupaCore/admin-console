@@ -1,0 +1,144 @@
+***REMOVED*** SupaCore Admin Console — CI.
+***REMOVED***
+***REMOVED*** Runs on every PR and on `main`. All jobs must be green before merge
+***REMOVED*** (branch protection is a founder/CTO setting — it cannot be set by this
+***REMOVED*** file; see README "Branch protection").
+***REMOVED***
+***REMOVED*** NOTE (27 Nov 2026): GitHub CI has never run in this org (billing /
+***REMOVED*** spending-limit block, roadmap B-05). This workflow is written and
+***REMOVED*** verified step-by-step locally, but it has never executed on GitHub.
+***REMOVED*** The first run will prove whether the block is resolved; until a green
+***REMOVED*** run exists, no merge claim may cite CI.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  ci:
+    name: lint · typecheck · test · build · gates
+    runs-on: ubuntu-latest
+    env:
+      ***REMOVED*** Placeholder only — the build gate only checks the variable is set.
+      ***REMOVED*** Real gateway URLs come from the deploy environment, never from CI.
+      VITE_API_URL: https://staging-api.example.invalid
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint (oxlint)
+        run: pnpm lint
+
+      - name: Typecheck (tsc --noEmit)
+        run: pnpm typecheck
+
+      - name: Tests + coverage (20% gate, D-04 Phase A0 floor)
+        run: pnpm test:coverage
+
+      - name: Production build (fails without VITE_API_URL)
+        run: pnpm build
+
+      - name: Grep gate — no dev token, no mock/sim data in app source
+        ***REMOVED*** VITE_DEV_TOKEN must not exist in code, config, env files or the
+        ***REMOVED*** built bundle. Prose mentions of the ban (this file's comments,
+        ***REMOVED*** README) are excluded by scoping the grep to the executable
+        ***REMOVED*** surface — a mention in docs cannot mint a token.
+        run: |
+          set -euo pipefail
+          if grep -RIn 'VITE_DEV_TOKEN' src public index.html vite.config.ts vitest.config.ts .env.example Dockerfile nginx.conf package.json pnpm-lock.yaml; then
+            echo "::error::VITE_DEV_TOKEN reference found in code/config — dev tokens must not exist in any repo, env, or build."
+            exit 1
+          fi
+          if grep -RInEw 'mock|sim' src --include='*.ts' --include='*.tsx' --exclude='*.test.*'; then
+            echo "::error::mock/sim reference in non-test source — no simulated data outside tests."
+            exit 1
+          fi
+          if grep -R 'VITE_DEV_TOKEN' dist/; then
+            echo "::error::VITE_DEV_TOKEN leaked into the built bundle."
+            exit 1
+          fi
+
+      - name: Chunk-size gate — no dist/assets/*.js chunk over 400kb gzipped
+        ***REMOVED*** BFF contract §10.3: 400kb per JS chunk, measured AFTER gzip (what
+        ***REMOVED*** the browser downloads). Vite's own chunkSizeWarningLimit is the
+        ***REMOVED*** uncompressed number and is only a warning — this is the gate.
+        run: |
+          set -euo pipefail
+          fail=0
+          for f in dist/assets/*.js; do
+            gz=$(gzip -c "$f" | wc -c)
+            raw=$(wc -c < "$f")
+            echo "$f raw=${raw} gz=${gz}"
+            if [ "$gz" -gt 409600 ]; then
+              echo "::error::Chunk $f exceeds 400kb gzipped (${gz} bytes)."
+              fail=1
+            fi
+          done
+          [ "$fail" -eq 0 ]
+
+      - name: UI drift gate — mirrored files match the UI_VERSION pin
+        run: bash tools/check-ui-drift.sh
+
+      - name: Secret scan — no .env, no private key, no token pattern in the tree
+        run: |
+          set -euo pipefail
+          ***REMOVED*** Tracked .env files with real values are forbidden. `.env.example`
+          ***REMOVED*** (placeholders only) is meant to be committed and is excluded.
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '(^|/)\.env\.example$'; then
+            echo "::error::A .env file (other than .env.example) is tracked in git."
+            exit 1
+          fi
+          if grep -RInE --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=coverage \
+              'BEGIN (RSA|EC|OPENSSH|PGP) PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-(live|test)-[A-Za-z0-9]{10,}' .; then
+            echo "::error::Secret pattern found in the tree."
+            exit 1
+          fi
+
+  secret-scan:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  docker:
+    name: docker build + image scan
+    runs-on: ubuntu-latest
+    needs: ci
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build image (no push on PRs)
+        run: |
+          docker build \
+            --build-arg VITE_API_URL=https://staging-api.example.invalid \
+            -t admin-console:${{ github.sha }} .
+
+      - name: Scan image (Trivy, HIGH/CRITICAL fail the build)
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: admin-console:${{ github.sha }}
+          format: table
+          severity: HIGH,CRITICAL
+          exit-code: '1'

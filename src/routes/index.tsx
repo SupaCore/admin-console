@@ -1,22 +1,85 @@
-import { lazy } from 'react'
 import type { RouteObject } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
+import {
+  Alerts,
+  Audit,
+  Compliance,
+  Config,
+  Corridors,
+  DesignSystem,
+  Events,
+  Health,
+  Institutions,
+  JournalDetail,
+  Ledger,
+  LedgerCorrections,
+  Network,
+  NotFound,
+  Overview,
+  Policy,
+  Pricing,
+  Rails,
+  RailDetail,
+  Reconciliation,
+  ReconciliationRuns,
+  Reports,
+  Reserves,
+  SecurityKeys,
+  SettlementDetail,
+  Settlements,
+  Settings,
+  Treasury,
+  Users,
+} from './pages'
 
-const Overview = lazy(() => import('../pages/Overview'))
-const Tenants = lazy(() => import('../pages/Tenants'))
-const Operations = lazy(() => import('../pages/Operations'))
-const Settings = lazy(() => import('../pages/Settings'))
-const DesignSystem = lazy(() => import('../pages/DesignSystem'))
-const NotFound = lazy(() => import('../pages/NotFound'))
-
+/**
+ * Route table — Admin sections A1–A26 (roadmap §2.3).
+ *
+ * Contract rule (BFF contract §10.2): every page is a lazy route. No page
+ * component is statically imported here — the page components live in
+ * `./pages` as `lazy(() => import(...))` dynamic imports. Shared layout,
+ * theme and the API client stay in the initial bundle; page code lives in
+ * the page chunk.
+ *
+ * Phase A0: only Overview (`/`) calls the API (E01) and renders its real
+ * states. Every other A1–A26 route renders `BackendNotReady` — an honest
+ * "unavailable — backend not ready" state — until its BFF endpoint lands.
+ * The bootstrap placeholders `Operations` (`/operations`) and `Tenants`
+ * (`/tenants`) are deleted in this phase, not carried forward: their duties
+ * are covered by the A7–A8 rail pages and the A16 institutions page.
+ * `Settings` and `DesignSystem` (`/_ui`) are kept as-is.
+ */
 export const routes: RouteObject[] = [
   {
     path: '/',
     element: <DashboardLayout />,
     children: [
       { index: true, element: <Overview /> },
-      { path: 'tenants', element: <Tenants /> },
-      { path: 'operations', element: <Operations /> },
+      { path: 'settlements', element: <Settlements /> },
+      { path: 'settlements/:id', element: <SettlementDetail /> },
+      { path: 'ledger', element: <Ledger /> },
+      { path: 'ledger/journals/:id', element: <JournalDetail /> },
+      { path: 'ledger/corrections', element: <LedgerCorrections /> },
+      { path: 'rails', element: <Rails /> },
+      { path: 'rails/:rail', element: <RailDetail /> },
+      { path: 'reconciliation', element: <Reconciliation /> },
+      { path: 'reconciliation/runs', element: <ReconciliationRuns /> },
+      { path: 'treasury', element: <Treasury /> },
+      { path: 'treasury/reserves', element: <Reserves /> },
+      { path: 'pricing', element: <Pricing /> },
+      { path: 'policy', element: <Policy /> },
+      { path: 'compliance', element: <Compliance /> },
+      { path: 'institutions', element: <Institutions /> },
+      { path: 'users', element: <Users /> },
+      { path: 'audit', element: <Audit /> },
+      { path: 'alerts', element: <Alerts /> },
+      { path: 'health', element: <Health /> },
+      { path: 'reports', element: <Reports /> },
+      { path: 'config', element: <Config /> },
+      { path: 'security/keys', element: <SecurityKeys /> },
+      { path: 'events', element: <Events /> },
+      { path: 'network', element: <Network /> },
+      { path: 'corridors', element: <Corridors /> },
       { path: 'settings', element: <Settings /> },
       { path: '_ui', element: <DesignSystem /> },
       { path: '*', element: <NotFound /> },
