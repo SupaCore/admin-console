@@ -8,13 +8,18 @@ SupaCore is institutional global settlement infrastructure — one system to mov
 
 SupaCore internal operators, the founder, and the CTO. Not partners, issuers, or external developers — those get their own portals (Issuer, Compliance, Developer) later, each with its own backing service. An `issuer` or `developer` token calling any Admin route gets 403.
 
-***REMOVED******REMOVED*** Status — Phase A0 (foundations), 27 November 2026
+***REMOVED******REMOVED*** Status — Phase A1 (core Admin v1: settlements + ledger), 27 November 2026
 
-This repo is a **foundations build, not a working console yet**. The pages, API client, CI, Docker image and design-system baseline in this repo are real; the backend they call is not built yet:
+This repo is a **frontend build against a backend that does not exist yet**.
+The A1–A6 pages, API layer and tests in this repo are real; the BFF
+endpoints they call are not built yet:
 
-- **Admin BFF does not exist.** There is no `/api/v1/admin/*` mount in the api-gateway (backend HEAD `6c974c4`). Every A1–A26 page except Overview renders an honest **"unavailable — backend not ready"** state with the contract row and backend work item that unblocks it. No page shows fake data, a fake zero, or a fabricated figure.
-- **Auth does not exist yet.** Sign-in is a server-managed session through the BFF (Keycloak Authorization Code Flow + PKCE, HttpOnly cookie, no access token in the browser). Until the BFF login flow lands, Overview shows the unavailable state. There is no dev token anywhere in this repo's code, config, env files, or built bundle — a CI grep gate fails the build on any such reference.
+- **Admin BFF does not exist.** There is no `/api/v1/admin/*` mount in the api-gateway (backend HEAD `6c974c4`). The A1–A6 pages call their contract paths (E01/E04/E06/E08/E10/E13/E14/E17/E19/E21) and render the honest loading / empty / error / 403 / 404 / service-unavailable states when the backend answers with 404/503 or cannot be reached. No page shows fake data, a fake zero, or a fabricated figure. A7–A26 still render the shared `BackendNotReady` state.
+- **What A1 adds over A0:** real Overview figures (E01, with the labelled E02/E03 analytics fallback when E01 is unavailable), the Settlements list with filters/pagination/sorting (E04), Settlement detail with the composed-flow timeline and confirm-gated cancel (E06/E10), sandbox-only initiate (E08), Ledger accounts & balances with missing-vs-zero distinguished (E13, E14 single-account fallback only), Journal detail — immutable, no edit UI (E17), and Corrections & reversals list + maker-only request form (E21/E19). Retry (E09) and reverse (E11) render as **disabled** buttons with the reason "requires dual control — Phase A4" and make no endpoint call. Approval UI is Phase A4 — requests show as "pending approval" with no approve button.
+- **Contract discrepancy found while building A1:** E06 calls the composed flow "the 13 composed steps" but enumerates 14 names (ValidateAsset → … → Audit). The detail page renders the enumerated 14; the backend must resolve the count (B-06/B-10).
+- **Auth does not exist yet.** Sign-in is a server-managed session through the BFF (Keycloak Authorization Code Flow + PKCE, HttpOnly cookie, no access token in the browser). Until the BFF login flow lands, pages show the unavailable state. There is no dev token anywhere in this repo's code, config, env files, or built bundle — a CI grep gate fails the build on any such reference.
 - **SupaCore is NOT production-ready.** No live bank, SWIFT or CBDC connections, no pilots or clients, no licences or certifications, no external audit evidenced. Nothing in this console may present the system as production-ready, audited, or live on a rail that has not passed its go-live gate. Planned integrations display as **planned**, never as live.
+- **Verification (27 Nov 2026, local):** `pnpm build` passes; `pnpm lint` 0 errors (8 warnings, all the A0 fetch-on-mount pattern); `pnpm test` 82/82 pass; coverage lines 86.79% / statements 86.64% / functions 78% / branches 83.22% (floor 20%, D-04); largest JS chunk 199.66 kB gzipped (react-vendor), page chunks ≤ 4.53 kB gzipped — all under the 400 kB gzipped gate. **Blocked:** the A1 backend PR (B-06–B-11, E04/E06/E13/E16/E17/E19/E21), the CI file (`.github/workflows/ci.yml` — content in PR ***REMOVED***1's body, landing blocked on the GitHub 403 connector limit), and staging.
 
 ***REMOVED******REMOVED*** How to run
 
@@ -77,7 +82,7 @@ pnpm dev      ***REMOVED*** serves on http://localhost:5191
 | `/settings` | Console settings (local preferences) | — |
 | `/_ui` | Design-system kitchen sink | — |
 
-Every page is a lazy route (`React.lazy` / dynamic `import()` in `src/routes/`). No page component is statically imported in the route table (BFF contract §10.2). In Phase A0, all A1–A26 pages except Overview render the shared `BackendNotReady` state.
+Every page is a lazy route (`React.lazy` / dynamic `import()` in `src/routes/`). No page component is statically imported in the route table (BFF contract §10.2). In Phase A1, the A1–A6 pages are real; A7–A26 still render the shared `BackendNotReady` state.
 
 ***REMOVED******REMOVED*** What is NOT in v1
 

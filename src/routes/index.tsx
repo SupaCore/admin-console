@@ -41,9 +41,10 @@ import {
  * theme and the API client stay in the initial bundle; page code lives in
  * the page chunk.
  *
- * Phase A0: only Overview (`/`) calls the API (E01) and renders its real
- * states. Every other A1–A26 route renders `BackendNotReady` — an honest
- * "unavailable — backend not ready" state — until its BFF endpoint lands.
+ * Phase A1: A1–A6 routes are real pages calling E01/E04/E06/E08/E10/E13/
+ * E14/E17/E19/E21. Every other A7–A26 route renders `BackendNotReady` — an
+ * honest "unavailable — backend not ready" state — until its BFF endpoint
+ * lands.
  * The bootstrap placeholders `Operations` (`/operations`) and `Tenants`
  * (`/tenants`) are deleted in this phase, not carried forward: their duties
  * are covered by the A7–A8 rail pages and the A16 institutions page.
