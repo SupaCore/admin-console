@@ -12,7 +12,7 @@ export function AppSidebar({ collapsed }: { collapsed?: boolean }) {
       )}
     >
       <div className="flex h-14 items-center gap-2 border-b border-line px-4">
-        <img src="/brand/mark.svg" alt="" className="h-8 w-8 shrink-0" aria-hidden />
+        <img src="/brand/mark.png" alt="" className="h-8 w-8 shrink-0 object-contain dark:invert" aria-hidden />
         {!collapsed ? (
           <div className="min-w-0">
             <p className="truncate text-xs font-medium uppercase tracking-wide text-fg-muted">{portalApp.orgLabel}</p>
