@@ -66,7 +66,11 @@ jobs:
             echo "::error::VITE_DEV_TOKEN reference found in code/config — dev tokens must not exist in any repo, env, or build."
             exit 1
           fi
-          if grep -RInEw 'mock|sim' src --include='*.ts' --include='*.tsx' --exclude='*.test.*'; then
+          # `src/test-helpers.tsx` is shared Vitest infrastructure (imported
+          # only by `*.test.*` files, never by app code): `fetchMock.mock.calls`
+          # is Vitest's call-inspection API, not simulated app data. It is
+          # excluded by name; every other non-test file is still scanned.
+          if grep -RInEw 'mock|sim' src --include='*.ts' --include='*.tsx' --exclude='*.test.*' --exclude='*test-helpers*'; then
             echo "::error::mock/sim reference in non-test source — no simulated data outside tests."
             exit 1
           fi
