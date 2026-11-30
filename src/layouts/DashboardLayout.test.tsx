@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { render } from '@testing-library/react'
+import DashboardLayout from './DashboardLayout'
+import { ThemeProvider } from '../theme/ThemeProvider'
+import { GATEWAY, installFetchMock, jsonResponse } from '../test-helpers'
+import { invalidateSession } from '../api'
+
+const SESSION_USER = {
+  sub: 'user-1',
+  name: 'Ada Admin',
+  roles: ['admin'],
+  institutionId: '11111111-1111-4111-8111-111111111111',
+  expiresAt: '2026-11-30T18:00:00Z',
+  mfaAtLogin: true,
+}
+
+function renderLayout(initialEntry = '/') {
+  // ThemeProvider is required: the header renders ThemeToggle, which calls
+  // useTheme() and throws outside the provider.
+  return render(
+    <ThemeProvider>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/login" element={<div>login page</div>} />
+          <Route path="/" element={<DashboardLayout />}>
+            <Route index element={<div>overview content</div>} />
+            <Route path="settlements" element={<div>settlements content</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </ThemeProvider>,
+  )
+}
+
+describe('DashboardLayout session gate (B-03)', () => {
+  const fetchMock = installFetchMock()
+
+  beforeEach(() => {
+    // Re-stub fetch every test: afterEach unstubs globals, so the
+    // describe-level installFetchMock() stub does not survive test 1.
+    // (Same pattern as client.test.ts / session.test.ts.)
+    vi.stubGlobal('fetch', fetchMock)
+    fetchMock.mockReset()
+    invalidateSession()
+    vi.stubEnv('VITE_API_URL', GATEWAY)
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('renders the protected route and shows the signed-in user when the session exists', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: SESSION_USER }))
+    renderLayout()
+    await screen.findByText('overview content')
+    expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
+    expect(screen.getByTestId('session-user')).toHaveTextContent('admin')
+    expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
+  })
+
+  it('redirects to /login when the session check 401s', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401),
+    )
+    renderLayout('/settlements')
+    await screen.findByText('login page')
+    expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+  })
+
+  it('shows an error state (not a blank screen) when the session check fails otherwise', async () => {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+    renderLayout()
+    // Wait for the gateway-unreachable state (with a retry) to appear.
+    await screen.findByRole('button', { name: /retry/i })
+    expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+  })
+})
