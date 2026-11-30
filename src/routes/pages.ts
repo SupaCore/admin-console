@@ -14,6 +14,7 @@ import { lazy } from 'react'
  * ready" state — until its BFF endpoint lands.
  */
 export const Overview = lazy(() => import('../pages/Overview'))
+export const Login = lazy(() => import('../pages/Login'))
 export const Settlements = lazy(() => import('../pages/Settlements'))
 export const SettlementDetail = lazy(() => import('../pages/SettlementDetail'))
 export const Ledger = lazy(() => import('../pages/Ledger'))

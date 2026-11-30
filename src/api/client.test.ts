@@ -150,4 +150,70 @@ describe('api client', () => {
     expect(error).toBeInstanceOf(ApiError)
     expect((error as ApiError).kind).toBe('server')
   })
+
+  describe('401 → /login redirect (B-03)', () => {
+    // The redirect-once flag lives in module state, so these tests reload
+    // the client module fresh (vi.resetModules + dynamic import) to reset it.
+    // The redirect goes through `loginNavigator.go` (exported from client.ts)
+    // because jsdom cannot stub `window.location.assign`.
+    let getFresh: typeof get
+    let goSpy: ReturnType<typeof vi.spyOn>
+
+    beforeEach(async () => {
+      vi.resetModules()
+      const client = await import('./client')
+      getFresh = client.get
+      goSpy = vi.spyOn(client.loginNavigator, 'go').mockImplementation(() => {})
+      window.history.pushState({}, '', '/settlements')
+    })
+
+    afterEach(() => {
+      goSpy.mockRestore()
+      window.history.pushState({}, '', '/')
+    })
+
+    it('redirects to /login on a 401, preserving the path as next', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401))
+      const error = await getFresh('/api/v1/admin/overview').catch((e: unknown) => e)
+      // No instanceof check here: the fresh module (vi.resetModules) has its
+      // own ApiError class identity, so assert on the error shape instead.
+      expect((error as { kind?: string }).kind).toBe('unauthorized')
+      expect(goSpy).toHaveBeenCalledTimes(1)
+      expect(goSpy).toHaveBeenCalledWith('/login?next=%2Fsettlements')
+    })
+
+    it('redirects only once for concurrent 401s', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401))
+      await Promise.allSettled([
+        getFresh('/api/v1/admin/overview'),
+        getFresh('/api/v1/admin/settlements'),
+      ])
+      expect(goSpy).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not redirect for a 401 on the /auth/session probe itself', async () => {
+      fetchMock.mockResolvedValue(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401))
+      const error = await getFresh('/api/v1/auth/session').catch((e: unknown) => e)
+      // Shape check, not instanceof (see the note in the first test above).
+      expect((error as { kind?: string }).kind).toBe('unauthorized')
+      expect(goSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not redirect when already on /login (no loop)', async () => {
+      window.history.pushState({}, '', '/login?next=%2Fsettlements')
+      fetchMock.mockResolvedValue(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401))
+      await expect(getFresh('/api/v1/admin/overview')).rejects.toMatchObject({
+        kind: 'unauthorized',
+      })
+      expect(goSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not redirect for a non-401 error', async () => {
+      fetchMock.mockResolvedValue(
+        jsonResponse({ code: 'insufficient role', message: 'Admin Console requires the admin role' }, 403),
+      )
+      await expect(getFresh('/api/v1/admin/overview')).rejects.toMatchObject({ kind: 'forbidden' })
+      expect(goSpy).not.toHaveBeenCalled()
+    })
+  })
 })

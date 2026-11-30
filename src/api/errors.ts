@@ -8,9 +8,11 @@ import type { ApiErrorBody } from './types'
  * Kinds (BFF contract §2.4):
  * - `config` — the app itself is misconfigured (e.g. `VITE_API_URL` missing).
  *   Never a backend problem; the page shows the not-configured state.
- * - `unauthorized` — 401 `missing claims`: token missing/expired/wrong issuer.
- *   The caller redirects to OIDC login (once the BFF login flow lands in A0
- *   backend work B-03; until then the page shows the unavailable state).
+ * - `unauthorized` — 401 `missing claims` / `session expired`: no session, or
+ *   the session expired. The client redirects the browser to `/login`
+ *   (B-03; once, loop-guarded, never for the `/auth/session` probe
+ *   itself — see `client.ts`). The page code therefore rarely sees a
+ *   401; when it does, it shows the unavailable state.
  * - `forbidden` — 403: plain message, no data. The page shows the 403 state,
  *   never a blank screen and never a partial list.
  * - `not-found` — 404.
