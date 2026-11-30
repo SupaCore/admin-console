@@ -58,6 +58,41 @@ function isEnvelope(value: unknown): value is ApiEnvelope<unknown> {
   return 'data' in (value as Record<string, unknown>)
 }
 
+/**
+ * Full-page navigation used for the 401 → /login redirect. Kept behind a
+ * named export so tests can observe it: jsdom cannot stub
+ * `window.location.assign` (non-configurable), and assigning
+ * `window.location.href` does not navigate in jsdom. Production behaviour
+ * is unchanged — a real full-page navigation.
+ */
+export const loginNavigator = {
+  go(url: string): void {
+    window.location.assign(url)
+  },
+}
+
+/**
+ * Redirect the browser to `/login` after a 401 — once, loop-guarded
+ * (B-03 plan §5.2; the redirect `errors.ts` documents).
+ *
+ * Skipped for the `/auth/session` probe itself: that call's 401 is the
+ * signal the session check handles, not an error to redirect on. Skipped
+ * when already on `/login`, so a 401 there cannot loop. The module flag
+ * makes concurrent 401s redirect only once; the full-page navigation
+ * resets it on the next load.
+ */
+let loginRedirectScheduled = false
+
+function redirectToLoginOnUnauthorized(path: string): void {
+  if (typeof window === 'undefined') return
+  if (path.startsWith('/api/v1/auth/session')) return
+  if (window.location.pathname === '/login') return
+  if (loginRedirectScheduled) return
+  loginRedirectScheduled = true
+  const next = window.location.pathname + window.location.search
+  loginNavigator.go(`/login?next=${encodeURIComponent(next)}`)
+}
+
 async function parseBody(response: Response): Promise<unknown> {
   const text = await response.text()
   if (!text) return null
@@ -113,7 +148,11 @@ export async function requestEnvelope<T>(
   const parsed = await parseBody(response)
 
   if (!response.ok) {
-    throw errorFromResponse(response.status, parsed, responseRequestId)
+    const error = errorFromResponse(response.status, parsed, responseRequestId)
+    if (error.kind === 'unauthorized') {
+      redirectToLoginOnUnauthorized(path)
+    }
+    throw error
   }
   if (parsed === null) {
     throw new ApiError({

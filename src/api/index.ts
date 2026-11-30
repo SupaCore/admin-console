@@ -6,6 +6,8 @@ export { request, requestEnvelope, get, getList, post, patch, put, del } from '.
 export type { HttpMethod, RequestOptions } from './client'
 export { ApiError, isApiError, errorFromResponse, errorFromFetchFailure } from './errors'
 export type { ApiErrorKind } from './errors'
+export { getSession, invalidateSession, logout, loginUrl } from './session'
+export type { SessionUser } from './session'
 export { newUuid, newRequestId, newCorrelationId, newIdempotencyKey } from './ids'
 export {
   DEFAULT_PAGE_SIZE,
