@@ -13,6 +13,7 @@ import {
   JournalDetail,
   Ledger,
   LedgerCorrections,
+  Login,
   Network,
   NotFound,
   Overview,
@@ -51,6 +52,14 @@ import {
  * `Settings` and `DesignSystem` (`/_ui`) are kept as-is.
  */
 export const routes: RouteObject[] = [
+  // Sign-in (B-03 plan §5.2) sits outside the dashboard layout: it renders
+  // standalone, with no sidebar or header, and it needs no session — it is
+  // where an unauthenticated visitor lands. `DashboardLayout` guards the
+  // protected tree (below) by checking the session on load.
+  {
+    path: '/login',
+    element: <Login />,
+  },
   {
     path: '/',
     element: <DashboardLayout />,
