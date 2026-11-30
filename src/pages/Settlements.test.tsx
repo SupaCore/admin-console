@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Settlements from './Settlements'
 import {
@@ -62,7 +62,7 @@ describe('Settlements list (A2)', () => {
 
     const firstCall = lastFetchCall(fetchMock)
     expect(firstCall.url).toContain('/api/v1/admin/settlements?page=1&pageSize=25')
-    expect(firstCall.url).toContain('sort=updatedAt%3Adesc')
+    expect(firstCall.url).toContain('sort=createdAt%3Adesc')
 
     // Exact minor-unit money, never a float.
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
@@ -77,6 +77,20 @@ describe('Settlements list (A2)', () => {
     expect(screen.getByText('no fees')).toBeInTheDocument()
     // IDs link to detail.
     expect(screen.getByRole('link', { name: 'st_1' })).toHaveAttribute('href', '/settlements/st_1')
+  })
+
+  it('sort control offers only backend-accepted sorts (no updatedAt)', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: /Sort order/ }))
+    const listbox = await screen.findByRole('listbox')
+    expect(within(listbox).getByText('Created — newest first')).toBeInTheDocument()
+    expect(within(listbox).getByText('Created — oldest first')).toBeInTheDocument()
+    expect(within(listbox).queryByText('Updated — newest first')).not.toBeInTheDocument()
+    expect(within(listbox).queryByText('Updated — oldest first')).not.toBeInTheDocument()
   })
 
   it('passes URL filters (status from an Overview deep link) to E04', async () => {
