@@ -36,8 +36,6 @@ import type { PageInfo } from '../api'
  */
 const STATUS_OPTIONS = ['', 'pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
 const SORT_OPTIONS = [
-  { value: 'updatedAt:desc', label: 'Updated — newest first' },
-  { value: 'updatedAt:asc', label: 'Updated — oldest first' },
   { value: 'createdAt:desc', label: 'Created — newest first' },
   { value: 'createdAt:asc', label: 'Created — oldest first' },
 ]
@@ -83,7 +81,7 @@ export default function Settlements() {
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
-  const [sort, setSort] = useState(searchParams.get('sort') ?? 'updatedAt:desc')
+  const [sort, setSort] = useState(searchParams.get('sort') ?? 'createdAt:desc')
 
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams])
   const setFilter = useCallback(
@@ -252,7 +250,7 @@ export default function Settlements() {
             <Select
               aria-label="Sort order"
               selectedKey={sort}
-              onSelectionChange={(key) => setSort(key == null ? 'updatedAt:desc' : String(key))}
+              onSelectionChange={(key) => setSort(key == null ? 'createdAt:desc' : String(key))}
             >
               <Select.Trigger>
                 <Select.Value />
