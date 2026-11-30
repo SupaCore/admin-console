@@ -27,12 +27,15 @@ export function stateForError(error: unknown): DataState {
       case 'config':
         return { status: 'not-configured', message: error.message }
       case 'unauthorized':
-        // 401 `missing claims`: no session yet. Until the BFF login flow
-        // lands (B-03), this is an unavailable backend, not a login loop.
+        // 401 `missing claims` / `session expired`: no session, or the
+        // session expired. The client normally redirects to `/login`
+        // before page code sees the 401 (B-03); reaching this state means
+        // the redirect did not fire (e.g. the session probe itself).
+        // Show the unavailable state with a sign-in action, never a loop.
         return {
           status: 'unavailable',
           detail:
-            'No admin session exists yet. Sign-in is provided by the Admin BFF (Keycloak, server-managed session) — that backend work (B-03) has not landed, so this page cannot load data.',
+            'No admin session exists, or the session expired. Sign in again to continue.',
           requestId: error.requestId,
         }
       case 'forbidden':
