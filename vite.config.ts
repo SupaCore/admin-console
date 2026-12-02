@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import babel from '@rolldown/plugin-babel'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 
+
 /**
  * Fail a production build when `VITE_API_URL` is missing (BFF contract §2.1,
  * ProdGrade spec §4). The console talks only to the api-gateway; shipping a
@@ -25,6 +26,7 @@ function requireApiUrlPlugin(): Plugin {
     },
   }
 }
+
 
 export default defineConfig({
   plugins: [requireApiUrlPlugin(), react(), babel({ presets: [reactCompilerPreset()] }), tailwindcss()],
@@ -56,5 +58,3 @@ export default defineConfig({
     },
   },
 })
-
-
