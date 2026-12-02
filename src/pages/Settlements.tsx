@@ -136,7 +136,10 @@ export default function Settlements() {
     setInitState({ status: 'loading' })
     initiateSettlement({
       institutionId: initForm.institutionId,
-      amountMinor,
+      // Wire field is `amount`: the settlement service reads only JSON
+      // field `amount` (store.go:20). `amountMinor` here is the form's
+      // local name for the same minor-unit integer — see GAP-1.
+      amount: amountMinor,
       currency: initForm.currency,
       assetClass: initForm.assetClass,
       assetId: initForm.assetId || undefined,

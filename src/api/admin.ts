@@ -148,10 +148,18 @@ export function fetchSettlement(id: string): Promise<SettlementDetail> {
   return get<SettlementDetail>(ADMIN_ENDPOINTS.settlementDetail(id).path)
 }
 
-/** E08 initiate (sandbox only). `body` is sent exactly as the caller built it. */
+/** E08 initiate (sandbox only). `body` is sent exactly as the caller built it.
+ * Wire field is `amount`, NOT `amountMinor`: the settlement service decodes
+ * `Settlement.Amount` from JSON field `amount` (backend
+ * `services/settlement-engine/store.go:20`, `json:"amount"`), has no
+ * `amountMinor` handling and no custom unmarshaller, so an `amountMinor`
+ * body decodes to Amount 0 and is rejected 400 "amount must be positive".
+ * The value is still a minor-unit integer — only the field name differs
+ * from the console's read shapes, where the BFF maps upstream `amount`
+ * back to `amountMinor` (BFF `settlements.go:120`). Contract E08 body. */
 export function initiateSettlement(body: {
   institutionId: string
-  amountMinor: number
+  amount: number
   currency: string
   assetClass: string
   assetId?: string
