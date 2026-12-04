@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {Alert, Button, Card, Input, ListBox, Select, Table} from '@heroui/react'
+import {Alert, Button, Card, Input, Table} from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   Money,
@@ -315,7 +316,7 @@ export default function Settlements() {
               {items.map((row) => (
                 <Table.Row key={row.id}>
                   <Table.Cell>
-                    <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.id)}`}>
+                    <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`}>
                       {row.id}
                     </Link>
                   </Table.Cell>

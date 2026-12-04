@@ -91,7 +91,7 @@ export default function DashboardLayout() {
         <div className="fixed inset-0 z-40 flex md:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-overlay"
+            className="absolute inset-0 bg-scrim"
             aria-label="Close navigation"
             onClick={() => setMobileNavOpen(false)}
           />

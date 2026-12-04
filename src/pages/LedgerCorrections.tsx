@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {Alert, Button, Card, Input, ListBox, Select, Table} from '@heroui/react'
+import {Alert, Button, Card, Input, Table} from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   PageHeader,
@@ -211,7 +212,7 @@ export default function LedgerCorrections() {
                     <span className="font-mono">{row.id}</span>
                   </Table.Cell>
                   <Table.Cell>
-                    <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
+                    <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
                       {row.journalId}
                     </Link>
                   </Table.Cell>
@@ -226,7 +227,7 @@ export default function LedgerCorrections() {
                   </Table.Cell>
                   <Table.Cell>
                     {row.compensatingJournalId ? (
-                      <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
+                      <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
                         {row.compensatingJournalId}
                       </Link>
                     ) : (

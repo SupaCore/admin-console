@@ -64,7 +64,7 @@ export default function JournalDetail() {
             <p>
               Linked settlement:{' '}
               {journal.settlementId ? (
-                <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(journal.settlementId)}`}>
+                <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(journal.settlementId)}`}>
                   {journal.settlementId}
                 </Link>
               ) : (
@@ -74,7 +74,7 @@ export default function JournalDetail() {
             <p>
               Reversal of journal:{' '}
               {journal.reversalOfJournalId ? (
-                <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(journal.reversalOfJournalId)}`}>
+                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.reversalOfJournalId)}`}>
                   {journal.reversalOfJournalId}
                 </Link>
               ) : (
@@ -84,7 +84,7 @@ export default function JournalDetail() {
             <p>
               Compensating journal:{' '}
               {journal.compensatingJournalId ? (
-                <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(journal.compensatingJournalId)}`}>
+                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.compensatingJournalId)}`}>
                   {journal.compensatingJournalId}
                 </Link>
               ) : (
@@ -93,7 +93,7 @@ export default function JournalDetail() {
             </p>
             <p className="mt-2 text-fg-muted">
               Journals are immutable. If this journal is wrong, request a correction at{' '}
-              <Link className="text-accent underline" to="/ledger/corrections">
+              <Link className="text-accent-text underline" to="/ledger/corrections">
                 Corrections &amp; reversals
               </Link>
               .

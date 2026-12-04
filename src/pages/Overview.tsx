@@ -134,7 +134,7 @@ export default function Overview() {
                   {byStatus[status] === undefined ? (
                     <Unavailable />
                   ) : (
-                    <Link className="font-mono text-accent underline" to={`/settlements?status=${status}`}>
+                    <Link className="font-mono text-accent-text underline" to={`/settlements?status=${status}`}>
                       {byStatus[status]}
                     </Link>
                   )}
@@ -154,7 +154,7 @@ export default function Overview() {
               <ul className="flex flex-col gap-1 text-sm">
                 {valueByRail.map((row) => (
                   <li key={`${row.rail}-${row.currency}`} className="flex justify-between gap-2">
-                    <Link className="text-accent underline" to={`/settlements?rail=${encodeURIComponent(row.rail)}`}>
+                    <Link className="text-accent-text underline" to={`/settlements?rail=${encodeURIComponent(row.rail)}`}>
                       {row.rail}
                     </Link>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
@@ -176,7 +176,7 @@ export default function Overview() {
                 {valueByCorridor.map((row) => (
                   <li key={`${row.corridor}-${row.currency}`} className="flex justify-between gap-2">
                     <Link
-                      className="text-accent underline"
+                      className="text-accent-text underline"
                       to={`/settlements?corridor=${encodeURIComponent(row.corridor)}`}
                     >
                       {row.corridor}
@@ -194,7 +194,7 @@ export default function Overview() {
         <StatCard title="Open reconciliation breaks">
           {openBreaks ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/reconciliation">
+              <Link className="font-mono text-accent-text underline" to="/reconciliation">
                 {openBreaks.count}
               </Link>{' '}
               <span className="text-fg-muted">
@@ -210,7 +210,7 @@ export default function Overview() {
         <StatCard title="Failed / fail-closed events">
           {failedEvents ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/settlements?status=failed">
+              <Link className="font-mono text-accent-text underline" to="/settlements?status=failed">
                 {failedEvents.count}
               </Link>{' '}
               <span className="text-fg-muted">failed events</span>
@@ -223,7 +223,7 @@ export default function Overview() {
         <StatCard title="Rail health">
           {railHealth ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/rails">
+              <Link className="font-mono text-accent-text underline" to="/rails">
                 {railHealth.up} up · {railHealth.down} down · {railHealth.unknown} unknown
               </Link>{' '}
               <span className="text-fg-muted">— count only until Phase A2.</span>

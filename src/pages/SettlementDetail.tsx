@@ -153,7 +153,7 @@ export default function SettlementDetail() {
             <p>
               Journal:{' '}
               {detail.journalId ? (
-                <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(detail.journalId)}`}>
+                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(detail.journalId)}`}>
                   {detail.journalId}
                 </Link>
               ) : (
@@ -163,7 +163,7 @@ export default function SettlementDetail() {
             <p>
               Reconciliation:{' '}
               {detail.reconciliationId ? (
-                <Link className="text-accent underline" to="/reconciliation">
+                <Link className="text-accent-text underline" to="/reconciliation">
                   {detail.reconciliationId}
                 </Link>
               ) : (
@@ -173,7 +173,7 @@ export default function SettlementDetail() {
             <p>
               Audit records:{' '}
               {detail.auditRecordIds && detail.auditRecordIds.length > 0 ? (
-                <Link className="text-accent underline" to="/audit">
+                <Link className="text-accent-text underline" to="/audit">
                   {detail.auditRecordIds.length} record(s)
                 </Link>
               ) : (
