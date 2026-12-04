@@ -136,6 +136,13 @@ describe('Settlements list (A2)', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
     await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    // Paste the long UUIDs (one input event each) instead of typing them
+    // character by character — typing 36 chars through the heavy form is
+    // slow enough to trip the test timeout when the suite runs in parallel.
+    await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
+    await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
+    await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
+    await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
     await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
     expect(screen.getByText(/Confirm sandbox initiation/)).toBeInTheDocument()
     // The amount appears twice: the table row and the confirm sentence.
@@ -162,7 +169,46 @@ describe('Settlements list (A2)', () => {
       amount: 125000,
       currency: 'NGN',
       assetClass: 'fiat',
+      fromAccountId: '66a09501-0674-4891-9078-bd1454f8cc16',
+      toAccountId: '1c629b6a-a1a9-481e-a09c-0cd836903a01',
     })
+  })
+
+  it('initiate requires From and To Account IDs', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    // findByRole (not getByRole): under parallel load a pending re-render
+    // can leave the button momentarily absent; wait for it to appear.
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() =>
+      expect(screen.getByText(/From Account ID and To Account ID are required and must be valid UUIDs/)).toBeInTheDocument(),
+    )
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('initiate rejects a malformed Account ID', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    await user.type(screen.getByRole('textbox', { name: 'From Account ID' }), 'not-a-uuid')
+    await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
+    await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() =>
+      expect(screen.getByText(/From Account ID and To Account ID are required and must be valid UUIDs/)).toBeInTheDocument(),
+    )
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
   })
 
   it('initiate validates the form before any call', async () => {
