@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
 import {
   Alerts,
+  Approvals,
   Audit,
   Compliance,
   Config,
@@ -46,6 +47,10 @@ import {
  * E14/E17/E19/E21. Every other A7–A26 route renders `BackendNotReady` — an
  * honest "unavailable — backend not ready" state — until its BFF endpoint
  * lands.
+ * Phase A4: A17–A24 routes are real pages calling E22/E22b/E80–E83/E87/E88/
+ * E90/E92–E95a/E96/E100–E105/E107/E108/E111/E111b/E112/E114, plus the shared
+ * approvals queue at `/approvals`. A7–A16, A25–A26 remain `BackendNotReady`
+ * stubs until their backend endpoints land.
  * The bootstrap placeholders `Operations` (`/operations`) and `Tenants`
  * (`/tenants`) are deleted in this phase, not carried forward: their duties
  * are covered by the A7–A8 rail pages and the A16 institutions page.
@@ -81,6 +86,7 @@ export const routes: RouteObject[] = [
       { path: 'compliance', element: <Compliance /> },
       { path: 'institutions', element: <Institutions /> },
       { path: 'users', element: <Users /> },
+      { path: 'approvals', element: <Approvals /> },
       { path: 'audit', element: <Audit /> },
       { path: 'alerts', element: <Alerts /> },
       { path: 'health', element: <Health /> },

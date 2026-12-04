@@ -10,7 +10,10 @@
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
 import { get, getList, post } from './client'
+import { errorFromResponse } from './errors'
+import { newRequestId } from './ids'
 import { buildListQuery } from './pagination'
+import { getApiBaseUrl } from '../config/env'
 import type { ListPage, PageParams } from './types'
 
 /* ------------------------------------------------------------------ E01 */
@@ -289,4 +292,749 @@ export function createCorrection(
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
   })
+}
+
+/* ============================================================ Phase A4 === */
+
+/**
+ * Phase A4 domain types + calls (BFF contract §3, rows E22/E22b/E80–E114).
+ *
+ * Shapes are CONTRACT (W6 backend branch `feat/backend-a3-a4`, 4 Dec 2026).
+ * Rows the backend has NOT built (E87, E88, E92, E96, E111, E112) are still
+ * typed here so the pages exist and fail honestly (404 "not implemented"
+ * → the page's unavailable state), exactly as the A1 pages did for their
+ * missing rows. No frontend-computed totals, no FX, no fees; a field the
+ * backend did not return stays `undefined` so the page renders
+ * "unavailable" instead of a fake zero. No secret is ever returned by any
+ * of these endpoints — keys/certificates expose status + expiry only.
+ */
+
+/* ------------------------------------------------------- E22 / E22b ----- */
+
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'EXPIRED'
+
+export type ApprovalDecision = {
+  by: string
+  role: string
+  at: string
+}
+
+export type ApprovalRecord = {
+  approvalId: string
+  action: string
+  targetType: string
+  targetId: string
+  makerId: string
+  approverId?: string | null
+  status: ApprovalStatus
+  reason: string
+  createdAt: string
+  decidedAt?: string | null
+  expiresAt: string
+  requiredSignoffs: number
+  decisions: ApprovalDecision[]
+  executedAt?: string | null
+  executeError?: string | null
+}
+
+/**
+ * Known dual-control actions (contract E22b). An unknown action is a 400 —
+ * the backend owns this list; the frontend never invents an action name.
+ */
+export const APPROVAL_ACTIONS = [
+  'kill-switch',
+  'kill-switch.release',
+  'emergency-suspension',
+  'role-change',
+  'month-end.close',
+  'key.rotate-request',
+  'change-request.approve',
+  'outbox.replay',
+  'settlement.retry',
+  'settlement.reverse',
+  'settlement.cancel',
+  'ledger-correction.approve',
+  'rail.pause',
+  'rail.resume',
+  'corridor.activate',
+  'corridor.suspend',
+  'integration.activate',
+  'integration.suspend',
+  'institution.suspend',
+  'institution.create',
+  'treasury.fund',
+  'treasury.transfer',
+  'attestation.create',
+] as const
+
+export type ApprovalFilters = {
+  status?: string
+  action?: string
+  targetType?: string
+  targetId?: string
+  makerId?: string
+}
+
+export function fetchApprovals(
+  filters: ApprovalFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<ApprovalRecord>> {
+  return getList<ApprovalRecord>(
+    ADMIN_ENDPOINTS.approvals.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+export function fetchApproval(id: string): Promise<ApprovalRecord> {
+  return get<ApprovalRecord>(ADMIN_ENDPOINTS.approvalDetail(id).path)
+}
+
+/**
+ * E22b — create a pending approval. Returns 202 with the PENDING record.
+ * Nothing executes on this call. `emergency: true` is only valid for
+ * `emergency-suspension` and requires `payload.incidentId` (contract).
+ */
+export function createApproval(
+  body: {
+    action: string
+    targetType: string
+    targetId: string
+    reason: string
+    payload?: Record<string, unknown>
+    emergency?: boolean
+  },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.approvalCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/**
+ * E22 approve / reject. Maker approving their own action → 403. Month-end
+ * close needs admin + compliance from two different people; a partial
+ * sign-off returns 202 and the record stays PENDING. Approve is one-shot:
+ * a second approve is 409. An approval that already expired is 422.
+ */
+export function decideApproval(
+  id: string,
+  decision: 'approve' | 'reject',
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  const path =
+    decision === 'approve'
+      ? ADMIN_ENDPOINTS.approvalApprove(id).path
+      : ADMIN_ENDPOINTS.approvalReject(id).path
+  return post<ApprovalRecord>(path, { reason }, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ------------------------------------------------------------- E80–E83 --- */
+
+/** The seven Admin roles (roadmap §2.6, D-02). Only these may be granted through Admin in v1. */
+export const ADMIN_ROLES = [
+  'Super Admin',
+  'Operations Admin',
+  'Settlement Operator',
+  'Treasury Operator',
+  'Compliance Officer',
+  'Auditor',
+  'Read-only',
+] as const
+
+export type AdminUser = {
+  id: string
+  subject?: string
+  roles?: string[]
+  mfa?: boolean
+  mfaAtLogin?: string | null
+  lastLoginAt?: string | null
+  lastSeenAt?: string | null
+  liveSessionCount?: number
+}
+
+/**
+ * E80 — users derived from LIVE gateway sessions (contract). A user with no
+ * live session does not appear; the backend states that in
+ * `meta.unavailable`, which the page renders — it is not hidden.
+ */
+export function fetchUsers(pageParams: PageParams = {}): Promise<ListPage<AdminUser>> {
+  return getList<AdminUser>(ADMIN_ENDPOINTS.users.path, buildListQuery(pageParams))
+}
+
+export type UserSession = {
+  sessionId: string
+  subject: string
+  roles?: string[]
+  mfa?: boolean
+  createdAt?: string
+  lastSeenAt?: string
+  expiresAt?: string
+}
+
+export function fetchUserSessions(
+  userId: string,
+  pageParams: PageParams = {},
+): Promise<ListPage<UserSession>> {
+  return getList<UserSession>(
+    ADMIN_ENDPOINTS.userSessions(userId).path,
+    buildListQuery(pageParams),
+  )
+}
+
+/**
+ * E81 — request a role change. Dual control: creates a PENDING approval
+ * (E22, action `role-change`, 202). On approval the grant is recorded in
+ * the BFF role-grant ledger and ALL of the subject's live sessions are
+ * revoked. The IdP/Keycloak grant itself is trailing (no Keycloak Admin
+ * client wired) and must be applied in Keycloak by an operator.
+ */
+export function requestRoleChange(
+  userId: string,
+  body: { roles: string[]; reason: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.userRoles(userId).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/**
+ * E83 — revoke one session. Takes effect on the NEXT gateway call with its
+ * cookie, not at the next login. Audited before success; on audit failure
+ * the session is restored (fail-closed) and the revocation did not happen.
+ */
+export function revokeSession(
+  userId: string,
+  sessionId: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<unknown> {
+  return post(ADMIN_ENDPOINTS.sessionRevoke(userId, sessionId).path, {}, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ------------------------------------------------------------------ E87 */
+
+export type RbacMatrixRow = {
+  action: string
+  roles: Record<string, boolean | string>
+}
+
+export type RbacMatrix = {
+  roles?: string[]
+  actions?: RbacMatrixRow[]
+  /** Services/operations the backend matrix does not cover → deny by default (403). */
+  uncovered?: string[]
+}
+
+/**
+ * E87 — the effective RBAC matrix as data. MISSING (B-18/B-27): the page
+ * renders the honest unavailable state until the backend builds it. The UI
+ * renders the matrix from this endpoint, never from a hard-coded copy.
+ */
+export function fetchRbacMatrix(): Promise<RbacMatrix> {
+  return get<RbacMatrix>(ADMIN_ENDPOINTS.rbacMatrix.path)
+}
+
+/* ------------------------------------------------------------- E88 / E90 */
+
+export type AuditRecord = {
+  recordId: string
+  actorId: string
+  actorRole?: string
+  institutionId?: string | null
+  action: string
+  targetType?: string
+  targetId?: string | null
+  result: string
+  reason?: string | null
+  requestId?: string | null
+  createdAt: string
+}
+
+export type AuditFilters = {
+  actorId?: string
+  action?: string
+  targetType?: string
+  targetId?: string
+  institutionId?: string
+  from?: string
+  to?: string
+  result?: string
+}
+
+/**
+ * E88 — append-only audit list. MISSING (B-24) at the time this page was
+ * built; the page renders the backend's honest 404 until it lands. Denied
+ * (403) attempts appear as denied attempts. No delete, no edit.
+ */
+export function fetchAudit(
+  filters: AuditFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<AuditRecord>> {
+  return getList<AuditRecord>(ADMIN_ENDPOINTS.audit.path, buildListQuery(pageParams, filters))
+}
+
+export type AuditExportFormat = 'csv' | 'regulator'
+
+/**
+ * E90 — deterministic audit export (CSV + regulator JSON), backend-generated,
+ * sorted timestamp ascending then recordId. The export itself is audited
+ * (`admin.audit.exported`). CSV is text, not JSON, so this goes through
+ * `fetch` directly with the same gateway rules as the client (HttpOnly
+ * session cookie, `X-Request-ID`, `Idempotency-Key` is NOT sent — this is
+ * a GET). Returns the blob plus a filename for the download link.
+ */
+export async function downloadAuditExport(
+  format: AuditExportFormat,
+  filters: AuditFilters,
+): Promise<{ blob: Blob; filename: string }> {
+  const query = new URLSearchParams()
+  query.set('format', format)
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, value)
+  }
+  const response = await fetch(`${getApiBaseUrl()}${ADMIN_ENDPOINTS.auditExport.path}?${query}`, {
+    method: 'GET',
+    headers: new Headers({
+      Accept: format === 'csv' ? 'text/csv' : 'application/json',
+      'X-Request-ID': newRequestId(),
+    }),
+    credentials: 'include',
+  })
+  if (!response.ok) {
+    const text = await response.text()
+    let parsed: unknown = null
+    try {
+      parsed = JSON.parse(text) as unknown
+    } catch {
+      parsed = null
+    }
+    throw errorFromResponse(response.status, parsed, response.headers.get('X-Request-ID'))
+  }
+  const blob = await response.blob()
+  const stamp = new Date().toISOString().slice(0, 10)
+  return { blob, filename: `supacore-audit-${stamp}.${format === 'csv' ? 'csv' : 'json'}` }
+}
+
+/* ------------------------------------------------------- E92–E95a ------- */
+
+export type AlertItem = {
+  id: string
+  severity?: string
+  status?: string
+  source?: string
+  title?: string
+  message?: string
+  settlementId?: string | null
+  ledgerJournalId?: string | null
+  reconciliationId?: string | null
+  createdAt?: string
+}
+
+export type AlertFilters = {
+  severity?: string
+  status?: string
+  source?: string
+}
+
+/**
+ * E92 — alert list fed by the metrics/OTel stack. MISSING (B-25): the page
+ * renders the backend's honest 404 until it lands. Each alert links to its
+ * settlement/ledger/reconciliation record where the backend returns one.
+ */
+export function fetchAlerts(
+  filters: AlertFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<AlertItem>> {
+  return getList<AlertItem>(ADMIN_ENDPOINTS.alerts.path, buildListQuery(pageParams, filters))
+}
+
+export type IncidentItem = {
+  id: string
+  title?: string
+  status?: string
+  owner?: string | null
+  assignedBy?: string | null
+  assignedAt?: string | null
+  note?: string | null
+  severity?: string | null
+  createdAt?: string
+}
+
+export type IncidentFilters = {
+  status?: string
+  owner?: string
+  severity?: string
+}
+
+export function fetchIncidents(
+  filters: IncidentFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<IncidentItem>> {
+  return getList<IncidentItem>(ADMIN_ENDPOINTS.incidents.path, buildListQuery(pageParams, filters))
+}
+
+/** E93a — create an incident from an alert (201). Proxies NOC; audited. */
+export function createIncident(
+  body: { title: string; alertId?: string; affectedServices?: string[]; rootCause?: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<IncidentItem> {
+  return post<IncidentItem>(ADMIN_ENDPOINTS.incidentCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/** E94 — assign an incident owner (+ optional note). Audited; fail-closed rollback on audit failure. */
+export function assignIncident(
+  id: string,
+  body: { ownerId: string; note?: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<IncidentItem> {
+  return post<IncidentItem>(ADMIN_ENDPOINTS.incidentAssign(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+export type NotificationLogItem = {
+  id: string
+  institutionId?: string | null
+  category?: string
+  channel?: string
+  status?: string
+  severity?: string
+  recipient?: string
+  createdAt?: string
+}
+
+export type NotificationFilters = {
+  institutionId?: string
+  category?: string
+  channel?: string
+  status?: string
+}
+
+/** E95a — notification send log (read-only). Who was paged, by what channel, with what severity. */
+export function fetchNotifications(
+  filters: NotificationFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<NotificationLogItem>> {
+  return getList<NotificationLogItem>(
+    ADMIN_ENDPOINTS.notifications.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+/* ------------------------------------------------------------------ E96 */
+
+export type HealthService = {
+  service: string
+  status: string
+  /** Last successful dependency-checked `/ready` — a down service shows this, never "unknown" without a timestamp. */
+  lastSuccessfulCheckAt?: string | null
+  lastCheckedAt?: string | null
+  detail?: string | null
+}
+
+export type HealthData = {
+  services?: HealthService[]
+  gateway?: { status?: string; lastSuccessfulCheckAt?: string | null }
+  outboxDeadLetters?: number
+  kafkaFailures?: number | null
+  webhookFailures?: number | null
+}
+
+/**
+ * E96 — per-service health/readiness from dependency-checked `/ready`,
+ * gateway status, outbox dead-letters, Kafka/event failures, webhook
+ * delivery failures. MISSING (B-30/B-36): the page renders the backend's
+ * honest 404 until it lands. Admin health uses `/ready`, never `/health`
+ * alone.
+ */
+export function fetchHealth(): Promise<HealthData> {
+  return get<HealthData>(ADMIN_ENDPOINTS.health.path)
+}
+
+/* ------------------------------------------------------- E100–E102 ------ */
+
+export type PeriodReport = {
+  period?: string
+  from?: string
+  to?: string
+  institutionId?: string | null
+  figures?: Record<string, number | string | null>
+  /** Which backend sources each figure came from — named, never invented. */
+  figureSources?: Record<string, string>
+  reconciliation?: Record<string, unknown>
+  treasury?: Record<string, unknown> | null
+}
+
+export type ReportFilters = {
+  period?: string
+  from?: string
+  to?: string
+  institutionId?: string
+}
+
+/**
+ * E100 — period reports, backend-computed figures only. A source that
+ * cannot be read is null + `meta.unavailable` — figures are never invented
+ * from a missing source. The treasury leg needs `institutionId`.
+ */
+export function fetchReport(filters: ReportFilters): Promise<PeriodReport> {
+  const query = new URLSearchParams()
+  for (const [key, value] of Object.entries(filters)) {
+    if (value !== undefined && value !== '') query.set(key, value)
+  }
+  const suffix = query.toString()
+  return get<PeriodReport>(`${ADMIN_ENDPOINTS.reports.path}${suffix ? `?${suffix}` : ''}`)
+}
+
+export type MonthEndClose = {
+  period: string
+  figures?: Record<string, number | string | null>
+  figureSources?: Record<string, string>
+  reconciliationSignoff?: string
+  signatories?: Array<{ by: string; role: string; at: string }>
+  approvalId?: string | null
+  closedAt?: string
+}
+
+/** E102 — one closed period, or the list of closed periods (newest first). */
+export function fetchMonthEnd(period: string): Promise<MonthEndClose> {
+  return get<MonthEndClose>(ADMIN_ENDPOINTS.monthEnd(period).path)
+}
+
+export function fetchMonthEndList(pageParams: PageParams = {}): Promise<ListPage<MonthEndClose>> {
+  return getList<MonthEndClose>(ADMIN_ENDPOINTS.monthEndList.path, buildListQuery(pageParams))
+}
+
+/**
+ * E101 — month-end close. Dual control + compliance sign-off: creates a
+ * PENDING approval (E22, action `month-end.close`, 202). Sign-off needs
+ * founder/CTO (admin) + Compliance Officer — two distinct sign-offs, one
+ * user fills only one slot. Figures are caller-supplied (prepared by
+ * finance) or computed from the analytics daily series + reconciliation
+ * summary for the period (sources named in the record). Correction-after-
+ * close reopen is a documented trailing hook — NOT implemented.
+ */
+export function requestMonthEndClose(
+  body: { period: string; figures?: Record<string, number | string | null> },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.monthEndClose.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ------------------------------------------------------- E103–E105 ------ */
+
+export type PauseState = {
+  globalPause?: {
+    active: boolean
+    reason?: string | null
+    incidentId?: string | null
+    makerId?: string | null
+    approverId?: string | null
+    approvalId?: string | null
+    activatedAt?: string | null
+    releasedAt?: string | null
+    emergency?: boolean
+    emergencyExpiresAt?: string | null
+    /** `not-enforced` today: no engine mechanism stops in-flight processing (contract E104). */
+    inFlightSuspension?: string | null
+    inFlightSuspensionNote?: string | null
+  }
+  /** Contract E104 blast radius text: what the pause stops and does NOT stop. */
+  blastRadius?: { stops?: string[]; doesNotStop?: string[] }
+  whoCanAct?: string[]
+  history?: Array<{
+    action: string
+    actorId?: string
+    reason?: string | null
+    at?: string
+    approvalId?: string | null
+  }>
+}
+
+/** E103 — what can be paused/killed, who can do it, what it affects, pause history. */
+export function fetchPauseState(): Promise<PauseState> {
+  return get<PauseState>(ADMIN_ENDPOINTS.pauseState.path)
+}
+
+/**
+ * E104 — kill-switch. Founder/CTO only, dual control: creates a PENDING
+ * approval (202); on approval the global pause activates. While ACTIVE the
+ * gateway rejects `POST /api/v1/settlements` (+ `/securities`) with 503.
+ * Emergency (`emergency: true`, break-glass 1-hour maximum) requires an
+ * incident reference and records `inFlightSuspension: "not-enforced"`.
+ * Break-glass cannot bypass ledger invariants.
+ */
+export function requestKillSwitch(
+  body: { reason: string; incidentId?: string; emergency?: boolean },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.killSwitch.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/** E105 — kill-switch release. Founder/CTO only, dual control, 202. A release while not active is 409. */
+export function requestKillSwitchRelease(
+  body: { reason: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.killSwitchRelease.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ------------------------------------------------------- E107 / E108 ---- */
+
+export type SecurityKeyItem = {
+  id: string
+  kind?: string
+  name?: string
+  status?: string
+  /** Severity (N-04): 30 days warning, 14 days escalation, 7 days critical; expired → `expired`; revoked → `revoked`. */
+  severity?: string | null
+  expiresAt?: string | null
+  lastRotatedAt?: string | null
+  rotationState?: string | null
+}
+
+export type SecurityKeyFilters = {
+  status?: string
+  severity?: string
+  kind?: string
+}
+
+/**
+ * E107 — cert/key status + expiry + rotation state. Sources: federation
+ * trust anchors (NotAfter + ACTIVE/REVOKED) + webhook subscription secret
+ * health. mTLS, MLE and OAuth legs are null + `meta.unavailable` — no
+ * backend source exists for them. Private keys are NEVER exposed: the
+ * certificate PEM is stripped before responding; no secret is ever returned.
+ */
+export function fetchSecurityKeys(
+  filters: SecurityKeyFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<SecurityKeyItem>> {
+  return getList<SecurityKeyItem>(
+    ADMIN_ENDPOINTS.securityKeys.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+/**
+ * E108 — key rotate-request. Dual control: creates a PENDING approval
+ * (E22, action `key.rotate-request`, 202); on approval the rotation
+ * request is recorded. A rotation *request* — the rotation itself is a
+ * backend/Vault operation; this endpoint never rotates a key.
+ */
+export function requestKeyRotation(
+  id: string,
+  body: { reason: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.keyRotate(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* -------------------------------------------------- E111 / E111b / E112 - */
+
+export type OutboxItem = {
+  id: string
+  eventId?: string
+  settlementId?: string | null
+  journalId?: string | null
+  reason?: string | null
+  attempts?: number
+  lastAttemptAt?: string | null
+  createdAt?: string
+}
+
+/**
+ * E111 — BFF view of the dead-letter outbox with linked settlement/journal
+ * and the replay audit record. MISSING (B-30): the page renders the
+ * backend's honest 404 until it lands. A dead-letter is an event that
+ * never reached reconciliation — a money risk, not a log line.
+ */
+export function fetchOutbox(pageParams: PageParams = {}): Promise<ListPage<OutboxItem>> {
+  return getList<OutboxItem>(ADMIN_ENDPOINTS.eventsOutbox.path, buildListQuery(pageParams))
+}
+
+/**
+ * E111b — replay one outbox dead-letter. Dual control: creates a PENDING
+ * approval (E22, action `outbox.replay`, 202). On approval the effect
+ * calls ledger-engine replay. Approve is one-shot, so a replay can never
+ * double-execute from one approval. An effect failure leaves the approval
+ * APPROVED with `executeError` recorded.
+ */
+export function requestOutboxReplay(
+  id: string,
+  body: { reason: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.outboxReplay(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+export type WebhookDelivery = {
+  id: string
+  subscriptionId?: string
+  event?: string
+  status?: string
+  attempts?: number
+  lastAttemptAt?: string | null
+  nextRetryAt?: string | null
+  error?: string | null
+}
+
+/**
+ * E112 — webhook delivery failures as system health. MISSING (B-30): no
+ * list-subscriptions and no delivery-log GET exist in
+ * webhook-delivery-service. Webhook *management* is Developer Portal, not
+ * Admin — Admin sees delivery *failures* only, never manages subscriptions.
+ */
+export function fetchWebhookDeliveries(
+  pageParams: PageParams = {},
+): Promise<ListPage<WebhookDelivery>> {
+  return getList<WebhookDelivery>(
+    ADMIN_ENDPOINTS.webhookDeliveries.path,
+    buildListQuery(pageParams),
+  )
+}
+
+/* ----------------------------------------------------------------- E114 */
+
+export type MessagingState = {
+  adapters?: Array<{ id: string; status?: string; lastCheckedAt?: string | null }>
+  federationDelivery?: { status?: string; lagSeconds?: number | null; lastCheckedAt?: string | null }
+  /** Kafka consumer lag has NO backend source anywhere: null + `meta.unavailable`, never a fabricated zero. */
+  kafkaLag?: number | null
+}
+
+/**
+ * E114 — messaging-gateway state: adapters list + health + the federation
+ * exchange-delivery status (the one real delivery-lag signal that exists).
+ */
+export function fetchEventsMessaging(): Promise<MessagingState> {
+  return get<MessagingState>(ADMIN_ENDPOINTS.eventsMessaging.path)
 }

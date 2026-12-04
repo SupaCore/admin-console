@@ -28,6 +28,9 @@ export const NotFound = lazy(() => import('../pages/NotFound'))
 // that section's wrapper component. All wrappers share one small chunk.
 // Phase A1: A1–A6 routes above are real pages; A7–A26 remain stubs here
 // until their backend endpoints land.
+// Phase A4: A17–A24 routes above are real pages (plus the shared approvals
+// queue at /approvals); A7–A16, A25–A26 remain stubs until their backend
+// endpoints land.
 export const Rails = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.RailsUnavailable })),
 )
@@ -58,30 +61,15 @@ export const Compliance = lazy(() =>
 export const Institutions = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.InstitutionsUnavailable })),
 )
-export const Users = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.UsersUnavailable })),
-)
-export const Audit = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.AuditUnavailable })),
-)
-export const Alerts = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.AlertsUnavailable })),
-)
-export const Health = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.HealthUnavailable })),
-)
-export const Reports = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ReportsUnavailable })),
-)
-export const Config = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ConfigUnavailable })),
-)
-export const SecurityKeys = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.SecurityKeysUnavailable })),
-)
-export const Events = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.EventsUnavailable })),
-)
+export const Users = lazy(() => import('../pages/Users'))
+export const Audit = lazy(() => import('../pages/Audit'))
+export const Alerts = lazy(() => import('../pages/Alerts'))
+export const Health = lazy(() => import('../pages/Health'))
+export const Reports = lazy(() => import('../pages/Reports'))
+export const Config = lazy(() => import('../pages/Config'))
+export const SecurityKeys = lazy(() => import('../pages/SecurityKeys'))
+export const Events = lazy(() => import('../pages/Events'))
+export const Approvals = lazy(() => import('../pages/Approvals'))
 export const Network = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.NetworkUnavailable })),
 )
