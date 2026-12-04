@@ -1,12 +1,12 @@
-***REMOVED*** Admin Console — Architecture
+# Admin Console — Architecture
 
 Independent Vite + React 19 app. **This repo is the canonical source for the shared UI** (`tokens.css`, `components/ui/`, `cn.ts`) — ProdGrade spec §2, Option B (copy-sync + drift gate). The other portals mirror FROM Admin; Admin mirrors from nobody.
 
-***REMOVED******REMOVED*** Purpose
+## Purpose
 
 Internal SupaCore operations: did money move, where is it stuck, and does the ledger agree — and who did what? Admin is the screen; the Admin BFF / admin-service inside `SupaCore/backend` (behind the api-gateway) is the brain. This repo is a static Vite site only — no new server, no new backend repo.
 
-***REMOVED******REMOVED*** Access
+## Access
 
 | Item | Value |
 |------|--------|
@@ -15,11 +15,11 @@ Internal SupaCore operations: did money move, where is it stuck, and does the le
 | Canonical design | **Yes — this repo** (Option B; target after v1 is a shared `@supacore/ui` package, D-23) |
 | Auth | Server-managed session via the BFF (N-05): Keycloak Auth Code + PKCE, HttpOnly cookie, no access token in the browser. No OIDC client library in this repo — the BFF owns the flow. |
 
-***REMOVED******REMOVED*** Stack
+## Stack
 
 Vite 8, React 19, Tailwind v4, HeroUI v3, lazy `react-router-dom` v7, pnpm 10, oxlint, Vitest + Testing Library. No data-fetching library — `src/api/` is a thin typed `fetch` client (gateway only).
 
-***REMOVED******REMOVED*** Structure
+## Structure
 
 | Path | What lives there |
 |------|------------------|
@@ -35,7 +35,7 @@ Vite 8, React 19, Tailwind v4, HeroUI v3, lazy `react-router-dom` v7, pnpm 10, o
 | `src/theme/` | `ThemeProvider` (light/dark/system; theme preference only in `localStorage` — never a token) |
 | `tools/` | `sync-ui.sh` (sync canonical UI out), `check-ui-drift.sh` (CI drift gate) |
 
-***REMOVED******REMOVED*** Portal routes (A1–A26)
+## Portal routes (A1–A26)
 
 | Path | Page | Contract |
 |------|------|----------|
@@ -65,11 +65,11 @@ Vite 8, React 19, Tailwind v4, HeroUI v3, lazy `react-router-dom` v7, pnpm 10, o
 
 The bootstrap `/tenants` and `/operations` routes were deleted in Phase A0 — their duties are A7–A8 (rails) and A16 (institutions).
 
-***REMOVED******REMOVED*** Mirror workflow (Option B)
+## Mirror workflow (Option B)
 
 Change UI in Admin → `bash tools/sync-ui.sh /path/to/<portal>` → the script opens/updates a PR in the target repo with the same files + updated `UI_VERSION.json` → target CI runs its tests → merge independently. Refresh this repo's pin with `bash tools/sync-ui.sh --self`. The drift gate (`tools/check-ui-drift.sh`, CI) fails the build when the canonical files do not match the pin's hash. **Never** edit a mirrored file by hand in another repo.
 
-***REMOVED******REMOVED*** Claim discipline
+## Claim discipline
 
 - A number with no backend source shows "unavailable", never a fake zero. A page with no backend endpoint shows "unavailable — backend not ready" with its contract row and backend work item.
 - Planned integrations display as planned, never as live. No rail is shown as "live" or "production" before its go-live gate.

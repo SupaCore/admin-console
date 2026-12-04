@@ -3,7 +3,7 @@ name: supacore-portal
 description: Build SupaCore institutional dashboard UI in this frontend repo. Use when adding routes, layout, or design-system changes.
 ---
 
-***REMOVED*** SupaCore portal (this repo)
+# SupaCore portal (this repo)
 
 1. Read [ARCHITECTURE.md](../../../ARCHITECTURE.md) and [DESIGN_GUIDE.md](../../../DESIGN_GUIDE.md).
 2. Agent briefs: [agents/](../../../agents/).

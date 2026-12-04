@@ -1,30 +1,30 @@
-***REMOVED***!/usr/bin/env bash
-***REMOVED*** Sync the canonical Admin UI to another SupaCore portal repo (or refresh
-***REMOVED*** this repo's own pin).
-***REMOVED***
-***REMOVED*** Canonical source (ProdGrade spec §2, Option B — v1 decision): THIS repo,
-***REMOVED*** SupaCore/admin-console, owns `tokens.css`, `components/ui/` and `cn.ts`.
-***REMOVED*** The other portals (issuer-portal, compliance-console, developer-portal)
-***REMOVED*** mirror FROM Admin. A UI change in Admin must be synced out — never edit a
-***REMOVED*** mirrored file by hand in another repo; the drift gate in CI fails it.
-***REMOVED***
-***REMOVED*** Usage:
-***REMOVED***   bash tools/sync-ui.sh --self                  ***REMOVED*** refresh UI_VERSION.json here
-***REMOVED***   bash tools/sync-ui.sh /path/to/issuer-portal  ***REMOVED*** copy files + write pin there
-***REMOVED***
-***REMOVED*** The pin records the source commit the files were synced from. When run
-***REMOVED*** inside a git checkout it uses `git rev-parse HEAD`; otherwise set
-***REMOVED*** SOURCE_COMMIT explicitly (e.g. the base commit the sync was verified
-***REMOVED*** against). The hash covers exactly the canonical file list below — the
-***REMOVED*** same pipeline `tools/check-ui-drift.sh` uses, so the two cannot drift
-***REMOVED*** apart silently.
+#!/usr/bin/env bash
+# Sync the canonical Admin UI to another SupaCore portal repo (or refresh
+# this repo's own pin).
+#
+# Canonical source (ProdGrade spec §2, Option B — v1 decision): THIS repo,
+# SupaCore/admin-console, owns `tokens.css`, `components/ui/` and `cn.ts`.
+# The other portals (issuer-portal, compliance-console, developer-portal)
+# mirror FROM Admin. A UI change in Admin must be synced out — never edit a
+# mirrored file by hand in another repo; the drift gate in CI fails it.
+#
+# Usage:
+#   bash tools/sync-ui.sh --self                  # refresh UI_VERSION.json here
+#   bash tools/sync-ui.sh /path/to/issuer-portal  # copy files + write pin there
+#
+# The pin records the source commit the files were synced from. When run
+# inside a git checkout it uses `git rev-parse HEAD`; otherwise set
+# SOURCE_COMMIT explicitly (e.g. the base commit the sync was verified
+# against). The hash covers exactly the canonical file list below — the
+# same pipeline `tools/check-ui-drift.sh` uses, so the two cannot drift
+# apart silently.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SOURCE_REPO="SupaCore/admin-console"
 
-***REMOVED*** Canonical files (relative to repo root). UI_VERSION.json is the pin, not
-***REMOVED*** part of its own hash.
+# Canonical files (relative to repo root). UI_VERSION.json is the pin, not
+# part of its own hash.
 CANONICAL_FILES=(
   src/components/ui/LoadingPage.tsx
   src/components/ui/PageHeader.tsx
@@ -71,7 +71,7 @@ usage() {
   exit 1
 }
 
-[ $***REMOVED*** -eq 1 ] || usage
+[ $# -eq 1 ] || usage
 HASH="$(canonical_hash)"
 COMMIT="$(source_commit)"
 
@@ -88,6 +88,6 @@ for f in "${CANONICAL_FILES[@]}"; do
 done
 mkdir -p "$TARGET/src/components/ui"
 write_pin "$TARGET" "$HASH" "$COMMIT"
-echo "Synced ${***REMOVED***CANONICAL_FILES[@]} canonical UI files to $TARGET"
+echo "Synced ${#CANONICAL_FILES[@]} canonical UI files to $TARGET"
 echo "  filesHash=$HASH sourceCommit=$COMMIT"
 echo "Open a PR in the target repo with these files + the updated UI_VERSION.json."

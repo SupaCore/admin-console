@@ -1,14 +1,14 @@
-***REMOVED*** SupaCore Admin Console — CI.
-***REMOVED***
-***REMOVED*** Runs on every PR and on `main`. All jobs must be green before merge
-***REMOVED*** (branch protection is a founder/CTO setting — it cannot be set by this
-***REMOVED*** file; see README "Branch protection").
-***REMOVED***
-***REMOVED*** NOTE (27 Nov 2026): GitHub CI has never run in this org (billing /
-***REMOVED*** spending-limit block, roadmap B-05). This workflow is written and
-***REMOVED*** verified step-by-step locally, but it has never executed on GitHub.
-***REMOVED*** The first run will prove whether the block is resolved; until a green
-***REMOVED*** run exists, no merge claim may cite CI.
+# SupaCore Admin Console — CI.
+#
+# Runs on every PR and on `main`. All jobs must be green before merge
+# (branch protection is a founder/CTO setting — it cannot be set by this
+# file; see README "Branch protection").
+#
+# NOTE (27 Nov 2026): GitHub CI has never run in this org (billing /
+# spending-limit block, roadmap B-05). This workflow is written and
+# verified step-by-step locally, but it has never executed on GitHub.
+# The first run will prove whether the block is resolved; until a green
+# run exists, no merge claim may cite CI.
 name: ci
 
 on:
@@ -25,8 +25,8 @@ jobs:
     name: lint · typecheck · test · build · gates
     runs-on: ubuntu-latest
     env:
-      ***REMOVED*** Placeholder only — the build gate only checks the variable is set.
-      ***REMOVED*** Real gateway URLs come from the deploy environment, never from CI.
+      # Placeholder only — the build gate only checks the variable is set.
+      # Real gateway URLs come from the deploy environment, never from CI.
       VITE_API_URL: https://staging-api.example.invalid
     steps:
       - uses: actions/checkout@v5
@@ -56,20 +56,20 @@ jobs:
         run: pnpm build
 
       - name: Grep gate — no dev token, no mock/sim data in app source
-        ***REMOVED*** VITE_DEV_TOKEN must not exist in code, config, env files or the
-        ***REMOVED*** built bundle. Prose mentions of the ban (this file's comments,
-        ***REMOVED*** README) are excluded by scoping the grep to the executable
-        ***REMOVED*** surface — a mention in docs cannot mint a token.
+        # VITE_DEV_TOKEN must not exist in code, config, env files or the
+        # built bundle. Prose mentions of the ban (this file's comments,
+        # README) are excluded by scoping the grep to the executable
+        # surface — a mention in docs cannot mint a token.
         run: |
           set -euo pipefail
           if grep -RIn 'VITE_DEV_TOKEN' src public index.html vite.config.ts vitest.config.ts .env.example Dockerfile nginx.conf package.json pnpm-lock.yaml; then
             echo "::error::VITE_DEV_TOKEN reference found in code/config — dev tokens must not exist in any repo, env, or build."
             exit 1
           fi
-          ***REMOVED*** `src/test-helpers.tsx` is shared Vitest infrastructure (imported
-          ***REMOVED*** only by `*.test.*` files, never by app code): `fetchMock.mock.calls`
-          ***REMOVED*** is Vitest's call-inspection API, not simulated app data. It is
-          ***REMOVED*** excluded by name; every other non-test file is still scanned.
+          # `src/test-helpers.tsx` is shared Vitest infrastructure (imported
+          # only by `*.test.*` files, never by app code): `fetchMock.mock.calls`
+          # is Vitest's call-inspection API, not simulated app data. It is
+          # excluded by name; every other non-test file is still scanned.
           if grep -RInEw 'mock|sim' src --include='*.ts' --include='*.tsx' --exclude='*.test.*' --exclude='*test-helpers*'; then
             echo "::error::mock/sim reference in non-test source — no simulated data outside tests."
             exit 1
@@ -80,9 +80,9 @@ jobs:
           fi
 
       - name: Chunk-size gate — no dist/assets/*.js chunk over 400kb gzipped
-        ***REMOVED*** BFF contract §10.3: 400kb per JS chunk, measured AFTER gzip (what
-        ***REMOVED*** the browser downloads). Vite's own chunkSizeWarningLimit is the
-        ***REMOVED*** uncompressed number and is only a warning — this is the gate.
+        # BFF contract §10.3: 400kb per JS chunk, measured AFTER gzip (what
+        # the browser downloads). Vite's own chunkSizeWarningLimit is the
+        # uncompressed number and is only a warning — this is the gate.
         run: |
           set -euo pipefail
           fail=0
@@ -103,8 +103,8 @@ jobs:
       - name: Secret scan — no .env, no private key, no token pattern in the tree
         run: |
           set -euo pipefail
-          ***REMOVED*** Tracked .env files with real values are forbidden. `.env.example`
-          ***REMOVED*** (placeholders only) is meant to be committed and is excluded.
+          # Tracked .env files with real values are forbidden. `.env.example`
+          # (placeholders only) is meant to be committed and is excluded.
           if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -v '(^|/)\.env\.example$'; then
             echo "::error::A .env file (other than .env.example) is tracked in git."
             exit 1

@@ -1,13 +1,13 @@
-***REMOVED***!/usr/bin/env bash
-***REMOVED*** UI drift gate (ProdGrade spec §2, Option B).
-***REMOVED***
-***REMOVED*** Fails the build when the canonical UI files in this repo do not match the
-***REMOVED*** hash recorded in `src/components/ui/UI_VERSION.json` — i.e. someone edited
-***REMOVED*** a mirrored file by hand instead of changing it in Admin (the canonical
-***REMOVED*** source) and syncing with `tools/sync-ui.sh`. Also fails when the pin's
-***REMOVED*** `sourceCommit` is not a commit in this repo's history.
-***REMOVED***
-***REMOVED*** Run in CI on every PR. Run locally with: bash tools/check-ui-drift.sh
+#!/usr/bin/env bash
+# UI drift gate (ProdGrade spec §2, Option B).
+#
+# Fails the build when the canonical UI files in this repo do not match the
+# hash recorded in `src/components/ui/UI_VERSION.json` — i.e. someone edited
+# a mirrored file by hand instead of changing it in Admin (the canonical
+# source) and syncing with `tools/sync-ui.sh`. Also fails when the pin's
+# `sourceCommit` is not a commit in this repo's history.
+#
+# Run in CI on every PR. Run locally with: bash tools/check-ui-drift.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

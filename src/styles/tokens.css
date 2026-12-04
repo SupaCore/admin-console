@@ -1,19 +1,19 @@
 :root {
   color-scheme: light;
-  --canvas: ***REMOVED***ffffff;
-  --canvas-elevated: ***REMOVED***ffffff;
-  --canvas-subtle: ***REMOVED***f5f5f7;
-  --sidebar: ***REMOVED***fafafa;
-  --fg: ***REMOVED***0a0a0a;
-  --fg-muted: ***REMOVED***6e6e73;
-  --line: ***REMOVED***e5e5ea;
-  --accent: ***REMOVED***6b2bff;
-  --accent-deep: ***REMOVED***4f15d4;
-  --accent-fg: ***REMOVED***ffffff;
-  --danger: ***REMOVED***d70015;
-  --success: ***REMOVED***248a3d;
-  --warning: ***REMOVED***b25000;
-  --info: ***REMOVED***0071e3;
+  --canvas: #ffffff;
+  --canvas-elevated: #ffffff;
+  --canvas-subtle: #f5f5f7;
+  --sidebar: #fafafa;
+  --fg: #0a0a0a;
+  --fg-muted: #6e6e73;
+  --line: #e5e5ea;
+  --accent: #6b2bff;
+  --accent-deep: #4f15d4;
+  --accent-fg: #ffffff;
+  --danger: #d70015;
+  --success: #248a3d;
+  --warning: #b25000;
+  --info: #0071e3;
   --overlay: rgba(0, 0, 0, 0.4);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   --radius-control: 0.75rem;
@@ -23,20 +23,20 @@
 
 .dark {
   color-scheme: dark;
-  --canvas: ***REMOVED***000000;
-  --canvas-elevated: ***REMOVED***0a0a0a;
-  --canvas-subtle: ***REMOVED***111113;
-  --sidebar: ***REMOVED***0a0a0a;
-  --fg: ***REMOVED***f5f5f7;
-  --fg-muted: ***REMOVED***a1a1a6;
-  --line: ***REMOVED***2c2c2e;
-  --accent: ***REMOVED***6b2bff;
-  --accent-deep: ***REMOVED***8b5cff;
-  --accent-fg: ***REMOVED***ffffff;
-  --danger: ***REMOVED***ff453a;
-  --success: ***REMOVED***30d158;
-  --warning: ***REMOVED***ff9f0a;
-  --info: ***REMOVED***0a84ff;
+  --canvas: #000000;
+  --canvas-elevated: #0a0a0a;
+  --canvas-subtle: #111113;
+  --sidebar: #0a0a0a;
+  --fg: #f5f5f7;
+  --fg-muted: #a1a1a6;
+  --line: #2c2c2e;
+  --accent: #6b2bff;
+  --accent-deep: #8b5cff;
+  --accent-fg: #ffffff;
+  --danger: #ff453a;
+  --success: #30d158;
+  --warning: #ff9f0a;
+  --info: #0a84ff;
   --overlay: rgba(0, 0, 0, 0.65);
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
