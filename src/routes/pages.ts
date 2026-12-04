@@ -28,36 +28,16 @@ export const NotFound = lazy(() => import('../pages/NotFound'))
 // that section's wrapper component. All wrappers share one small chunk.
 // Phase A1: A1–A6 routes above are real pages; A7–A26 remain stubs here
 // until their backend endpoints land.
-export const Rails = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.RailsUnavailable })),
-)
-export const RailDetail = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.RailDetailUnavailable })),
-)
-export const Reconciliation = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ReconciliationUnavailable })),
-)
-export const ReconciliationRuns = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ReconciliationRunsUnavailable })),
-)
-export const Treasury = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.TreasuryUnavailable })),
-)
-export const Reserves = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ReservesUnavailable })),
-)
-export const Pricing = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.PricingUnavailable })),
-)
-export const Policy = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.PolicyUnavailable })),
-)
-export const Compliance = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.ComplianceUnavailable })),
-)
-export const Institutions = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.InstitutionsUnavailable })),
-)
+export const Rails = lazy(() => import('../pages/Rails'))
+export const RailDetail = lazy(() => import('../pages/RailDetail'))
+export const Reconciliation = lazy(() => import('../pages/Reconciliation'))
+export const ReconciliationRuns = lazy(() => import('../pages/ReconciliationRuns'))
+export const Treasury = lazy(() => import('../pages/Treasury'))
+export const Reserves = lazy(() => import('../pages/Reserves'))
+export const Pricing = lazy(() => import('../pages/Pricing'))
+export const Policy = lazy(() => import('../pages/Policy'))
+export const Compliance = lazy(() => import('../pages/Compliance'))
+export const Institutions = lazy(() => import('../pages/Institutions'))
 export const Users = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.UsersUnavailable })),
 )
@@ -82,9 +62,5 @@ export const SecurityKeys = lazy(() =>
 export const Events = lazy(() =>
   import('../pages/BackendNotReady').then((m) => ({ default: m.EventsUnavailable })),
 )
-export const Network = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.NetworkUnavailable })),
-)
-export const Corridors = lazy(() =>
-  import('../pages/BackendNotReady').then((m) => ({ default: m.CorridorsUnavailable })),
-)
+export const Network = lazy(() => import('../pages/Network'))
+export const Corridors = lazy(() => import('../pages/Corridors'))

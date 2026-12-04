@@ -99,6 +99,64 @@ export const ADMIN_ENDPOINTS = {
   eventsOutbox: bff('/events/outbox', 'E111', 'B-30'),
   integrations: bff('/integrations', 'E115', 'B-46'),
   corridors: bff('/corridors', 'E126', 'B-47'),
+  /* --- A2+A3 additions (W2, Phase A2+A3) --- */
+  /** E25/E26 — rail pause / resume (MISSING until B-15/B-23). Dual control. */
+  railPause: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/pause`, 'E25', 'B-15/B-23'),
+  railResume: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/resume`, 'E26', 'B-15/B-23'),
+  /** E27 — corridor pause / resume (MISSING until B-15/B-23). Dual control. */
+  corridorPause: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/pause`, 'E27', 'B-15/B-23'),
+  corridorResume: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/resume`, 'E27', 'B-15/B-23'),
+  /** E31 — one reconciliation break (MISSING until B-14). */
+  reconciliationBreakDetail: (id: string) =>
+    bff(`/reconciliation/breaks/${encodeURIComponent(id)}`, 'E31', 'B-14'),
+  /** E30 — resolve a variance (proxy, EXISTS). Writes an audit record. */
+  varianceResolve: (id: string) =>
+    proxy(`/api/v1/reconciliation/variances/${encodeURIComponent(id)}/resolve`, 'E30', 'B-14'),
+  /** E33 — start a reconciliation run (proxy, EXISTS). */
+  reconRunStart: proxy('/api/v1/reconciliation/run', 'E33', 'B-14'),
+  /** E34 — fetch a real rail report (proxy, EXISTS). Never caller-supplied balances. */
+  railReportFetch: proxy('/api/v1/reconciliation/rail-report/fetch', 'E34', 'B-14'),
+  /** E36 — network summary (proxy, EXISTS). */
+  reconNetworkSummary: proxy('/api/v1/reconciliation/network/summary', 'E36', 'B-14'),
+  /** E46 — attestations (proxy, EXISTS). E48 — ratio per asset (proxy, EXISTS). */
+  reserveAttestations: proxy('/api/v1/reserves/attestations', 'E46', 'B-17'),
+  reserveRatio: (assetId: string) =>
+    proxy(`/api/v1/reserves/ratios/${encodeURIComponent(assetId)}`, 'E48', 'B-17'),
+  /** E47 — verify reserves (proxy, EXISTS). */
+  reserveVerify: proxy('/api/v1/reserves/verify', 'E47', 'B-17'),
+  /** E51 — fee schedules (proxy, EXISTS, admin only). Read-only in v1. */
+  feeSchedules: proxy('/api/v1/fees/schedules', 'E51', 'B-20'),
+  /** E55 — routing rules (MISSING until B-20). Read-only in v1. */
+  pricingRouting: bff('/pricing/routing', 'E55', 'B-20'),
+  /** E57/E58/E59 — change requests (MISSING until B-20). Request-change only.
+   * `bff()` prefixes `/api/v1/admin`, so this is `/api/v1/admin/change-requests`. */
+  changeRequests: bff('/change-requests', 'E57', 'B-20'),
+  changeRequestDetail: (id: string) =>
+    bff(`/change-requests/${encodeURIComponent(id)}`, 'E59', 'B-20'),
+  /** E61 — risk limits (proxy, EXISTS). Read-only in v1; never PUT directly. */
+  riskLimits: proxy('/api/v1/risk/limits', 'E61', 'B-20'),
+  /** E65–E68 — compliance oversight reads (MISSING until B-19/B-22). */
+  complianceHolds: bff('/compliance/holds', 'E65', 'B-19'),
+  complianceScreening: bff('/compliance/screening', 'E66', 'B-19'),
+  complianceTravelRule: bff('/compliance/travel-rule', 'E67', 'B-22'),
+  complianceWatchlist: bff('/compliance/watchlist', 'E68', 'B-22'),
+  /** E76 — institution detail (MISSING until B-21). */
+  institutionDetail: (id: string) => bff(`/institutions/${encodeURIComponent(id)}`, 'E76', 'B-21'),
+  /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
+  onboardingList: proxy('/api/v1/certification/onboarding', 'E77', 'B-21'),
+  /** E75 — approve/suspend (proxy, EXISTS). Suspend is dual control in A4. */
+  institutionStatus: (id: string) =>
+    proxy(`/api/v1/institutions/${encodeURIComponent(id)}/status`, 'E75', 'B-21'),
+  /** E116/E121/E122/E124/E125 — Integration Registry reads (MISSING until B-46). */
+  integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46'),
+  integrationHealth: (id: string) =>
+    bff(`/integrations/${encodeURIComponent(id)}/health`, 'E121', 'B-46/B-12'),
+  integrationCapabilities: (id: string) =>
+    bff(`/integrations/${encodeURIComponent(id)}/capabilities`, 'E122', 'B-48'),
+  networkSummary: bff('/network/summary', 'E125', 'B-46'),
+  /** E127/E131 — Corridor Registry reads (MISSING until B-47). */
+  corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47'),
+  corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47'),
 } as const
 
 /**
