@@ -25,6 +25,11 @@ export function newUuid(): string {
   return fallbackUuid()
 }
 
+/** True when `value` is a UUID (8-4-4-4-12 hex digits, any version, case-insensitive). */
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+}
+
 export const newRequestId = newUuid
 export const newCorrelationId = newUuid
 export const newIdempotencyKey = newUuid

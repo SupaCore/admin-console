@@ -163,6 +163,10 @@ export function initiateSettlement(body: {
   currency: string
   assetClass: string
   assetId?: string
+  /** Source account (UUID). Required — the engine does not default accounts. */
+  fromAccountId: string
+  /** Destination account (UUID). Required — the engine screens `toAccountId` as the counterparty. */
+  toAccountId: string
 }): Promise<{ id?: string } & Record<string, unknown>> {
   return post(ADMIN_ENDPOINTS.settlementCreate.path, body)
 }

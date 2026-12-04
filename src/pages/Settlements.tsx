@@ -12,6 +12,7 @@ import {
 import {
   fetchSettlements,
   initiateSettlement,
+  isUuid,
   newIdempotencyKey,
   type SettlementFilters,
   type SettlementSummary,
@@ -121,7 +122,7 @@ export default function Settlements() {
 
   // Initiate form (sandbox only, E08) — confirm-gated, one idempotency key per action.
   const [showInitiate, setShowInitiate] = useState(false)
-  const [initForm, setInitForm] = useState({ institutionId: '', amountMinor: '', currency: 'NGN', assetClass: 'fiat', assetId: '' })
+  const [initForm, setInitForm] = useState({ institutionId: '', amountMinor: '', currency: 'NGN', assetClass: 'fiat', assetId: '', fromAccountId: '', toAccountId: '' })
   const [initConfirm, setInitConfirm] = useState(false)
   const [initKey] = useState(() => newIdempotencyKey())
   const [initState, setInitState] = useState<DataState | null>(null)
@@ -131,6 +132,15 @@ export default function Settlements() {
     const amountMinor = Number(initForm.amountMinor)
     if (!initForm.institutionId || !Number.isInteger(amountMinor) || amountMinor <= 0 || !initForm.currency) {
       setInitState({ status: 'error', message: 'Institution, a positive whole minor-unit amount, and a currency are required.' })
+      return
+    }
+    // The engine does not default accounts: an account-less request is
+    // accepted, stored with empty account IDs, and fails later at
+    // compliance ("institutionId and counterparty are required") — see
+    // GAP-1 re-record, settlement 3ebc7f73. Both accounts are required
+    // here, as UUIDs, before anything is sent.
+    if (!isUuid(initForm.fromAccountId) || !isUuid(initForm.toAccountId)) {
+      setInitState({ status: 'error', message: 'From Account ID and To Account ID are required and must be valid UUIDs.' })
       return
     }
     setInitState({ status: 'loading' })
@@ -143,6 +153,8 @@ export default function Settlements() {
       currency: initForm.currency,
       assetClass: initForm.assetClass,
       assetId: initForm.assetId || undefined,
+      fromAccountId: initForm.fromAccountId,
+      toAccountId: initForm.toAccountId,
     })
       .then((data) => {
         setInitResult(data.id ? `Settlement submitted (sandbox). ID: ${data.id}` : 'Settlement submitted (sandbox).')
@@ -193,6 +205,8 @@ export default function Settlements() {
               <FilterField label="Currency" value={initForm.currency} onChange={(v) => setInitForm({ ...initForm, currency: v })} />
               <FilterField label="Asset class" value={initForm.assetClass} onChange={(v) => setInitForm({ ...initForm, assetClass: v })} />
               <FilterField label="Asset ID (optional)" value={initForm.assetId} onChange={(v) => setInitForm({ ...initForm, assetId: v })} />
+              <FilterField label="From Account ID" value={initForm.fromAccountId} onChange={(v) => setInitForm({ ...initForm, fromAccountId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              <FilterField label="To Account ID" value={initForm.toAccountId} onChange={(v) => setInitForm({ ...initForm, toAccountId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
             </div>
             {initConfirm ? (
               <div className="flex flex-col gap-2">
@@ -201,6 +215,10 @@ export default function Settlements() {
                   <Money amountMinor={Number(initForm.amountMinor)} currency={initForm.currency || 'NGN'} /> —{' '}
                   {initForm.assetClass}
                   {initForm.assetId ? ` (${initForm.assetId})` : ''}.
+                </p>
+                <p className="text-sm">
+                  From account: <span className="font-mono">{initForm.fromAccountId}</span> → To account:{' '}
+                  <span className="font-mono">{initForm.toAccountId}</span>.
                 </p>
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" onPress={submitInitiate}>Confirm initiation</Button>

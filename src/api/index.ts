@@ -8,7 +8,7 @@ export { ApiError, isApiError, errorFromResponse, errorFromFetchFailure } from '
 export type { ApiErrorKind } from './errors'
 export { getSession, invalidateSession, logout, loginUrl } from './session'
 export type { SessionUser } from './session'
-export { newUuid, newRequestId, newCorrelationId, newIdempotencyKey } from './ids'
+export { newUuid, isUuid, newRequestId, newCorrelationId, newIdempotencyKey } from './ids'
 export {
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
