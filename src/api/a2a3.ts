@@ -19,6 +19,7 @@ import { ADMIN_ENDPOINTS } from './endpoints'
 import { get, getList, post, patch } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage, PageParams } from './types'
+import type { ApprovalRecord } from './admin'
 
 /* ------------------------------------------------------------------ A7 */
 
@@ -76,25 +77,9 @@ export function fetchRailDetail(rail: string): Promise<RailDetail> {
 
 /* ------------------------------------------------------------------ A8 */
 
-/**
- * Dual-control approval record (E22). A privileged action creates a
- * PENDING approval and returns 202 with this record; it executes only on
- * approval by a different authenticated user. Approvals expire after
- * 24 hours (N-03).
- */
-export type ApprovalRecord = {
-  approvalId: string
-  action: string
-  targetType: string
-  targetId: string
-  makerId?: string
-  approverId?: string | null
-  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'EXPIRED'
-  reason?: string
-  createdAt?: string
-  decidedAt?: string | null
-  expiresAt?: string
-}
+/* Fold: the E22 dual-control record is the canonical `ApprovalRecord` in
+ * `./admin` (B-23 shape: requiredSignoffs + decisions). The A2 pause /
+ * resume calls below return that same record — no second copy here. */
 
 /**
  * E25/E26/E27 — pause / resume is a REQUEST in A2. Until the backend

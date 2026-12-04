@@ -10,8 +10,11 @@ import { defineConfig } from 'vitest/config'
  * (`src/pages/Overview|Settlements|SettlementDetail|Ledger|JournalDetail|
  * LedgerCorrections`), the A1 API layer (`src/api/admin.ts`) and exact
  * minor-unit money (`src/lib/money.ts`) to the measured surface; the gate
- * rises 25% → 30% → 50% on the D-04 schedule. The thresholds are enforced
- * by `vitest run --coverage` in CI.
+ * rises 25% → 30% → 50% on the D-04 schedule. Phase A4 adds the A4 pages
+ * (`src/pages/Users|Audit|Alerts|Health|Reports|Config|SecurityKeys|Events|
+ * Approvals`) and the shared `RefreshBar` to the measured surface, and the
+ * gate reaches 50% — the A5 target. The thresholds are enforced by
+ * `vitest run --coverage` in CI.
  */
 export default defineConfig({
   test: {
@@ -34,6 +37,7 @@ export default defineConfig({
         'src/components/ui/Money.tsx',
         'src/components/ui/PaginationControls.tsx',
         'src/components/ui/Select.tsx',
+        'src/components/RefreshBar.tsx',
         'src/pages/BackendNotReady.tsx',
         'src/pages/Overview.tsx',
         'src/pages/Settlements.tsx',
@@ -41,12 +45,21 @@ export default defineConfig({
         'src/pages/Ledger.tsx',
         'src/pages/JournalDetail.tsx',
         'src/pages/LedgerCorrections.tsx',
+        'src/pages/Users.tsx',
+        'src/pages/Audit.tsx',
+        'src/pages/Alerts.tsx',
+        'src/pages/Health.tsx',
+        'src/pages/Reports.tsx',
+        'src/pages/Config.tsx',
+        'src/pages/SecurityKeys.tsx',
+        'src/pages/Events.tsx',
+        'src/pages/Approvals.tsx',
       ],
       thresholds: {
-        lines: 20,
-        functions: 20,
-        branches: 20,
-        statements: 20,
+        lines: 50,
+        functions: 50,
+        branches: 50,
+        statements: 50,
       },
     },
   },
