@@ -28,9 +28,12 @@ export default defineConfig({
       include: [
         'src/api/**',
         'src/lib/money.ts',
+        'src/lib/contrast.ts',
+        'src/lib/variants.ts',
         'src/components/ui/ApiState.tsx',
         'src/components/ui/Money.tsx',
         'src/components/ui/PaginationControls.tsx',
+        'src/components/ui/Select.tsx',
         'src/pages/BackendNotReady.tsx',
         'src/pages/Overview.tsx',
         'src/pages/Settlements.tsx',

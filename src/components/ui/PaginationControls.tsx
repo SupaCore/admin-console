@@ -1,4 +1,5 @@
-import { Button, ListBox, Select } from '@heroui/react'
+import { Button } from '@heroui/react'
+import { ListBox, Select } from './Select'
 import type { PageInfo } from '../../api'
 
 /**

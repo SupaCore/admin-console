@@ -39,7 +39,7 @@ export function AppSidebar({ collapsed }: { collapsed?: boolean }) {
                   cn(
                     'flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-fg-muted transition-colors',
                     'hover:bg-canvas-subtle hover:text-fg',
-                    isActive && 'bg-accent/10 text-accent',
+                    isActive && 'bg-accent/10 text-accent-text',
                     collapsed && 'justify-center px-2',
                   )
                 }
