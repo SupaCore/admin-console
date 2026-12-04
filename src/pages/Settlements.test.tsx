@@ -153,9 +153,13 @@ describe('Settlements list (A2)', () => {
     expect(new Headers(init.headers).get('Idempotency-Key')).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     )
+    // The wire body must carry `amount`, the field the settlement service
+    // reads (store.go:20, `json:"amount"`). Sending `amountMinor` decodes
+    // to Amount 0 and the backend rejects it 400 "amount must be positive"
+    // (GAP-1). The value is still a minor-unit integer.
     expect(JSON.parse(init.body as string)).toEqual({
       institutionId: 'inst_a',
-      amountMinor: 125000,
+      amount: 125000,
       currency: 'NGN',
       assetClass: 'fiat',
     })
