@@ -41,8 +41,9 @@ describe('Overview (A1)', () => {
     const ones = screen.getAllByRole('link', { name: '1' })
     expect(ones.map((link) => link.getAttribute('href'))).toContain('/settlements?status=failed')
     // Value by rail/corridor render exact minor-unit money, linked.
-    expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
-    expect(screen.getByText('NGN 500.00')).toBeInTheDocument()
+    // Each figure appears twice: once as chart text, once in the list.
+    expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(2)
+    expect(screen.getAllByText('NGN 500.00')).toHaveLength(2)
     expect(screen.getByRole('link', { name: 'swift' })).toHaveAttribute('href', '/settlements?rail=swift')
     // Breaks count links to /reconciliation; rail health links to /rails (both count-only until A2).
     expect(screen.getAllByText(/count only until Phase A2/)).toHaveLength(2)
@@ -50,6 +51,43 @@ describe('Overview (A1)', () => {
     expect(screen.getByText(/2 up · 0 down · 1 unknown/)).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect((fetchMock.mock.calls[0][0] as string)).toBe(`${GATEWAY}/api/v1/admin/overview`)
+  })
+
+  it('renders analytics bar charts with integer-ratio widths, linked to filtered lists', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: OVERVIEW_BODY }))
+    const { container } = renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.getByText('Settlements by status')).toBeInTheDocument())
+
+    // One chart per card: by status, by rail, by corridor.
+    const charts = container.querySelectorAll('svg')
+    expect(charts).toHaveLength(3)
+
+    // By-status bars scale from integer ratios: pending 3/5 = 168, accepted
+    // 2/5 = 112, confirmed 5/5 = 280, failed 1/5 = 56, reversed/cancelled 0.
+    const statusWidths = [...charts[0].querySelectorAll('rect')].map((rect) =>
+      Number(rect.getAttribute('width')),
+    )
+    expect(statusWidths).toEqual([168, 112, 280, 56, 0, 0])
+    // Rail + corridor charts: a single bar each, full width.
+    expect(Number(charts[1].querySelector('rect')?.getAttribute('width'))).toBe(280)
+    expect(Number(charts[2].querySelector('rect')?.getAttribute('width'))).toBe(280)
+
+    // Chart bars link to the same filtered lists as the numbers.
+    expect(container.querySelector('svg a[href="/settlements?status=failed"]')).not.toBeNull()
+    expect(container.querySelector('svg a[href="/settlements?rail=swift"]')).not.toBeNull()
+    expect(container.querySelector('svg a[href="/settlements?corridor=NG-KE"]')).not.toBeNull()
+  })
+
+  it('renders no chart for a field with no backend source — never a fake bar', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: { settlementsByStatus: { pending: 3 } } }))
+    const { container } = renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.getByText('Settlements by status')).toBeInTheDocument())
+    // Only the by-status chart exists; rail/corridor show "unavailable".
+    expect(container.querySelectorAll('svg')).toHaveLength(1)
+    expect(container.querySelectorAll('svg rect')).toHaveLength(1)
+    expect(Number(container.querySelector('svg rect')?.getAttribute('width'))).toBe(280)
+    expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+    expect(screen.queryByText('NGN 0.00')).not.toBeInTheDocument()
   })
 
   it('renders "unavailable" — never a fake zero — for figures with no backend source', async () => {
@@ -75,7 +113,8 @@ describe('Overview (A1)', () => {
     await waitFor(() =>
       expect(screen.getByText('Overview source: analytics fallback — E01 unavailable')).toBeInTheDocument(),
     )
-    expect(screen.getByText('7')).toBeInTheDocument()
+    // '7' appears twice: once as chart text, once in the list link.
+    expect(screen.getAllByText('7')).toHaveLength(2)
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive').length).toBe(1)
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/settlement').length).toBe(1)
   })
