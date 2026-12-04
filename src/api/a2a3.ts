@@ -1,0 +1,900 @@
+/**
+ * Phase A2+A3 domain types + calls (BFF contract Rev S1/B03, rows E23–E31,
+ * E33–E36, E45–E48, E50–E51, E55, E57–E61, E64–E68, E72, E75–E77,
+ * E115–E116, E121–E122, E124–E127, E131).
+ *
+ * Every shape below is CONTRACT. Some BFF rows are still MISSING in
+ * backend main (W5's E23/E24/E29/E31/E39/E45/E50/E55/E115/E116/E121/
+ * E122/E124–E127/E131; W6 built E64–E68 on `feat/backend-a3-a4`, not
+ * yet folded) — page code calls them anyway (same as the A1 pages did
+ * for E04/E06/E13) and renders the honest loading / empty / error /
+ * 403 / 404 / service-unavailable states when the backend answers
+ * 404/503. Nothing is mocked, nothing is faked.
+ *
+ * Money is minor-unit integers; timestamps are UTC RFC 3339. A field the
+ * backend did not return stays `undefined` so the page renders
+ * "unavailable" instead of a fake zero.
+ */
+import { ADMIN_ENDPOINTS } from './endpoints'
+import { get, getList, post, patch } from './client'
+import { buildListQuery } from './pagination'
+import type { ListPage, PageParams } from './types'
+
+/* ------------------------------------------------------------------ A7 */
+
+export type GoLiveGate = 'not-started' | 'sandbox' | 'uat' | 'go-live-gated' | 'live'
+export type RailHealth = 'up' | 'down' | 'unknown'
+export type GetStatusKind = 'live' | 'stored-only' | 'unreachable'
+
+export type RailCorridorStatus = {
+  corridor: string
+  environment: 'sandbox' | 'testnet'
+  health: RailHealth
+  getStatus: GetStatusKind
+  lastPollAt?: string | null
+  credential: { present: true } | { present: false; missingCredentialName: string }
+  /** A rail that has not passed its go-live gate must never show as "live". */
+  goLiveGate: GoLiveGate
+  gateBlockingReason?: string | null
+}
+
+export type RailStatus = {
+  rail: string
+  corridors: RailCorridorStatus[]
+}
+
+export function fetchRails(): Promise<RailStatus[]> {
+  return get<RailStatus[]>(ADMIN_ENDPOINTS.rails.path)
+}
+
+export type PauseHistoryEntry = {
+  action: 'pause' | 'resume'
+  actorId?: string
+  reason?: string
+  createdAt?: string
+}
+
+export type InFlightSettlement = {
+  id: string
+  status?: string
+  amountMinor?: number | null
+  currency?: string
+}
+
+export type RailDetail = RailStatus & {
+  pauseHistory?: PauseHistoryEntry[]
+  inFlightSettlements?: InFlightSettlement[]
+  paused?: boolean
+  pausedBy?: string | null
+  pausedAt?: string | null
+  pauseReason?: string | null
+}
+
+export function fetchRailDetail(rail: string): Promise<RailDetail> {
+  return get<RailDetail>(ADMIN_ENDPOINTS.railDetail(rail).path)
+}
+
+/* ------------------------------------------------------------------ A8 */
+
+/**
+ * Dual-control approval record (E22). A privileged action creates a
+ * PENDING approval and returns 202 with this record; it executes only on
+ * approval by a different authenticated user. Approvals expire after
+ * 24 hours (N-03).
+ */
+export type ApprovalRecord = {
+  approvalId: string
+  action: string
+  targetType: string
+  targetId: string
+  makerId?: string
+  approverId?: string | null
+  status: 'PENDING' | 'APPROVED' | 'EXECUTED' | 'REJECTED' | 'EXPIRED'
+  reason?: string
+  createdAt?: string
+  decidedAt?: string | null
+  expiresAt?: string
+}
+
+/**
+ * E25/E26/E27 — pause / resume is a REQUEST in A2. Until the backend
+ * pause enforcement lands (B-15), the UI must show "pause requested —
+ * awaiting backend", never "paused". The call writes an audit record
+ * (contract §2.5) and creates the pending approval (E22).
+ */
+export function requestRailPause(
+  rail: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.railPause(rail).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+}
+
+export function requestRailResume(
+  rail: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.railResume(rail).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+}
+
+export function requestCorridorPause(
+  corridor: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.corridorPause(corridor).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+}
+
+export function requestCorridorResume(
+  corridor: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.corridorResume(corridor).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+}
+
+/* ------------------------------------------------------------------ A9 */
+
+export type BreakSide = {
+  amountMinor?: number | null
+  currency?: string
+  reference?: string
+  /** Any other backend-returned comparison field, rendered generically. */
+  [key: string]: unknown
+}
+
+export type ReconciliationBreak = {
+  breakId: string
+  settlementId?: string
+  railReference?: string
+  batchId?: string
+  varianceMinor?: number | null
+  currency?: string
+  ageDays?: number
+  status: 'open' | 'explained' | 'resolved'
+  railSide?: BreakSide | null
+  ledgerSide?: BreakSide | null
+}
+
+export type BreakFilters = {
+  status?: string
+  rail?: string
+  batchId?: string
+  settlementId?: string
+}
+
+export function fetchBreaks(
+  filters: BreakFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<ReconciliationBreak>> {
+  return getList<ReconciliationBreak>(
+    ADMIN_ENDPOINTS.reconciliationBreaks.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+export type ReconciliationBreakDetail = ReconciliationBreak & {
+  railReportLines?: Array<Record<string, unknown>>
+  ledgerLines?: Array<Record<string, unknown>>
+  auditRecordIds?: string[]
+}
+
+export function fetchBreakDetail(id: string): Promise<ReconciliationBreakDetail> {
+  return get<ReconciliationBreakDetail>(ADMIN_ENDPOINTS.reconciliationBreakDetail(id).path)
+}
+
+/** E30 — resolve a variance (proxy, EXISTS). Writes an audit record. */
+export function resolveBreak(
+  id: string,
+  body: { resolution: string; note?: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<unknown> {
+  return post(ADMIN_ENDPOINTS.varianceResolve(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ----------------------------------------------------------------- A10 */
+
+export type ReconciliationRun = {
+  id: string
+  runId?: string
+  status?: string
+  rail?: string
+  batchId?: string
+  breaksFound?: number
+  breaksResolved?: number
+  startedAt?: string
+  completedAt?: string | null
+}
+
+export type RunFilters = {
+  status?: string
+  rail?: string
+}
+
+export function fetchReconciliationRuns(
+  filters: RunFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<ReconciliationRun>> {
+  return getList<ReconciliationRun>(
+    ADMIN_ENDPOINTS.reconciliationRuns.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+/** E36 — network summary (proxy, EXISTS). Shape CONTRACT. */
+export type ReconNetworkSummary = {
+  openBreaks?: number
+  resolvedBreaks?: number
+  totalRuns?: number
+  lastRunAt?: string | null
+  [key: string]: unknown
+}
+
+export function fetchReconNetworkSummary(): Promise<ReconNetworkSummary> {
+  return get<ReconNetworkSummary>(ADMIN_ENDPOINTS.reconNetworkSummary.path)
+}
+
+/** E33 — start a reconciliation run (proxy, EXISTS). Reads Idempotency-Key. */
+export function startReconciliationRun(
+  body: Record<string, unknown>,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<unknown> {
+  return post(ADMIN_ENDPOINTS.reconRunStart.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/**
+ * E34 — fetch a real rail report and compare it (proxy, EXISTS). The
+ * backend must not accept caller-supplied balances as the comparison
+ * (B-14): this call sends only the rail identifier, never balances.
+ */
+export function fetchRailReport(
+  rail: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<unknown> {
+  return post(
+    ADMIN_ENDPOINTS.railReportFetch.path,
+    { rail },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+}
+
+/* ----------------------------------------------------------------- A11 */
+
+export type TreasuryPosition = {
+  accountId?: string
+  institutionId?: string
+  currency: string
+  availableMinor?: number | null
+  creditLineMinor?: number | null
+  reservedMinor?: number | null
+}
+
+export type TreasuryMovement = {
+  movementId: string
+  type?: string
+  amountMinor?: number | null
+  currency?: string
+  /** A movement with no journal link shows "unlinked — investigate". */
+  journalId?: string | null
+  status?: string
+  createdAt?: string
+  description?: string
+}
+
+export type TreasuryData = {
+  positions?: TreasuryPosition[]
+  creditLines?: Array<{ currency: string; limitMinor?: number | null; usedMinor?: number | null }>
+  exposure?: Record<string, unknown>
+  movements?: TreasuryMovement[]
+  reports?: Array<Record<string, unknown>>
+}
+
+export function fetchTreasury(): Promise<TreasuryData> {
+  return get<TreasuryData>(ADMIN_ENDPOINTS.treasury.path)
+}
+
+/* ----------------------------------------------------------------- A12 */
+
+export type Attestation = {
+  attestationId: string
+  assetId?: string
+  currency?: string
+  ratio?: string | number | null
+  reserveMinor?: number | null
+  liabilityMinor?: number | null
+  verifier?: string
+  status?: string
+  createdAt?: string
+  verifiedAt?: string | null
+}
+
+/** E46 — list attestations (proxy, EXISTS). */
+export function fetchAttestations(): Promise<Attestation[]> {
+  return get<Attestation[]>(ADMIN_ENDPOINTS.reserveAttestations.path)
+}
+
+export type ReserveRatio = {
+  assetId: string
+  ratio?: string | number | null
+  reserveMinor?: number | null
+  liabilityMinor?: number | null
+  currency?: string
+  verifiedAt?: string | null
+}
+
+/** E48 — ratio per asset (proxy, EXISTS). */
+export function fetchReserveRatio(assetId: string): Promise<ReserveRatio> {
+  return get<ReserveRatio>(ADMIN_ENDPOINTS.reserveRatio(assetId).path)
+}
+
+/** E47 — verify reserves (proxy, EXISTS). Confirm-gated in the page. */
+export function verifyReserves(
+  body: Record<string, unknown>,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<unknown> {
+  return post(ADMIN_ENDPOINTS.reserveVerify.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ----------------------------------------------------------------- A13 */
+
+export type FxQuote = {
+  pair?: string
+  fromCurrency?: string
+  toCurrency?: string
+  rate?: string
+  source?: string
+  quotedAt?: string
+  /** Quote TTL 5 minutes by default (FX_QUOTE_TTL). Past expiry = stale. */
+  expiresAt?: string
+}
+
+export function fetchFxQuotes(): Promise<FxQuote[]> {
+  return get<FxQuote[]>(ADMIN_ENDPOINTS.pricingFx.path)
+}
+
+export type FeeSchedule = {
+  scheduleId: string
+  name?: string
+  currency?: string
+  description?: string
+  effectiveFrom?: string
+  effectiveTo?: string | null
+  [key: string]: unknown
+}
+
+/** E51 — fee schedules (proxy, EXISTS, admin only at gateway). Read-only. */
+export function fetchFeeSchedules(): Promise<FeeSchedule[]> {
+  return get<FeeSchedule[]>(ADMIN_ENDPOINTS.feeSchedules.path)
+}
+
+export type RoutingRule = {
+  ruleId: string
+  name?: string
+  corridor?: string
+  rail?: string
+  priority?: number
+  condition?: string
+  action?: string
+  [key: string]: unknown
+}
+
+export function fetchRoutingRules(): Promise<RoutingRule[]> {
+  return get<RoutingRule[]>(ADMIN_ENDPOINTS.pricingRouting.path)
+}
+
+/* ------------------------------------------- A13/A14 change requests */
+
+export type ChangeRequestKind = 'fx' | 'fee' | 'routing' | 'policy' | 'limit'
+
+export type ChangeRequest = {
+  id: string
+  kind: ChangeRequestKind
+  targetId?: string
+  previousValue?: unknown
+  proposedChange: Record<string, unknown>
+  reason: string
+  effectiveDate?: string
+  makerId?: string
+  requesterId?: string
+  approverId?: string | null
+  status: 'pending' | 'approved' | 'rejected' | 'expired'
+  createdAt?: string
+  decidedAt?: string | null
+}
+
+/**
+ * E57 — submit a change request (maker). The live rule is UNCHANGED by
+ * this call (D-09). Admin must never silently edit a live rule from the
+ * browser: `PUT /risk/limits` (E62) and `POST /fees/schedules` (E63) are
+ * never called directly in v1.
+ */
+export function createChangeRequest(
+  body: {
+    kind: ChangeRequestKind
+    targetId: string
+    proposedChange: Record<string, unknown>
+    reason: string
+    effectiveDate?: string
+  },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ChangeRequest> {
+  return post<ChangeRequest>(ADMIN_ENDPOINTS.changeRequests.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+export type ChangeRequestFilters = {
+  kind?: string
+  status?: string
+}
+
+export function fetchChangeRequests(
+  filters: ChangeRequestFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<ChangeRequest>> {
+  return getList<ChangeRequest>(
+    ADMIN_ENDPOINTS.changeRequests.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+export function fetchChangeRequest(id: string): Promise<ChangeRequest> {
+  return get<ChangeRequest>(ADMIN_ENDPOINTS.changeRequestDetail(id).path)
+}
+
+/* ----------------------------------------------------------------- A14 */
+
+export type PolicyLimit = {
+  scope?: string
+  institutionId?: string
+  currency?: string
+  asset?: string
+  corridor?: string
+  maxAmountMinor?: number | null
+  minAmountMinor?: number | null
+  transactionType?: string
+  riskClassification?: string
+}
+
+export type PolicyRule = {
+  policyId?: string
+  ruleId?: string
+  name: string
+  description?: string
+  version?: string
+  effectiveFrom?: string
+  effectiveAt?: string
+  limits?: PolicyLimit[]
+}
+
+export function fetchPolicy(): Promise<PolicyRule[]> {
+  return get<PolicyRule[]>(ADMIN_ENDPOINTS.policy.path)
+}
+
+export type RiskLimit = {
+  limitId?: string
+  institutionId?: string
+  currency?: string
+  maxAmountMinor?: number | null
+  [key: string]: unknown
+}
+
+/** E61 — risk limits (proxy, EXISTS). Read-only in v1. */
+export function fetchRiskLimits(): Promise<RiskLimit[]> {
+  return get<RiskLimit[]>(ADMIN_ENDPOINTS.riskLimits.path)
+}
+
+/* ----------------------------------------------------------------- A15 */
+
+/**
+ * E64 — compliance summary, CORRECTED shape (B-19, W6 `feat/backend-a3-a4`).
+ *
+ * Field names verified against W6's BFF (`compliance.go`): flat counts,
+ * not `{count}` objects. `sanctionsMatches` counts persisted decisions
+ * with reason `"sanctions match"` (risk 100); `kybFailures` counts
+ * decisions with reason `"KYB not completed"` (risk 90) — separate
+ * findings, never one labelled as the other. `openCases` and
+ * `holdsCount` are null: no cases/holds store exists anywhere, so the
+ * page renders "unavailable", never a fake zero. `travelRuleStatus`
+ * counts the persisted Travel Rule records and names the vendors that
+ * actually carried them.
+ */
+export type ComplianceSummary = {
+  institutionId?: string
+  /** Flat count of persisted screening decisions. */
+  screeningVolume?: number
+  /** Flat count of decisions with reason "sanctions match". */
+  sanctionsMatches?: number
+  /** Flat count of decisions with reason "KYB not completed". */
+  kybFailures?: number
+  sanctionsListEntries?: number | null
+  amlAlertsOpen?: number | null
+  /** No cases store exists — E64 returns null. */
+  openCases?: number | null
+  /** No holds store exists — E64 returns null. */
+  holdsCount?: number | null
+  travelRuleStatus?: {
+    records?: number
+    vendors?: string[]
+    latestAt?: string | null
+  } | null
+}
+
+export function fetchComplianceSummary(institutionId: string): Promise<ComplianceSummary> {
+  return get<ComplianceSummary>(
+    `${ADMIN_ENDPOINTS.complianceSummary.path}?institutionId=${encodeURIComponent(institutionId)}`,
+  )
+}
+
+export type ComplianceHold = {
+  holdId: string
+  paymentId?: string
+  settlementId?: string
+  reason?: string
+  ageDays?: number
+  caseId?: string
+  status?: string
+  createdAt?: string
+}
+
+export function fetchComplianceHolds(
+  pageParams: PageParams = {},
+): Promise<ListPage<ComplianceHold>> {
+  return getList<ComplianceHold>(
+    ADMIN_ENDPOINTS.complianceHolds.path,
+    buildListQuery(pageParams, {}),
+  )
+}
+
+/**
+ * E66 — one persisted screening decision, CORRECTED shape (B-19, W6).
+ *
+ * Field names verified against W6's compliance-engine
+ * `ComplianceDecision` (`store.go`): E66 passes the stored decision
+ * through unchanged. `reason` is the B-19 vocabulary: `"sanctions
+ * match"` (riskScore 100) when a sanctions hit exists, `"KYB not
+ * completed"` (riskScore 90) only when there is no sanctions match and
+ * the dataset is usable; a fail-closed unusable sanctions dataset also
+ * takes precedence over KYB. There is NO separate KYB field on the
+ * decision — the KYB outcome is the reason itself, reported separately
+ * from any sanctions match. `sanctionsListStatus` is "empty" |
+ * "vendor-live" | "local"; `sanctionsWarning` flags an empty local
+ * list (never silent); `vendor` names the vendor that screened the
+ * name, "" when none did.
+ */
+export type ScreeningResult = {
+  id: string
+  institutionId?: string
+  approved?: boolean
+  /** 100 = sanctions match, 90 = KYB failure ("KYB not completed"). */
+  riskScore?: number
+  /** B-19 corrected vocabulary: "sanctions match" | "KYB not completed" | … */
+  reason?: string
+  counterparty?: string
+  amount?: number
+  createdAt?: string
+  sanctionsListStatus?: string
+  sanctionsWarning?: string
+  vendor?: string
+}
+
+export function fetchScreeningResults(
+  pageParams: PageParams = {},
+  institutionId?: string,
+): Promise<ListPage<ScreeningResult>> {
+  return getList<ScreeningResult>(
+    ADMIN_ENDPOINTS.complianceScreening.path,
+    buildListQuery(pageParams, { institutionId }),
+  )
+}
+
+/**
+ * E67 — one persisted Travel Rule exchange (B-22, W6). Field names
+ * verified against W6's compliance-engine `TravelRuleRecord`
+ * (`store.go`): E67 passes the stored record through unchanged.
+ * `vendor` is the vendor that actually carried the exchange — never
+ * an assumed Notabene/TRISA. There is no paymentId/corridor/sentAt
+ * on the record: the exchange is identified by `exchangeId`, the
+ * parties by originator/beneficiary (+VASPs), and the time by
+ * `createdAt`.
+ */
+export type TravelRuleRecord = {
+  id: string
+  institutionId?: string
+  exchangeId?: string
+  originator?: string
+  beneficiary?: string
+  originatingVasp?: string
+  beneficiaryVasp?: string
+  asset?: string
+  amount?: string
+  /** The vendor actually used — never assume Notabene/TRISA (RX-002). */
+  vendor?: string
+  protocol?: string
+  status: 'sent' | 'pending' | 'failed' | string
+  createdAt?: string
+}
+
+export function fetchTravelRuleRecords(
+  pageParams: PageParams = {},
+  institutionId?: string,
+): Promise<ListPage<TravelRuleRecord>> {
+  return getList<TravelRuleRecord>(
+    ADMIN_ENDPOINTS.complianceTravelRule.path,
+    buildListQuery(pageParams, { institutionId }),
+  )
+}
+
+/**
+ * E68 — sanctions dataset status (B-22, W6). Field names verified
+ * against W6's compliance-engine `sanctionsStatus`: the watchlist
+ * version/date IS the last sync time (`lastSyncAt`) — no separate
+ * version number exists. `listStatus` is "empty" | "vendor-live" |
+ * "local", the same vocabulary as the per-decision
+ * `sanctionsListStatus`.
+ */
+export type WatchlistInfo = {
+  vendor?: string
+  vendorOnboarded?: boolean
+  lastSyncStatus?: string
+  lastSyncAt?: string | null
+  lastCheckedAt?: string | null
+  localCount?: number
+  listStatus?: string
+}
+
+export function fetchWatchlist(): Promise<WatchlistInfo> {
+  return get<WatchlistInfo>(ADMIN_ENDPOINTS.complianceWatchlist.path)
+}
+
+/* ----------------------------------------------------------------- A16 */
+
+export type InstitutionSummary = {
+  id: string
+  institutionId?: string
+  name?: string
+  status?: string
+  kybStatus?: string
+  kybExpiresAt?: string | null
+}
+
+/** E72 — list institutions (proxy, EXISTS, admin only at gateway). */
+export function fetchInstitutions(): Promise<InstitutionSummary[]> {
+  return get<InstitutionSummary[]>(ADMIN_ENDPOINTS.institutions.path)
+}
+
+export type InstitutionDetail = InstitutionSummary & {
+  rails?: string[]
+  corridors?: string[]
+  contact?: string
+  onboardingStatus?: string
+  certificationStatus?: string
+  [key: string]: unknown
+}
+
+/** E76 — institution detail + KYB status/expiry + enabled rails/corridors. */
+export function fetchInstitutionDetail(id: string): Promise<InstitutionDetail> {
+  return get<InstitutionDetail>(ADMIN_ENDPOINTS.institutionDetail(id).path)
+}
+
+export type OnboardingRecord = {
+  onboardingId: string
+  institutionId?: string
+  status?: string
+  stage?: string
+  createdAt?: string
+  updatedAt?: string
+}
+
+/** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
+export function fetchOnboarding(): Promise<OnboardingRecord[]> {
+  return get<OnboardingRecord[]>(ADMIN_ENDPOINTS.onboardingList.path)
+}
+
+/**
+ * E75 — approve/suspend (proxy, EXISTS). Confirm-gated in the page.
+ * Suspend is dual control in Phase A4 (B-23); in A3 this status change
+ * writes an audit record, and the page says so plainly.
+ */
+export function updateInstitutionStatus(
+  id: string,
+  body: { status: string; reason?: string },
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<InstitutionSummary> {
+  return patch<InstitutionSummary>(ADMIN_ENDPOINTS.institutionStatus(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
+}
+
+/* ----------------------------------------------------------------- A25 */
+
+export type IntegrationStatus =
+  | 'planned'
+  | 'under-development'
+  | 'configured'
+  | 'connected'
+  | 'verified'
+  | 'active'
+  | 'suspended'
+  | 'deprecated'
+
+export type AdapterCapabilities = {
+  retry?: boolean | string
+  idempotency?: boolean | string
+  cancellation?: boolean | string
+  reversal?: boolean | string
+  statusLookup?: boolean | string
+  confirmationRequirements?: string
+  finalityModel?: string
+  settlementStatusMapping?: string
+  failureHandling?: string
+  reconciliationRequirements?: string
+  [key: string]: unknown
+}
+
+export type Integration = {
+  integrationId: string
+  category?: string
+  networkOrRail?: string
+  type?: string
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  supportedJurisdictions?: string[]
+  supportedCorridors?: string[]
+  adapterId?: string
+  health?: RailHealth
+  capabilities?: AdapterCapabilities
+  complianceRequirements?: string[]
+  /** Planned is shown as planned, never as live. */
+  activationStatus: IntegrationStatus
+  environment?: 'sandbox' | 'production' | string
+  version?: string
+}
+
+export type IntegrationFilters = {
+  category?: string
+  status?: string
+  environment?: string
+  jurisdiction?: string
+  corridorId?: string
+}
+
+export function fetchIntegrations(
+  filters: IntegrationFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<Integration>> {
+  return getList<Integration>(
+    ADMIN_ENDPOINTS.integrations.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+export type IntegrationDetail = Integration & {
+  activationHistory?: Array<Record<string, unknown>>
+  linkedCorridors?: string[]
+  linkedInstitutions?: string[]
+  healthHistory?: Array<Record<string, unknown>>
+}
+
+export function fetchIntegrationDetail(id: string): Promise<IntegrationDetail> {
+  return get<IntegrationDetail>(ADMIN_ENDPOINTS.integrationDetail(id).path)
+}
+
+export type IntegrationHealth = {
+  integrationId: string
+  getStatus?: GetStatusKind
+  lastPollAt?: string | null
+  credential?: { present: true } | { present: false; missingCredentialName: string }
+  goLiveGate?: GoLiveGate
+  gateBlockingReason?: string | null
+}
+
+export function fetchIntegrationHealth(id: string): Promise<IntegrationHealth> {
+  return get<IntegrationHealth>(ADMIN_ENDPOINTS.integrationHealth(id).path)
+}
+
+export function fetchIntegrationCapabilities(id: string): Promise<AdapterCapabilities> {
+  return get<AdapterCapabilities>(ADMIN_ENDPOINTS.integrationCapabilities(id).path)
+}
+
+export type NetworkSummary = {
+  countsByCategory?: Record<string, number>
+  countsByStatus?: Record<string, number>
+  corridors?: number
+  institutions?: number
+  jurisdictions?: string[] | number
+  currencies?: string[] | number
+  assets?: string[] | number
+}
+
+export function fetchNetworkSummary(): Promise<NetworkSummary> {
+  return get<NetworkSummary>(ADMIN_ENDPOINTS.networkSummary.path)
+}
+
+/* ----------------------------------------------------------------- A26 */
+
+export type Corridor = {
+  corridorId: string
+  originJurisdiction?: string
+  destinationJurisdiction?: string
+  participatingInstitutions?: string[]
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  sourceRails?: string[]
+  destinationRails?: string[]
+  settlementMethods?: string[]
+  fxRequirements?: string
+  liquidityProviders?: string[]
+  complianceRequirements?: string[]
+  travelRuleRequirements?: string
+  settlementLimits?: Record<string, unknown>
+  operatingHours?: string
+  finalityWindow?: string
+  activationStatus: 'planned' | 'active' | 'suspended' | 'deprecated'
+}
+
+export type CorridorFilters = {
+  originJurisdiction?: string
+  destinationJurisdiction?: string
+  status?: string
+  railId?: string
+  institutionId?: string
+}
+
+export function fetchCorridors(
+  filters: CorridorFilters,
+  pageParams: PageParams = {},
+): Promise<ListPage<Corridor>> {
+  return getList<Corridor>(
+    ADMIN_ENDPOINTS.corridors.path,
+    buildListQuery(pageParams, filters),
+  )
+}
+
+export type CorridorDetail = Corridor & {
+  activationHistory?: Array<Record<string, unknown>>
+  linkedSettlementsCount?: number
+}
+
+export function fetchCorridorDetail(id: string): Promise<CorridorDetail> {
+  return get<CorridorDetail>(ADMIN_ENDPOINTS.corridorDetail(id).path)
+}
+
+export type CorridorRailMapping = {
+  rail: string
+  activationStatus?: string
+  health?: RailHealth
+  corridorsServed?: string[]
+}
+
+export function fetchCorridorRails(id: string): Promise<CorridorRailMapping[]> {
+  return get<CorridorRailMapping[]>(ADMIN_ENDPOINTS.corridorRails(id).path)
+}
