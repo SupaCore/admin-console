@@ -1,4 +1,4 @@
-***REMOVED*** Claude — Admin Console
+# Claude — Admin Console
 
 Before writing UI code:
 
