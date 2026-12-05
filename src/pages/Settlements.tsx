@@ -129,11 +129,19 @@ export default function Settlements() {
   const [initState, setInitState] = useState<DataState | null>(null)
   const [initResult, setInitResult] = useState<string | null>(null)
 
-  const submitInitiate = () => {
+  // Shared by the Review step and the Confirm submit: the institution
+  // field used to accept any non-empty string, so an operator could type
+  // the institution NAME ("harness") and only learn server-side that the
+  // backend needs the institution UUID (walkthrough Step 10). The UUID
+  // check runs here, before anything is sent — and before the confirm
+  // panel opens, so the error surfaces at Review, not only at Confirm.
+  const validateInitiate = (): string | null => {
     const amountMinor = Number(initForm.amountMinor)
     if (!initForm.institutionId || !Number.isInteger(amountMinor) || amountMinor <= 0 || !initForm.currency) {
-      setInitState({ status: 'error', message: 'Institution, a positive whole minor-unit amount, and a currency are required.' })
-      return
+      return 'Institution, a positive whole minor-unit amount, and a currency are required.'
+    }
+    if (!isUuid(initForm.institutionId)) {
+      return 'Institution ID must be a valid UUID — an institution name such as "harness" is not an institution ID. Copy the UUID from the Institutions page.'
     }
     // The engine does not default accounts: an account-less request is
     // accepted, stored with empty account IDs, and fails later at
@@ -141,7 +149,26 @@ export default function Settlements() {
     // GAP-1 re-record, settlement 3ebc7f73. Both accounts are required
     // here, as UUIDs, before anything is sent.
     if (!isUuid(initForm.fromAccountId) || !isUuid(initForm.toAccountId)) {
-      setInitState({ status: 'error', message: 'From Account ID and To Account ID are required and must be valid UUIDs.' })
+      return 'From Account ID and To Account ID are required and must be valid UUIDs.'
+    }
+    return null
+  }
+
+  const reviewInitiate = () => {
+    const error = validateInitiate()
+    if (error) {
+      setInitState({ status: 'error', message: error })
+      return
+    }
+    setInitState(null)
+    setInitConfirm(true)
+  }
+
+  const submitInitiate = () => {
+    const amountMinor = Number(initForm.amountMinor)
+    const error = validateInitiate()
+    if (error) {
+      setInitState({ status: 'error', message: error })
       return
     }
     setInitState({ status: 'loading' })
@@ -201,7 +228,7 @@ export default function Settlements() {
               </Alert.Content>
             </Alert>
             <div className="grid gap-3 md:grid-cols-2">
-              <FilterField label="Institution ID" value={initForm.institutionId} onChange={(v) => setInitForm({ ...initForm, institutionId: v })} placeholder="inst_…" />
+              <FilterField label="Institution ID" value={initForm.institutionId} onChange={(v) => setInitForm({ ...initForm, institutionId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
               <FilterField label="Amount (minor units, whole number)" value={initForm.amountMinor} onChange={(v) => setInitForm({ ...initForm, amountMinor: v })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
               <FilterField label="Currency" value={initForm.currency} onChange={(v) => setInitForm({ ...initForm, currency: v })} />
               <FilterField label="Asset class" value={initForm.assetClass} onChange={(v) => setInitForm({ ...initForm, assetClass: v })} />
@@ -228,7 +255,7 @@ export default function Settlements() {
               </div>
             ) : (
               <div>
-                <Button variant="primary" size="sm" onPress={() => setInitConfirm(true)}>Review &amp; confirm</Button>
+                <Button variant="primary" size="sm" onPress={reviewInitiate}>Review &amp; confirm</Button>
               </div>
             )}
             {initState ? <DataStateView state={initState} /> : null}
