@@ -10,11 +10,21 @@
   --accent: #6b2bff;
   --accent-deep: #4f15d4;
   --accent-fg: #ffffff;
+  /* Text uses of the brand colour. Same as --accent in light mode; a
+     lighter violet in dark mode, where #6b2bff on black is 3.41:1 (F1). */
+  --accent-text: #6b2bff;
   --danger: #d70015;
-  --success: #248a3d;
+  --success: #1f7a33;
+  --success-foreground: #fdfdfd;
   --warning: #b25000;
+  --warning-foreground: #fdfdfd;
   --info: #0071e3;
-  --overlay: rgba(0, 0, 0, 0.4);
+  /* Scrim (mobile-nav backdrop, modal backdrops). Renamed from --overlay:
+     --overlay is HeroUI's floating-surface token (popover/menu/tooltip) and
+     must keep HeroUI's solid values — see below. */
+  --scrim: rgba(0, 0, 0, 0.4);
+  /* Focus ring. Light: brand purple. Dark: overridden below (F6). */
+  --focus: #6b2bff;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
   --radius-control: 0.75rem;
   --radius-panel: 1rem;
@@ -33,11 +43,16 @@
   --accent: #6b2bff;
   --accent-deep: #8b5cff;
   --accent-fg: #ffffff;
-  --danger: #ff453a;
+  --accent-text: #8b5cff;
+  /* #de3024 is the darkest red that still keeps snow text ≥ 4.5 on it
+     (4.53) while keeping red text on black ≥ 4.5 (4.55) — F5. Thin
+     margins; pinned by src/styles/tokens.test.ts. */
+  --danger: #de3024;
   --success: #30d158;
   --warning: #ff9f0a;
   --info: #0a84ff;
-  --overlay: rgba(0, 0, 0, 0.65);
+  --scrim: rgba(0, 0, 0, 0.65);
+  --focus: #8b5cff;
   --shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
 
@@ -53,10 +68,13 @@
   --color-accent: var(--accent);
   --color-accent-deep: var(--accent-deep);
   --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
   --color-danger: var(--danger);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+  --color-scrim: var(--scrim);
+  --color-focus: var(--focus);
   --radius-control: var(--radius-control);
   --radius-panel: var(--radius-panel);
 }

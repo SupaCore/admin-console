@@ -185,7 +185,7 @@ export default function Ledger() {
             />
           )}
           <p className="mt-4 text-sm text-fg-muted">
-            <Link className="text-accent underline" to="/ledger/corrections">
+            <Link className="text-accent-text underline" to="/ledger/corrections">
               Corrections &amp; reversals
             </Link>{' '}
             — journals are immutable; a wrong journal is fixed by a controlled correction request, never by editing.

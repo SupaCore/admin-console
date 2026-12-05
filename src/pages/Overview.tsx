@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert, Card } from '@heroui/react'
 import { DataStateView, Money, PageHeader, stateForError, type DataState } from '../components/ui'
+import { BarChart, type ChartTone } from '../components/charts/BarChart'
+import { formatMinor } from '../lib/money'
 import { fetchOverview, fetchOverviewFallback, isApiError, type OverviewData } from '../api'
 import { portalApp } from '../config/app'
 
@@ -21,6 +23,16 @@ import { portalApp } from '../config/app'
  * honest unavailable state, not fabricated figures.
  */
 const SETTLEMENT_STATUSES = ['pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
+
+/** Decorative bar-fill tones per settlement status — meaning is in the text labels, never the colour. */
+const SETTLEMENT_STATUS_TONES: Record<string, ChartTone> = {
+  pending: 'warning',
+  accepted: 'info',
+  confirmed: 'success',
+  failed: 'danger',
+  reversed: 'warning',
+  cancelled: 'muted',
+}
 
 function StatCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -127,6 +139,19 @@ export default function Overview() {
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <StatCard title="Settlements by status">
           {byStatus ? (
+            <>
+              <BarChart
+                title="Settlements by status chart"
+                bars={SETTLEMENT_STATUSES.filter((status) => byStatus[status] !== undefined).map(
+                  (status) => ({
+                    label: status,
+                    value: byStatus[status] as number,
+                    valueText: String(byStatus[status]),
+                    href: `/settlements?status=${status}`,
+                    tone: SETTLEMENT_STATUS_TONES[status],
+                  }),
+                )}
+              />
             <ul className="flex flex-col gap-1 text-sm">
               {SETTLEMENT_STATUSES.map((status) => (
                 <li key={status} className="flex justify-between gap-2">
@@ -134,13 +159,14 @@ export default function Overview() {
                   {byStatus[status] === undefined ? (
                     <Unavailable />
                   ) : (
-                    <Link className="font-mono text-accent underline" to={`/settlements?status=${status}`}>
+                    <Link className="font-mono text-accent-text underline" to={`/settlements?status=${status}`}>
                       {byStatus[status]}
                     </Link>
                   )}
                 </li>
               ))}
             </ul>
+            </>
           ) : (
             <Unavailable />
           )}
@@ -151,16 +177,27 @@ export default function Overview() {
             valueByRail.length === 0 ? (
               <p className="text-sm text-fg-muted">No settlement value reported by rail.</p>
             ) : (
+              <>
+              <BarChart
+                title="Value by rail chart"
+                bars={valueByRail.map((row) => ({
+                  label: row.rail,
+                  value: row.amountMinor,
+                  valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                  href: `/settlements?rail=${encodeURIComponent(row.rail)}`,
+                }))}
+              />
               <ul className="flex flex-col gap-1 text-sm">
                 {valueByRail.map((row) => (
                   <li key={`${row.rail}-${row.currency}`} className="flex justify-between gap-2">
-                    <Link className="text-accent underline" to={`/settlements?rail=${encodeURIComponent(row.rail)}`}>
+                    <Link className="text-accent-text underline" to={`/settlements?rail=${encodeURIComponent(row.rail)}`}>
                       {row.rail}
                     </Link>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
                   </li>
                 ))}
               </ul>
+              </>
             )
           ) : (
             <Unavailable />
@@ -172,11 +209,21 @@ export default function Overview() {
             valueByCorridor.length === 0 ? (
               <p className="text-sm text-fg-muted">No settlement value reported by corridor.</p>
             ) : (
+              <>
+              <BarChart
+                title="Value by corridor chart"
+                bars={valueByCorridor.map((row) => ({
+                  label: row.corridor,
+                  value: row.amountMinor,
+                  valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                  href: `/settlements?corridor=${encodeURIComponent(row.corridor)}`,
+                }))}
+              />
               <ul className="flex flex-col gap-1 text-sm">
                 {valueByCorridor.map((row) => (
                   <li key={`${row.corridor}-${row.currency}`} className="flex justify-between gap-2">
                     <Link
-                      className="text-accent underline"
+                      className="text-accent-text underline"
                       to={`/settlements?corridor=${encodeURIComponent(row.corridor)}`}
                     >
                       {row.corridor}
@@ -185,6 +232,7 @@ export default function Overview() {
                   </li>
                 ))}
               </ul>
+              </>
             )
           ) : (
             <Unavailable />
@@ -194,7 +242,7 @@ export default function Overview() {
         <StatCard title="Open reconciliation breaks">
           {openBreaks ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/reconciliation">
+              <Link className="font-mono text-accent-text underline" to="/reconciliation">
                 {openBreaks.count}
               </Link>{' '}
               <span className="text-fg-muted">
@@ -210,7 +258,7 @@ export default function Overview() {
         <StatCard title="Failed / fail-closed events">
           {failedEvents ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/settlements?status=failed">
+              <Link className="font-mono text-accent-text underline" to="/settlements?status=failed">
                 {failedEvents.count}
               </Link>{' '}
               <span className="text-fg-muted">failed events</span>
@@ -223,7 +271,7 @@ export default function Overview() {
         <StatCard title="Rail health">
           {railHealth ? (
             <p className="text-sm">
-              <Link className="font-mono text-accent underline" to="/rails">
+              <Link className="font-mono text-accent-text underline" to="/rails">
                 {railHealth.up} up · {railHealth.down} down · {railHealth.unknown} unknown
               </Link>{' '}
               <span className="text-fg-muted">— count only until Phase A2.</span>

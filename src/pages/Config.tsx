@@ -1,0 +1,311 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import {
+  DataStateView,
+  PageHeader,
+  stateForError,
+  type DataState,
+} from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
+import {
+  fetchPauseState,
+  newIdempotencyKey,
+  requestKillSwitch,
+  requestKillSwitchRelease,
+  type PauseState,
+} from '../api'
+import { formatLagosTime } from '../lib/money'
+
+/**
+ * A22 Configuration & kill-switch (`/config`) — Phase A4.
+ *
+ * What can be paused/killed, who can do it, what it affects, pause history.
+ * The kill-switch itself is a backend control, not a frontend flag: while
+ * the global pause is ACTIVE the gateway rejects `POST /api/v1/settlements`
+ * and `POST /api/v1/settlements/securities` with 503 before any proxying.
+ * A frontend kill-switch that does not stop the backend is a false sense
+ * of safety — this page only requests the backend control, and shows the
+ * backend's own state.
+ *
+ * E104 kill-switch: founder/CTO only, dual control (202). Emergency
+ * suspension (`emergency: true`) is break-glass, 1-hour maximum, incident
+ * reference required, and records `inFlightSuspension: "not-enforced"` —
+ * no engine mechanism stops in-flight processing today; stopping in-flight
+ * work needs settlement-engine support (trailing). Break-glass cannot
+ * bypass ledger invariants. The founder/CTO-only identity restriction is
+ * trailing (no token claim names the founder or CTO today; the BFF enforces
+ * admin role + dual control + audit).
+ *
+ * Blast radius (CONTRACT E104): stops new settlement initiations on all
+ * rails/corridors; does NOT stop in-flight settlements (listed, not hidden),
+ * ledger reads, reconciliation runs, webhook deliveries, audit writes.
+ * E105 release is itself dual-controlled and audited; a release while the
+ * pause is not active is a 409.
+ */
+export default function Config() {
+  const [state, setState] = useState<DataState>({ status: 'loading' })
+  const [data, setData] = useState<PauseState | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+
+  const load = useCallback(() => {
+    const started = Date.now()
+    setState({ status: 'loading' })
+    fetchPauseState()
+      .then((result) => {
+        setData(result)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setState({ status: 'empty', title: '', description: '' })
+      })
+      .catch((error: unknown) => {
+        setState(stateForError(error))
+      })
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  // Kill-switch request (E104).
+  const [ksReason, setKsReason] = useState('')
+  const [ksIncidentId, setKsIncidentId] = useState('')
+  const [ksEmergency, setKsEmergency] = useState(false)
+  const [ksKey] = useState(() => newIdempotencyKey())
+  const [ksState, setKsState] = useState<DataState | null>(null)
+  const [ksResult, setKsResult] = useState<string | null>(null)
+
+  const submitKillSwitch = () => {
+    if (!ksReason.trim()) {
+      setKsState({ status: 'error', message: 'A reason is required.' })
+      return
+    }
+    if (ksEmergency && !ksIncidentId.trim()) {
+      setKsState({ status: 'error', message: 'Emergency suspension requires an incident reference.' })
+      return
+    }
+    setKsState({ status: 'loading' })
+    requestKillSwitch(
+      {
+        reason: ksReason.trim(),
+        incidentId: ksIncidentId.trim() || undefined,
+        emergency: ksEmergency || undefined,
+      },
+      { idempotencyKey: ksKey },
+    )
+      .then((created) => {
+        setKsResult(
+          `Kill-switch request created (approval ${created.approvalId}). Status: ${created.status} — a different person (founder/CTO) must approve it in the approvals queue before anything is paused. ${
+            ksEmergency ? 'Emergency: 1-hour maximum expiry; in-flight suspension is NOT enforced (no engine mechanism stops in-flight processing today).' : ''
+          }`,
+        )
+        setKsState(null)
+        setKsReason('')
+        setKsIncidentId('')
+        setKsEmergency(false)
+      })
+      .catch((error: unknown) => {
+        setKsState(stateForError(error))
+      })
+  }
+
+  // Kill-switch release (E105).
+  const [relReason, setRelReason] = useState('')
+  const [relKey] = useState(() => newIdempotencyKey())
+  const [relState, setRelState] = useState<DataState | null>(null)
+  const [relResult, setRelResult] = useState<string | null>(null)
+
+  const submitRelease = () => {
+    if (!relReason.trim()) {
+      setRelState({ status: 'error', message: 'A reason is required.' })
+      return
+    }
+    setRelState({ status: 'loading' })
+    requestKillSwitchRelease({ reason: relReason.trim() }, { idempotencyKey: relKey })
+      .then((created) => {
+        setRelResult(
+          `Kill-switch release requested (approval ${created.approvalId}). Status: ${created.status} — release is itself dual-controlled; a different person must approve it. A release while the pause is not active is a 409.`,
+        )
+        setRelState(null)
+        setRelReason('')
+      })
+      .catch((error: unknown) => {
+        setRelState(stateForError(error))
+      })
+  }
+
+  const pause = data?.globalPause
+  const history = data?.history ?? []
+
+  return (
+    <>
+      <PageHeader
+        title="Configuration & kill-switch"
+        description="What can be paused/killed, who can do it, what it affects, pause history. The kill-switch is a backend control, not a frontend flag."
+      />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
+
+      {state.status === 'loading' || data === null ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : (
+        <>
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header>
+              <Card.Title>Global pause state (E103)</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-2 text-sm">
+              <p>
+                Global pause: <strong>{pause?.active ? 'ACTIVE' : 'not active'}</strong>
+                {pause?.active ? ` — reason: ${pause.reason ?? 'unavailable'}` : ''}
+              </p>
+              {pause?.active ? (
+                <>
+                  <p>
+                    Activated {formatLagosTime(pause.activatedAt) ?? '—'} by {pause.makerId ?? '—'},
+                    approved by {pause.approverId ?? '—'} (approval{' '}
+                    <span className="font-mono">{pause.approvalId ?? '—'}</span>).
+                  </p>
+                  {pause.emergency ? (
+                    <p>
+                      Emergency (break-glass): expires{' '}
+                      {formatLagosTime(pause.emergencyExpiresAt) ?? '—'} (1-hour maximum).
+                      In-flight suspension: <strong>{pause.inFlightSuspension ?? 'unavailable'}</strong>
+                      {pause.inFlightSuspensionNote ? ` — ${pause.inFlightSuspensionNote}` : ''}.
+                    </p>
+                  ) : null}
+                </>
+              ) : null}
+              <p>
+                Who can act: {(data.whoCanAct ?? []).join(', ') || 'unavailable — founder/CTO only, dual control'}.
+              </p>
+              <p>
+                <strong>Blast radius — stops:</strong>{' '}
+                {(data.blastRadius?.stops ?? ['New settlement initiations on all rails/corridors']).join('; ')}
+              </p>
+              <p>
+                <strong>Blast radius — does NOT stop:</strong>{' '}
+                {(data.blastRadius?.doesNotStop ?? [
+                  'In-flight settlements (listed, not hidden)',
+                  'Ledger reads',
+                  'Reconciliation runs',
+                  'Webhook deliveries',
+                  'Audit writes',
+                ]).join('; ')}
+              </p>
+            </Card.Content>
+          </Card>
+
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header>
+              <Card.Title>Request kill-switch (E104 — founder/CTO only, dual control)</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <Alert>
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>This only requests the backend control</Alert.Title>
+                  <Alert.Description>
+                    Nothing is paused by this form. It creates a pending approval (E22, action{' '}
+                    <span className="font-mono">kill-switch</span>
+                    {ksEmergency ? ' / emergency-suspension' : ''}); a different person must approve
+                    it in the approvals queue. While ACTIVE the gateway rejects new settlement
+                    initiations with 503. One Idempotency-Key is generated for this action ({ksKey}).
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Reason (required)
+                <Input aria-label="Kill-switch reason" value={ksReason} onChange={(e) => setKsReason(e.target.value)} placeholder="Why pause all initiations?" />
+              </label>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Incident reference (required for emergency)
+                <Input aria-label="Incident reference" value={ksIncidentId} onChange={(e) => setKsIncidentId(e.target.value)} placeholder="incident id" />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  aria-label="Emergency suspension (break-glass, 1-hour maximum)"
+                  checked={ksEmergency}
+                  onChange={(e) => setKsEmergency(e.target.checked)}
+                />
+                Emergency suspension (break-glass, 1-hour maximum)
+              </label>
+              <div>
+                <Button variant="primary" size="sm" onPress={submitKillSwitch}>
+                  Request kill-switch
+                </Button>
+              </div>
+              {ksState ? <DataStateView state={ksState} /> : null}
+              {ksResult ? <p className="text-sm text-fg">{ksResult}</p> : null}
+            </Card.Content>
+          </Card>
+
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header>
+              <Card.Title>Release kill-switch (E105 — founder/CTO only, dual control)</Card.Title>
+            </Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Reason (required)
+                <Input aria-label="Kill-switch release reason" value={relReason} onChange={(e) => setRelReason(e.target.value)} placeholder="Why release the pause?" />
+              </label>
+              <div>
+                <Button variant="primary" size="sm" onPress={submitRelease}>
+                  Request release
+                </Button>
+              </div>
+              {relState ? <DataStateView state={relState} /> : null}
+              {relResult ? <p className="text-sm text-fg">{relResult}</p> : null}
+              <p className="text-sm text-fg-muted">
+                Release is itself dual-controlled and audited. Approvals are decided in the{' '}
+                <Link className="text-accent underline" to="/approvals">
+                  approvals queue
+                </Link>
+                .
+              </p>
+            </Card.Content>
+          </Card>
+
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header>
+              <Card.Title>Pause history</Card.Title>
+            </Card.Header>
+            <Card.Content>
+              {history.length === 0 ? (
+                <p className="text-sm text-fg-muted">No pause history returned.</p>
+              ) : (
+                <Table aria-label="Pause history">
+                  <Table.Content>
+                  <Table.Header>
+                    <Table.Column isRowHeader>Action</Table.Column>
+                    <Table.Column>Actor</Table.Column>
+                    <Table.Column>Reason</Table.Column>
+                    <Table.Column>Approval</Table.Column>
+                    <Table.Column>When</Table.Column>
+                  </Table.Header>
+                  <Table.Body>
+                    {history.map((row, index) => (
+                      <Table.Row key={`${row.action}-${row.at ?? index}`}>
+                        <Table.Cell>
+                          <span className="font-mono">{row.action}</span>
+                        </Table.Cell>
+                        <Table.Cell>{row.actorId ?? '—'}</Table.Cell>
+                        <Table.Cell>{row.reason ?? '—'}</Table.Cell>
+                        <Table.Cell>
+                          <span className="font-mono">{row.approvalId ?? '—'}</span>
+                        </Table.Cell>
+                        <Table.Cell>{formatLagosTime(row.at) ?? '—'}</Table.Cell>
+                      </Table.Row>
+                    ))}
+                  </Table.Body>
+                  </Table.Content>
+                </Table>
+              )}
+            </Card.Content>
+          </Card>
+        </>
+      )}
+    </>
+  )
+}

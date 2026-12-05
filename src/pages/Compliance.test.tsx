@@ -1,0 +1,175 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { configure, screen, waitFor } from '@testing-library/react'
+
+// Slow shared-CPU runner: the default 1s waitFor flakes on first paint
+// (vitest.config already gives interaction tests a 15s testTimeout).
+configure({ asyncUtilTimeout: 10000 })
+import Compliance from './Compliance'
+import {
+  errorResponse,
+  installFetchMock,
+  jsonResponse,
+  renderWithRouter,
+} from '../test-helpers'
+
+const PAGE = { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 }
+
+// E64 summary, real W6 shape: flat counts; openCases/holdsCount null
+// (no cases/holds store exists); travelRuleStatus counts persisted
+// records and names the vendors that actually carried them.
+const SUMMARY = {
+  institutionId: 'inst_b',
+  screeningVolume: 1200,
+  sanctionsMatches: 2,
+  kybFailures: 5,
+  sanctionsListEntries: 41,
+  amlAlertsOpen: 3,
+  openCases: null,
+  holdsCount: null,
+  travelRuleStatus: { records: 44, vendors: ['notabene', 'trisa'], latestAt: '2026-12-04T08:30:00Z' },
+}
+
+// E68 watchlist, real W6 shape: version/date IS the last sync time.
+const WATCHLIST = {
+  vendor: '',
+  vendorOnboarded: false,
+  lastSyncStatus: 'ok',
+  lastSyncAt: '2026-12-01T00:00:00Z',
+  lastCheckedAt: '2026-12-01T00:00:00Z',
+  localCount: 41,
+  listStatus: 'local',
+}
+
+const HOLDS = [
+  { holdId: 'hold_1', settlementId: 'st_9', reason: 'sanctions review', ageDays: 2, caseId: 'case_4', status: 'open', createdAt: '2026-12-02T10:00:00Z' },
+]
+
+// E66 screening, real W6 shape: persisted ComplianceDecision.
+// scr_1 is a sanctions match (reason + risk 100); scr_2 is a KYB
+// failure (reason "KYB not completed", risk 90) — separate findings.
+const SCREENING = [
+  { id: 'scr_1', institutionId: 'inst_b', approved: false, riskScore: 100, reason: 'sanctions match', counterparty: 'Acme Ltd', amount: 500000, createdAt: '2026-12-04T08:00:00Z', sanctionsListStatus: 'vendor-live', sanctionsWarning: '', vendor: 'lseg' },
+  { id: 'scr_2', institutionId: 'inst_c', approved: false, riskScore: 90, reason: 'KYB not completed', counterparty: 'Beta Inc', amount: 250000, createdAt: '2026-12-04T07:00:00Z', sanctionsListStatus: 'local', sanctionsWarning: '', vendor: '' },
+]
+
+// E67 Travel Rule, real W6 shape: persisted engine record — exchange,
+// parties, vendor actually used, protocol, status, createdAt.
+const TRAVEL_RULE = [
+  { id: 'tr_1', institutionId: 'inst_b', exchangeId: 'ex_1', originator: 'Alice', beneficiary: 'Bob', originatingVasp: 'vasp_a', beneficiaryVasp: 'vasp_b', asset: 'USDC', amount: '100.00', vendor: 'notabene', protocol: 'ivms101', status: 'sent', createdAt: '2026-12-04T08:30:00Z' },
+  { id: 'tr_2', institutionId: 'inst_b', exchangeId: 'ex_2', originator: 'Carol', beneficiary: 'Dave', originatingVasp: 'vasp_a', beneficiaryVasp: 'vasp_c', asset: 'EUR', amount: '50.00', vendor: 'trisa', protocol: 'ivms101', status: 'failed', createdAt: '2026-12-04T08:00:00Z' },
+]
+
+describe('Compliance oversight (A15)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    fetchMock = installFetchMock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  function mockCompliance() {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/compliance/summary')) {
+        return Promise.resolve(jsonResponse({ data: SUMMARY }))
+      }
+      if (url.includes('/api/v1/admin/compliance/watchlist')) {
+        return Promise.resolve(jsonResponse({ data: WATCHLIST }))
+      }
+      if (url.includes('/api/v1/admin/compliance/holds')) {
+        return Promise.resolve(jsonResponse({ data: HOLDS, page: PAGE }))
+      }
+      if (url.includes('/api/v1/admin/compliance/screening')) {
+        return Promise.resolve(jsonResponse({ data: SCREENING, page: PAGE }))
+      }
+      if (url.includes('/api/v1/admin/compliance/travel-rule')) {
+        return Promise.resolve(jsonResponse({ data: TRAVEL_RULE, page: PAGE }))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+  }
+
+  it('shows sanctions matches and KYB failures as separate numbers (corrected B-19 shape)', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('Screening summary')).toBeInTheDocument())
+    const calls = fetchMock.mock.calls.map(([url]) => url as string)
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/summary'))).toBe(true)
+    expect(calls.some((url) => url.includes('institutionId=inst_b'))).toBe(true)
+    // "Sanctions matches" and "KYB failures" are distinct labels with distinct counts (2 vs 5).
+    expect(screen.getByText('Sanctions matches')).toBeInTheDocument()
+    expect(screen.getByText('KYB failures')).toBeInTheDocument()
+    expect(screen.getByText('1200')).toBeInTheDocument()
+    // No cases/holds store exists — E64 returns null, rendered unavailable, never a fake zero.
+    expect(screen.getByText('Open cases')).toBeInTheDocument()
+    expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+  })
+
+  it('lists holds with reason, age and linked case — read-only', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('hold_1')).toBeInTheDocument())
+    expect(screen.getByText('sanctions review')).toBeInTheDocument()
+    expect(screen.getByText('case_4')).toBeInTheDocument()
+    expect(screen.getByText('st_9')).toBeInTheDocument()
+  })
+
+  it('screening rows keep a sanctions match distinct from a KYB failure', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('scr_1')).toBeInTheDocument())
+    // The persisted B-19 vocabulary: reason + risk score, not an invented enum.
+    expect(screen.getByText('sanctions match')).toBeInTheDocument()
+    expect(screen.getByText('100')).toBeInTheDocument()
+    expect(screen.getByText('KYB not completed')).toBeInTheDocument()
+    expect(screen.getByText('90')).toBeInTheDocument()
+    // The sanctions match is never labelled as a KYB failure.
+    expect(screen.queryByText('kyb-failure')).not.toBeInTheDocument()
+    expect(screen.queryByText('sanctions-match')).not.toBeInTheDocument()
+    // Persisted decision fields pass through unchanged.
+    expect(screen.getByText('vendor-live')).toBeInTheDocument()
+    expect(screen.getByText('lseg')).toBeInTheDocument()
+    // No case actions exist in Admin.
+    expect(screen.queryByRole('button', { name: /release hold/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /clear case/i })).not.toBeInTheDocument()
+  })
+
+  it('Travel Rule shows the vendor actually used, and the watchlist version/date', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('ex_1')).toBeInTheDocument())
+    expect(screen.getByText('notabene')).toBeInTheDocument()
+    expect(screen.getByText('trisa')).toBeInTheDocument()
+    expect(screen.getByText(/01 Dec 2026/)).toBeInTheDocument()
+    expect(screen.getAllByText('local').length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('prompts for an institution instead of firing requests that require one', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/compliance/watchlist')) {
+        return Promise.resolve(jsonResponse({ data: WATCHLIST }))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Compliance />, '/compliance')
+    await waitFor(() => expect(screen.getByText('Choose an institution')).toBeInTheDocument())
+    const calls = fetchMock.mock.calls.map(([url]) => url as string)
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/summary'))).toBe(false)
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/screening'))).toBe(false)
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/travel-rule'))).toBe(false)
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/holds'))).toBe(false)
+    // The watchlist is not institution-scoped and still loads.
+    expect(calls.some((url) => url.includes('/api/v1/admin/compliance/watchlist'))).toBe(true)
+  })
+
+  it('shows the 403 state', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)),
+    )
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+})

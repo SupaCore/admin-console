@@ -1,0 +1,55 @@
+import type { ComponentProps, ReactElement } from 'react'
+import { ListBox, Select as HeroSelect } from '@heroui/react'
+
+/**
+ * Shared Select (W4, Stage 1 — design system).
+ *
+ * HeroUI v3's `Select` with one pin: the dropdown popover always carries
+ * the solid floating-surface classes (`bg-overlay
+ * text-overlay-foreground`). HeroUI's `.select__popover` already renders on
+ * `var(--overlay)`, and the console's `tokens.css` no longer redefines
+ * `--overlay` (it used to mean the mobile-nav scrim — that is `--scrim`
+ * now), so the token fix alone corrects the rendering. This wrapper is
+ * belt-and-braces: it makes the surface explicit, gives the popover a
+ * testable class, and gives every Select in the console one import to use.
+ *
+ * All Select usages (PaginationControls, ThemeToggle, Settlements,
+ * LedgerCorrections) import from here, never directly from '@heroui/react'.
+ * `ListBox` is re-exported alongside so call sites need only this import.
+ *
+ * Implementation note: the wrapper is a NEW function component with the
+ * HeroUI statics copied onto it. It deliberately does NOT
+ * `Object.assign(HeroSelect, …)` — that would mutate HeroUI's shared
+ * `Select` object, and replacing `HeroSelect.Popover` in place would make
+ * the wrapper render itself (infinite recursion → OOM).
+ */
+function ConsoleSelectPopover(props: ComponentProps<typeof HeroSelect.Popover>) {
+  const { className, ...rest } = props
+  return (
+    <HeroSelect.Popover
+      {...rest}
+      className={['bg-overlay text-overlay-foreground', className].filter(Boolean).join(' ')}
+    />
+  )
+}
+
+type ConsoleSelectProps = ComponentProps<typeof HeroSelect>
+
+function ConsoleSelectInner(props: ConsoleSelectProps): ReactElement {
+  return <HeroSelect {...props} />
+}
+
+type ConsoleSelect = typeof ConsoleSelectInner & {
+  Trigger: typeof HeroSelect.Trigger
+  Value: typeof HeroSelect.Value
+  Indicator: typeof HeroSelect.Indicator
+  Popover: typeof ConsoleSelectPopover
+}
+
+export const Select = ConsoleSelectInner as ConsoleSelect
+Select.Trigger = HeroSelect.Trigger
+Select.Value = HeroSelect.Value
+Select.Indicator = HeroSelect.Indicator
+Select.Popover = ConsoleSelectPopover
+
+export { ListBox }

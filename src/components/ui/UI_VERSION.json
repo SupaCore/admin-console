@@ -1,7 +1,7 @@
 {
   "sourceRepo": "SupaCore/admin-console",
-  "sourceCommit": "399a352df63af3427e89e5cb7aadda445a5cdbbf",
-  "filesHash": "1ccce5b8d645b106d3257118eadef8ff4fa877a3eaf02e540a0c2eb735da5435",
-  "files": ["src/components/ui/LoadingPage.tsx","src/components/ui/PageHeader.tsx","src/components/ui/ThemeToggle.tsx","src/components/ui/index.ts","src/lib/cn.ts","src/styles/tokens.css"],
+  "sourceCommit": "bab7d0940a179da2abb1053c57d7086a2f2b27e7",
+  "filesHash": "90d73c1ab060244ef105b0c875748d6ea3b4f47f07350281190dd63c3d512e10",
+  "files": ["src/components/ui/LoadingPage.tsx","src/components/ui/PageHeader.tsx","src/components/ui/Select.tsx","src/components/ui/ThemeToggle.tsx","src/components/ui/index.ts","src/lib/cn.ts","src/styles/tokens.css"],
   "note": "Admin Console is the canonical source for the mirrored UI (ProdGrade spec §2, Option B). Do not edit these files by hand in this repo — change them in SupaCore/admin-console and run tools/sync-ui.sh. The drift gate (tools/check-ui-drift.sh, CI) fails the build when filesHash does not match the files."
 }

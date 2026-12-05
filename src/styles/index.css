@@ -6,6 +6,13 @@
 @import '@fontsource/outfit/700.css';
 @import './tokens.css';
 
+/* Strict class-only dark variant: the app theme is driven by the `.dark`
+   class on <html> (ThemeProvider). HeroUI's default `dark` variant falls
+   back to `prefers-color-scheme: dark`, which would apply dark utilities
+   on a light page when the OS is dark. This later definition wins and
+   closes that hole. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   *,
   *::before,
@@ -26,7 +33,7 @@
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-canvas;
+    @apply outline-none ring-2 ring-focus ring-offset-2 ring-offset-canvas;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -5,12 +5,16 @@
  * backend service directly. Every path below goes through the api-gateway
  * (`VITE_API_URL`); the gateway proxies or hands to the Admin BFF.
  *
- * Status at Phase A0 (27 Nov 2026, backend HEAD `6c974c4`): the Admin BFF
- * does not exist yet — there is no `/api/v1/admin/*` mount in the gateway
- * (contract §4, roadmap B-02). Every BFF row below is therefore `missing`,
- * and every A1–A26 page renders the honest "unavailable — backend not
- * ready" state until its backend row lands. `status` is data, not a guess:
- * a page must read it instead of assuming the endpoint exists.
+ * Status at Phase A4 (4 Dec 2026, backend branch `feat/backend-a3-a4`, W6):
+ * the B-23/B-24/B-25/B-26/B-27/B-28/B-29/B-30/B-31 rows below are `exists`
+ * (approvals, users/sessions, audit export, incidents, notifications,
+ * reports/month-end, kill-switch, keys, outbox replay, messaging state).
+ * Still `missing`: E87 (RBAC matrix), E88 (audit list), E92 (alerts list),
+ * E96 (health), E111 (outbox list), E112 (webhook deliveries). A page whose
+ * endpoint is `missing` renders the honest "unavailable — backend not
+ * ready" state from the backend's 404, never a fabricated number.
+ * `status` is data, not a guess: a page must read it instead of assuming
+ * the endpoint exists.
  */
 export type EndpointStatus = 'exists' | 'missing' | 'unverified' | 'forbidden'
 
@@ -24,10 +28,15 @@ export type AdminEndpoint = {
   backendItem: string
 }
 
-const bff = (path: string, contractId: string, backendItem: string): AdminEndpoint => ({
+const bff = (
+  path: string,
+  contractId: string,
+  backendItem: string,
+  status: EndpointStatus = 'missing',
+): AdminEndpoint => ({
   path: `/api/v1/admin${path}`,
   contractId,
-  status: 'missing',
+  status,
   backendItem,
 })
 
@@ -89,16 +98,111 @@ export const ADMIN_ENDPOINTS = {
   policy: bff('/policy', 'E60', 'B-20'),
   complianceSummary: bff('/compliance/summary', 'E64', 'B-19/B-22'),
   institutions: bff('/institutions', 'E76', 'B-21'),
-  users: bff('/users', 'E80', 'B-27'),
+  users: bff('/users', 'E80', 'B-27', 'exists'),
+  /** E81 role change — dual control via E22 (`role-change`), returns 202. */
+  userRoles: (id: string) => bff(`/users/${encodeURIComponent(id)}/roles`, 'E81', 'B-27/B-23', 'exists'),
+  userSessions: (id: string) => bff(`/users/${encodeURIComponent(id)}/sessions`, 'E82', 'B-27', 'exists'),
+  sessionRevoke: (id: string, sessionId: string) =>
+    bff(`/users/${encodeURIComponent(id)}/sessions/${encodeURIComponent(sessionId)}/revoke`, 'E83', 'B-27', 'exists'),
+  /** E87 RBAC matrix as data — MISSING (B-18/B-27). Never hard-code the matrix in the UI. */
+  rbacMatrix: bff('/rbac/matrix', 'E87', 'B-18/B-27'),
   audit: bff('/audit', 'E88', 'B-24'),
+  /** E90 audit export — EXISTS (B-24). Deterministic CSV / regulator JSON. */
+  auditExport: bff('/audit/export', 'E90', 'B-24', 'exists'),
   alerts: bff('/alerts', 'E92', 'B-25'),
+  /** E93 incidents — EXISTS (B-25). E93a create, E94 assign. */
+  incidents: bff('/incidents', 'E93', 'B-25', 'exists'),
+  incidentDetail: (id: string) => bff(`/incidents/${encodeURIComponent(id)}`, 'E93', 'B-25', 'exists'),
+  incidentCreate: bff('/incidents', 'E93a', 'B-25', 'exists'),
+  incidentAssign: (id: string) => bff(`/incidents/${encodeURIComponent(id)}/assign`, 'E94', 'B-25/B-31', 'exists'),
+  /** E95a notification send log — EXISTS (B-31). Read-only. */
+  notifications: bff('/notifications', 'E95a', 'B-31', 'exists'),
   health: bff('/health', 'E96', 'B-30/B-36'),
-  reports: bff('/reports', 'E100', 'B-28'),
-  pauseState: bff('/config/pause-state', 'E103', 'B-26'),
-  securityKeys: bff('/security/keys', 'E107', 'B-29'),
+  reports: bff('/reports', 'E100', 'B-28', 'exists'),
+  /** E101 month-end close — dual control + compliance sign-off, returns 202. */
+  monthEndClose: bff('/reports/month-end/close', 'E101', 'B-28', 'exists'),
+  monthEnd: (period: string) => bff(`/reports/month-end/${encodeURIComponent(period)}`, 'E102', 'B-28', 'exists'),
+  monthEndList: bff('/reports/month-end', 'E102', 'B-28', 'exists'),
+  pauseState: bff('/config/pause-state', 'E103', 'B-26', 'exists'),
+  /** E104 kill-switch — founder/CTO only, dual control, returns 202. */
+  killSwitch: bff('/kill-switch', 'E104', 'B-26', 'exists'),
+  /** E105 kill-switch release — founder/CTO only, dual control, returns 202. */
+  killSwitchRelease: bff('/kill-switch/release', 'E105', 'B-26', 'exists'),
+  securityKeys: bff('/security/keys', 'E107', 'B-29', 'exists'),
+  /** E108 key rotate-request — dual control, returns 202. Rotation itself is a backend/Vault operation. */
+  keyRotate: (id: string) => bff(`/security/keys/${encodeURIComponent(id)}/rotate-request`, 'E108', 'B-29/B-23', 'exists'),
   eventsOutbox: bff('/events/outbox', 'E111', 'B-30'),
+  /** E111b outbox replay via Admin — dual control (`outbox.replay`), returns 202. */
+  outboxReplay: (id: string) => bff(`/events/outbox/${encodeURIComponent(id)}/replay`, 'E111b', 'B-30', 'exists'),
+  webhookDeliveries: bff('/webhooks/deliveries', 'E112', 'B-30'),
+  /** E114 messaging-gateway state — EXISTS (B-30). Kafka lag has no source: null + unavailable. */
+  eventsMessaging: bff('/events', 'E114', 'B-30', 'exists'),
+  /** E22 approvals — dual control (B-23). List/get/approve/reject + create (E22b). */
+  approvals: bff('/approvals', 'E22', 'B-23', 'exists'),
+  approvalCreate: bff('/approvals', 'E22b', 'B-23', 'exists'),
+  approvalDetail: (id: string) => bff(`/approvals/${encodeURIComponent(id)}`, 'E22', 'B-23', 'exists'),
+  approvalApprove: (id: string) => bff(`/approvals/${encodeURIComponent(id)}/approve`, 'E22', 'B-23', 'exists'),
+  approvalReject: (id: string) => bff(`/approvals/${encodeURIComponent(id)}/reject`, 'E22', 'B-23', 'exists'),
   integrations: bff('/integrations', 'E115', 'B-46'),
   corridors: bff('/corridors', 'E126', 'B-47'),
+  /* --- A2+A3 additions (W2, Phase A2+A3) --- */
+  /** E25/E26 — rail pause / resume (MISSING until B-15/B-23). Dual control. */
+  railPause: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/pause`, 'E25', 'B-15/B-23'),
+  railResume: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/resume`, 'E26', 'B-15/B-23'),
+  /** E27 — corridor pause / resume (MISSING until B-15/B-23). Dual control. */
+  corridorPause: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/pause`, 'E27', 'B-15/B-23'),
+  corridorResume: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/resume`, 'E27', 'B-15/B-23'),
+  /** E31 — one reconciliation break (MISSING until B-14). */
+  reconciliationBreakDetail: (id: string) =>
+    bff(`/reconciliation/breaks/${encodeURIComponent(id)}`, 'E31', 'B-14'),
+  /** E30 — resolve a variance (proxy, EXISTS). Writes an audit record. */
+  varianceResolve: (id: string) =>
+    proxy(`/api/v1/reconciliation/variances/${encodeURIComponent(id)}/resolve`, 'E30', 'B-14'),
+  /** E33 — start a reconciliation run (proxy, EXISTS). */
+  reconRunStart: proxy('/api/v1/reconciliation/run', 'E33', 'B-14'),
+  /** E34 — fetch a real rail report (proxy, EXISTS). Never caller-supplied balances. */
+  railReportFetch: proxy('/api/v1/reconciliation/rail-report/fetch', 'E34', 'B-14'),
+  /** E36 — network summary (proxy, EXISTS). */
+  reconNetworkSummary: proxy('/api/v1/reconciliation/network/summary', 'E36', 'B-14'),
+  /** E46 — attestations (proxy, EXISTS). E48 — ratio per asset (proxy, EXISTS). */
+  reserveAttestations: proxy('/api/v1/reserves/attestations', 'E46', 'B-17'),
+  reserveRatio: (assetId: string) =>
+    proxy(`/api/v1/reserves/ratios/${encodeURIComponent(assetId)}`, 'E48', 'B-17'),
+  /** E47 — verify reserves (proxy, EXISTS). */
+  reserveVerify: proxy('/api/v1/reserves/verify', 'E47', 'B-17'),
+  /** E51 — fee schedules (proxy, EXISTS, admin only). Read-only in v1. */
+  feeSchedules: proxy('/api/v1/fees/schedules', 'E51', 'B-20'),
+  /** E55 — routing rules (MISSING until B-20). Read-only in v1. */
+  pricingRouting: bff('/pricing/routing', 'E55', 'B-20'),
+  /** E57/E58/E59 — change requests (MISSING until B-20). Request-change only.
+   * `bff()` prefixes `/api/v1/admin`, so this is `/api/v1/admin/change-requests`. */
+  changeRequests: bff('/change-requests', 'E57', 'B-20'),
+  changeRequestDetail: (id: string) =>
+    bff(`/change-requests/${encodeURIComponent(id)}`, 'E59', 'B-20'),
+  /** E61 — risk limits (proxy, EXISTS). Read-only in v1; never PUT directly. */
+  riskLimits: proxy('/api/v1/risk/limits', 'E61', 'B-20'),
+  /** E65–E68 — compliance oversight reads (MISSING until B-19/B-22). */
+  complianceHolds: bff('/compliance/holds', 'E65', 'B-19'),
+  complianceScreening: bff('/compliance/screening', 'E66', 'B-19'),
+  complianceTravelRule: bff('/compliance/travel-rule', 'E67', 'B-22'),
+  complianceWatchlist: bff('/compliance/watchlist', 'E68', 'B-22'),
+  /** E76 — institution detail (MISSING until B-21). */
+  institutionDetail: (id: string) => bff(`/institutions/${encodeURIComponent(id)}`, 'E76', 'B-21'),
+  /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
+  onboardingList: proxy('/api/v1/certification/onboarding', 'E77', 'B-21'),
+  /** E75 — approve/suspend (proxy, EXISTS). Suspend is dual control in A4. */
+  institutionStatus: (id: string) =>
+    proxy(`/api/v1/institutions/${encodeURIComponent(id)}/status`, 'E75', 'B-21'),
+  /** E116/E121/E122/E124/E125 — Integration Registry reads (MISSING until B-46). */
+  integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46'),
+  integrationHealth: (id: string) =>
+    bff(`/integrations/${encodeURIComponent(id)}/health`, 'E121', 'B-46/B-12'),
+  integrationCapabilities: (id: string) =>
+    bff(`/integrations/${encodeURIComponent(id)}/capabilities`, 'E122', 'B-48'),
+  networkSummary: bff('/network/summary', 'E125', 'B-46'),
+  /** E127/E131 — Corridor Registry reads (MISSING until B-47). */
+  corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47'),
+  corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47'),
 } as const
 
 /**

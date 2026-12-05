@@ -16,6 +16,7 @@ PIN="$REPO_ROOT/src/components/ui/UI_VERSION.json"
 CANONICAL_FILES=(
   src/components/ui/LoadingPage.tsx
   src/components/ui/PageHeader.tsx
+  src/components/ui/Select.tsx
   src/components/ui/ThemeToggle.tsx
   src/components/ui/index.ts
   src/lib/cn.ts

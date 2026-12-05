@@ -1,4 +1,5 @@
-import { Button, Label, ListBox, Select } from '@heroui/react'
+import { Button, Label } from '@heroui/react'
+import { ListBox, Select } from './Select'
 import { useTheme, type ThemeMode } from '../../theme/ThemeProvider'
 
 export function ThemeToggle({ compact = false }: { compact?: boolean }) {

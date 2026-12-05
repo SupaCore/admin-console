@@ -20,6 +20,7 @@ export {
 export { ADMIN_ENDPOINTS, PROXIED_ENDPOINTS_NOT_FOR_DIRECT_USE } from './endpoints'
 export type { AdminEndpoint, EndpointStatus } from './endpoints'
 export * from './admin'
+export * from './a2a3'
 export type {
   MoneyMinor,
   PageParams,

@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import Approvals from './Approvals'
+import {
+  errorResponse,
+  fetchCallsTo,
+  installFetchMock,
+  jsonResponse,
+  renderWithRouter,
+} from '../test-helpers'
+
+const PAGE = { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 }
+
+const ROWS = [
+  {
+    approvalId: 'ap_1',
+    action: 'kill-switch',
+    targetType: 'global',
+    targetId: 'pause',
+    makerId: 'super_carol',
+    approverId: null,
+    status: 'PENDING',
+    reason: 'Rail outage on swift.',
+    createdAt: '2026-12-04T08:00:00Z',
+    decidedAt: null,
+    expiresAt: '2026-12-05T08:00:00Z',
+    requiredSignoffs: 1,
+    decisions: [],
+    executedAt: null,
+    executeError: null,
+  },
+  {
+    approvalId: 'ap_2',
+    action: 'month-end.close',
+    targetType: 'period',
+    targetId: '2026-11',
+    makerId: 'super_dan',
+    approverId: 'ops_alice',
+    status: 'PENDING',
+    reason: 'Close November.',
+    createdAt: '2026-12-04T09:00:00Z',
+    decidedAt: null,
+    expiresAt: '2026-12-05T09:00:00Z',
+    requiredSignoffs: 2,
+    decisions: [{ by: 'ops_alice', role: 'admin', at: '2026-12-04T09:30:00Z' }],
+    executedAt: null,
+    executeError: null,
+  },
+]
+
+describe('Approvals queue — dual control (A4, E22/E22b)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    fetchMock = installFetchMock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  it('lists requests with action, target, maker, sign-offs, status and expiry', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    expect(screen.getByText('kill-switch')).toBeInTheDocument()
+    expect(screen.getByText('global:pause')).toBeInTheDocument()
+    expect(screen.getByText('super_carol')).toBeInTheDocument()
+    // Month-end partial sign-off: 1 of 2, still PENDING. The sign-offs cell
+    // reads "1 / 2 (ops_alice (admin))", so exact-string getByText can never
+    // match — a regex matches the cell's full text.
+    expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument()
+    expect(screen.getByText(/ops_alice \(admin\)/)).toBeInTheDocument()
+    expect(screen.getAllByText('PENDING')).toHaveLength(2)
+    // Explicit refresh + last updated are rendered.
+    expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+  })
+
+  it('shows the empty state when no requests match', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('No approval requests')).toBeInTheDocument())
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('shows the 403 state for a non-admin role', async () => {
+    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+
+  it('status filter is sent as a query param', async () => {
+    const user = userEvent.setup()
+    // Fresh Response per call: a shared Response body can only be read once.
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getByLabelText('Status filter'))
+    await user.click(await screen.findByRole('option', { name: 'PENDING' }))
+    await waitFor(() => expect(fetchCallsTo(fetchMock, 'status=PENDING')).toHaveLength(1))
+  })
+
+  it('approve posts to /approve with a reason and one Idempotency-Key', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/approve') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { ...ROWS[0], status: 'APPROVED' } }))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Decide' })[0])
+    await user.type(screen.getByLabelText('Decision reason'), 'Verified.')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument(),
+    )
+    const approveCalls = fetchMock.mock.calls.filter(([u]) => (u as string).includes('/approve'))
+    expect(approveCalls).toHaveLength(1)
+    const approveInit = approveCalls[0][1] as RequestInit
+    expect(approveInit.method).toBe('POST')
+    expect(new Headers(approveInit.headers).get('Idempotency-Key')).toBeTruthy()
+    expect((approveCalls[0][0] as string)).toContain('/api/v1/admin/approvals/ap_1/approve')
+  })
+
+  it('reject requires a reason and posts to /reject', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/reject') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { ...ROWS[0], status: 'REJECTED' } }))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Decide' })[0])
+    // No reason yet: the page refuses locally.
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() =>
+      expect(screen.getByText('A reason is required to approve or reject.')).toBeInTheDocument(),
+    )
+    await user.type(screen.getByLabelText('Decision reason'), 'Not justified.')
+    await user.click(screen.getByRole('button', { name: 'Reject' }))
+    await waitFor(() => expect(screen.getByText(/ap_1 rejected/)).toBeInTheDocument())
+    expect(fetchMock.mock.calls.some(([u]) => (u as string).includes('/reject'))).toBe(true)
+  })
+
+  it('partial sign-off (202, still PENDING) is named in the result', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/approve') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { ...ROWS[1], status: 'PENDING' } }, 202))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_2')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Decide' })[1])
+    await user.type(screen.getByLabelText('Decision reason'), 'Admin sign-off.')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(screen.getByText(/partial sign-off recorded/)).toBeInTheDocument(),
+    )
+    // The decided row is in the second table row; the detail card shows the sign-off count.
+    // Decide triggers a list reload that briefly unmounts the table, so wait
+    // for the row to come back. "1 / 2" only appears on the ap_2 row (ap_1 is
+    // "0 / 1"), so no table scoping is needed.
+    await waitFor(() => expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument())
+  })
+})
