@@ -4,9 +4,13 @@
  * - `newRequestId()` — one per call; sent as `X-Request-ID`.
  * - `newCorrelationId()` — one per user action; sent as `X-Correlation-ID` and
  *   shared across every call that action makes.
- * - `newIdempotencyKey()` — one per user action, NOT per retry; sent as
- *   `Idempotency-Key` on every mutation. Replaying the same key returns the
- *   original result, never a second effect.
+ * - `newIdempotencyKey()` — one per SUBMIT, generated inside the submit
+ *   handler at the moment of submission; sent as `Idempotency-Key` on
+ *   every mutation. A key generated once per component mount and reused
+ *   across distinct submissions lets the backend's idempotency dedupe
+ *   return the first action's result for a second, distinct action — so
+ *   callers must never stash a key in component state. Replaying the
+ *   same key returns the original result, never a second effect.
  *
  * Uses `crypto.randomUUID()` where available with a non-cryptographic
  * fallback for older environments. These IDs are traceability, not secrets.

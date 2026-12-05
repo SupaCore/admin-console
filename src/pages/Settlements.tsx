@@ -32,9 +32,9 @@ import type { PageInfo } from '../api'
  * land on the filtered list.
  *
  * Initiate (sandbox only, E08) lives here as a confirm-gated form: the
- * operator fills the form, reviews the exact values, then confirms. One
- * `Idempotency-Key` is generated per user action and reused if the same
- * submission is retried, so a replay cannot double-submit.
+ * operator fills the form, reviews the exact values, then confirms. A fresh
+ * `Idempotency-Key` is generated for each submission, so two distinct
+ * submissions never share a key.
  */
 const STATUS_OPTIONS = ['', 'pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
 const SORT_OPTIONS = [
@@ -121,11 +121,10 @@ export default function Settlements() {
     load()
   }, [load])
 
-  // Initiate form (sandbox only, E08) — confirm-gated, one idempotency key per action.
+  // Initiate form (sandbox only, E08) — confirm-gated, a fresh idempotency key per submission.
   const [showInitiate, setShowInitiate] = useState(false)
   const [initForm, setInitForm] = useState({ institutionId: '', amountMinor: '', currency: 'NGN', assetClass: 'fiat', assetId: '', fromAccountId: '', toAccountId: '' })
   const [initConfirm, setInitConfirm] = useState(false)
-  const [initKey] = useState(() => newIdempotencyKey())
   const [initState, setInitState] = useState<DataState | null>(null)
   const [initResult, setInitResult] = useState<string | null>(null)
 
@@ -145,18 +144,24 @@ export default function Settlements() {
       return
     }
     setInitState({ status: 'loading' })
-    initiateSettlement({
-      institutionId: initForm.institutionId,
-      // Wire field is `amount`: the settlement service reads only JSON
-      // field `amount` (store.go:20). `amountMinor` here is the form's
-      // local name for the same minor-unit integer — see GAP-1.
-      amount: amountMinor,
-      currency: initForm.currency,
-      assetClass: initForm.assetClass,
-      assetId: initForm.assetId || undefined,
-      fromAccountId: initForm.fromAccountId,
-      toAccountId: initForm.toAccountId,
-    })
+    initiateSettlement(
+      {
+        institutionId: initForm.institutionId,
+        // Wire field is `amount`: the settlement service reads only JSON
+        // field `amount` (store.go:20). `amountMinor` here is the form's
+        // local name for the same minor-unit integer — see GAP-1.
+        amount: amountMinor,
+        currency: initForm.currency,
+        assetClass: initForm.assetClass,
+        assetId: initForm.assetId || undefined,
+        fromAccountId: initForm.fromAccountId,
+        toAccountId: initForm.toAccountId,
+      },
+      // A fresh key per submission: the key used to be generated once per
+      // component mount and reused for every later submission, so a second
+      // distinct initiation could be deduped to the first result.
+      { idempotencyKey: newIdempotencyKey() },
+    )
       .then((data) => {
         setInitResult(data.id ? `Settlement submitted (sandbox). ID: ${data.id}` : 'Settlement submitted (sandbox).')
         setInitState(null)
@@ -194,9 +199,8 @@ export default function Settlements() {
                 <Alert.Title>Sandbox only</Alert.Title>
                 <Alert.Description>
                   This submits through E08 (`POST /api/v1/settlements`) against the sandbox. No
-                  production money moves through Admin in v1. One Idempotency-Key is generated for
-                  this action ({initKey}) and reused if the submission is retried — a replay
-                  returns the original result, never a second settlement.
+                  production money moves through Admin in v1. A fresh Idempotency-Key is generated
+                  for each submission, so two distinct submissions never share a key.
                 </Alert.Description>
               </Alert.Content>
             </Alert>

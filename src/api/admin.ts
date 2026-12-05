@@ -170,8 +170,11 @@ export function initiateSettlement(body: {
   fromAccountId: string
   /** Destination account (UUID). Required — the engine screens `toAccountId` as the counterparty. */
   toAccountId: string
-}): Promise<{ id?: string } & Record<string, unknown>> {
-  return post(ADMIN_ENDPOINTS.settlementCreate.path, body)
+}, options: { idempotencyKey?: string; correlationId?: string } = {}): Promise<{ id?: string } & Record<string, unknown>> {
+  return post(ADMIN_ENDPOINTS.settlementCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  })
 }
 
 /** E10 cancel, pre-submission only. 422 `too late to cancel` after submission. */

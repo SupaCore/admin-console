@@ -38,7 +38,6 @@ export default function Reserves() {
   const [verifyState, setVerifyState] = useState<DataState | null>(null)
   const [verifyResult, setVerifyResult] = useState<string | null>(null)
   const [verifyConfirm, setVerifyConfirm] = useState(false)
-  const [verifyKey] = useState(() => newIdempotencyKey())
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
@@ -83,7 +82,7 @@ export default function Reserves() {
 
   const submitVerify = () => {
     setVerifyState({ status: 'loading' })
-    verifyReserves({ assetId: assetId || undefined }, { idempotencyKey: verifyKey })
+    verifyReserves({ assetId: assetId || undefined }, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
         setVerifyResult('Reserve verification requested.')
         setVerifyState(null)
@@ -162,8 +161,8 @@ export default function Reserves() {
           {verifyConfirm ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Confirm reserve verification{assetId ? ` for asset ${assetId}` : ''}. One
-                Idempotency-Key is generated for this action ({verifyKey}).
+                Confirm reserve verification{assetId ? ` for asset ${assetId}` : ''}. A fresh
+                Idempotency-Key is generated for each submission.
               </p>
               <div className="flex gap-2">
                 <Button variant="primary" size="sm" onPress={submitVerify}>Confirm verification</Button>

@@ -70,7 +70,6 @@ export default function SettlementDetail() {
   // Cancel (E10) — confirm-gated, one idempotency key per action.
   const [cancelConfirm, setCancelConfirm] = useState(false)
   const [cancelReason, setCancelReason] = useState('')
-  const [cancelKey] = useState(() => newIdempotencyKey())
   const [cancelState, setCancelState] = useState<DataState | null>(null)
   const [cancelResult, setCancelResult] = useState<string | null>(null)
 
@@ -81,7 +80,7 @@ export default function SettlementDetail() {
       return
     }
     setCancelState({ status: 'loading' })
-    cancelSettlement(id, cancelReason.trim(), { idempotencyKey: cancelKey })
+    cancelSettlement(id, cancelReason.trim(), { idempotencyKey: newIdempotencyKey() })
       .then(() => {
         setCancelResult('Cancellation requested (pre-submission). The settlement will show as cancelled once the BFF confirms it.')
         setCancelState(null)
@@ -268,8 +267,7 @@ export default function SettlementDetail() {
                   <Alert.Title>Confirm cancellation</Alert.Title>
                   <Alert.Description>
                     This cancels settlement <span className="font-mono">{detail.id}</span> before submission
-                    (E10). One Idempotency-Key is generated for this action ({cancelKey}) and reused if the
-                    cancellation is retried.
+                    (E10). A fresh Idempotency-Key is generated for each submission.
                   </Alert.Description>
                 </Alert.Content>
               </Alert>

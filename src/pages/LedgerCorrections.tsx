@@ -73,7 +73,6 @@ export default function LedgerCorrections() {
   const [journalId, setJournalId] = useState('')
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
-  const [requestKey] = useState(() => newIdempotencyKey())
   const [formState, setFormState] = useState<DataState | null>(null)
   const [formResult, setFormResult] = useState<string | null>(null)
 
@@ -83,7 +82,7 @@ export default function LedgerCorrections() {
       return
     }
     setFormState({ status: 'loading' })
-    createCorrection({ journalId: journalId.trim(), reason: reason.trim() }, { idempotencyKey: requestKey })
+    createCorrection({ journalId: journalId.trim(), reason: reason.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setFormResult(`Correction request created (ID: ${created.id}). Status: pending approval — approval is Phase A4.`)
         setFormState(null)
@@ -118,8 +117,7 @@ export default function LedgerCorrections() {
               <Alert.Description>
                 This creates a correction request and a pending approval (E19). It never edits the
                 journal. Approval — by a different person than the maker — is Phase A4 dual control
-                (E22). One Idempotency-Key is generated for this action ({requestKey}) and reused if
-                the request is retried.
+                (E22). A fresh Idempotency-Key is generated for each submission.
               </Alert.Description>
             </Alert.Content>
           </Alert>

@@ -117,7 +117,6 @@ export default function Users() {
   const [roleUserId, setRoleUserId] = useState('')
   const [roleChoice, setRoleChoice] = useState('')
   const [roleReason, setRoleReason] = useState('')
-  const [roleKey] = useState(() => newIdempotencyKey())
   const [roleState, setRoleState] = useState<DataState | null>(null)
   const [roleResult, setRoleResult] = useState<string | null>(null)
 
@@ -130,7 +129,7 @@ export default function Users() {
     requestRoleChange(
       roleUserId.trim(),
       { roles: [roleChoice], reason: roleReason.trim() },
-      { idempotencyKey: roleKey },
+      { idempotencyKey: newIdempotencyKey() },
     )
       .then((created) => {
         setRoleResult(
@@ -216,8 +215,8 @@ export default function Users() {
               <Alert.Description>
                 This creates a pending approval (E22, action `role-change`). On approval the grant is
                 recorded and all of the subject&apos;s live sessions are revoked. The Keycloak grant
-                itself must be applied in Keycloak by an operator. One Idempotency-Key is generated
-                for this action ({roleKey}).
+                itself must be applied in Keycloak by an operator. A fresh Idempotency-Key is
+                generated for each submission.
               </Alert.Description>
             </Alert.Content>
           </Alert>
