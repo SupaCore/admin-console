@@ -91,6 +91,23 @@ describe('Institutions & onboarding (A16)', () => {
     expect(calls.some((url) => url.includes('/api/v1/certification/onboarding'))).toBe(true)
   })
 
+  it('an onboarding (E77) failure still renders the institutions list with onboarding unavailable', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      }
+      if (url.includes('/api/v1/certification/onboarding')) {
+        return Promise.resolve(errorResponse('INTERNAL_ERROR', 'get certification', 500))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Institutions />, '/institutions')
+    await waitFor(() => expect(screen.getByText('Bank A')).toBeInTheDocument())
+    expect(screen.getByText('Bank B')).toBeInTheDocument()
+    expect(screen.getByText(/Onboarding unavailable/)).toBeInTheDocument()
+    expect(screen.queryByText(/No onboarding records returned/)).not.toBeInTheDocument()
+  })
+
   it('an institution with expired KYB shows as expired with the expiry date', async () => {
     mockInstitutions()
     const user = userEvent.setup()

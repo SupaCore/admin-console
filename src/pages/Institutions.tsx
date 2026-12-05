@@ -24,7 +24,8 @@ import { formatLagosTime } from '../lib/money'
  * Calls E72 list (proxy, EXISTS), E76 detail (KYB status + expiry,
  * rails/corridors enabled, onboarding + certification state) and E77
  * onboarding list (proxy, EXISTS). An institution with expired KYB shows
- * as expired with the expiry date.
+ * as expired with the expiry date. An E77 failure shows "onboarding
+ * unavailable" in the card — it never fails the institutions list.
  *
  * Approve/suspend is a status change (E75) that writes an audit record.
  * Suspend is dual control in Phase A4 (B-23): until then the page says
@@ -51,6 +52,11 @@ export default function Institutions() {
   const [items, setItems] = useState<InstitutionSummary[]>([])
   const [loaded, setLoaded] = useState(false)
   const [onboarding, setOnboarding] = useState<OnboardingRecord[]>([])
+  // E77 (onboarding list) is a proxied read that can fail independently of
+  // the BFF institutions list — e.g. the certification-engine path
+  // mismatch returns 500 for it while E76 succeeds. Tolerate that failure
+  // (like the BFF does for the same data) instead of failing the page.
+  const [onboardingUnavailable, setOnboardingUnavailable] = useState(false)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<InstitutionDetail | null>(null)
@@ -65,10 +71,24 @@ export default function Institutions() {
   const load = useCallback(() => {
     setState({ status: 'loading' })
     setLoaded(false)
-    Promise.all([fetchInstitutions(), fetchOnboarding()])
-      .then(([institutions, onboardingRows]) => {
+    setOnboardingUnavailable(false)
+    // Load the two lists independently: an onboarding (E77) failure must
+    // not fail the institutions list. Promise.all would reject the whole
+    // load on either failure and show an error state with no institutions.
+    Promise.allSettled([fetchInstitutions(), fetchOnboarding()]).then(
+      ([institutionsResult, onboardingResult]) => {
+        if (institutionsResult.status === 'rejected') {
+          setState(stateForError(institutionsResult.reason))
+          return
+        }
+        const institutions = institutionsResult.value
         setItems(institutions)
-        setOnboarding(onboardingRows)
+        if (onboardingResult.status === 'fulfilled') {
+          setOnboarding(onboardingResult.value)
+        } else {
+          setOnboarding([])
+          setOnboardingUnavailable(true)
+        }
         setLoaded(true)
         if (institutions.length === 0) {
           setState({
@@ -78,10 +98,8 @@ export default function Institutions() {
               'No institutions have been registered. An empty list means no institutions exist — it is not a claim that all institutions are active.',
           })
         }
-      })
-      .catch((error: unknown) => {
-        setState(stateForError(error))
-      })
+      },
+    )
   }, [])
 
   useEffect(() => {
@@ -182,7 +200,12 @@ export default function Institutions() {
               <Card.Title>Onboarding &amp; certification state</Card.Title>
             </Card.Header>
             <Card.Content>
-              {onboarding.length === 0 ? (
+              {onboardingUnavailable ? (
+                <p className="text-sm text-fg-muted">
+                  Onboarding unavailable — the onboarding list could not be
+                  loaded. The institutions list above is unaffected.
+                </p>
+              ) : onboarding.length === 0 ? (
                 <p className="text-sm text-fg-muted">
                   No onboarding records returned. The full onboarding workflow
                   (KYB document upload, approval chain) is out of v1 — this
