@@ -99,6 +99,27 @@ describe('Rails & corridors (A7)', () => {
     expect(screen.getByText(/missing:/)).toBeInTheDocument()
   })
 
+  it('renders a rail whose corridors are null (Go nil slice) without crashing', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [{ rail: 'circle', corridors: null }] }))
+    renderWithRouter(<Rails />, '/rails')
+    // The page loads and renders its shell; the null corridors become
+    // zero rows instead of a TypeError on `corridors.map`.
+    await waitFor(() => expect(screen.getByText('Go-live gate, not a status light')).toBeInTheDocument())
+    expect(screen.queryByText('NG-USD')).not.toBeInTheDocument()
+  })
+
+  it('renders "missing: unknown" for a corridor whose credential is null', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        data: [{ rail: 'circle', corridors: [{ ...RAILS[0].corridors[0], credential: null }] }],
+      }),
+    )
+    renderWithRouter(<Rails />, '/rails')
+    await waitFor(() => expect(screen.getByText('NG-USD')).toBeInTheDocument())
+    expect(screen.getByText(/missing:/)).toBeInTheDocument()
+    expect(screen.getByText('unknown')).toBeInTheDocument()
+  })
+
   it('shows the empty state when no rails are configured', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: [] }))
     renderWithRouter(<Rails />, '/rails')

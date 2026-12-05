@@ -113,7 +113,15 @@ export default function Rails() {
                 </Table.Header>
                 <Table.Body>
                   {rails.flatMap((rail) =>
-                    rail.corridors.map((corridor) => (
+                    // `corridors` arrives as `null` for a rail with no
+                    // corridors (Go nil slice); the API layer normalises
+                    // it to `[]`, and this guard is defence in depth.
+                    (rail.corridors ?? []).map((corridor) => {
+                      const credential = corridor.credential ?? {
+                        present: false as const,
+                        missingCredentialName: 'unknown',
+                      }
+                      return (
                       <Table.Row key={`${rail.rail}:${corridor.corridor}`}>
                         <Table.Cell>
                           <Link
@@ -128,11 +136,11 @@ export default function Rails() {
                         <Table.Cell>{corridor.health}</Table.Cell>
                         <Table.Cell>{corridor.getStatus}</Table.Cell>
                         <Table.Cell>
-                          {corridor.credential.present ? (
+                          {credential.present ? (
                             'present'
                           ) : (
                             <span>
-                              missing: <span className="font-mono">{corridor.credential.missingCredentialName}</span>
+                              missing: <span className="font-mono">{credential.missingCredentialName}</span>
                             </span>
                           )}
                         </Table.Cell>
@@ -144,7 +152,8 @@ export default function Rails() {
                           ) : null}
                         </Table.Cell>
                       </Table.Row>
-                    )),
+                      )
+                    }),
                   )}
                 </Table.Body>
               </Table.Content>

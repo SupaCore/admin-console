@@ -162,16 +162,26 @@ export default function RailDetail() {
                     <Table.Column>Go-live gate</Table.Column>
                   </Table.Header>
                   <Table.Body>
-                    {detail.corridors.map((corridor) => (
+                    {/*
+                      `corridors` arrives as `null` for a rail with no
+                      corridors (Go nil slice); the API layer normalises
+                      it to `[]`, and this guard is defence in depth.
+                    */}
+                    {(detail.corridors ?? []).map((corridor) => {
+                      const credential = corridor.credential ?? {
+                        present: false as const,
+                        missingCredentialName: 'unknown',
+                      }
+                      return (
                       <Table.Row key={corridor.corridor}>
                         <Table.Cell>{corridor.corridor}</Table.Cell>
                         <Table.Cell>{corridor.environment}</Table.Cell>
                         <Table.Cell>{corridor.health}</Table.Cell>
                         <Table.Cell>{corridor.getStatus}</Table.Cell>
                         <Table.Cell>
-                          {corridor.credential.present
+                          {credential.present
                             ? 'present'
-                            : `missing: ${corridor.credential.missingCredentialName}`}
+                            : `missing: ${credential.missingCredentialName}`}
                         </Table.Cell>
                         <Table.Cell>{formatLagosTime(corridor.lastPollAt) ?? '—'}</Table.Cell>
                         <Table.Cell>
@@ -181,7 +191,8 @@ export default function RailDetail() {
                           ) : null}
                         </Table.Cell>
                       </Table.Row>
-                    ))}
+                      )
+                    })}
                   </Table.Body>
                 </Table.Content>
               </Table>

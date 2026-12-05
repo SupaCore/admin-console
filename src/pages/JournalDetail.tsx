@@ -105,7 +105,7 @@ export default function JournalDetail() {
             <Card.Title>Lines</Card.Title>
           </Card.Header>
           <Card.Content>
-            {journal.lines.length === 0 ? (
+            {(journal.lines ?? []).length === 0 ? (
               <p className="text-sm text-fg-muted">This journal has no lines reported.</p>
             ) : (
               <Table aria-label="Journal lines">
@@ -116,7 +116,7 @@ export default function JournalDetail() {
                   <Table.Column>Amount</Table.Column>
                 </Table.Header>
                 <Table.Body>
-                  {journal.lines.map((line, index) => (
+                  {(journal.lines ?? []).map((line, index) => (
                     <Table.Row key={`${line.accountId}-${line.side}-${index}`}>
                       <Table.Cell>
                         <span className="font-mono">{line.accountId}</span>

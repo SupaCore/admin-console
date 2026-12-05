@@ -44,8 +44,42 @@ export type RailStatus = {
   corridors: RailCorridorStatus[]
 }
 
+/**
+ * Normalise one corridor from the wire. A corridor with no credential
+ * arrives as `credential: null` (Go nil pointer); the pages read
+ * `credential.present` unguarded. Null becomes an explicit "missing"
+ * credential so the page renders "missing: unknown" instead of crashing.
+ */
+function normaliseCorridor(corridor: RailCorridorStatus): RailCorridorStatus {
+  return {
+    ...corridor,
+    credential: corridor.credential ?? { present: false, missingCredentialName: 'unknown' },
+  }
+}
+
+/**
+ * Normalise one rail from the wire. Go nil slices serialise as JSON
+ * `null`, so a rail with no corridors arrives as `corridors: null` —
+ * read unguarded as `corridors.map` on `/rails` and `/rails/:rail`,
+ * the same crash class as the Approvals `decisions: null` crash.
+ */
+function normaliseRail(rail: RailStatus): RailStatus {
+  return {
+    ...rail,
+    corridors: (rail.corridors ?? []).map(normaliseCorridor),
+  }
+}
+
+function normaliseRailDetail(detail: RailDetail): RailDetail {
+  return {
+    ...normaliseRail(detail),
+    pauseHistory: detail.pauseHistory ?? [],
+    inFlightSettlements: detail.inFlightSettlements ?? [],
+  }
+}
+
 export function fetchRails(): Promise<RailStatus[]> {
-  return get<RailStatus[]>(ADMIN_ENDPOINTS.rails.path)
+  return get<RailStatus[]>(ADMIN_ENDPOINTS.rails.path).then((rails) => rails.map(normaliseRail))
 }
 
 export type PauseHistoryEntry = {
@@ -72,7 +106,7 @@ export type RailDetail = RailStatus & {
 }
 
 export function fetchRailDetail(rail: string): Promise<RailDetail> {
-  return get<RailDetail>(ADMIN_ENDPOINTS.railDetail(rail).path)
+  return get<RailDetail>(ADMIN_ENDPOINTS.railDetail(rail).path).then(normaliseRailDetail)
 }
 
 /* ------------------------------------------------------------------ A8 */
