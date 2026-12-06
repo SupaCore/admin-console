@@ -68,6 +68,27 @@ describe('Rail / corridor controls (A8)', () => {
     })
   }
 
+  it('renders a rail whose corridors are null (Go nil slice) without crashing', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: { ...DETAIL, corridors: null } }))
+    renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')
+    // The corridors table renders empty; pause history + in-flight
+    // sections still render from the same payload.
+    await waitFor(() => expect(screen.getByText('Corridors on this rail')).toBeInTheDocument())
+    expect(screen.queryByText('NG-USD')).not.toBeInTheDocument()
+    expect(screen.getByText('rail outage')).toBeInTheDocument()
+  })
+
+  it('renders "missing: unknown" for a corridor whose credential is null', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        data: { ...DETAIL, corridors: [{ ...DETAIL.corridors[0], credential: null }] },
+      }),
+    )
+    renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')
+    await waitFor(() => expect(screen.getByText('NG-USD')).toBeInTheDocument())
+    expect(screen.getByText(/missing: unknown/)).toBeInTheDocument()
+  })
+
   it('shows corridor gate state, pause history and in-flight settlements', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: DETAIL }))
     renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')

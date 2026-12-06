@@ -45,6 +45,14 @@ describe('Journal detail (A5)', () => {
     expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/ledger/journals/j_1')
   })
 
+  it('renders the empty-lines state when lines are null (Go nil slice)', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: { ...JOURNAL, lines: null } }))
+    renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_1')
+    await waitFor(() => expect(screen.getByText('Journal j_1')).toBeInTheDocument())
+    expect(screen.getByText('This journal has no lines reported.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
   it('shows the reversal / compensating journal record when present', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({

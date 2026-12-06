@@ -249,7 +249,13 @@ export type JournalDetail = {
 }
 
 export function fetchJournal(id: string): Promise<JournalDetail> {
-  return get<JournalDetail>(ADMIN_ENDPOINTS.journalDetail(id).path)
+  // Go nil slices serialise as JSON `null`: a journal with no lines
+  // arrives as `lines: null`, and the detail page reads `lines.length`
+  // unguarded. Normalise to `[]` here so no caller can crash on it.
+  return get<JournalDetail>(ADMIN_ENDPOINTS.journalDetail(id).path).then((journal) => ({
+    ...journal,
+    lines: journal.lines ?? [],
+  }))
 }
 
 /* ------------------------------------------------------------- E19 / E21 */
@@ -375,18 +381,36 @@ export type ApprovalFilters = {
   makerId?: string
 }
 
-export function fetchApprovals(
+/**
+ * Normalise one approval record from the wire. The backend serialises Go
+ * nil slices as JSON `null`, so a record with no decisions yet arrives as
+ * `decisions: null` — and the Approvals page reads `decisions.length`
+ * unguarded, which crashed the whole queue (TypeError) on page load.
+ * `requiredSignoffs` is normalised the same way (null -> 0) so the
+ * "n / m" cell never renders "null". Every approval fetch/decide/create
+ * below funnels through this so no caller can see the null shape.
+ */
+function normaliseApproval(record: ApprovalRecord): ApprovalRecord {
+  return {
+    ...record,
+    decisions: record.decisions ?? [],
+    requiredSignoffs: record.requiredSignoffs ?? 0,
+  }
+}
+
+export async function fetchApprovals(
   filters: ApprovalFilters,
   pageParams: PageParams = {},
 ): Promise<ListPage<ApprovalRecord>> {
-  return getList<ApprovalRecord>(
+  const result = await getList<ApprovalRecord>(
     ADMIN_ENDPOINTS.approvals.path,
     buildListQuery(pageParams, filters),
   )
+  return { ...result, items: result.items.map(normaliseApproval) }
 }
 
 export function fetchApproval(id: string): Promise<ApprovalRecord> {
-  return get<ApprovalRecord>(ADMIN_ENDPOINTS.approvalDetail(id).path)
+  return get<ApprovalRecord>(ADMIN_ENDPOINTS.approvalDetail(id).path).then(normaliseApproval)
 }
 
 /**
@@ -408,7 +432,7 @@ export function createApproval(
   return post<ApprovalRecord>(ADMIN_ENDPOINTS.approvalCreate.path, body, {
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
-  })
+  }).then(normaliseApproval)
 }
 
 /**
@@ -430,7 +454,7 @@ export function decideApproval(
   return post<ApprovalRecord>(path, { reason }, {
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
-  })
+  }).then(normaliseApproval)
 }
 
 /* ------------------------------------------------------------- E80–E83 --- */

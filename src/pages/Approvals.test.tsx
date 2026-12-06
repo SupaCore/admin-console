@@ -149,6 +149,42 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     expect(fetchMock.mock.calls.some(([u]) => (u as string).includes('/reject'))).toBe(true)
   })
 
+  it('renders rows whose decisions are null (Go nil slice) instead of crashing', async () => {
+    // Live shape: the backend returns `decisions: null` for records with
+    // no decisions yet, and the page used to throw TypeError on
+    // `row.decisions.length` before any approval ID was readable.
+    const nullRows = [
+      { ...ROWS[0], approvalId: 'ap_null', decisions: null },
+      { ...ROWS[1], approvalId: 'ap_null_signoffs', decisions: null, requiredSignoffs: null },
+    ]
+    fetchMock.mockResolvedValue(jsonResponse({ data: nullRows, page: PAGE }))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_null')).toBeInTheDocument())
+    expect(screen.getByText('ap_null_signoffs')).toBeInTheDocument()
+    // Null decisions render as "0 / 1"; null requiredSignoffs as "0 / 0".
+    expect(screen.getByText(/0 \/ 1/)).toBeInTheDocument()
+    expect(screen.getByText(/0 \/ 0/)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Decide' })).toHaveLength(2)
+  })
+
+  it('decide panel renders "none" for a null-decisions record', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/approve') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { ...ROWS[0], status: 'APPROVED', decisions: null } }))
+      }
+      return Promise.resolve(jsonResponse({ data: [{ ...ROWS[0], decisions: null }], page: PAGE }))
+    })
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Decide' }))
+    await waitFor(() => expect(screen.getByText(/Sign-offs so far:/)).toBeInTheDocument())
+    expect(screen.getByText(/none/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Decision reason'), 'Verified.')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
+  })
+
   it('partial sign-off (202, still PENDING) is named in the result', async () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {

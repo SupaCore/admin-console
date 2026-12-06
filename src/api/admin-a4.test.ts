@@ -49,6 +49,28 @@ describe('Phase A4 API layer', () => {
     expect(url).toContain('pageSize=50')
   })
 
+  it('fetchApprovals normalises null decisions / requiredSignoffs (Go nil slice)', async () => {
+    // Live shape: a record with no decisions yet arrives as
+    // `decisions: null` (Go nil slice serialises as JSON null). The
+    // Approvals page used to throw TypeError on `decisions.length`
+    // before any approval ID was readable.
+    const record = { approvalId: 'ap_1', status: 'PENDING', decisions: null, requiredSignoffs: null }
+    fetchMock.mockResolvedValue(
+      jsonResponse({ data: [record], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }),
+    )
+    const result = await fetchApprovals({})
+    expect(result.items[0].decisions).toEqual([])
+    expect(result.items[0].requiredSignoffs).toBe(0)
+  })
+
+  it('decideApproval normalises a null decisions array on the returned record', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ data: { approvalId: 'ap_1', status: 'APPROVED', decisions: null } }),
+    )
+    const updated = await decideApproval('ap_1', 'approve', 'Verified.')
+    expect(updated.decisions).toEqual([])
+  })
+
   it('createApproval POSTs the E22b body and returns the 202 PENDING record', async () => {
     const record = { approvalId: 'ap_1', status: 'PENDING' }
     fetchMock.mockResolvedValue(jsonResponse({ data: record }, 202))

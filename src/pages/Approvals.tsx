@@ -187,10 +187,10 @@ export default function Approvals() {
             </Alert>
             <p className="text-sm">
               Reason for the request: {selected.reason}. Sign-offs so far:{' '}
-              {selected.decisions.length === 0
+              {(selected.decisions ?? []).length === 0
                 ? 'none'
-                : selected.decisions.map((d) => `${d.by} (${d.role})`).join(', ')}
-              . Required sign-offs: {selected.requiredSignoffs}.
+                : (selected.decisions ?? []).map((d) => `${d.by} (${d.role})`).join(', ')}
+              . Required sign-offs: {selected.requiredSignoffs ?? 0}.
             </p>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Decision reason (required)
@@ -234,7 +234,13 @@ export default function Approvals() {
               <Table.Column>Decide</Table.Column>
             </Table.Header>
             <Table.Body>
-              {items.map((row) => (
+              {items.map((row) => {
+                // `decisions` arrives as `null` for records with no
+                // decisions yet (Go nil slice); the API layer normalises
+                // it to `[]`, and this guard is defence in depth — a
+                // null must never crash the queue again.
+                const decisions = row.decisions ?? []
+                return (
                 <Table.Row key={row.approvalId}>
                   <Table.Cell>
                     <span className="font-mono">{row.approvalId}</span>
@@ -249,8 +255,8 @@ export default function Approvals() {
                   </Table.Cell>
                   <Table.Cell>{row.makerId}</Table.Cell>
                   <Table.Cell>
-                    {row.decisions.length} / {row.requiredSignoffs}
-                    {row.decisions.length > 0 ? ` (${row.decisions.map((d) => `${d.by} (${d.role})`).join(', ')})` : ''}
+                    {decisions.length} / {row.requiredSignoffs ?? 0}
+                    {decisions.length > 0 ? ` (${decisions.map((d) => `${d.by} (${d.role})`).join(', ')})` : ''}
                   </Table.Cell>
                   <Table.Cell>
                     {row.status}
@@ -267,7 +273,8 @@ export default function Approvals() {
                     )}
                   </Table.Cell>
                 </Table.Row>
-              ))}
+                )
+              })}
             </Table.Body>
             </Table.Content>
           </Table>
