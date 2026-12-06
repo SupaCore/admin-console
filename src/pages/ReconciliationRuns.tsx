@@ -43,12 +43,10 @@ export default function ReconciliationRuns() {
   const [runRail, setRunRail] = useState('')
   const [runState, setRunState] = useState<DataState | null>(null)
   const [runResult, setRunResult] = useState<string | null>(null)
-  const [runKey] = useState(() => newIdempotencyKey())
 
   const [fetchRail, setFetchRail] = useState('')
   const [fetchState, setFetchState] = useState<DataState | null>(null)
   const [fetchResult, setFetchResult] = useState<string | null>(null)
-  const [fetchKey] = useState(() => newIdempotencyKey())
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
@@ -91,7 +89,7 @@ export default function ReconciliationRuns() {
 
   const submitStartRun = () => {
     setRunState({ status: 'loading' })
-    startReconciliationRun({ rail: runRail || undefined }, { idempotencyKey: runKey })
+    startReconciliationRun({ rail: runRail || undefined }, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
         setRunResult('Reconciliation run started.')
         setRunState(null)
@@ -108,7 +106,7 @@ export default function ReconciliationRuns() {
       return
     }
     setFetchState({ status: 'loading' })
-    fetchRailReport(fetchRail, { idempotencyKey: fetchKey })
+    fetchRailReport(fetchRail, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
         setFetchResult(`Rail report fetched for ${fetchRail} and compared against the ledger.`)
         setFetchState(null)

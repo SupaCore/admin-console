@@ -63,7 +63,6 @@ export default function Reports() {
 
   // Month-end close (E101) — dual control + compliance sign-off.
   const [closePeriod, setClosePeriod] = useState('')
-  const [closeKey] = useState(() => newIdempotencyKey())
   const [closeState, setCloseState] = useState<DataState | null>(null)
   const [closeResult, setCloseResult] = useState<string | null>(null)
 
@@ -73,7 +72,7 @@ export default function Reports() {
       return
     }
     setCloseState({ status: 'loading' })
-    requestMonthEndClose({ period: closePeriod.trim() }, { idempotencyKey: closeKey })
+    requestMonthEndClose({ period: closePeriod.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setCloseResult(
           `Month-end close requested for ${closePeriod.trim()} (approval ${created.approvalId}). Status: ${created.status} — needs founder/CTO (admin) + Compliance Officer sign-off from two different people in the approvals queue. Missing sign-off blocks formal closure only, not unrelated settlement operations.`,
@@ -204,7 +203,7 @@ export default function Reports() {
                 only one slot. This creates a pending approval (E22, action `month-end.close`).
                 Figures are caller-supplied (prepared by finance) or computed from the analytics
                 daily series + reconciliation summary for the period, with sources named in the
-                record. One Idempotency-Key is generated for this action ({closeKey}).
+                record. A fresh Idempotency-Key is generated for each submission.
               </Alert.Description>
             </Alert.Content>
           </Alert>

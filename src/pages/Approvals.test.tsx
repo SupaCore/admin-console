@@ -127,6 +127,42 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     expect((approveCalls[0][0] as string)).toContain('/api/v1/admin/approvals/ap_1/approve')
   })
 
+  it('two decisions from one mounted page carry different Idempotency-Keys', async () => {
+    // Regression: the decide key used to be generated once per component
+    // mount, so every decision on the page reused the first key and the
+    // backend's idempotency dedupe could return the first decision's
+    // result for a second, distinct decision.
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/approve') && init?.method === 'POST') {
+        const id = (url as string).includes('ap_2') ? 'ap_2' : 'ap_1'
+        return Promise.resolve(jsonResponse({ data: { ...ROWS[0], approvalId: id, status: 'APPROVED' } }))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Decide' })[0])
+    await user.type(screen.getByLabelText('Decision reason'), 'Verified first.')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
+    // Second, distinct decision on ap_2 — same mounted page.
+    await waitFor(() => expect(screen.getByText('ap_2')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Decide' })[1])
+    await user.type(screen.getByLabelText('Decision reason'), 'Verified second.')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(screen.getByText(/ap_2 approved/)).toBeInTheDocument())
+    const approveCalls = fetchMock.mock.calls.filter(([u]) => (u as string).includes('/approve'))
+    expect(approveCalls).toHaveLength(2)
+    const keys = approveCalls.map(([, init]) =>
+      new Headers((init as RequestInit).headers).get('Idempotency-Key'),
+    )
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(keys[0]).toMatch(uuid)
+    expect(keys[1]).toMatch(uuid)
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
   it('reject requires a reason and posts to /reject', async () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {

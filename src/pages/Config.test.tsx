@@ -128,6 +128,31 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     expect(new Headers((ksCalls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
   })
 
+  it('two kill-switch requests from one mounted page carry different Idempotency-Keys', async () => {
+    // Regression: the kill-switch key used to be generated once per
+    // component mount, so a second distinct request reused the first key.
+    const user = userEvent.setup()
+    mockAll()
+    renderWithRouter(<Config />, '/config')
+    await waitFor(() => expect(screen.getByText('Global pause state (E103)')).toBeInTheDocument())
+    const ksCalls = () =>
+      fetchMock.mock.calls.filter(([u, i]) => (u as string).endsWith('/kill-switch') && (i as RequestInit).method === 'POST')
+    await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
+    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await waitFor(() => expect(ksCalls()).toHaveLength(1))
+    await user.clear(screen.getByLabelText('Kill-switch reason'))
+    await user.type(screen.getByLabelText('Kill-switch reason'), 'Second outage.')
+    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await waitFor(() => expect(ksCalls()).toHaveLength(2))
+    const keys = ksCalls().map(([, init]) =>
+      new Headers((init as RequestInit).headers).get('Idempotency-Key'),
+    )
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(keys[0]).toMatch(uuid)
+    expect(keys[1]).toMatch(uuid)
+    expect(keys[0]).not.toBe(keys[1])
+  })
+
   it('emergency suspension without an incident reference is refused locally', async () => {
     const user = userEvent.setup()
     mockAll()

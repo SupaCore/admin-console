@@ -275,4 +275,51 @@ describe('Settlements list (A2)', () => {
     expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
   })
+
+  it('two distinct initiations carry different Idempotency-Keys', async () => {
+    // Regression: the initiate key used to be generated once per
+    // component mount, so a second distinct initiation reused the first
+    // key and could be deduped to the first result.
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/settlements') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { id: 'st_new' } }, 202))
+      }
+      return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
+    })
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    const postCount = () =>
+      fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST').length
+
+    // First initiation.
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
+    await user.paste('22222222-2222-4222-8222-222222222222')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
+    await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
+    await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
+    await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() => expect(postCount()).toBe(1))
+
+    // Second, distinct initiation from the same mounted page (the form
+    // keeps its values; only the submission is new).
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
+    await waitFor(() => expect(postCount()).toBe(2))
+
+    const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')
+    expect(posts).toHaveLength(2)
+    const keys = posts.map(([, init]) =>
+      new Headers((init as RequestInit).headers).get('Idempotency-Key'),
+    )
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+    expect(keys[0]).toMatch(uuid)
+    expect(keys[1]).toMatch(uuid)
+    expect(keys[0]).not.toBe(keys[1])
+  })
 })

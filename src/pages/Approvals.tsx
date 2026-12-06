@@ -86,10 +86,9 @@ export default function Approvals() {
     load()
   }, [load])
 
-  // Decide (E22 approve / reject) — one idempotency key per decision.
+  // Decide (E22 approve / reject) — a fresh idempotency key per decision.
   const [selected, setSelected] = useState<ApprovalRecord | null>(null)
   const [reason, setReason] = useState('')
-  const [decisionKey] = useState(() => newIdempotencyKey())
   const [formState, setFormState] = useState<DataState | null>(null)
   const [formResult, setFormResult] = useState<string | null>(null)
 
@@ -100,7 +99,7 @@ export default function Approvals() {
       return
     }
     setFormState({ status: 'loading' })
-    decideApproval(selected.approvalId, decision, reason.trim(), { idempotencyKey: decisionKey })
+    decideApproval(selected.approvalId, decision, reason.trim(), { idempotencyKey: newIdempotencyKey() })
       .then((updated) => {
         const note =
           updated.status === 'PENDING'

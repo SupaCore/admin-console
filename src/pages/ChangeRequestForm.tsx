@@ -30,7 +30,6 @@ export default function ChangeRequestForm({
   const [confirm, setConfirm] = useState(false)
   const [formState, setFormState] = useState<DataState | null>(null)
   const [result, setResult] = useState<string | null>(null)
-  const [requestKey] = useState(() => newIdempotencyKey())
 
   const submit = () => {
     if (!targetId.trim() || !reason.trim() || !proposedJson.trim()) {
@@ -60,7 +59,7 @@ export default function ChangeRequestForm({
         reason,
         effectiveDate: effectiveDate || undefined,
       },
-      { idempotencyKey: requestKey },
+      { idempotencyKey: newIdempotencyKey() },
     )
       .then((created) => {
         setResult(`Change request ${created.id} submitted — status ${created.status}. The live rule is unchanged until a second approver approves it.`)
@@ -130,9 +129,8 @@ export default function ChangeRequestForm({
         {confirm ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm">
-              Confirm change request: {kind} — {targetId}. One Idempotency-Key
-              is generated for this action ({requestKey}) and reused if the
-              submission is retried.
+              Confirm change request: {kind} — {targetId}. A fresh Idempotency-Key
+              is generated for each submission.
             </p>
             <div className="flex gap-2">
               <Button variant="primary" size="sm" onPress={submit}>Confirm request</Button>

@@ -43,14 +43,12 @@ export default function RailDetail() {
   const [pauseConfirm, setPauseConfirm] = useState(false)
   const [pauseState, setPauseState] = useState<DataState | null>(null)
   const [pauseApproval, setPauseApproval] = useState<ApprovalRecord | null>(null)
-  const [pauseKey] = useState(() => newIdempotencyKey())
   const [pauseScope, setPauseScope] = useState<'rail' | 'corridor'>('rail')
   const [pauseCorridor, setPauseCorridor] = useState('')
 
   const [resumeReason, setResumeReason] = useState('')
   const [resumeState, setResumeState] = useState<DataState | null>(null)
   const [resumeApproval, setResumeApproval] = useState<ApprovalRecord | null>(null)
-  const [resumeKey] = useState(() => newIdempotencyKey())
 
   const load = useCallback(() => {
     if (!rail) {
@@ -83,8 +81,8 @@ export default function RailDetail() {
     setPauseState({ status: 'loading' })
     const call =
       pauseScope === 'rail'
-        ? requestRailPause(rail, pauseReason, { idempotencyKey: pauseKey })
-        : requestCorridorPause(pauseCorridor, pauseReason, { idempotencyKey: pauseKey })
+        ? requestRailPause(rail, pauseReason, { idempotencyKey: newIdempotencyKey() })
+        : requestCorridorPause(pauseCorridor, pauseReason, { idempotencyKey: newIdempotencyKey() })
     call
       .then((approval) => {
         setPauseApproval(approval)
@@ -102,7 +100,7 @@ export default function RailDetail() {
       return
     }
     setResumeState({ status: 'loading' })
-    requestRailResume(rail, resumeReason, { idempotencyKey: resumeKey })
+    requestRailResume(rail, resumeReason, { idempotencyKey: newIdempotencyKey() })
       .then((approval) => {
         setResumeApproval(approval)
         setResumeState(null)
@@ -335,8 +333,8 @@ export default function RailDetail() {
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
                     Confirm pause request for {pauseScope === 'rail' ? `rail ${rail}` : `corridor ${pauseCorridor}`}:
-                    “{pauseReason}”. One Idempotency-Key is generated for this
-                    action ({pauseKey}) and reused if the submission is retried.
+                    “{pauseReason}”. A fresh Idempotency-Key is generated for
+                    each submission.
                   </p>
                   <div className="flex gap-2">
                     <Button variant="primary" size="sm" onPress={submitPause}>Confirm pause request</Button>

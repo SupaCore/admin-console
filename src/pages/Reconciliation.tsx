@@ -82,7 +82,6 @@ export default function Reconciliation() {
   const [resolveResolution, setResolveResolution] = useState('explained')
   const [resolveState, setResolveState] = useState<DataState | null>(null)
   const [resolveResult, setResolveResult] = useState<string | null>(null)
-  const [resolveKey] = useState(() => newIdempotencyKey())
 
   const filters = useMemo(
     () => ({
@@ -155,7 +154,7 @@ export default function Reconciliation() {
     resolveBreak(
       selectedId,
       { resolution: resolveResolution, note: resolveNote || undefined },
-      { idempotencyKey: resolveKey },
+      { idempotencyKey: newIdempotencyKey() },
     )
       .then(() => {
         setResolveResult(`Break ${selectedId} resolved as “${resolveResolution}”.`)

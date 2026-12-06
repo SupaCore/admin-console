@@ -72,7 +72,6 @@ export default function Config() {
   const [ksReason, setKsReason] = useState('')
   const [ksIncidentId, setKsIncidentId] = useState('')
   const [ksEmergency, setKsEmergency] = useState(false)
-  const [ksKey] = useState(() => newIdempotencyKey())
   const [ksState, setKsState] = useState<DataState | null>(null)
   const [ksResult, setKsResult] = useState<string | null>(null)
 
@@ -92,7 +91,7 @@ export default function Config() {
         incidentId: ksIncidentId.trim() || undefined,
         emergency: ksEmergency || undefined,
       },
-      { idempotencyKey: ksKey },
+      { idempotencyKey: newIdempotencyKey() },
     )
       .then((created) => {
         setKsResult(
@@ -112,7 +111,6 @@ export default function Config() {
 
   // Kill-switch release (E105).
   const [relReason, setRelReason] = useState('')
-  const [relKey] = useState(() => newIdempotencyKey())
   const [relState, setRelState] = useState<DataState | null>(null)
   const [relResult, setRelResult] = useState<string | null>(null)
 
@@ -122,7 +120,7 @@ export default function Config() {
       return
     }
     setRelState({ status: 'loading' })
-    requestKillSwitchRelease({ reason: relReason.trim() }, { idempotencyKey: relKey })
+    requestKillSwitchRelease({ reason: relReason.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setRelResult(
           `Kill-switch release requested (approval ${created.approvalId}). Status: ${created.status} — release is itself dual-controlled; a different person must approve it. A release while the pause is not active is a 409.`,
@@ -210,7 +208,7 @@ export default function Config() {
                     <span className="font-mono">kill-switch</span>
                     {ksEmergency ? ' / emergency-suspension' : ''}); a different person must approve
                     it in the approvals queue. While ACTIVE the gateway rejects new settlement
-                    initiations with 503. One Idempotency-Key is generated for this action ({ksKey}).
+                    initiations with 503. A fresh Idempotency-Key is generated for each submission.
                   </Alert.Description>
                 </Alert.Content>
               </Alert>

@@ -66,7 +66,6 @@ export default function Institutions() {
   const [statusReason, setStatusReason] = useState('')
   const [statusState, setStatusState] = useState<DataState | null>(null)
   const [statusResult, setStatusResult] = useState<string | null>(null)
-  const [statusKey] = useState(() => newIdempotencyKey())
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
@@ -127,7 +126,7 @@ export default function Institutions() {
       return
     }
     setStatusState({ status: 'loading' })
-    updateInstitutionStatus(selectedId, { status, reason: statusReason }, { idempotencyKey: statusKey })
+    updateInstitutionStatus(selectedId, { status, reason: statusReason }, { idempotencyKey: newIdempotencyKey() })
       .then((updated) => {
         setStatusResult(`Institution ${updated.id} is now ${updated.status ?? status}.`)
         setStatusState(null)
