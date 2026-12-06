@@ -134,7 +134,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     expect(screen.getByText('Sandbox only')).toBeInTheDocument()
 
-    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
+    await user.paste('22222222-2222-4222-8222-222222222222')
     await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
     // Paste the long UUIDs (one input event each) instead of typing them
     // character by character — typing 36 chars through the heavy form is
@@ -165,7 +166,7 @@ describe('Settlements list (A2)', () => {
     // to Amount 0 and the backend rejects it 400 "amount must be positive"
     // (GAP-1). The value is still a minor-unit integer.
     expect(JSON.parse(init.body as string)).toEqual({
-      institutionId: 'inst_a',
+      institutionId: '22222222-2222-4222-8222-222222222222',
       amount: 125000,
       currency: 'NGN',
       assetClass: 'fiat',
@@ -180,15 +181,18 @@ describe('Settlements list (A2)', () => {
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
-    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
+    await user.paste('22222222-2222-4222-8222-222222222222')
     await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
     // findByRole (not getByRole): under parallel load a pending re-render
     // can leave the button momentarily absent; wait for it to appear.
+    // Validation now runs at Review, so the error appears here and the
+    // confirm panel never opens.
     await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
     await waitFor(() =>
       expect(screen.getByText(/From Account ID and To Account ID are required and must be valid UUIDs/)).toBeInTheDocument(),
     )
+    expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
   })
 
@@ -198,16 +202,17 @@ describe('Settlements list (A2)', () => {
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
-    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
+    await user.paste('22222222-2222-4222-8222-222222222222')
     await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
     await user.type(screen.getByRole('textbox', { name: 'From Account ID' }), 'not-a-uuid')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
     await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
     await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
     await waitFor(() =>
       expect(screen.getByText(/From Account ID and To Account ID are required and must be valid UUIDs/)).toBeInTheDocument(),
     )
+    expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
   })
 
@@ -217,11 +222,57 @@ describe('Settlements list (A2)', () => {
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    // Validation runs at Review now, so the empty form is rejected here
+    // and the confirm panel never opens.
     await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
-    await user.click(screen.getByRole('button', { name: 'Confirm initiation' }))
     await waitFor(() =>
       expect(screen.getByText(/positive whole minor-unit amount/)).toBeInTheDocument(),
     )
+    expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('initiate rejects an institution NAME ("harness") — the backend needs the UUID', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    // The walkthrough Step 10 failure: the operator typed the institution
+    // name "harness" and the backend rejected it server-side.
+    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'harness')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
+    await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
+    await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
+    await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await waitFor(() =>
+      expect(screen.getByText(/Institution ID must be a valid UUID/)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/an institution name such as "harness" is not an institution ID/)).toBeInTheDocument()
+    // The confirm panel never opens and nothing is posted.
+    expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
+    expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
+  })
+
+  it('initiate rejects a malformed Institution ID', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
+    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
+    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
+    await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
+    await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
+    await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
+    await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
+    await waitFor(() =>
+      expect(screen.getByText(/Institution ID must be a valid UUID/)).toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
   })
 })
