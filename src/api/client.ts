@@ -1,6 +1,7 @@
 import { ApiError, errorFromFetchFailure, errorFromResponse } from './errors'
 import { newCorrelationId, newIdempotencyKey, newRequestId } from './ids'
 import { getApiBaseUrl } from '../config/env'
+import { recordApiTiming } from '../telemetry/telemetry'
 import type { ApiEnvelope, ListPage } from './types'
 import { parsePageInfo } from './pagination'
 
@@ -129,6 +130,9 @@ export async function requestEnvelope<T>(
     headers.set('Content-Type', 'application/json')
   }
 
+  // A5 telemetry: API-call duration (templated path + status only,
+  // recorded inside the telemetry module; no-op when disabled).
+  const startedAt = performance.now()
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -141,11 +145,18 @@ export async function requestEnvelope<T>(
       signal: options.signal,
     })
   } catch (error) {
+    recordApiTiming({ method, path, status: 0, durationMs: performance.now() - startedAt })
     throw errorFromFetchFailure(error)
   }
 
   const responseRequestId = response.headers.get('X-Request-ID') ?? requestId
   const parsed = await parseBody(response)
+  recordApiTiming({
+    method,
+    path,
+    status: response.status,
+    durationMs: performance.now() - startedAt,
+  })
 
   if (!response.ok) {
     const error = errorFromResponse(response.status, parsed, responseRequestId)
