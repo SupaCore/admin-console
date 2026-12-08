@@ -117,6 +117,19 @@ export const ADMIN_ENDPOINTS = {
   incidentAssign: (id: string) => bff(`/incidents/${encodeURIComponent(id)}/assign`, 'E94', 'B-25/B-31', 'exists'),
   /** E95a notification send log — EXISTS (B-31). Read-only. */
   notifications: bff('/notifications', 'E95a', 'B-31', 'exists'),
+  /**
+   * On-call escalation contacts/policies/escalations (A5 chunk 4,
+   * ADR A5 §5.2/§5.3, D-57). No BFF contract row yet — contractId
+   * '—'. Backend: notification-service via Admin BFF; writes are
+   * admin-only, ack is admin/operator. Status 'unverified' until
+   * the backend PR merges and deploys.
+   */
+  oncallContacts: bff('/oncall/contacts', '—', 'A5 chunk 4', 'unverified'),
+  oncallContact: (id: string) => bff(`/oncall/contacts/${encodeURIComponent(id)}`, '—', 'A5 chunk 4', 'unverified'),
+  oncallPolicies: bff('/oncall/policies', '—', 'A5 chunk 4', 'unverified'),
+  oncallPolicy: (severity: string) => bff(`/oncall/policies/${encodeURIComponent(severity)}`, '—', 'A5 chunk 4', 'unverified'),
+  oncallEscalations: bff('/oncall/escalations', '—', 'A5 chunk 4', 'unverified'),
+  oncallEscalationAck: (id: string) => bff(`/oncall/escalations/${encodeURIComponent(id)}/ack`, '—', 'A5 chunk 4', 'unverified'),
   health: bff('/health', 'E96', 'B-30/B-36'),
   reports: bff('/reports', 'E100', 'B-28', 'exists'),
   /** E101 month-end close — dual control + compliance sign-off, returns 202. */

@@ -541,11 +541,15 @@ export default function Alerts() {
       <Alert>
         <Alert.Indicator />
         <Alert.Content>
-          <Alert.Title>Escalation timers are trailing</Alert.Title>
+          <Alert.Title>On-call escalation</Alert.Title>
           <Alert.Description>
-            On-call recipients (phone/mailbox/webhook) per institution and escalation timers for
-            unacknowledged Critical alerts have no backend source yet — the log above shows what was
-            actually sent, never a presumed recipient.
+            Per-institution on-call contacts and acknowledgement timers (P1 5m/10m, P2 15m/30m,
+            P3 4h/next business day) are managed on the{' '}
+            <Link className="text-accent underline" to="/oncall">
+              On-call escalation
+            </Link>{' '}
+            page. Page delivery is recorded but not yet sent — see the banner there. The log above
+            shows what was actually sent, never a presumed recipient.
           </Alert.Description>
         </Alert.Content>
       </Alert>
