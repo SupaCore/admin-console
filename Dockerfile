@@ -1,16 +1,20 @@
 # SupaCore Admin Console — multi-stage, non-root, no secrets.
 #
-# Build:  docker build --build-arg VITE_API_URL=<gateway-url> -t admin-console:<tag> .
+# Build:  docker build --build-arg VITE_API_URL=<gateway-url> \
+#           [--build-arg VITE_TELEMETRY_ENABLED=true] -t admin-console:<tag> .
 #         (VITE_API_URL is required: the build fails without it, by design —
 #         the console talks only to the api-gateway and must never ship
-#         without an API URL.)
+#         without an API URL. VITE_TELEMETRY_ENABLED is optional: only the
+#         exact value "true" enables A5 telemetry; unset/false is a silent
+#         no-op and the telemetry code is tree-shaken out of the bundle.)
 # Run:    docker run --rm -p 8080:8080 admin-console:<tag>
 #
 # The image serves the static Vite build with nginx-unprivileged (runs as
 # the `nginx` user, listens on 8080). No secrets are baked in: the only
-# build-time value is the public gateway URL, which is also the only
-# `VITE_*` var the bundle contains. Never pass a token/key/secret as a
-# build arg or env var — the browser holds no credentials at all.
+# build-time values are the public gateway URL and the optional telemetry
+# flag — also the only `VITE_*` vars the bundle contains. Never pass a
+# token/key/secret as a build arg or env var — the browser holds no
+# credentials at all.
 
 # syntax=docker/dockerfile:1
 FROM node:24-alpine AS build
@@ -22,6 +26,8 @@ RUN corepack enable && pnpm install --frozen-lockfile
 
 COPY . .
 ARG VITE_API_URL
+ARG VITE_TELEMETRY_ENABLED
+ENV VITE_TELEMETRY_ENABLED=$VITE_TELEMETRY_ENABLED
 RUN test -n "$VITE_API_URL" || (echo "VITE_API_URL build arg is required" >&2 && exit 1)
 RUN pnpm build
 
