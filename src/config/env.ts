@@ -3,8 +3,10 @@ import { ApiError } from '../api/errors'
 /**
  * Runtime environment for the Admin Console.
  *
- * `VITE_API_URL` is the ONLY `VITE_*` variable the browser needs (BFF
- * contract §2.1). OIDC issuer / client ID live server-side in the BFF (N-05,
+ * `VITE_API_URL` is the only `VITE_*` variable the browser needs for
+ * API access (BFF contract §2.1); the optional boolean
+ * `VITE_TELEMETRY_ENABLED` flag (A5, read in src/telemetry) is the
+ * one other build-time variable, and it carries no secret. OIDC issuer / client ID live server-side in the BFF (N-05,
  * server-managed session) — they are deliberately NOT `VITE_*` vars, and
  * this file must never gain one. No token, key or secret may ever be read
  * here: the browser holds no credentials at all.
