@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
 import {
   DataStateView,
@@ -42,7 +43,10 @@ export default function Audit() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [actorFilter, setActorFilter] = useState('')
-  const [actionFilter, setActionFilter] = useState('')
+  // Deep links (e.g. Treasury audit history ?action=treasury.fund) seed
+  // the action filter; the operator can still change it.
+  const [searchParams] = useSearchParams()
+  const [actionFilter, setActionFilter] = useState(searchParams.get('action') ?? '')
   const [resultFilter, setResultFilter] = useState('')
   const [fromFilter, setFromFilter] = useState('')
   const [toFilter, setToFilter] = useState('')

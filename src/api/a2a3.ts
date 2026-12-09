@@ -19,7 +19,7 @@ import { ADMIN_ENDPOINTS } from './endpoints'
 import { get, getList, post, patch } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage, PageParams } from './types'
-import type { ApprovalRecord } from './admin'
+import { normaliseApproval, type ApprovalRecord } from './admin'
 
 /* ------------------------------------------------------------------ A7 */
 
@@ -305,6 +305,7 @@ export function fetchRailReport(
 export type TreasuryPosition = {
   accountId?: string
   institutionId?: string
+  accountType?: string
   currency: string
   availableMinor?: number | null
   creditLineMinor?: number | null
@@ -313,6 +314,7 @@ export type TreasuryPosition = {
 
 export type TreasuryMovement = {
   movementId: string
+  institutionId?: string
   type?: string
   amountMinor?: number | null
   currency?: string
@@ -324,6 +326,7 @@ export type TreasuryMovement = {
 }
 
 export type TreasuryData = {
+  institutionId?: string
   positions?: TreasuryPosition[]
   creditLines?: Array<{ currency: string; limitMinor?: number | null; usedMinor?: number | null }>
   exposure?: Record<string, unknown>
@@ -331,8 +334,137 @@ export type TreasuryData = {
   reports?: Array<Record<string, unknown>>
 }
 
-export function fetchTreasury(): Promise<TreasuryData> {
-  return get<TreasuryData>(ADMIN_ENDPOINTS.treasury.path)
+/**
+ * E45 — treasury positions/movements for ONE institution. The backend
+ * requires `?institutionId=` (or an institution on the session token) and
+ * confines the read to it; without either it answers 400 naming the
+ * requirement — the page surfaces that honestly, never guesses one.
+ */
+export function fetchTreasury(institutionId?: string): Promise<TreasuryData> {
+  const query = institutionId ? `?institutionId=${encodeURIComponent(institutionId)}` : ''
+  return get<TreasuryData>(`${ADMIN_ENDPOINTS.treasury.path}${query}`)
+}
+
+/**
+ * D-57 threshold policy snapshot persisted on a treasury intent (backend
+ * PR-A). Amounts are minor units; an absent/zero cap means that cap is
+ * not set in the institution's policy. There is no universal threshold
+ * and the console never hard-codes one — it displays only the snapshot
+ * the backend recorded at filing.
+ */
+export type TreasuryThresholdPolicy = {
+  perTransactionMinor?: number
+  aggregatePeriodMinor?: number
+  aggregatePeriodHours?: number
+  assets?: string[]
+  jurisdictions?: string[]
+  escalationMinor?: number
+}
+
+/**
+ * D-57 explicit treasury intent persisted in the approval payload before
+ * execution (backend PR-A). `policyConfigured: false` means no threshold
+ * policies were configured at filing: the movement still required dual
+ * control, and the gap is recorded rather than hidden.
+ */
+export type TreasuryIntent = {
+  institutionId: string
+  operatorId: string
+  action: string
+  purpose: string
+  asset: string
+  amountMinor: number
+  source?: string
+  destination?: string
+  jurisdiction?: string
+  policyConfigured: boolean
+  policy?: TreasuryThresholdPolicy | null
+  escalated?: boolean
+  approvalsRequired: string
+  status: string
+  filedAt?: string
+}
+
+/** Treasury approval payload (E43/E44 filing, as returned on the record). */
+export type TreasuryApprovalPayload = {
+  institutionId?: string
+  amount?: number
+  currency?: string
+  account?: string
+  sourceAccount?: string
+  fromAccount?: string
+  toAccount?: string
+  ledgerJournalReference?: string
+  idempotencyKey?: string
+  dualControlThresholdMinor?: number
+  intent?: TreasuryIntent | null
+}
+
+/** Parse the treasury payload off an approval record, defensively. */
+export function treasuryPayloadOf(record: ApprovalRecord): TreasuryApprovalPayload | null {
+  if (typeof record.payload !== 'object' || record.payload === null) return null
+  return record.payload as TreasuryApprovalPayload
+}
+
+/** The persisted intent on a treasury approval, or null when absent
+ * (e.g. filed before D-57 PR-A) — the page says so, never invents one. */
+export function treasuryIntentOf(record: ApprovalRecord): TreasuryIntent | null {
+  const intent = treasuryPayloadOf(record)?.intent
+  if (typeof intent !== 'object' || intent === null) return null
+  return intent
+}
+
+export type TreasuryFundRequest = {
+  institutionId: string
+  /** Minor units, positive whole number. */
+  amount: number
+  currency: string
+  /** Destination account (optional in the backend contract). */
+  account?: string
+  sourceAccount?: string
+  jurisdiction?: string
+  /** Purpose — persisted as the intent purpose; required by the backend. */
+  reason: string
+}
+
+export type TreasuryTransferRequest = {
+  institutionId: string
+  fromAccount: string
+  toAccount: string
+  /** Minor units, positive whole number. */
+  amount: number
+  currency: string
+  ledgerJournalReference?: string
+  jurisdiction?: string
+  reason: string
+}
+
+/**
+ * E43 — file a treasury fund under dual control. Returns 202 with the
+ * PENDING approval (intent + policy snapshot in its payload); nothing
+ * moves until a second, different admin approves. The caller supplies a
+ * FRESH idempotency key per filing — reusing a key supersedes/replays
+ * the earlier filing instead of filing a distinct movement.
+ */
+export function fileTreasuryFund(
+  body: TreasuryFundRequest,
+  options: { idempotencyKey: string; correlationId?: string },
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.treasuryFund.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  }).then(normaliseApproval)
+}
+
+/** E44 — file a treasury transfer under dual control. Same contract as E43. */
+export function fileTreasuryTransfer(
+  body: TreasuryTransferRequest,
+  options: { idempotencyKey: string; correlationId?: string },
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.treasuryTransfer.path, body, {
+    idempotencyKey: options.idempotencyKey,
+    correlationId: options.correlationId,
+  }).then(normaliseApproval)
 }
 
 /* ----------------------------------------------------------------- A12 */
