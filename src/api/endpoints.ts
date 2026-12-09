@@ -93,6 +93,11 @@ export const ADMIN_ENDPOINTS = {
   reconciliationBreaks: bff('/reconciliation/breaks', 'E29', 'B-14'),
   reconciliationRuns: bff('/reconciliation/runs', 'E39', 'B-14'),
   treasury: bff('/treasury', 'E45', 'B-16'),
+  /** E43/E44 — fund / transfer filing under dual control (D-57 PR-B). EXISTS:
+   * the maker files a PENDING approval (202, nothing moves); a second,
+   * different admin approves in the approvals queue before execution. */
+  treasuryFund: bff('/treasury/fund', 'E43', 'B-16/D-57', 'exists'),
+  treasuryTransfer: bff('/treasury/transfer', 'E44', 'B-16/D-57', 'exists'),
   reserves: bff('/treasury/reserves', 'E49', 'B-29'),
   pricingFx: bff('/pricing/fx', 'E50', 'B-20'),
   policy: bff('/policy', 'E60', 'B-20'),

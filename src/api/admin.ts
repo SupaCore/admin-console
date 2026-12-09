@@ -344,6 +344,10 @@ export type ApprovalRecord = {
   decisions: ApprovalDecision[]
   executedAt?: string | null
   executeError?: string | null
+  /** Filed parameters persisted with the approval (backend `payload`).
+   * Treasury fund/transfer approvals carry the D-57 intent here; other
+   * actions carry their own shape, so callers parse defensively. */
+  payload?: unknown
 }
 
 /**
@@ -393,11 +397,15 @@ export type ApprovalFilters = {
  * "n / m" cell never renders "null". Every approval fetch/decide/create
  * below funnels through this so no caller can see the null shape.
  */
-function normaliseApproval(record: ApprovalRecord): ApprovalRecord {
+export function normaliseApproval(record: ApprovalRecord): ApprovalRecord {
+  // The backend serialises requiredSignoffs as the list of sign-off
+  // roles (e.g. ["admin"]); the console displays a count, so an array
+  // becomes its length and null/absent becomes 0.
+  const signoffs: unknown = record.requiredSignoffs
   return {
     ...record,
     decisions: record.decisions ?? [],
-    requiredSignoffs: record.requiredSignoffs ?? 0,
+    requiredSignoffs: Array.isArray(signoffs) ? signoffs.length : ((signoffs as number | null) ?? 0),
   }
 }
 

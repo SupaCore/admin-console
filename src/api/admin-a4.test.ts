@@ -63,6 +63,17 @@ describe('Phase A4 API layer', () => {
     expect(result.items[0].requiredSignoffs).toBe(0)
   })
 
+  it('fetchApprovals normalises requiredSignoffs role list to a count (backend wire shape)', async () => {
+    // Live shape: the backend serialises requiredSignoffs as the list of
+    // sign-off roles (e.g. ["admin"]), not a number.
+    const record = { approvalId: 'ap_2', status: 'PENDING', decisions: [], requiredSignoffs: ['admin'] }
+    fetchMock.mockResolvedValue(
+      jsonResponse({ data: [record], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }),
+    )
+    const result = await fetchApprovals({ action: 'treasury.fund' })
+    expect(result.items[0].requiredSignoffs).toBe(1)
+  })
+
   it('decideApproval normalises a null decisions array on the returned record', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ data: { approvalId: 'ap_1', status: 'APPROVED', decisions: null } }),
