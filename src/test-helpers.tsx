@@ -2,6 +2,8 @@ import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render, type RenderResult } from '@testing-library/react'
 import { vi } from 'vitest'
+import { SessionProvider } from './auth/session-context'
+import type { SessionUser } from './api/session'
 
 /**
  * Shared test helpers for Phase A1 page tests.
@@ -46,17 +48,45 @@ export function fetchCallsTo(fetchMock: ReturnType<typeof vi.fn>, pathPart: stri
 }
 
 /** Render a page at a route, e.g. renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1'). */
-export function renderAt(ui: ReactElement, routePath: string, initialEntry: string): RenderResult {
+export const TEST_SESSION_USER: SessionUser = {
+  sub: 'user-1',
+  name: 'Ada Admin',
+  roles: ['admin'],
+  institutionId: '11111111-1111-4111-8111-111111111111',
+  expiresAt: '2026-11-30T18:00:00Z',
+  mfaAtLogin: true,
+}
+
+export function sessionUserWithRoles(roles: string[]): SessionUser {
+  return { ...TEST_SESSION_USER, roles }
+}
+
+export function renderAt(
+  ui: ReactElement,
+  routePath: string,
+  initialEntry: string,
+  user: SessionUser = TEST_SESSION_USER,
+): RenderResult {
   return render(
-    <MemoryRouter initialEntries={[initialEntry]}>
-      <Routes>
-        <Route path={routePath} element={ui} />
-      </Routes>
-    </MemoryRouter>,
+    <SessionProvider user={user}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path={routePath} element={ui} />
+        </Routes>
+      </MemoryRouter>
+    </SessionProvider>,
   )
 }
 
 /** Render a page that only needs search params / links (no `:id` param). */
-export function renderWithRouter(ui: ReactElement, initialEntry = '/'): RenderResult {
-  return render(<MemoryRouter initialEntries={[initialEntry]}>{ui}</MemoryRouter>)
+export function renderWithRouter(
+  ui: ReactElement,
+  initialEntry = '/',
+  user: SessionUser = TEST_SESSION_USER,
+): RenderResult {
+  return render(
+    <SessionProvider user={user}>
+      <MemoryRouter initialEntries={[initialEntry]}>{ui}</MemoryRouter>
+    </SessionProvider>,
+  )
 }

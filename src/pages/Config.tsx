@@ -15,6 +15,7 @@ import {
   requestKillSwitchRelease,
   type PauseState,
 } from '../api'
+import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 
 /**
@@ -194,6 +195,7 @@ export default function Config() {
             </Card.Content>
           </Card>
 
+          <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Request kill-switch (E104 — founder/CTO only, dual control)</Card.Title>
@@ -238,7 +240,9 @@ export default function Config() {
               {ksResult ? <p className="text-sm text-fg">{ksResult}</p> : null}
             </Card.Content>
           </Card>
+          </RoleGate>
 
+          <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Release kill-switch (E105 — founder/CTO only, dual control)</Card.Title>
@@ -264,6 +268,7 @@ export default function Config() {
               </p>
             </Card.Content>
           </Card>
+          </RoleGate>
 
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>

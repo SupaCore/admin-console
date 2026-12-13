@@ -16,6 +16,7 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { RoleGate } from '../auth/session-context'
 
 /**
  * Approvals queue — Phase A4 dual control (B-23, E22/E22b, roadmap N-03).
@@ -166,6 +167,7 @@ export default function Approvals() {
       </Card>
 
       {selected ? (
+        <RoleGate action="decideApproval">
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
             <Card.Title>Decide request {selected.approvalId}</Card.Title>
@@ -209,6 +211,7 @@ export default function Approvals() {
             {formState ? <DataStateView state={formState} /> : null}
           </Card.Content>
         </Card>
+        </RoleGate>
       ) : null}
       {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
 

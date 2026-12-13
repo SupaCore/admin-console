@@ -6,6 +6,8 @@ import { DataStateView, LoadingPage, stateForError, type DataState } from '../co
 import { routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
 import { getSession, invalidateSession, isApiError, logout, type SessionUser } from '../api'
+import { canAccessRoute } from '../auth/roles'
+import { SessionProvider } from '../auth/session-context'
 
 function titleForPathname(pathname: string): string {
   if (routeTitles[pathname]) return routeTitles[pathname]
@@ -85,7 +87,7 @@ export default function DashboardLayout() {
   return (
     <div className="flex min-h-screen bg-canvas">
       <div className="hidden md:block">
-        <AppSidebar />
+        <AppSidebar roles={user.roles} />
       </div>
       {mobileNavOpen ? (
         <div className="fixed inset-0 z-40 flex md:hidden">
@@ -96,16 +98,30 @@ export default function DashboardLayout() {
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative z-10 h-full shadow-[var(--shadow)]">
-            <AppSidebar />
+            <AppSidebar roles={user.roles} />
           </div>
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <AppHeader title={title} onMenuPress={() => setMobileNavOpen((v) => !v)} user={user} onSignOut={handleSignOut} />
         <main className={cn('flex-1 overflow-auto p-4 md:p-8')}>
-          <Suspense fallback={<LoadingPage />}>
-            <Outlet />
-          </Suspense>
+          <SessionProvider user={user}>
+            {canAccessRoute(user.roles, pathname) ? (
+              <Suspense fallback={<LoadingPage />}>
+                <Outlet />
+              </Suspense>
+            ) : (
+              <div className="mx-auto w-full max-w-2xl" role="alert">
+                <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
+                <p className="mt-2 text-sm text-fg-muted">
+                  Your signed-in role ({user.roles.join(', ') || 'none'}) does not include this
+                  screen. This is a visibility rule only — the backend independently enforces
+                  every permission, and direct API calls without the required role are denied
+                  server-side.
+                </p>
+              </div>
+            )}
+          </SessionProvider>
         </main>
       </div>
     </div>

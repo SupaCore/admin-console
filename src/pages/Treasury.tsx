@@ -21,6 +21,7 @@ import {
   type TreasuryPosition,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
+import { RoleGate } from '../auth/session-context'
 
 /**
  * A11 Treasury & liquidity (`/treasury`) — D-57 PR-B treasury UI.
@@ -544,6 +545,7 @@ export default function Treasury() {
             </Card.Content>
           </Card>
 
+          <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Fund treasury account (E43)</Card.Title>
@@ -594,7 +596,9 @@ export default function Treasury() {
               {fundFiled ? filedSummary(fundFiled) : null}
             </Card.Content>
           </Card>
+          </RoleGate>
 
+          <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Transfer between treasury accounts (E44)</Card.Title>
@@ -646,6 +650,7 @@ export default function Treasury() {
               {transferFiled ? filedSummary(transferFiled) : null}
             </Card.Content>
           </Card>
+          </RoleGate>
 
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
