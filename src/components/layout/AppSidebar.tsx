@@ -2,8 +2,18 @@ import { NavLink } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 import { portalApp } from '../../config/app'
 import { primaryNav } from '../../config/navigation'
+import { canAccessRoute } from '../../auth/roles'
 
-export function AppSidebar({ collapsed }: { collapsed?: boolean }) {
+export function AppSidebar({
+  collapsed,
+  roles,
+}: {
+  collapsed?: boolean
+  /** Session roles (real token claims via /auth/session). Nav shows only
+   * screens the role may use — usability only; the backend enforces. */
+  roles?: string[]
+}) {
+  const visibleNav = primaryNav.filter((item) => canAccessRoute(roles, item.href))
   return (
     <aside
       className={cn(
@@ -21,9 +31,9 @@ export function AppSidebar({ collapsed }: { collapsed?: boolean }) {
         ) : null}
       </div>
       <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Primary">
-        {primaryNav.map((item, index) => {
+        {visibleNav.map((item, index) => {
           const Icon = item.icon
-          const previousSection = index === 0 ? undefined : primaryNav[index - 1].section
+          const previousSection = index === 0 ? undefined : visibleNav[index - 1].section
           const showHeading = item.section !== undefined && item.section !== previousSection
           return (
             <div key={item.href}>

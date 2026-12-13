@@ -27,6 +27,7 @@ function renderLayout(initialEntry = '/') {
           <Route path="/" element={<DashboardLayout />}>
             <Route index element={<div>overview content</div>} />
             <Route path="settlements" element={<div>settlements content</div>} />
+            <Route path="ledger" element={<div>ledger content</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -61,6 +62,28 @@ describe('DashboardLayout session gate (B-03)', () => {
     expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
+  })
+
+  it('hides screens and nav items outside the session role', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ data: { ...SESSION_USER, roles: ['compliance'] } }),
+    )
+    renderLayout('/settlements')
+    // Settlements is in the compliance matrix: content renders.
+    await screen.findByText('settlements content')
+    // Users & RBAC (admin only) and Ledger (admin/read-only) are not offered.
+    expect(screen.queryByRole('link', { name: /users & rbac/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /^ledger$/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /compliance/i })).toBeInTheDocument()
+  })
+
+  it('shows the not-available state on a direct visit outside the role', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ data: { ...SESSION_USER, roles: ['compliance'] } }),
+    )
+    renderLayout('/ledger')
+    await screen.findByText(/not available for your role/i)
+    expect(screen.queryByText('ledger content')).not.toBeInTheDocument()
   })
 
   it('redirects to /login when the session check 401s', async () => {

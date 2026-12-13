@@ -25,6 +25,7 @@ import {
   type OncallSeverity,
   type PageInfo,
 } from '../api'
+import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 
 /**
@@ -396,6 +397,7 @@ export default function Oncall() {
             </>
           )}
 
+          <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <p className="text-sm text-fg-muted">
               Add a contact (admin only). Institution and severity are fixed once created — to move
@@ -456,6 +458,7 @@ export default function Oncall() {
             {createState ? <DataStateView state={createState} /> : null}
             {createResult ? <p className="text-sm text-fg">{createResult}</p> : null}
           </div>
+          </RoleGate>
         </Card.Content>
       </Card>
 
