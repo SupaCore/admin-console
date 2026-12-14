@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Approvals from './Approvals'
 import {
@@ -62,11 +62,11 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
   })
 
   it('lists requests with action, target, maker, sign-offs, status and expiry', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
-    expect(screen.getByText('kill-switch')).toBeInTheDocument()
-    expect(screen.getByText('global:pause')).toBeInTheDocument()
+    expect(screen.getByText('Pause everything (kill switch)')).toBeInTheDocument()
+    expect(screen.getByText('pause')).toBeInTheDocument()
     expect(screen.getByText('super_carol')).toBeInTheDocument()
     // Month-end partial sign-off: 1 of 2, still PENDING. The sign-offs cell
     // reads "1 / 2 (ops_alice (admin))", so exact-string getByText can never
@@ -80,14 +80,14 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
   })
 
   it('shows the empty state when no requests match', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('No approval requests')).toBeInTheDocument())
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('shows the 403 state for a non-admin role', async () => {
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
@@ -114,7 +114,7 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Decide' })[0])
-    await user.type(screen.getByLabelText('Decision reason'), 'Verified.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument(),
@@ -143,13 +143,13 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Decide' })[0])
-    await user.type(screen.getByLabelText('Decision reason'), 'Verified first.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified first.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
     // Second, distinct decision on ap_2 — same mounted page.
     await waitFor(() => expect(screen.getByText('ap_2')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Decide' })[1])
-    await user.type(screen.getByLabelText('Decision reason'), 'Verified second.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified second.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(screen.getByText(/ap_2 approved/)).toBeInTheDocument())
     const approveCalls = fetchMock.mock.calls.filter(([u]) => (u as string).includes('/approve'))
@@ -179,7 +179,7 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     await waitFor(() =>
       expect(screen.getByText('A reason is required to approve or reject.')).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('Decision reason'), 'Not justified.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Not justified.' } })
     await user.click(screen.getByRole('button', { name: 'Reject' }))
     await waitFor(() => expect(screen.getByText(/ap_1 rejected/)).toBeInTheDocument())
     expect(fetchMock.mock.calls.some(([u]) => (u as string).includes('/reject'))).toBe(true)
@@ -193,10 +193,10 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
       { ...ROWS[0], approvalId: 'ap_null', decisions: null },
       { ...ROWS[1], approvalId: 'ap_null_signoffs', decisions: null, requiredSignoffs: null },
     ]
-    fetchMock.mockResolvedValue(jsonResponse({ data: nullRows, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: nullRows, page: PAGE })))
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('ap_null')).toBeInTheDocument())
-    expect(screen.getByText('ap_null_signoffs')).toBeInTheDocument()
+    expect(screen.getByText('ap_null_…')).toBeInTheDocument()
     // Null decisions render as "0 / 1"; null requiredSignoffs as "0 / 0".
     expect(screen.getByText(/0 \/ 1/)).toBeInTheDocument()
     expect(screen.getByText(/0 \/ 0/)).toBeInTheDocument()
@@ -216,7 +216,7 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     await user.click(screen.getByRole('button', { name: 'Decide' }))
     await waitFor(() => expect(screen.getByText(/Sign-offs so far:/)).toBeInTheDocument())
     expect(screen.getByText(/none/)).toBeInTheDocument()
-    await user.type(screen.getByLabelText('Decision reason'), 'Verified.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
   })
@@ -232,7 +232,7 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     renderWithRouter(<Approvals />, '/approvals')
     await waitFor(() => expect(screen.getByText('ap_2')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Decide' })[1])
-    await user.type(screen.getByLabelText('Decision reason'), 'Admin sign-off.')
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Admin sign-off.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(screen.getByText(/partial sign-off recorded/)).toBeInTheDocument(),

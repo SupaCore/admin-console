@@ -22,22 +22,19 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
 
 /**
- * A18 Audit trail (`/audit`) — Phase A4.
+ * Audit trail (`/audit`) — Wave 5.
  *
- * Append-only list: actor, institution, action, target, timestamp, result.
- * Filter, export. No delete, no edit — there is no delete/edit UI and no
- * endpoint is called for one. Denied (403) attempts appear as denied
- * attempts in the trail.
- *
- * Endpoint status: E88 (list) is MISSING (B-24) — the page calls it and
- * renders the backend's honest 404 until it lands. E90 (export) EXISTS:
- * deterministic CSV + regulator JSON, backend-generated, sorted timestamp
- * ascending then recordId, so the export matches the list exactly for the
- * same filters. The export itself is audited (`admin.audit.exported`).
+ * Who did what, name first, in plain language. Append-only: nothing
+ * here can be edited or deleted, and denied attempts are recorded
+ * too. IDs live in the row detail. Export (CSV or regulator JSON)
+ * matches the filtered list exactly and is itself audited.
  */
 export default function Audit() {
+  const institutionName = useInstitutionNames()
+  const [selected, setSelected] = useState<AuditRecord | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AuditRecord[]>([])
@@ -120,7 +117,7 @@ export default function Audit() {
         URL.revokeObjectURL(url)
         setExportState(null)
         setExportResult(
-          `Export downloaded (${filename}, ${exportFormat}). The export itself is audited (admin.audit.exported).`,
+          `Export downloaded (${filename}). The export itself has been recorded in the trail.`,
         )
       })
       .catch((error: unknown) => {
@@ -134,13 +131,13 @@ export default function Audit() {
     <>
       <PageHeader
         title="Audit trail"
-        description="Append-only list: actor, institution, action, target, timestamp, result. Filter, export. No delete, no edit. Denied (403) attempts appear as denied attempts."
+        description="Who did what, and whether it was allowed. This record cannot be edited or deleted — denied attempts are recorded too."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       <FilterBar>
-        <FilterField label="Actor ID">
-          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="actor id" />
+        <FilterField label="Actor">
+          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Actor ID or email" />
         </FilterField>
         <FilterField label="Action">
           <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
@@ -176,13 +173,12 @@ export default function Audit() {
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Export (E90 — backend-generated)</Card.Title>
+          <Card.Title>Export</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            Deterministic export for the filters above: CSV (fixed columns) or regulator JSON (same
-            rows + export metadata). Sorted timestamp ascending, then recordId — the export matches
-            the list exactly for the same filters.
+            Download exactly the records matching the filters above, as CSV or regulator JSON.
+            The export itself is recorded in the trail.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -235,47 +231,78 @@ export default function Audit() {
           <Table aria-label="Audit trail">
             <Table.Content>
             <Table.Header>
-              <Table.Column isRowHeader>Record</Table.Column>
-              <Table.Column>Actor</Table.Column>
-              <Table.Column>Role</Table.Column>
+              <Table.Column isRowHeader>Who</Table.Column>
+              <Table.Column>What</Table.Column>
               <Table.Column>Institution</Table.Column>
-              <Table.Column>Action</Table.Column>
               <Table.Column>Target</Table.Column>
               <Table.Column>Result</Table.Column>
-              <Table.Column>Request</Table.Column>
-              <Table.Column>Created</Table.Column>
+              <Table.Column>When</Table.Column>
+              <Table.Column>Detail</Table.Column>
             </Table.Header>
             <Table.Body>
               {items.map((row) => (
                 <Table.Row key={row.recordId}>
                   <Table.Cell>
-                    <span className="font-mono">{row.recordId}</span>
-                  </Table.Cell>
-                  <Table.Cell>{row.actorId}</Table.Cell>
-                  <Table.Cell>{row.actorRole ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.institutionId ?? '—'}</Table.Cell>
-                  <Table.Cell>
-                    <span className="font-mono">{row.action}</span>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <span className="font-mono">
-                      {row.targetType ?? '—'}
-                      {row.targetId ? `:${row.targetId}` : ''}
+                    {plainActor(row.actorId)}
+                    <span className="block text-xs text-fg-muted">
+                      {row.actorRole ?? 'no role recorded'}
+                      {row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
                     </span>
+                  </Table.Cell>
+                  <Table.Cell>
+                    {plainAction(row.action)}
+                    {row.reason ? (
+                      <span className="block text-xs text-fg-muted">{row.reason}</span>
+                    ) : null}
+                  </Table.Cell>
+                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
+                  <Table.Cell>
+                    {row.targetType ? row.targetType.replace(/[-_]+/g, ' ') : '—'}
+                    {row.targetId ? (
+                      <span className="font-mono" title={row.targetId}> {shortId(row.targetId)}</span>
+                    ) : null}
                   </Table.Cell>
                   <Table.Cell>
                     {row.result ? <StatusBadge status={row.result} /> : '—'}
                   </Table.Cell>
-                  <Table.Cell>
-                    <span className="font-mono">{row.requestId ?? '—'}</span>
-                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    <Button variant="secondary" size="sm" onPress={() => setSelected(row)}>
+                      View
+                    </Button>
+                  </Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
             </Table.Content>
           </Table>
           </div>
+          {selected ? (
+            <Card className="mt-4 border border-line bg-canvas-elevated">
+              <Card.Header>
+                <Card.Title>{plainAction(selected.action)} — detail</Card.Title>
+              </Card.Header>
+              <Card.Content className="flex flex-col gap-1 text-sm">
+                <p>Who: {plainActor(selected.actorId)} ({selected.actorRole ?? 'no role recorded'})</p>
+                <p>Actor ID: <span className="font-mono">{selected.actorId ?? '—'}</span></p>
+                <p>Action code: <span className="font-mono">{selected.action}</span></p>
+                <p>
+                  Target: {selected.targetType ?? '—'}{' '}
+                  <span className="font-mono">{selected.targetId ?? ''}</span>
+                </p>
+                <p>Result: {selected.result}</p>
+                {selected.reason ? <p>Reason: {selected.reason}</p> : null}
+                <p>Record ID: <span className="font-mono">{selected.recordId}</span></p>
+                <p>Request ID: <span className="font-mono">{selected.requestId ?? '—'}</span></p>
+                <p>When: {formatLagosTime(selected.createdAt) ?? '—'}</p>
+                <div>
+                  <Button variant="secondary" size="sm" onPress={() => setSelected(null)}>
+                    Close detail
+                  </Button>
+                </div>
+              </Card.Content>
+            </Card>
+          ) : null}
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

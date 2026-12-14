@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Settlements from './Settlements'
 import {
@@ -55,7 +55,7 @@ describe('Settlements list (A2)', () => {
   })
 
   it('loads with pageSize 25 and renders rows with exact money and the backend FX/fee breakdown', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     expect(screen.getByText('Loading…')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
@@ -81,7 +81,7 @@ describe('Settlements list (A2)', () => {
 
   it('sort control offers only backend-accepted sorts (no updatedAt)', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
 
@@ -94,7 +94,7 @@ describe('Settlements list (A2)', () => {
   })
 
   it('passes URL filters (status from an Overview deep link) to E04', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements?status=failed&rail=swift')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     const { url } = lastFetchCall(fetchMock)
@@ -103,19 +103,19 @@ describe('Settlements list (A2)', () => {
   })
 
   it('shows the empty state when no settlements match', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('No settlements match')).toBeInTheDocument())
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('shows the 403 state and the service-unavailable state', async () => {
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     const { unmount } = renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
     unmount()
 
-    fetchMock.mockResolvedValue(errorResponse('service unavailable', 'down', 503))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('service unavailable', 'down', 503)))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument())
   })
@@ -136,7 +136,7 @@ describe('Settlements list (A2)', () => {
 
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
     // Paste the long UUIDs (one input event each) instead of typing them
     // character by character — typing 36 chars through the heavy form is
     // slow enough to trip the test timeout when the suite runs in parallel.
@@ -177,13 +177,13 @@ describe('Settlements list (A2)', () => {
 
   it('initiate requires From and To Account IDs', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
     // findByRole (not getByRole): under parallel load a pending re-render
     // can leave the button momentarily absent; wait for it to appear.
     // Validation now runs at Review, so the error appears here and the
@@ -198,14 +198,14 @@ describe('Settlements list (A2)', () => {
 
   it('initiate rejects a malformed Account ID', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
-    await user.type(screen.getByRole('textbox', { name: 'From Account ID' }), 'not-a-uuid')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'From Account ID' }), { target: { value: 'not-a-uuid' } })
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
     await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
     await user.click(await screen.findByRole('button', { name: 'Review & confirm' }))
@@ -218,7 +218,7 @@ describe('Settlements list (A2)', () => {
 
   it('initiate validates the form before any call', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
@@ -226,7 +226,7 @@ describe('Settlements list (A2)', () => {
     // and the confirm panel never opens.
     await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
     await waitFor(() =>
-      expect(screen.getByText(/positive whole minor-unit amount/)).toBeInTheDocument(),
+      expect(screen.getByText(/a positive amount/)).toBeInTheDocument(),
     )
     expect(screen.queryByRole('button', { name: 'Confirm initiation' })).not.toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')).toHaveLength(0)
@@ -234,14 +234,14 @@ describe('Settlements list (A2)', () => {
 
   it('initiate rejects an institution NAME ("harness") — the backend needs the UUID', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     // The walkthrough Step 10 failure: the operator typed the institution
     // name "harness" and the backend rejected it server-side.
-    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'harness')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Institution ID' }), { target: { value: 'harness' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
@@ -258,12 +258,12 @@ describe('Settlements list (A2)', () => {
 
   it('initiate rejects a malformed Institution ID', async () => {
     const user = userEvent.setup()
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
-    await user.type(screen.getByRole('textbox', { name: 'Institution ID' }), 'inst_a')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Institution ID' }), { target: { value: 'inst_a' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
@@ -296,7 +296,7 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
-    await user.type(screen.getByRole('textbox', { name: 'Amount (minor units, whole number)' }), '125000')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import SettlementDetail from './SettlementDetail'
 import { COMPOSED_FLOW_STEPS } from '../api'
@@ -55,7 +55,7 @@ describe('Settlement detail (A3)', () => {
   })
 
   function renderDetail(body: unknown = detailBody()) {
-    fetchMock.mockResolvedValue(jsonResponse({ data: body }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: body })))
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
   }
 
@@ -64,14 +64,13 @@ describe('Settlement detail (A3)', () => {
     // 14 names; the page renders the enumerated list, and the discrepancy is
     // recorded in the A1 PR for the backend to resolve.
     renderDetail()
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
     const steps = within(screen.getByRole('list')).getAllByRole('listitem')
     expect(steps).toHaveLength(14)
-    for (const step of COMPOSED_FLOW_STEPS) {
-      expect(steps.map((item) => item.textContent)).toEqual(
-        expect.arrayContaining([expect.stringContaining(step)]),
-      )
-    }
+    // Plain-language step labels, in backend order.
+    expect(steps[0].textContent).toContain('Check the asset')
+    expect(steps.map((item) => item.textContent).join(' ')).toContain('Send to the rail')
+    expect(steps.map((item) => item.textContent).join(' ')).toContain('Write the ledger journal')
     expect(screen.getByText('insufficient liquidity: Reserve below the required amount.')).toBeInTheDocument()
     // Linked journal, rail reference, reconciliation + audit links.
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
@@ -81,38 +80,49 @@ describe('Settlement detail (A3)', () => {
 
   it('renders "not reported" for steps the backend did not return', async () => {
     renderDetail(detailBody({ timeline: undefined, journalId: null, railReference: null }))
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
     expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)
   })
 
   it('shows loading, 404 and 403 states', async () => {
-    fetchMock.mockResolvedValue(errorResponse('not found', 'no such settlement', 404))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('not found', 'no such settlement', 404)))
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_missing')
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
 
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 
-  it('retry and reverse are disabled with the dual-control reason and make NO endpoint call', async () => {
+  it('retry and reverse are unavailable until the status allows them, and make NO mutation call', async () => {
     renderDetail()
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
-    const retry = screen.getByRole('button', { name: /Retry settlement/ })
-    const reverse = screen.getByRole('button', { name: /Reverse settlement/ })
-    expect(retry).toBeDisabled()
-    expect(reverse).toBeDisabled()
-    // The reason lives on the wrapping span (HeroUI Button drops `title`).
-    const titles = screen.getAllByTitle(/requires dual control — Phase A4/)
-    expect(titles.map((el) => el.getAttribute('title'))).toEqual(
-      expect.arrayContaining([
-        expect.stringContaining('E09'),
-        expect.stringContaining('E11'),
-      ]),
-    )
-    // Only the E06 GET happened; E09/E11 were never called.
-    expect(fetchMock).toHaveBeenCalledTimes(1)
-    expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/settlements/st_1')
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Retry settlement/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Reverse settlement/ })).toBeDisabled()
+    expect(screen.getByTitle('Only a failed settlement can be retried')).toBeInTheDocument()
+    expect(screen.getByTitle('Only a completed settlement can be reversed')).toBeInTheDocument()
+    const mutations = fetchMock.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST')
+    expect(mutations).toHaveLength(0)
+  })
+
+  it('failed settlement can file a retry for a second admin to approve', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/retry') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { approvalId: 'ap_retry_1', status: 'PENDING' } }, 202))
+      }
+      if (url.includes('/institutions')) return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+      return Promise.resolve(jsonResponse({ data: detailBody({ status: 'failed' }) }))
+    })
+    renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /Retry settlement/ }))
+    fireEvent.change(screen.getByLabelText('Retry reason'), { target: { value: 'Rail is back.' } })
+    await user.click(screen.getByRole('button', { name: 'Request retry' }))
+    await waitFor(() => expect(screen.getByText(/second, different admin must approve/)).toBeInTheDocument())
+    const calls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/retry') && (i as RequestInit).method === 'POST')
+    expect(calls).toHaveLength(1)
+    expect(new Headers((calls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
   })
 
   it('cancel (E10, pre-submission) is confirm-gated, requires a reason, and sends one Idempotency-Key', async () => {
@@ -124,7 +134,7 @@ describe('Settlement detail (A3)', () => {
       return Promise.resolve(jsonResponse({ data: detailBody() }))
     })
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: /Cancel settlement/ }))
     // The confirm form (with its required reason field) appears; nothing is sent yet.
@@ -134,7 +144,7 @@ describe('Settlement detail (A3)', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await waitFor(() => expect(screen.getByText(/A reason is required/)).toBeInTheDocument())
 
-    await user.type(screen.getByLabelText('Cancel reason'), 'Duplicate submission by operator.')
+    fireEvent.change(screen.getByLabelText('Cancel reason'), { target: { value: 'Duplicate submission by operator.' } })
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await waitFor(() => expect(screen.getByText(/Cancellation requested/)).toBeInTheDocument())
     const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')
@@ -149,11 +159,11 @@ describe('Settlement detail (A3)', () => {
 
   it('cancel is disabled with a reason once the settlement is submitted', async () => {
     renderDetail(detailBody({ status: 'confirmed' }))
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
     const cancel = screen.getByRole('button', { name: /Cancel settlement/ })
     expect(cancel).toBeDisabled()
     expect(screen.getByText(/Too late to cancel/)).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(fetchMock.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST')).toHaveLength(0)
   })
 
   it('a 422 from the cancel call surfaces the backend reason honestly', async () => {
@@ -165,9 +175,9 @@ describe('Settlement detail (A3)', () => {
       return Promise.resolve(jsonResponse({ data: detailBody() }))
     })
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
-    await waitFor(() => expect(screen.getByText('Composed-flow timeline')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Cancel settlement/ }))
-    await user.type(screen.getByLabelText('Cancel reason'), 'Operator error.')
+    fireEvent.change(screen.getByLabelText('Cancel reason'), { target: { value: 'Operator error.' } })
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await waitFor(() => expect(screen.getByText('Settlement already submitted.')).toBeInTheDocument())
   })

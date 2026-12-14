@@ -15,21 +15,17 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchLedgerAccounts, fetchLedgerBalance, type LedgerAccount, type PageInfo } from '../api'
+import { shortId, useInstitutionNames } from './wave5-plain'
 
 /**
- * A4 Ledger — accounts & balances (`/ledger`) — Phase A1.
+ * Ledger — accounts & balances (`/ledger`) — Wave 5.
  *
- * Calls E13 `GET /api/v1/admin/ledger/accounts` (filter by institution +
- * currency, paginated). Missing account vs zero balance are different and
- * are shown as different text:
- * - an account with `availableMinor: 0` is a real account with a zero balance;
- * - an account that does not exist never appears in the list, and a direct
- *   `?accountId=` lookup that 404s renders "No account — this account does
- *   not exist", never a zero row.
- *
- * `?accountId=` uses the E14 single-balance fallback (`GET
- * /api/v1/ledgers/{accountId}/balances`) — the only place E14 is called, and
- * only for a specific account the operator asked for.
+ * Name-first accounts with institution names and plain balances.
+ * Missing account vs zero balance stay different states: a zero
+ * balance is a real account with nothing in it; an account that
+ * does not exist never appears, and a direct lookup that 404s says
+ * so — never a zero row. Journals are immutable; corrections go
+ * through the controlled correction request.
  */
 export default function Ledger() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -43,6 +39,7 @@ export default function Ledger() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const institutionName = useInstitutionNames()
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
@@ -63,7 +60,7 @@ export default function Ledger() {
               currency: balance.currency ?? '',
               type: 'account',
               availableMinor: balance.availableMinor ?? null,
-              status: 'single-account lookup (E14)',
+              status: 'looked up directly',
             },
           ])
           setPage({ page: 1, pageSize: 1, totalItems: 1, totalPages: 1 })
@@ -120,21 +117,38 @@ export default function Ledger() {
   return (
     <>
       <PageHeader
-        title="Ledger — accounts & balances"
-        description="Accounts by institution and currency, available balance. A zero balance is an account that exists with nothing in it; a missing account is a different state and is shown as such."
+        title="Ledger"
+        description="Accounts and available balances by institution and currency. A zero balance means the account exists with nothing in it — different from an account that does not exist."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
-        <FilterField label="Institution ID">
-          <Input aria-label="Institution ID filter" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
+        <FilterField label="Institution">
+          <Input aria-label="Institution ID filter" placeholder="Institution ID" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
         </FilterField>
         <FilterField label="Currency">
           <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="NGN" />
         </FilterField>
-        <FilterField label="Account ID (E14 lookup)">
-          <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="acct_…" />
+        <FilterField label="Look up one account">
+          <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="Account ID" />
+        </FilterField>
+        <FilterField label=" ">
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={() => {
+              setSearchParams(new URLSearchParams())
+              setPageNumber(1)
+            }}
+          >
+            Clear filters
+          </Button>
         </FilterField>
       </FilterBar>
+      {loaded && !accountId ? (
+        <p className="mb-3 text-sm text-fg-muted">
+          {page.totalItems} account{page.totalItems === 1 ? '' : 's'} match these filters.
+        </p>
+      ) : null}
       {accountId ? (
         <div className="mb-4">
           <Button variant="secondary" size="sm" onPress={() => setParam('accountId', '')}>
@@ -172,11 +186,11 @@ export default function Ledger() {
               {items.map((row) => (
                 <Table.Row key={row.accountId}>
                   <Table.Cell>
-                    <span className="font-mono">{row.accountId}</span>
+                    <span className="font-mono" title={row.accountId}>{shortId(row.accountId)}</span>
                   </Table.Cell>
-                  <Table.Cell>{row.institutionId}</Table.Cell>
+                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
                   <Table.Cell>{row.currency}</Table.Cell>
-                  <Table.Cell>{row.type}</Table.Cell>
+                  <Table.Cell>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</Table.Cell>
                   <Table.Cell>
                     {row.availableMinor === null || row.availableMinor === undefined ? (
                       <span className="text-fg-muted">unavailable</span>

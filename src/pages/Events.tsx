@@ -6,6 +6,7 @@ import {
   PageHeader,
   PaginationControls,
   SectionTabs,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -22,29 +23,17 @@ import {
   type WebhookDelivery,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { plainEventType, plainServiceName, shortId } from './wave5-plain'
 
 /**
- * A24 Events, outbox & messaging (`/events`) — Phase A4.
+ * Events (`/events`) — Wave 5.
  *
- * Outbox dead-letters + replay (E111/E111b), Kafka consumer lag/failures,
- * messaging-gateway cross-border state (E114), webhook delivery failures
- * (E112), notification send log (on Alerts).
- *
- * Endpoint status: E111 (outbox list) and E112 (webhook deliveries) are
- * MISSING (B-30) — the page calls them and renders the backend's honest
- * 404 until they land. E111b (replay) and E114 (messaging state) EXIST.
- *
- * A dead-letter is an event that never reached reconciliation — a money
- * risk, not a log line. Replay (E111b) is dual control: it creates a PENDING
- * approval (E22, action `outbox.replay`, 202); approve is one-shot, so a
- * replay can never double-execute from one approval. An effect failure
- * leaves the approval APPROVED with `executeError` recorded.
- *
- * Kafka consumer lag has NO backend source anywhere (verified by grep 4 Dec
- * 2026): `kafkaLag` is null + `meta.unavailable`, never a fabricated zero.
- * The one real delivery-lag signal that exists is the federation
- * exchange-delivery status (E114). No canned 202 is ever shown for
- * messaging-gateway state.
+ * Failed events that never reached reconciliation (a money risk,
+ * not a log line), messages waiting to be processed, cross-border
+ * messaging state, and webhook delivery failures. Replaying a
+ * failed event needs a second person's approval and can only run
+ * once per approval. A count the backend cannot read shows as
+ * unavailable — never a fabricated zero.
  */
 type EventsTab = 'outbox' | 'messaging' | 'webhooks'
 
@@ -76,8 +65,8 @@ export default function Events() {
         if (result.items.length === 0) {
           setState({
             status: 'empty',
-            title: 'No outbox dead-letters',
-            description: 'The outbox has no dead-letter events on this page.',
+            title: 'No failed events',
+            description: 'Every event has reached reconciliation — nothing is stuck on this page.',
           })
         }
       })
@@ -110,7 +99,7 @@ export default function Events() {
     )
       .then((created) => {
         setReplayResult(
-          `Replay requested for ${replayTarget.id} (approval ${created.approvalId}). Status: ${created.status} — a different person must approve it in the approvals queue. Approve is one-shot, so the replay can never double-execute from one approval. A replay re-publishes an event reconciliation may have already handled.`,
+          `Replay requested (request ${shortId(created.approvalId)}, ${created.status.toLowerCase()}). A different person must approve it in the approvals queue before anything replays.`,
         )
         setReplayState(null)
         setReplayTarget(null)
@@ -182,16 +171,16 @@ export default function Events() {
   return (
     <>
       <PageHeader
-        title="Events, outbox & messaging"
-        description="Outbox dead-letters and replay, Kafka consumer lag/failures, messaging-gateway cross-border state, webhook delivery failures. A dead-letter is a money risk, not a log line."
+        title="Events"
+        description="Failed events, messages waiting to be processed, cross-border messaging, and webhook failures."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       <SectionTabs
         tabs={[
-          { id: 'outbox', label: 'Outbox' },
-          { id: 'messaging', label: 'Messaging' },
-          { id: 'webhooks', label: 'Webhooks' },
+          { id: 'outbox', label: 'Failed events' },
+          { id: 'messaging', label: 'Messages waiting' },
+          { id: 'webhooks', label: 'Webhook failures' },
         ]}
         activeId={activeTab}
         onChange={(id) => setActiveTab(id as EventsTab)}
@@ -202,7 +191,7 @@ export default function Events() {
       {replayTarget ? (
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
-            <Card.Title>Request replay for {replayTarget.id}</Card.Title>
+            <Card.Title>Request replay — {plainEventType(replayTarget.eventType)}</Card.Title>
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
             <Alert>
@@ -210,9 +199,9 @@ export default function Events() {
               <Alert.Content>
                 <Alert.Title>Dual control — a replay re-publishes an event</Alert.Title>
                 <Alert.Description>
-                  Reconciliation may have already handled this event. This creates a pending
-                  approval (E22, action <span className="font-mono">outbox.replay</span>); a
-                  different person must approve it. Approve is one-shot.
+                  Reconciliation may already have handled this event. Your request goes to the
+                  approvals queue and a different person must approve it. One approval replays
+                  once — it can never double-run.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
@@ -242,44 +231,38 @@ export default function Events() {
 
       {hasData ? (
         <>
-          <Table aria-label="Outbox dead-letters">
+          <Table aria-label="Failed events">
             <Table.Content>
             <Table.Header>
               <Table.Column isRowHeader>Event</Table.Column>
-              <Table.Column>Settlement</Table.Column>
-              <Table.Column>Journal</Table.Column>
-              <Table.Column>Reason</Table.Column>
+              <Table.Column>Linked settlement</Table.Column>
+              <Table.Column>Why it failed</Table.Column>
               <Table.Column>Attempts</Table.Column>
-              <Table.Column>Last attempt</Table.Column>
+              <Table.Column>Failed since</Table.Column>
               <Table.Column>Replay</Table.Column>
             </Table.Header>
             <Table.Body>
               {items.map((row) => (
                 <Table.Row key={row.id}>
                   <Table.Cell>
-                    <span className="font-mono">{row.id}</span>
+                    {plainEventType(row.eventType)}
+                    <span className="block text-xs text-fg-muted">
+                      Ref <span className="font-mono">{shortId(row.id)}</span>
+                      {row.status ? <> · <StatusBadge status={row.status} /></> : null}
+                    </span>
                   </Table.Cell>
                   <Table.Cell>
                     {row.settlementId ? (
                       <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
-                        {row.settlementId}
+                        {shortId(row.settlementId)}
                       </Link>
                     ) : (
                       '—'
                     )}
                   </Table.Cell>
-                  <Table.Cell>
-                    {row.journalId ? (
-                      <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
-                        {row.journalId}
-                      </Link>
-                    ) : (
-                      '—'
-                    )}
-                  </Table.Cell>
-                  <Table.Cell>{row.reason ?? '—'}</Table.Cell>
+                  <Table.Cell>{row.lastError || 'No error recorded'}</Table.Cell>
                   <Table.Cell>{row.attempts ?? '—'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastAttemptAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? '—'}</Table.Cell>
                   <Table.Cell>
                     <Button variant="secondary" size="sm" onPress={() => setReplayTarget(row)}>
                       Request replay
@@ -313,54 +296,65 @@ export default function Events() {
       {activeTab === 'messaging' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Messaging-gateway state (E114)</Card.Title>
+          <Card.Title>Messages waiting &amp; cross-border messaging</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           {messagingState.status === 'loading' || messaging === null ? (
             <DataStateView state={messagingState} onRetry={loadMessaging} />
           ) : (
             <>
-              {adapters.length === 0 ? (
-                <p className="text-sm text-fg-muted">No messaging adapters returned.</p>
+              {messaging.kafkaLag ? (
+                <>
+                  <p className="text-sm">
+                    Messages waiting to be processed:{' '}
+                    <strong>
+                      {messaging.kafkaLag.totals?.lagMessages === null ||
+                      messaging.kafkaLag.totals?.lagMessages === undefined
+                        ? 'unavailable'
+                        : messaging.kafkaLag.totals.lagMessages.toLocaleString('en-GB')}
+                    </strong>
+                    {messaging.kafkaLag.totals?.unknownPartitions
+                      ? ` (${messaging.kafkaLag.totals.unknownPartitions} partition(s) unknown)`
+                      : ''}
+                  </p>
+                  {(messaging.kafkaLag.partitions ?? []).length > 0 ? (
+                    <Table aria-label="Messages waiting by consumer">
+                      <Table.Content>
+                      <Table.Header>
+                        <Table.Column isRowHeader>Consumer</Table.Column>
+                        <Table.Column>Topic</Table.Column>
+                        <Table.Column>Messages waiting</Table.Column>
+                      </Table.Header>
+                      <Table.Body>
+                        {(messaging.kafkaLag.partitions ?? []).map((part, index) => (
+                          <Table.Row key={`${part.group ?? ''}-${part.topic ?? ''}-${part.partition ?? index}`}>
+                            <Table.Cell>{part.group ? plainServiceName(part.group) : '—'}</Table.Cell>
+                            <Table.Cell>{part.topic ?? '—'}</Table.Cell>
+                            <Table.Cell>
+                              {part.unknown || part.lagMessages === null || part.lagMessages === undefined
+                                ? 'unknown'
+                                : part.lagMessages.toLocaleString('en-GB')}
+                            </Table.Cell>
+                          </Table.Row>
+                        ))}
+                      </Table.Body>
+                      </Table.Content>
+                    </Table>
+                  ) : null}
+                </>
               ) : (
-                <Table aria-label="Messaging adapters">
-                  <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Adapter</Table.Column>
-                    <Table.Column>Status</Table.Column>
-                    <Table.Column>Last checked</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
-                    {adapters.map((a) => (
-                      <Table.Row key={a.id}>
-                        <Table.Cell>
-                          <span className="font-mono">{a.id}</span>
-                        </Table.Cell>
-                        <Table.Cell>{a.status ?? '—'}</Table.Cell>
-                        <Table.Cell>{formatLagosTime(a.lastCheckedAt) ?? '—'}</Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                  </Table.Content>
-                </Table>
+                <p className="text-sm">
+                  Messages waiting: <strong>unavailable</strong> — the count could not be read.
+                  That is not the same as zero waiting.
+                </p>
               )}
-              <p className="text-sm">
-                Federation exchange-delivery: {messaging.federationDelivery?.status ?? 'unavailable'}
-                {messaging.federationDelivery?.lagSeconds !== null &&
-                messaging.federationDelivery?.lagSeconds !== undefined
-                  ? ` (lag ${messaging.federationDelivery.lagSeconds}s)`
-                  : ''}
-                {messaging.federationDelivery?.lastCheckedAt
-                  ? ` — last checked ${formatLagosTime(messaging.federationDelivery.lastCheckedAt)}`
-                  : ''}
-              </p>
-              <p className="text-sm">
-                Kafka consumer lag:{' '}
-                <strong>
-                  {messaging.kafkaLag === null || messaging.kafkaLag === undefined
-                    ? 'unavailable — no backend source exists (never a fabricated zero)'
-                    : `${messaging.kafkaLag}`}
-                </strong>
+              <p className="text-sm text-fg-muted">
+                Cross-border adapters:{' '}
+                {adapters.length === 0
+                  ? 'none returned.'
+                  : `${adapters.length} returned by the messaging gateway.`}{' '}
+                Federation delivery:{' '}
+                {messaging.federationDelivery ? 'reported.' : 'unavailable.'}
               </p>
             </>
           )}
@@ -371,12 +365,12 @@ export default function Events() {
       {activeTab === 'webhooks' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Webhook delivery failures (E112)</Card.Title>
+          <Card.Title>Webhook delivery failures</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            Admin sees delivery <em>failures</em> only. Webhook management is Developer Portal, not
-            Admin — Admin never manages subscriptions.
+            Failed deliveries only. Webhook subscriptions are managed in the Developer Portal,
+            not here.
           </p>
           {deliveryState.status === 'loading' || !deliveryLoaded ? (
             <DataStateView state={deliveryState} onRetry={loadDeliveries} />
@@ -387,28 +381,33 @@ export default function Events() {
               <Table aria-label="Webhook delivery failures">
                 <Table.Content>
                 <Table.Header>
-                  <Table.Column isRowHeader>Delivery</Table.Column>
-                  <Table.Column>Subscription</Table.Column>
-                  <Table.Column>Event</Table.Column>
+                  <Table.Column isRowHeader>Event</Table.Column>
                   <Table.Column>Status</Table.Column>
                   <Table.Column>Attempts</Table.Column>
-                  <Table.Column>Last attempt</Table.Column>
+                  <Table.Column>Next retry</Table.Column>
                   <Table.Column>Error</Table.Column>
                 </Table.Header>
                 <Table.Body>
                   {deliveries.map((row) => (
                     <Table.Row key={row.id}>
                       <Table.Cell>
-                        <span className="font-mono">{row.id}</span>
+                        {plainEventType(row.eventType)}
+                        <span className="block text-xs text-fg-muted">
+                          Ref <span className="font-mono">{shortId(row.id)}</span>
+                          {row.subscriptionId ? (
+                            <> · Subscription <span className="font-mono">{shortId(row.subscriptionId)}</span></>
+                          ) : null}
+                        </span>
                       </Table.Cell>
                       <Table.Cell>
-                        <span className="font-mono">{row.subscriptionId ?? '—'}</span>
+                        {row.status ? <StatusBadge status={row.status} /> : '—'}
+                        {row.responseCode ? (
+                          <span className="block text-xs text-fg-muted">HTTP {row.responseCode}</span>
+                        ) : null}
                       </Table.Cell>
-                      <Table.Cell>{row.event ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.attempts ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.lastAttemptAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.error ?? '—'}</Table.Cell>
+                      <Table.Cell>{row.attemptCount ?? '—'}</Table.Cell>
+                      <Table.Cell>{formatLagosTime(row.nextRetryAt) ?? '—'}</Table.Cell>
+                      <Table.Cell>{row.errorMessage || 'No error recorded'}</Table.Cell>
                     </Table.Row>
                   ))}
                 </Table.Body>

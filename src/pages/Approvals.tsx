@@ -14,6 +14,7 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
+  APPROVAL_ACTIONS,
   decideApproval,
   fetchApprovals,
   newIdempotencyKey,
@@ -22,22 +23,17 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { RoleGate } from '../auth/session-context'
+import { plainAction, plainActor, shortId } from './wave5-plain'
 
 /**
- * Approvals queue — Phase A4 dual control (B-23, E22/E22b, roadmap N-03).
+ * Approvals queue — Wave 5.
  *
- * Every privileged action in Admin files through this store: create returns
- * 202 PENDING; approve/reject is a second, different authenticated user
- * (maker approving their own action → 403). Month-end close needs admin +
- * compliance from two different people — a partial sign-off returns 202
- * and the record stays PENDING. 24h expiry (1h emergency break-glass);
- * expired approvals cannot execute; a material change supersedes a still-
- * PENDING approval for the same target. An effect failure leaves the
- * approval APPROVED (never EXECUTED) with `executeError` recorded — file a
- * fresh approval to retry.
- *
- * This queue is the display N-03 requires: pending, approved, rejected and
- * expired requests, with maker, approver(s), decisions and expiry.
+ * Every privileged action files here first and runs only when a
+ * second, different person approves (you cannot approve your own
+ * request). Month-end close needs an admin and a compliance officer.
+ * Requests expire after 24 hours (1 hour for emergency break-glass);
+ * an expired request cannot run. If running an approved request
+ * fails, the error is shown on the request — file a fresh one.
  */
 export default function Approvals() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -112,8 +108,8 @@ export default function Approvals() {
             ? ' — partial sign-off recorded (202): the request stays PENDING until the remaining sign-off arrives.'
             : ''
         setFormResult(
-          `Request ${updated.approvalId} ${updated.status.toLowerCase()}${note} ${
-            updated.executeError ? `Effect error recorded: ${updated.executeError}` : ''
+          `Request ${shortId(updated.approvalId)} ${updated.status.toLowerCase()}${note} ${
+            updated.executeError ? `Running it failed: ${updated.executeError}` : ''
           }`,
         )
         setFormState(null)
@@ -131,8 +127,8 @@ export default function Approvals() {
   return (
     <>
       <PageHeader
-        title="Approvals — dual control"
-        description="Pending, approved, rejected and expired dual-control requests. Nothing privileged executes without a second, different authenticated user. Maker approving their own action is rejected (403)."
+        title="Approvals"
+        description="Requests waiting for a second person. Nothing privileged runs until someone other than the maker approves it."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -159,18 +155,59 @@ export default function Approvals() {
           </Select>
         </FilterField>
         <FilterField label="Action">
-          <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. kill-switch" />
+          <Select
+            aria-label="Action filter"
+            selectedKey={actionFilter}
+            onSelectionChange={(key) => setActionFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item key="" id="">
+                  All actions
+                </ListBox.Item>
+                {APPROVAL_ACTIONS.map((action) => (
+                  <ListBox.Item key={action} id={action}>
+                    {plainAction(action)}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </FilterField>
-        <FilterField label="Target ID">
-          <Input aria-label="Target ID filter" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} placeholder="target id" />
+        <FilterField label="Search target ID">
+          <Input aria-label="Target ID filter" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} placeholder="Target ID" />
+        </FilterField>
+        <FilterField label=" ">
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={() => {
+              setStatusFilter('')
+              setActionFilter('')
+              setTargetFilter('')
+              setPageNumber(1)
+            }}
+          >
+            Clear filters
+          </Button>
         </FilterField>
       </FilterBar>
+      {loaded ? (
+        <p className="mb-3 text-sm text-fg-muted">
+          {items.filter((row) => row.status === 'PENDING').length} of {page.totalItems} request
+          {page.totalItems === 1 ? '' : 's'} on this page waiting for a second person.
+        </p>
+      ) : null}
 
       {selected ? (
         <RoleGate action="decideApproval">
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
-            <Card.Title>Decide request {selected.approvalId}</Card.Title>
+            <Card.Title>{plainAction(selected.action)} — decide</Card.Title>
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
             <Alert>
@@ -178,10 +215,10 @@ export default function Approvals() {
               <Alert.Content>
                 <Alert.Title>Second person required</Alert.Title>
                 <Alert.Description>
-                  Action <span className="font-mono">{selected.action}</span> on{' '}
-                  <span className="font-mono">{selected.targetType}:{selected.targetId}</span>, made by{' '}
-                  {selected.makerId}. You cannot approve your own request (403). Month-end close needs
-                  admin + compliance from two different people. Expires{' '}
+                  {plainAction(selected.action)} on {selected.targetType.replace(/[-_]+/g, ' ')}{' '}
+                  <span className="font-mono">{shortId(selected.targetId)}</span>, requested by{' '}
+                  {plainActor(selected.makerId)}. You cannot approve your own request. Month-end
+                  close needs an admin and a compliance officer — two different people. Expires{' '}
                   {formatLagosTime(selected.expiresAt) ?? '—'} — expired approvals cannot execute.
                 </Alert.Description>
               </Alert.Content>
@@ -190,7 +227,7 @@ export default function Approvals() {
               Reason for the request: {selected.reason}. Sign-offs so far:{' '}
               {(selected.decisions ?? []).length === 0
                 ? 'none'
-                : (selected.decisions ?? []).map((d) => `${d.by} (${d.role})`).join(', ')}
+                : (selected.decisions ?? []).map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')}
               . Required sign-offs: {selected.requiredSignoffs ?? 0}.
             </p>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -233,10 +270,10 @@ export default function Approvals() {
           <Table aria-label="Dual-control approval requests">
             <Table.Content>
             <Table.Header>
-              <Table.Column isRowHeader>Request</Table.Column>
-              <Table.Column>Action</Table.Column>
+              <Table.Column isRowHeader>What</Table.Column>
+              <Table.Column>Reason</Table.Column>
               <Table.Column>Target</Table.Column>
-              <Table.Column>Maker</Table.Column>
+              <Table.Column>Requested by</Table.Column>
               <Table.Column>Sign-offs</Table.Column>
               <Table.Column>Status</Table.Column>
               <Table.Column>Expires</Table.Column>
@@ -252,20 +289,21 @@ export default function Approvals() {
                 return (
                 <Table.Row key={row.approvalId}>
                   <Table.Cell>
-                    <span className="font-mono">{row.approvalId}</span>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <span className="font-mono">{row.action}</span>
-                  </Table.Cell>
-                  <Table.Cell>
-                    <span className="font-mono">
-                      {row.targetType}:{row.targetId}
+                    {plainAction(row.action)}
+                    <span className="block text-xs text-fg-muted">
+                      Request <span className="font-mono">{shortId(row.approvalId)}</span> ·{' '}
+                      {formatLagosTime(row.createdAt) ?? '—'}
                     </span>
                   </Table.Cell>
-                  <Table.Cell>{row.makerId}</Table.Cell>
+                  <Table.Cell>{row.reason || '—'}</Table.Cell>
+                  <Table.Cell>
+                    {row.targetType.replace(/[-_]+/g, ' ')}{' '}
+                    <span className="font-mono" title={row.targetId}>{shortId(row.targetId)}</span>
+                  </Table.Cell>
+                  <Table.Cell>{plainActor(row.makerId)}</Table.Cell>
                   <Table.Cell>
                     {decisions.length} / {row.requiredSignoffs ?? 0}
-                    {decisions.length > 0 ? ` (${decisions.map((d) => `${d.by} (${d.role})`).join(', ')})` : ''}
+                    {decisions.length > 0 ? ` (${decisions.map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')})` : ''}
                   </Table.Cell>
                   <Table.Cell>
                     {row.status ? (
@@ -274,7 +312,7 @@ export default function Approvals() {
                       '—'
                     )}
                     {row.executeError ? (
-                      <span className="block text-xs text-danger">effect error: {row.executeError}</span>
+                      <span className="block text-xs text-danger">Running it failed: {row.executeError}</span>
                     ) : null}
                   </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
@@ -303,9 +341,8 @@ export default function Approvals() {
             }}
           />
           <p className="mt-4 text-sm text-fg-muted">
-            24h expiry (1h emergency break-glass). A material change supersedes a still-PENDING
-            approval for the same target. An effect failure leaves the approval APPROVED with the
-            error recorded — file a fresh approval to retry.
+            Requests expire after 24 hours (1 hour for emergency break-glass). If running an
+            approved request fails, the error stays on the request — file a fresh one to try again.
           </p>
         </>
       ) : null}

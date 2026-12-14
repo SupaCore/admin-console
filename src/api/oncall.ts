@@ -149,3 +149,23 @@ export function ackOncallEscalation(
     idempotencyKey: options.idempotencyKey,
   })
 }
+
+/**
+ * Raise a test/manual escalation into the on-call engine (admin only).
+ * Idempotent on alertId — the BFF defaults it to the Idempotency-Key,
+ * so a retried raise returns the existing escalation instead of
+ * paging twice.
+ */
+export function raiseOncallEscalation(
+  body: {
+    institutionId?: string
+    severity: OncallSeverity
+    title: string
+    alertId?: string
+  },
+  options: { idempotencyKey?: string } = {},
+): Promise<OncallEscalation> {
+  return post<OncallEscalation>(ADMIN_ENDPOINTS.oncallEscalationCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}

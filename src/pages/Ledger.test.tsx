@@ -30,7 +30,7 @@ describe('Ledger accounts & balances (A4)', () => {
   })
 
   it('lists accounts via E13 with exact money and distinguishes zero balance from missing balance', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: ACCOUNTS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ACCOUNTS, page: PAGE })))
     renderWithRouter(<Ledger />, '/ledger')
     await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
     expect(lastFetchCall(fetchMock).url).toContain('/api/v1/admin/ledger/accounts?page=1&pageSize=25')
@@ -44,7 +44,7 @@ describe('Ledger accounts & balances (A4)', () => {
   })
 
   it('shows the empty state when an institution has no accounts', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     renderWithRouter(<Ledger />, '/ledger?institutionId=inst_none')
     await waitFor(() => expect(screen.getByText('No ledger accounts match')).toBeInTheDocument())
     expect(screen.getByText(/not the same as a zero balance/)).toBeInTheDocument()
@@ -67,8 +67,12 @@ describe('Ledger accounts & balances (A4)', () => {
   })
 
   it('single-account lookup with a zero balance says so explicitly', async () => {
-    fetchMock.mockResolvedValue(
-      jsonResponse({ data: { accountId: 'acct_2', institutionId: 'inst_a', currency: 'NGN', availableMinor: 0 } }),
+    fetchMock.mockImplementation((url: string) =>
+      url.includes('/institutions')
+        ? Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+        : Promise.resolve(
+            jsonResponse({ data: { accountId: 'acct_2', institutionId: 'inst_a', currency: 'NGN', availableMinor: 0 } }),
+          ),
     )
     renderWithRouter(<Ledger />, '/ledger?accountId=acct_2')
     await waitFor(() => expect(screen.getByText('acct_2')).toBeInTheDocument())
@@ -76,12 +80,12 @@ describe('Ledger accounts & balances (A4)', () => {
   })
 
   it('shows the 403 and service-unavailable states', async () => {
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     const { unmount } = renderWithRouter(<Ledger />, '/ledger')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
     unmount()
 
-    fetchMock.mockResolvedValue(errorResponse('service unavailable', 'down', 503))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('service unavailable', 'down', 503)))
     renderWithRouter(<Ledger />, '/ledger')
     await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument())
   })
