@@ -48,7 +48,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
 
   it('one failing section does not hang the page', async () => {
     mockPricing()
-    const base = fetchMock.getMockImplementation()!
+    const base = fetchMock.getMockImplementation()! as (url: string, init?: RequestInit) => Promise<Response>
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes('/api/v1/admin/pricing/routing')) return Promise.resolve(errorResponse('unavailable', 'routing down', 503))
       return base(url, init)

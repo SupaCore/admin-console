@@ -974,10 +974,23 @@ export type PauseState = {
   }
   /** Contract E104 blast radius text: what the pause stops and does NOT stop. */
   blastRadius?: { stops?: string[]; doesNotStop?: string[] }
-  whoCanAct?: string[]
+  /** Backend sends an object, not a list — treating it as a list crashed Config. */
+  whoCanAct?: { killSwitch?: string; release?: string; emergency?: string } | string[]
+  enginePause?: {
+    verified?: boolean
+    active?: boolean
+    reason?: string
+    approvalId?: string
+    makerId?: string
+    approverId?: string
+    activatedAt?: string
+    error?: string
+  }
   history?: Array<{
     action: string
+    actor?: string
     actorId?: string
+    approver?: string
     reason?: string | null
     at?: string
     approvalId?: string | null
