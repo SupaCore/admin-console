@@ -105,7 +105,7 @@ export default function Assets() {
   const load = useCallback(() => {
     const started = Date.now()
     setLoading(true)
-    Promise.allSettled([fetchAssets(), fetchInstitutions(), fetchLedgerAccounts(), fetchAssetApprovals()]).then(
+    Promise.allSettled([fetchAssets(), fetchInstitutions(), fetchLedgerAccounts({}), fetchAssetApprovals()]).then(
       ([assetsResult, institutionsResult, accountsResult, approvalsResult]) => {
         setLoading(false)
         if (assetsResult.status === 'rejected') {

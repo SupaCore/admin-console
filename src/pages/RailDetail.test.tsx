@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
-import { errorResponse, installFetchMock, jsonResponse, renderAt, renderWithRouter } from '../test-helpers'
+import { errorResponse, installFetchMock, jsonResponse, renderAt } from '../test-helpers'
 
 import RailDetail from './RailDetail'
 const DETAIL = {

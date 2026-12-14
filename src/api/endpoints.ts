@@ -277,7 +277,6 @@ export const ADMIN_ENDPOINTS = {
   complianceApprovals: bff('/compliance/approvals', '—', 'Wave 0', 'exists'),
   complianceApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
     bff(`/compliance/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
-  settings: bff('/settings', '—', 'Wave 0', 'exists'),
   onboardingStepComplete: (id: string, step: string) =>
     bff(
       `/onboarding/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/complete`,
