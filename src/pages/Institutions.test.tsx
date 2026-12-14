@@ -74,7 +74,7 @@ describe('Institutions & onboarding (A16)', () => {
       if (url.includes('/api/v1/admin/institutions')) {
         return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
       }
-      if (url.includes('/api/v1/certification/onboarding')) {
+      if (url.includes('/api/v1/admin/onboarding')) {
         return Promise.resolve(jsonResponse({ data: ONBOARDING }))
       }
       return Promise.resolve(jsonResponse({ data: {} }))
@@ -84,11 +84,11 @@ describe('Institutions & onboarding (A16)', () => {
   it('lists institutions via E72 with KYB status and expiry', async () => {
     mockInstitutions()
     renderWithRouter(<Institutions />, '/institutions')
-    await waitFor(() => expect(screen.getByText('Bank A')).toBeInTheDocument())
-    expect(screen.getByText('Bank B')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('Bank B').length).toBeGreaterThan(0)
     const calls = fetchMock.mock.calls.map(([url]) => url as string)
     expect(calls.some((url) => url.includes('/api/v1/admin/institutions'))).toBe(true)
-    expect(calls.some((url) => url.includes('/api/v1/certification/onboarding'))).toBe(true)
+    expect(calls.some((url) => url.includes('/api/v1/admin/onboarding'))).toBe(true)
   })
 
   it('an onboarding (E77) failure still renders the institutions list with onboarding unavailable', async () => {
@@ -96,14 +96,14 @@ describe('Institutions & onboarding (A16)', () => {
       if (url.includes('/api/v1/admin/institutions')) {
         return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
       }
-      if (url.includes('/api/v1/certification/onboarding')) {
+      if (url.includes('/api/v1/admin/onboarding')) {
         return Promise.resolve(errorResponse('INTERNAL_ERROR', 'get certification', 500))
       }
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<Institutions />, '/institutions')
-    await waitFor(() => expect(screen.getByText('Bank A')).toBeInTheDocument())
-    expect(screen.getByText('Bank B')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('Bank B').length).toBeGreaterThan(0)
     expect(screen.getByText(/Onboarding unavailable/)).toBeInTheDocument()
     expect(screen.queryByText(/No onboarding records returned/)).not.toBeInTheDocument()
   })
@@ -112,7 +112,7 @@ describe('Institutions & onboarding (A16)', () => {
     mockInstitutions()
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
-    await waitFor(() => expect(screen.getByText('Bank B')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Bank B').length).toBeGreaterThan(0))
     // List row already flags the expired KYB.
     expect(screen.getAllByText(/\(expired\)/)).toHaveLength(1)
     const buttons = screen.getAllByText('View detail')
@@ -124,20 +124,21 @@ describe('Institutions & onboarding (A16)', () => {
     mockInstitutions()
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
-    await waitFor(() => expect(screen.getByText('Bank A')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0))
     await user.click(screen.getAllByText('View detail')[0])
     await waitFor(() => expect(screen.getByText('ops@banka.example')).toBeInTheDocument())
     expect(screen.getByText('circle')).toBeInTheDocument()
     expect(screen.getByText('NG-USD')).toBeInTheDocument()
-    // "certified" appears twice: the onboarding stage row and the detail certification state.
-    expect(screen.getAllByText('certified')).toHaveLength(2)
+    // Wave 1: onboarding queue shows status by institution name; the
+    // detail card carries the certification state.
+    expect(screen.getByText('certified')).toBeInTheDocument()
   })
 
   it('a status change posts E75 with a reason and an idempotency key', async () => {
     mockInstitutions()
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
-    await waitFor(() => expect(screen.getByText('Bank A')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0))
     await user.click(screen.getAllByText('View detail')[0])
     await waitFor(() => expect(screen.getByText('ops@banka.example')).toBeInTheDocument())
 

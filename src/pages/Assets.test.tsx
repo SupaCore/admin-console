@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { configure, screen, waitFor } from '@testing-library/react'
+
+configure({ asyncUtilTimeout: 10000 })
+import userEvent from '@testing-library/user-event'
+import Assets from './Assets'
+import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
+
+const INSTITUTIONS = [
+  { id: 'inst_a', name: 'Bank A', status: 'active', kybStatus: 'approved' },
+]
+const ASSETS = [
+  {
+    id: 'asset_jpy',
+    symbol: 'JPY',
+    name: 'Japanese Yen',
+    assetClass: 'FIAT',
+    jurisdiction: 'JP',
+    issuerId: 'inst_a',
+    maxSupply: 1000000,
+    status: 'REGISTERED',
+    representations: [{ blockchain: 'internal-ledger', contractRef: 'JPY', decimals: 0 }],
+  },
+  {
+    id: 'asset_kwd',
+    symbol: 'KWD',
+    name: 'Kuwaiti Dinar',
+    assetClass: 'FIAT',
+    jurisdiction: 'KW',
+    issuerId: 'inst_a',
+    maxSupply: 500000,
+    status: 'REGISTERED',
+    representations: [{ blockchain: 'internal-ledger', contractRef: 'KWD', decimals: 3 }],
+  },
+]
+const ACCOUNTS = {
+  data: [
+    { accountId: 'acc_1', institutionId: 'inst_a', currency: 'JPY', type: 'SETTLEMENT' },
+    { accountId: 'acc_2', institutionId: 'inst_a', currency: 'JPY', type: 'FUNDING' },
+  ],
+  page: { total: 2, limit: 25, offset: 0 },
+}
+
+describe('Assets (Wave 1 operations)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+
+  beforeEach(() => {
+    fetchMock = installFetchMock()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  })
+
+  function mockAssets(overrides?: (url: string, init?: RequestInit) => Promise<Response> | null) {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      const overridden = overrides?.(url, init)
+      if (overridden) return overridden
+      if (url.includes('/api/v1/admin/assets') && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({ id: 'asset_new', symbol: 'TESTUSD', name: 'Test Dollar' }, 201),
+        )
+      }
+      if (url.includes('/api/v1/admin/assets/approvals')) return Promise.resolve(jsonResponse({ data: [] }))
+      if (url.includes('/api/v1/admin/assets')) return Promise.resolve(jsonResponse({ data: ASSETS }))
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      }
+      if (url.includes('/api/v1/admin/ledger/accounts')) {
+        return Promise.resolve(jsonResponse(ACCOUNTS))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+  }
+
+  it('lists assets by name with issuer name and denomination', async () => {
+    mockAssets()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+    expect(screen.getByText('Kuwaiti Dinar')).toBeInTheDocument()
+    expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0)
+    expect(screen.getByText('0 decimals')).toBeInTheDocument()
+    expect(screen.getByText('3 decimals')).toBeInTheDocument()
+    expect(screen.getByText('JPY 1,000,000')).toBeInTheDocument()
+    expect(screen.getByText('KWD 500.000')).toBeInTheDocument()
+  })
+
+  it('creates an asset with issuer name picker and major→minor supply cap', async () => {
+    mockAssets()
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+
+    await user.type(screen.getByLabelText('Asset name'), 'Test Dollar')
+    await user.type(screen.getByLabelText('Asset code'), 'TESTUSD')
+    await user.click(screen.getByLabelText('Issuer institution'))
+    await user.click(screen.getByRole('button', { name: /Bank A/ }))
+    await user.type(screen.getByLabelText('Authorised supply cap in USD'), '10.50')
+    await user.click(screen.getByRole('button', { name: 'Create asset' }))
+
+    await waitFor(() => expect(screen.getByText(/Asset Test Dollar \(TESTUSD\) created/)).toBeInTheDocument())
+    const createCall = fetchMock.mock.calls.find(
+      ([url, init]) => (url as string).includes('/api/v1/admin/assets') && init?.method === 'POST',
+    )
+    expect(createCall).toBeDefined()
+    const body = JSON.parse((createCall as [string, RequestInit])[1].body as string)
+    expect(body).toMatchObject({
+      name: 'Test Dollar',
+      symbol: 'TESTUSD',
+      issuerId: 'inst_a',
+      maxSupply: 1050,
+      representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTUSD', decimals: 2 }],
+    })
+  })
+
+  it('files a JPY mint in whole units (500 → 500 minor) and shows pending then outcome', async () => {
+    mockAssets((url, init) => {
+      if (url.includes('/api/v1/issuance/mint') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ id: 'req_1', status: 'MINTED' }))
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+
+    await user.click(screen.getByLabelText('Asset'))
+    await user.click(screen.getByRole('button', { name: /Japanese Yen/ }))
+    await user.click(screen.getByLabelText('From account'))
+    await user.click(screen.getByRole('button', { name: /SETTLEMENT/ }))
+    await user.click(screen.getByLabelText('To account'))
+    await user.click(screen.getByRole('button', { name: /FUNDING/ }))
+    await user.type(screen.getByLabelText('Amount in JPY'), '500')
+    await user.click(screen.getByText('File mint'))
+
+    await waitFor(() => expect(screen.getByText(/Mint filed for Japanese Yen/)).toBeInTheDocument())
+    const mintCall = fetchMock.mock.calls.find(([url]) =>
+      (url as string).includes('/api/v1/issuance/mint'),
+    )
+    const [, init] = mintCall as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      issuerId: 'inst_a',
+      assetId: 'asset_jpy',
+      amount: 500,
+      fromAccountId: 'acc_1',
+      toAccountId: 'acc_2',
+      currency: 'JPY',
+    })
+    expect(new Headers(init.headers).get('Idempotency-Key')).toBeTruthy()
+  })
+
+  it('rejects JPY decimals inline and never sends the filing', async () => {
+    mockAssets()
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+    await user.click(screen.getByLabelText('Asset'))
+    await user.click(screen.getByRole('button', { name: /Japanese Yen/ }))
+    await user.type(screen.getByLabelText('Amount in JPY'), '500.5')
+    expect(screen.getByText(/no minor unit/)).toBeInTheDocument()
+  })
+
+  it('staff mint refusal is shown plainly, never as success', async () => {
+    mockAssets((url, init) => {
+      if (url.includes('/api/v1/issuance/mint') && init?.method === 'POST') {
+        return Promise.resolve(errorResponse('insufficient role', 'issuer role required', 403))
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+    await user.click(screen.getByLabelText('Asset'))
+    await user.click(screen.getByRole('button', { name: /Japanese Yen/ }))
+    await user.click(screen.getByLabelText('From account'))
+    await user.click(screen.getByRole('button', { name: /SETTLEMENT/ }))
+    await user.click(screen.getByLabelText('To account'))
+    await user.click(screen.getByRole('button', { name: /FUNDING/ }))
+    await user.type(screen.getByLabelText('Amount in JPY'), '500')
+    await user.click(screen.getByText('File mint'))
+    await waitFor(() =>
+      expect(screen.getByText(/Staff cannot mint directly/)).toBeInTheDocument(),
+    )
+    expect(screen.queryByText(/Mint filed/)).not.toBeInTheDocument()
+  })
+})

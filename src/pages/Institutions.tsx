@@ -20,6 +20,7 @@ import {
   type OnboardingRecord,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { InstitutionOperations } from './institutions/InstitutionOperations'
 
 /**
  * A16 Institutions & onboarding (`/institutions`) — Phase A3.
@@ -178,7 +179,7 @@ export default function Institutions() {
             <Table.Content>
               <Table.Header>
                 <Table.Column isRowHeader>Institution</Table.Column>
-                <Table.Column>Name</Table.Column>
+                <Table.Column>Reference</Table.Column>
                 <Table.Column>Status</Table.Column>
                 <Table.Column>KYB status</Table.Column>
                 <Table.Column>KYB expiry</Table.Column>
@@ -192,10 +193,10 @@ export default function Institutions() {
                     : false
                   return (
                     <Table.Row key={id}>
-                      <Table.Cell>
-                        <span className="font-mono">{id}</span>
-                      </Table.Cell>
                       <Table.Cell>{row.name ?? '—'}</Table.Cell>
+                      <Table.Cell>
+                        <span className="font-mono text-xs text-fg-muted">{id}</span>
+                      </Table.Cell>
                       <Table.Cell>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
                       </Table.Cell>
@@ -217,51 +218,16 @@ export default function Institutions() {
           </Table>
           </div>
 
-          <Card className="mt-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Onboarding &amp; certification state</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              {onboardingUnavailable ? (
-                <p className="text-sm text-fg-muted">
-                  Onboarding unavailable — the onboarding list could not be
-                  loaded. The institutions list above is unaffected.
-                </p>
-              ) : onboarding.length === 0 ? (
-                <p className="text-sm text-fg-muted">
-                  No onboarding records returned. The full onboarding workflow
-                  (KYB document upload, approval chain) is out of v1 — this
-                  page shows status only.
-                </p>
-              ) : (
-                <Table aria-label="Onboarding records">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Onboarding</Table.Column>
-                      <Table.Column>Institution</Table.Column>
-                      <Table.Column>Status</Table.Column>
-                      <Table.Column>Stage</Table.Column>
-                      <Table.Column>Updated</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
-                      {onboarding.map((row) => (
-                        <Table.Row key={row.onboardingId}>
-                          <Table.Cell>
-                            <span className="font-mono">{row.onboardingId}</span>
-                          </Table.Cell>
-                          <Table.Cell>{row.institutionId ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.stage ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.updatedAt) ?? '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
-              )}
-            </Card.Content>
-          </Card>
         </>
+      ) : null}
+
+      {loaded ? (
+        <InstitutionOperations
+          institutions={items}
+          onboarding={onboarding}
+          onboardingUnavailable={onboardingUnavailable}
+          onChanged={load}
+        />
       ) : null}
 
       {selectedId ? (
