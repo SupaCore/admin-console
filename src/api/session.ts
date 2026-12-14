@@ -12,7 +12,8 @@ import { getApiBaseUrl } from '../config/env'
  *
  * `getSession()` calls `GET /api/v1/auth/session` once per page load —
  * the result is cached in module state — and returns the signed-in user.
- * A 401 means there is no session; the caller redirects to `/login`.
+ * A 401 means there is no session; the caller redirects straight to
+ * the identity service (gateway login → Keycloak).
  * `logout()` calls `POST /api/v1/auth/logout`; the BFF revokes the
  * refresh token and clears both cookies. The console clears nothing
  * from storage itself, because it holds nothing.
@@ -32,7 +33,15 @@ let cachedSession: Promise<SessionUser> | null = null
 
 export function getSession(): Promise<SessionUser> {
   if (!cachedSession) {
-    cachedSession = get<SessionUser>('/api/v1/auth/session').catch((error: unknown) => {
+    cachedSession = get<SessionUser>('/api/v1/auth/session')
+      .then((user) => ({
+        ...user,
+        // Go nil slice serialises as null: roles must always be an array
+        // or the header/sidebar/layout crash reading it.
+        roles: Array.isArray(user?.roles) ? user.roles.filter((r) => typeof r === 'string') : [],
+        name: typeof user?.name === 'string' ? user.name : '',
+      }))
+      .catch((error: unknown) => {
       // A failed probe must not poison the cache: the next call retries.
       cachedSession = null
       throw error

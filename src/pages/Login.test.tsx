@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { screen } from '@testing-library/react'
 import Login from './Login'
 import { renderWithRouter, GATEWAY } from '../test-helpers'
+import { loginNavigator } from '../api'
 
 describe('Login page (B-03)', () => {
   beforeEach(() => {
@@ -12,21 +13,28 @@ describe('Login page (B-03)', () => {
     vi.unstubAllEnvs()
   })
 
-  it('explains the redirect and offers a single Sign in button to the gateway login', () => {
+  it('auto-redirects straight to the identity service (no sign-in screen)', () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
     renderWithRouter(<Login />, '/login?next=/settlements')
-    expect(
-      screen.getByText(/signed in through SupaCore's staging identity service/i),
-    ).toBeInTheDocument()
-    const signIn = screen.getByRole('link', { name: /sign in/i })
-    expect(signIn.getAttribute('href')).toBe(
+    expect(goSpy).toHaveBeenCalledWith(
       `${GATEWAY}/api/v1/auth/login?next=%2Fsettlements`,
     )
+    goSpy.mockRestore()
   })
 
   it('defaults the return path to / when no next is given', () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
     renderWithRouter(<Login />, '/login')
-    const signIn = screen.getByRole('link', { name: /sign in/i })
-    expect(signIn.getAttribute('href')).toBe(`${GATEWAY}/api/v1/auth/login?next=%2F`)
+    expect(goSpy).toHaveBeenCalledWith(`${GATEWAY}/api/v1/auth/login?next=%2F`)
+    goSpy.mockRestore()
+  })
+
+  it('does not auto-redirect after sign-out — shows the Sign in button', () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
+    renderWithRouter(<Login />, '/login?signedOut=1')
+    expect(goSpy).not.toHaveBeenCalled()
+    expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument()
+    goSpy.mockRestore()
   })
 
   it('shows a friendly error for a failed callback (?error=)', () => {
@@ -44,12 +52,14 @@ describe('Login page (B-03)', () => {
   })
 
   it('shows no error when the callback did not fail', () => {
-    renderWithRouter(<Login />, '/login')
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
+    renderWithRouter(<Login />, '/login?signedOut=1')
     expect(screen.queryByText(/sign-in failed/i)).not.toBeInTheDocument()
+    goSpy.mockRestore()
   })
 
   it('has no username / password fields — credentials live on the identity service page only', () => {
-    renderWithRouter(<Login />, '/login')
+    renderWithRouter(<Login />, '/login?signedOut=1')
     expect(document.querySelector('input')).toBeNull()
     expect(document.querySelector('input[type="password"]')).toBeNull()
   })
@@ -57,7 +67,7 @@ describe('Login page (B-03)', () => {
   it('never reads or writes a token in browser storage', () => {
     const getSpy = vi.spyOn(window.localStorage, 'getItem')
     const setSpy = vi.spyOn(window.localStorage, 'setItem')
-    renderWithRouter(<Login />, '/login')
+    renderWithRouter(<Login />, '/login?signedOut=1')
     expect(getSpy).not.toHaveBeenCalled()
     expect(setSpy).not.toHaveBeenCalled()
   })

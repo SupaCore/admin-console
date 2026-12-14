@@ -5,7 +5,7 @@ import { render } from '@testing-library/react'
 import DashboardLayout from './DashboardLayout'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { GATEWAY, installFetchMock, jsonResponse } from '../test-helpers'
-import { invalidateSession } from '../api'
+import { invalidateSession, loginNavigator } from '../api'
 
 const SESSION_USER = {
   sub: 'user-1',
@@ -86,18 +86,20 @@ describe('DashboardLayout session gate (B-03)', () => {
     expect(screen.queryByText('ledger content')).not.toBeInTheDocument()
   })
 
-  it('shows the sign-in page in place when the session check 401s', async () => {
+  it('redirects straight to the identity service when the session check 401s', async () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
     fetchMock.mockResolvedValue(
       jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401),
     )
     renderLayout('/settlements')
-    await screen.findByText('Admin Console')
-    expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute(
-      'href',
-      `${GATEWAY}/api/v1/auth/login?next=%2Fsettlements`,
+    await vi.waitFor(() =>
+      expect(goSpy).toHaveBeenCalledWith(
+        `${GATEWAY}/api/v1/auth/login?next=%2Fsettlements`,
+      ),
     )
     expect(screen.queryByText('login page')).not.toBeInTheDocument()
     expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+    goSpy.mockRestore()
   })
 
   it('shows an error state (not a blank screen) when the session check fails otherwise', async () => {

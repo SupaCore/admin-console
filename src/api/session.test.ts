@@ -50,6 +50,11 @@ describe('bff session (B-03)', () => {
     expect(headers.has('Authorization')).toBe(false)
   })
 
+  it('normalises a null roles array to [] (Go nil slice)', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: { ...SESSION_USER, roles: null } }))
+    await expect(getSession()).resolves.toMatchObject({ roles: [] })
+  })
+
   it('getSession calls the endpoint once per page load (cached)', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: SESSION_USER }))
     const first = getSession()

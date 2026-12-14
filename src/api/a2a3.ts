@@ -16,7 +16,7 @@
  * "unavailable" instead of a fake zero.
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
-import { get, getList, post, patch } from './client'
+import { get, getArray, getList, post, patch } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage, PageParams } from './types'
 import { normaliseApproval, type ApprovalRecord } from './admin'
@@ -79,7 +79,7 @@ function normaliseRailDetail(detail: RailDetail): RailDetail {
 }
 
 export function fetchRails(): Promise<RailStatus[]> {
-  return get<RailStatus[]>(ADMIN_ENDPOINTS.rails.path).then((rails) => rails.map(normaliseRail))
+  return getArray<RailStatus>(ADMIN_ENDPOINTS.rails.path).then((rails) => rails.map(normaliseRail))
 }
 
 export type PauseHistoryEntry = {
@@ -342,7 +342,23 @@ export type TreasuryData = {
  */
 export function fetchTreasury(institutionId?: string): Promise<TreasuryData> {
   const query = institutionId ? `?institutionId=${encodeURIComponent(institutionId)}` : ''
-  return get<TreasuryData>(`${ADMIN_ENDPOINTS.treasury.path}${query}`)
+  return get<TreasuryData>(`${ADMIN_ENDPOINTS.treasury.path}${query}`).then((data) => {
+    // Go nil slices/maps arrive as null — normalise so pages never
+    // .map/.length a null.
+    const rows = <R,>(value: R[] | null | undefined): R[] | undefined =>
+      Array.isArray(value) ? value.filter((row) => row !== null && row !== undefined) : undefined
+    return {
+      ...(data ?? {}),
+      positions: rows(data?.positions),
+      creditLines: rows(data?.creditLines),
+      movements: rows(data?.movements),
+      reports: rows(data?.reports),
+      exposure:
+        data?.exposure !== null && typeof data?.exposure === 'object'
+          ? data.exposure
+          : undefined,
+    }
+  })
 }
 
 /**
@@ -484,7 +500,7 @@ export type Attestation = {
 
 /** E46 — list attestations (proxy, EXISTS). */
 export function fetchAttestations(): Promise<Attestation[]> {
-  return get<Attestation[]>(ADMIN_ENDPOINTS.reserveAttestations.path)
+  return getArray<Attestation>(ADMIN_ENDPOINTS.reserveAttestations.path)
 }
 
 export type ReserveRatio = {
@@ -526,7 +542,7 @@ export type FxQuote = {
 }
 
 export function fetchFxQuotes(): Promise<FxQuote[]> {
-  return get<FxQuote[]>(ADMIN_ENDPOINTS.pricingFx.path)
+  return getArray<FxQuote>(ADMIN_ENDPOINTS.pricingFx.path)
 }
 
 export type FeeSchedule = {
@@ -541,7 +557,7 @@ export type FeeSchedule = {
 
 /** E51 — fee schedules (proxy, EXISTS, admin only at gateway). Read-only. */
 export function fetchFeeSchedules(): Promise<FeeSchedule[]> {
-  return get<FeeSchedule[]>(ADMIN_ENDPOINTS.feeSchedules.path)
+  return getArray<FeeSchedule>(ADMIN_ENDPOINTS.feeSchedules.path)
 }
 
 export type RoutingRule = {
@@ -556,7 +572,7 @@ export type RoutingRule = {
 }
 
 export function fetchRoutingRules(): Promise<RoutingRule[]> {
-  return get<RoutingRule[]>(ADMIN_ENDPOINTS.pricingRouting.path)
+  return getArray<RoutingRule>(ADMIN_ENDPOINTS.pricingRouting.path)
 }
 
 /* ------------------------------------------- A13/A14 change requests */
@@ -646,7 +662,7 @@ export type PolicyRule = {
 }
 
 export function fetchPolicy(): Promise<PolicyRule[]> {
-  return get<PolicyRule[]>(ADMIN_ENDPOINTS.policy.path)
+  return getArray<PolicyRule>(ADMIN_ENDPOINTS.policy.path)
 }
 
 export type RiskLimit = {
@@ -659,7 +675,7 @@ export type RiskLimit = {
 
 /** E61 — risk limits (proxy, EXISTS). Read-only in v1. */
 export function fetchRiskLimits(): Promise<RiskLimit[]> {
-  return get<RiskLimit[]>(ADMIN_ENDPOINTS.riskLimits.path)
+  return getArray<RiskLimit>(ADMIN_ENDPOINTS.riskLimits.path)
 }
 
 /* ----------------------------------------------------------------- A15 */
@@ -838,7 +854,7 @@ export type InstitutionSummary = {
 
 /** E72 — list institutions (proxy, EXISTS, admin only at gateway). */
 export function fetchInstitutions(): Promise<InstitutionSummary[]> {
-  return get<InstitutionSummary[]>(ADMIN_ENDPOINTS.institutions.path)
+  return getArray<InstitutionSummary>(ADMIN_ENDPOINTS.institutions.path)
 }
 
 export type InstitutionDetail = InstitutionSummary & {
@@ -866,7 +882,7 @@ export type OnboardingRecord = {
 
 /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
 export function fetchOnboarding(): Promise<OnboardingRecord[]> {
-  return get<OnboardingRecord[]>(ADMIN_ENDPOINTS.onboardingList.path)
+  return getArray<OnboardingRecord>(ADMIN_ENDPOINTS.onboardingList.path)
 }
 
 /**
@@ -1047,5 +1063,5 @@ export type CorridorRailMapping = {
 }
 
 export function fetchCorridorRails(id: string): Promise<CorridorRailMapping[]> {
-  return get<CorridorRailMapping[]>(ADMIN_ENDPOINTS.corridorRails(id).path)
+  return getArray<CorridorRailMapping>(ADMIN_ENDPOINTS.corridorRails(id).path)
 }

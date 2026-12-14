@@ -1,16 +1,19 @@
+import { useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Link } from '@heroui/react'
-import { loginUrl } from '../api/session'
+import { loginNavigator, loginUrl } from '../api'
 
 /**
  * Login (`/login`, B-03 plan §5.2).
  *
  * There are no username / password fields in the console — credentials
- * are entered only on the identity service's page. This page explains
- * the redirect in one line and offers a single Sign in button that
- * navigates the browser to `GET /api/v1/auth/login?next=<path>` on the
- * gateway. After the identity service signs the user in, the BFF
- * redirects back to the console at `next` (or `/`).
+ * are entered only on the identity service's page. Founder direction
+ * 2026-12-14: with no session the visitor goes straight to the identity
+ * service — this page auto-redirects to `GET /api/v1/auth/login?next=`
+ * on the gateway and is only seen when the callback failed (`?error=`)
+ * or after sign-out (`?signedOut=1`), where it explains and offers a
+ * single Sign in button instead of looping. After the identity service
+ * signs the user in, the BFF redirects back to the console at `next`.
  *
  * When the callback fails, the BFF redirects here with `?error=<code>`
  * (contract §2.4, e.g. `invalid login state`, `token exchange failed`,
@@ -34,10 +37,17 @@ function friendlyError(code: string | null): string | null {
   return LOGIN_ERRORS[code] ?? `Sign-in failed (${code}). Please try again.`
 }
 
-export default function Login({ nextPath }: { nextPath?: string } = {}) {
+export default function Login() {
   const [searchParams] = useSearchParams()
-  const next = nextPath ?? searchParams.get('next') ?? '/'
+  const next = searchParams.get('next') ?? '/'
   const error = friendlyError(searchParams.get('error'))
+  const signedOut = searchParams.get('signedOut') === '1'
+
+  useEffect(() => {
+    if (!error && !signedOut) {
+      loginNavigator.go(loginUrl(next))
+    }
+  }, [error, signedOut, next])
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">

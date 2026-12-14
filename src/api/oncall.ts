@@ -20,7 +20,7 @@
  * delivery did not page a human. The page says so.
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
-import { get, getList, patch, post, put } from './client'
+import { getArray, getList, patch, post, put } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage, PageParams } from './types'
 
@@ -113,7 +113,7 @@ export function updateOncallContact(
 /** Effective P1/P2/P3 policies. The BFF returns them as a bare list in the envelope data. */
 export function fetchOncallPolicies(institutionId?: string): Promise<OncallPolicy[]> {
   const query = institutionId ? `?institutionId=${encodeURIComponent(institutionId)}` : ''
-  return get<OncallPolicy[]>(`${ADMIN_ENDPOINTS.oncallPolicies.path}${query}`)
+  return getArray<OncallPolicy>(`${ADMIN_ENDPOINTS.oncallPolicies.path}${query}`)
 }
 
 export function putOncallPolicy(

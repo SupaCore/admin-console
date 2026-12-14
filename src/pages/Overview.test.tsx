@@ -147,6 +147,25 @@ describe('Overview (A1)', () => {
     await waitFor(() => expect(screen.getByText(/Daily series unavailable/i)).toBeInTheDocument())
   })
 
+  it('renders unavailable (no crash) when every overview field is null', async () => {
+    // Regression 2026-12-14: backend sent railHealth: null and the page
+    // crashed reading `.up`, white-screening the dashboard.
+    mockOverviewAndExecutive(
+      {
+        settlementsByStatus: null,
+        valueByRail: null,
+        valueByCorridor: null,
+        openBreaks: null,
+        failedEvents: null,
+        railHealth: null,
+      },
+      { dailyVolume: null, daily: null },
+    )
+    renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.getByText('Rail health')).toBeInTheDocument())
+    expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+  })
+
   it('does not fall back on 403', async () => {
     fetchMock.mockResolvedValue(
       errorResponse('insufficient role', 'Admin Console requires the admin role', 403),

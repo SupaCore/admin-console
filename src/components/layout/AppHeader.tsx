@@ -13,7 +13,7 @@ type AppHeaderProps = {
 }
 
 export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
-  const primaryRole = user?.roles[0]
+  const primaryRole = user?.roles?.[0]
   return (
     <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-3">

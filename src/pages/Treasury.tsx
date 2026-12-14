@@ -720,10 +720,10 @@ export default function Treasury() {
                             </Table.Cell>
                             <Table.Cell>
                               {row.makerId} →{' '}
-                              {row.decisions.length === 0
+                              {(row.decisions ?? []).length === 0
                                 ? 'awaiting checker'
-                                : row.decisions.map((d) => `${d.by} (${d.role})`).join(', ')}{' '}
-                              ({row.decisions.length} / {row.requiredSignoffs ?? 0} sign-offs)
+                                : (row.decisions ?? []).map((d) => `${d.by} (${d.role})`).join(', ')}{' '}
+                              ({(row.decisions ?? []).length} / {row.requiredSignoffs ?? 0} sign-offs)
                             </Table.Cell>
                             <Table.Cell>
                               {intent === null

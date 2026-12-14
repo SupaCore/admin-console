@@ -60,7 +60,7 @@ function isEnvelope(value: unknown): value is ApiEnvelope<unknown> {
 }
 
 /**
- * Full-page navigation used for the 401 → /login redirect. Kept behind a
+ * Full-page navigation used for the 401 → identity-service redirect. Kept behind a
  * named export so tests can observe it: jsdom cannot stub
  * `window.location.assign` (non-configurable), and assigning
  * `window.location.href` does not navigate in jsdom. Production behaviour
@@ -73,25 +73,30 @@ export const loginNavigator = {
 }
 
 /**
- * Redirect the browser to `/login` after a 401 — once, loop-guarded
- * (B-03 plan §5.2; the redirect `errors.ts` documents).
+ * Redirect the browser straight to the identity service (gateway login →
+ * Keycloak) after a 401 — once, loop-guarded. Founder direction
+ * 2026-12-14: no intermediate console sign-in screen when there is no
+ * session; with a session the dashboard renders.
  *
  * Skipped for the `/auth/session` probe itself: that call's 401 is the
- * signal the session check handles, not an error to redirect on. Skipped
- * when already on `/login`, so a 401 there cannot loop. The module flag
- * makes concurrent 401s redirect only once; the full-page navigation
- * resets it on the next load.
+ * signal DashboardLayout handles (it performs the same redirect).
+ * Skipped when already on `/login`, so a 401 there cannot loop. The
+ * module flag makes concurrent 401s redirect only once; the full-page
+ * navigation resets it on the next load.
  */
 let loginRedirectScheduled = false
 
-function redirectToLoginOnUnauthorized(path: string): void {
+function redirectToIdentityOnUnauthorized(path: string): void {
   if (typeof window === 'undefined') return
   if (path.startsWith('/api/v1/auth/session')) return
   if (window.location.pathname === '/login') return
   if (loginRedirectScheduled) return
   loginRedirectScheduled = true
   const next = window.location.pathname + window.location.search
-  loginNavigator.go(`/login?next=${encodeURIComponent(next)}`)
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/'
+  loginNavigator.go(
+    `${getApiBaseUrl()}/api/v1/auth/login?next=${encodeURIComponent(safeNext)}`,
+  )
 }
 
 async function parseBody(response: Response): Promise<unknown> {
@@ -161,7 +166,7 @@ export async function requestEnvelope<T>(
   if (!response.ok) {
     const error = errorFromResponse(response.status, parsed, responseRequestId)
     if (error.kind === 'unauthorized') {
-      redirectToLoginOnUnauthorized(path)
+      redirectToIdentityOnUnauthorized(path)
     }
     throw error
   }
@@ -196,6 +201,13 @@ export async function get<T>(path: string, options: RequestOptions = {}): Promis
   return request<T>(path, 'GET', undefined, options)
 }
 
+/** Bare-array call: a null/non-array body (Go nil slice) becomes [], and
+ * null entries are dropped — pages can always .map/.length safely. */
+export async function getArray<T>(path: string, options: RequestOptions = {}): Promise<T[]> {
+  const data = await get<T[] | null>(path, options)
+  return Array.isArray(data) ? data.filter((item) => item !== null && item !== undefined) : []
+}
+
 /** List call: returns the page plus its pagination block. */
 export async function getList<T>(
   path: string,
@@ -204,7 +216,9 @@ export async function getList<T>(
 ): Promise<ListPage<T>> {
   const separator = query ? (path.includes('?') ? '&' : '?') : ''
   const envelope = await requestEnvelope<T[]>(`${path}${separator}${query}`, 'GET', undefined, options)
-  const items = Array.isArray(envelope.data) ? envelope.data : []
+  const items = Array.isArray(envelope.data)
+    ? envelope.data.filter((item) => item !== null && item !== undefined)
+    : []
   return {
     items,
     page: parsePageInfo(envelope.page, 25),

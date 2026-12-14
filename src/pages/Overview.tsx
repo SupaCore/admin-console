@@ -91,12 +91,12 @@ export default function Overview() {
         fetchOverviewFallback()
           .then(async (data) => {
             const hasAnything =
-              data.settlementsByStatus !== undefined ||
-              data.valueByRail !== undefined ||
-              data.valueByCorridor !== undefined ||
-              data.openBreaks !== undefined ||
-              data.failedEvents !== undefined ||
-              data.railHealth !== undefined
+              data.settlementsByStatus != null ||
+              data.valueByRail != null ||
+              data.valueByCorridor != null ||
+              data.openBreaks != null ||
+              data.failedEvents != null ||
+              data.railHealth != null
             if (!hasAnything) {
               setState({
                 status: 'unavailable',
@@ -146,10 +146,10 @@ export default function Overview() {
 
   const daily: AnalyticsDailyPoint[] | undefined = executive?.daily
   const areaData =
-    daily?.map((point) => ({
+    daily?.filter((point) => point != null).map((point) => ({
       label: point.date,
-      value: point.volume,
-      valueText: formatVolumeText(point.volume),
+      value: point.volume ?? 0,
+      valueText: formatVolumeText(point.volume ?? 0),
     })) ?? []
 
   return (
@@ -179,21 +179,21 @@ export default function Overview() {
           <MetricsRow>
             <MetricCard
               label="Confirmed"
-              value={confirmed === undefined ? <Unavailable /> : confirmed}
+              value={confirmed == null ? <Unavailable /> : confirmed}
               hint="Settlements"
               href="/settlements?status=confirmed"
             />
             <MetricCard
               label="Failed"
-              value={failed === undefined ? <Unavailable /> : failed}
+              value={failed == null ? <Unavailable /> : failed}
               hint="Settlements"
               href="/settlements?status=failed"
             />
             <MetricCard
               label="Open breaks"
-              value={openBreaks === undefined ? <Unavailable /> : openBreaks.count}
+              value={openBreaks == null ? <Unavailable /> : (openBreaks.count ?? <Unavailable />)}
               hint={
-                openBreaks?.oldestAgeDays !== undefined
+                openBreaks?.oldestAgeDays != null
                   ? `Oldest ${openBreaks.oldestAgeDays}d`
                   : 'Reconciliation'
               }
@@ -202,15 +202,15 @@ export default function Overview() {
             <MetricCard
               label="Rail health"
               value={
-                railHealth === undefined ? (
+                railHealth == null ? (
                   <Unavailable />
                 ) : (
-                  `${railHealth.up}↑ ${railHealth.down}↓`
+                  `${railHealth.up ?? '—'}↑ ${railHealth.down ?? '—'}↓`
                 )
               }
               hint={
                 railHealth
-                  ? `${railHealth.unknown} unknown · ${failedEvents?.count ?? '—'} failed events`
+                  ? `${railHealth.unknown ?? '—'} unknown · ${failedEvents?.count ?? '—'} failed events`
                   : 'Rails'
               }
               href="/rails"
@@ -224,7 +224,7 @@ export default function Overview() {
               description={
                 seriesUnavailable
                   ? 'Daily series unavailable (E02)'
-                  : executive?.dailyVolume !== undefined
+                  : executive?.dailyVolume != null
                     ? `Today (UTC): ${formatVolumeText(executive.dailyVolume)}`
                     : 'Daily volume from analytics executive'
               }
@@ -239,7 +239,7 @@ export default function Overview() {
             <ChartCard className="lg:col-span-2" title="By status" description="Counts link to filtered lists">
               {byStatus ? (
                 <HorizontalBars
-                  bars={SETTLEMENT_STATUSES.filter((status) => byStatus[status] !== undefined).map(
+                  bars={SETTLEMENT_STATUSES.filter((status) => byStatus[status] != null).map(
                     (status) => ({
                       label: status,
                       value: byStatus[status] as number,
@@ -252,7 +252,7 @@ export default function Overview() {
               ) : (
                 <Unavailable />
               )}
-              {pending !== undefined ? (
+              {pending != null ? (
                 <p className="mt-3 text-xs text-fg-muted">
                   Pending: <span className="tabular-nums text-fg">{pending}</span>
                 </p>
@@ -264,7 +264,7 @@ export default function Overview() {
             <ChartCard title="Value by rail">
               {valueByRail ? (
                 <HorizontalBars
-                  bars={valueByRail.map((row) => ({
+                  bars={valueByRail.filter((row) => row != null).map((row) => ({
                     label: row.rail,
                     value: row.amountMinor,
                     valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
@@ -279,7 +279,7 @@ export default function Overview() {
             <ChartCard title="Value by corridor">
               {valueByCorridor ? (
                 <HorizontalBars
-                  bars={valueByCorridor.map((row) => ({
+                  bars={valueByCorridor.filter((row) => row != null).map((row) => ({
                     label: row.corridor,
                     value: row.amountMinor,
                     valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
