@@ -4,11 +4,16 @@ import {Alert, Button, Card, Input, Table} from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   createCorrection,
   fetchCorrections,
@@ -40,8 +45,13 @@ export default function LedgerCorrections() {
   const [loaded, setLoaded] = useState(false)
   const [statusFilter, setStatusFilter] = useState('')
   const [journalFilter, setJournalFilter] = useState('')
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchCorrections(
@@ -52,15 +62,21 @@ export default function LedgerCorrections() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
             title: 'No correction or reversal requests',
             description: 'No requests match these filters. Request one below to correct a journal — the journal itself is never edited.',
           })
+        } else {
+          setState({ status: 'empty', title: '', description: '' })
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [statusFilter, journalFilter, pageNumber, pageSize])
@@ -104,6 +120,7 @@ export default function LedgerCorrections() {
         title="Ledger — corrections & reversals"
         description="Controlled reversal/correction requests with the original journal, reason, maker, approver and compensating journal. No direct edit of a journal, ever."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
@@ -152,45 +169,48 @@ export default function LedgerCorrections() {
         </Card.Content>
       </Card>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={statusFilter}
-              onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {['', 'pending', 'approved', 'rejected', 'expired', 'executed'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Journal ID
-            <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => setJournalFilter(e.target.value)} />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={statusFilter}
+            onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {['', 'pending', 'approved', 'rejected', 'expired', 'executed'].map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Journal ID">
+          <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => setJournalFilter(e.target.value)} />
+        </FilterField>
+      </FilterBar>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Correction and reversal requests">
             <Table.Content>
             <Table.Header>
@@ -232,13 +252,16 @@ export default function LedgerCorrections() {
                       '—'
                     )}
                   </Table.Cell>
-                  <Table.Cell>{row.status}</Table.Cell>
+                  <Table.Cell>
+                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {Button, Card, Input, Table} from '@heroui/react'
+import { Button, Input, Table } from '@heroui/react'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   Money,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import { fetchLedgerAccounts, fetchLedgerBalance, type LedgerAccount, type PageInfo } from '../api'
 
 /**
@@ -34,12 +39,17 @@ export default function Ledger() {
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [loaded, setLoaded] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     if (accountId) {
@@ -58,8 +68,12 @@ export default function Ledger() {
           ])
           setPage({ page: 1, pageSize: 1, totalItems: 1, totalPages: 1 })
           setLoaded(true)
+          setLoading(false)
+          setLastUpdated(new Date())
+          setFetchMs(Date.now() - started)
         })
         .catch((error: unknown) => {
+          setLoading(false)
           setState(stateForError(error))
         })
       return
@@ -72,6 +86,9 @@ export default function Ledger() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -82,6 +99,7 @@ export default function Ledger() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [accountId, institutionId, currency, pageNumber, pageSize])
@@ -105,22 +123,18 @@ export default function Ledger() {
         title="Ledger — accounts & balances"
         description="Accounts by institution and currency, available balance. A zero balance is an account that exists with nothing in it; a missing account is a different state and is shown as such."
       />
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Institution ID
-            <Input aria-label="Institution ID filter" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Currency
-            <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="NGN" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Account ID (single-account lookup, E14)
-            <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="acct_…" />
-          </label>
-        </Card.Content>
-      </Card>
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <FilterBar>
+        <FilterField label="Institution ID">
+          <Input aria-label="Institution ID filter" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
+        </FilterField>
+        <FilterField label="Currency">
+          <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="NGN" />
+        </FilterField>
+        <FilterField label="Account ID (E14 lookup)">
+          <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="acct_…" />
+        </FilterField>
+      </FilterBar>
       {accountId ? (
         <div className="mb-4">
           <Button variant="secondary" size="sm" onPress={() => setParam('accountId', '')}>
@@ -129,14 +143,21 @@ export default function Ledger() {
         </div>
       ) : null}
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={6} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Ledger accounts">
             <Table.Content>
             <Table.Header>
@@ -168,12 +189,15 @@ export default function Ledger() {
                       <Money amountMinor={row.availableMinor} currency={row.currency} />
                     )}
                   </Table.Cell>
-                  <Table.Cell>{row.status ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                  </Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           {accountId ? null : (
             <PaginationControls
               page={page}

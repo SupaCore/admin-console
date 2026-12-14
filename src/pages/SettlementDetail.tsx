@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert, Button, Card } from '@heroui/react'
-import { DataStateView, Money, PageHeader, stateForError, type DataState } from '../components/ui'
+import {
+  DataStateView,
+  Money,
+  PageHeader,
+  SkeletonTable,
+  StatusBadge,
+  stateForError,
+  type DataState,
+} from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   cancelSettlement,
   fetchSettlement,
@@ -45,20 +54,29 @@ export default function SettlementDetail() {
   const { id } = useParams<{ id: string }>()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [detail, setDetail] = useState<SettlementDetailData | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(() => {
     if (!id) {
       setState({ status: 'not-found', message: 'No settlement ID in the URL.' })
       return
     }
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setDetail(null)
     fetchSettlement(id)
       .then((data) => {
         setDetail(data)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setLoading(false)
         setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [id])
@@ -93,10 +111,23 @@ export default function SettlementDetail() {
   }
 
   if (!detail) {
+    const hardError =
+      state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured'
     return (
       <>
         <PageHeader title="Settlement detail" description={`Settlement ${id ?? ''}`} />
-        <DataStateView state={state} onRetry={load} />
+        <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+        {hardError ? (
+          <DataStateView state={state} onRetry={load} />
+        ) : state.status === 'loading' ? (
+          <SkeletonTable cols={4} rows={6} />
+        ) : (
+          <DataStateView state={state} onRetry={load} />
+        )}
       </>
     )
   }
@@ -112,6 +143,7 @@ export default function SettlementDetail() {
         title={`Settlement ${detail.id}`}
         description={`${detail.institutionId} · ${detail.rail} · ${detail.corridor}`}
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="border border-line bg-canvas-elevated">
           <Card.Header>
@@ -121,7 +153,9 @@ export default function SettlementDetail() {
             <p>
               Amount: <Money amountMinor={detail.amountMinor} currency={detail.currency} />
             </p>
-            <p>Status: {detail.status}</p>
+            <p>
+              Status: <StatusBadge status={detail.status} />
+            </p>
             <p>Institution: {detail.institutionId}</p>
             <p>Rail: {detail.rail}</p>
             <p>Corridor: {detail.corridor}</p>

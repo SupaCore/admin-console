@@ -5,6 +5,7 @@ import {
   DataStateView,
   PageHeader,
   PaginationControls,
+  SectionTabs,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -45,7 +46,10 @@ import { formatLagosTime } from '../lib/money'
  * exchange-delivery status (E114). No canned 202 is ever shown for
  * messaging-gateway state.
  */
+type EventsTab = 'outbox' | 'messaging' | 'webhooks'
+
 export default function Events() {
+  const [activeTab, setActiveTab] = useState<EventsTab>('outbox')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<OutboxItem[]>([])
@@ -183,6 +187,18 @@ export default function Events() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
+      <SectionTabs
+        tabs={[
+          { id: 'outbox', label: 'Outbox' },
+          { id: 'messaging', label: 'Messaging' },
+          { id: 'webhooks', label: 'Webhooks' },
+        ]}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as EventsTab)}
+      />
+
+      {activeTab === 'outbox' ? (
+      <>
       {replayTarget ? (
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
@@ -291,8 +307,11 @@ export default function Events() {
           </p>
         </>
       ) : null}
+      </>
+      ) : null}
 
-      <Card className="mb-4 mt-6 border border-line bg-canvas-elevated">
+      {activeTab === 'messaging' ? (
+      <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Messaging-gateway state (E114)</Card.Title>
         </Card.Header>
@@ -347,7 +366,9 @@ export default function Events() {
           )}
         </Card.Content>
       </Card>
+      ) : null}
 
+      {activeTab === 'webhooks' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Webhook delivery failures (E112)</Card.Title>
@@ -405,6 +426,7 @@ export default function Events() {
           )}
         </Card.Content>
       </Card>
+      ) : null}
     </>
   )
 }

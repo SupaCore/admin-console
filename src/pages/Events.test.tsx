@@ -79,27 +79,29 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
   }
 
   it('lists dead-letters with linked settlement/journal and shows messaging state', async () => {
+    const user = userEvent.setup()
     mockAll(jsonResponse({ data: OUTBOX, page: PAGE }))
     renderWithRouter(<Events />, '/events')
     await waitFor(() => expect(screen.getByText('ob_1')).toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'st_9' })).toHaveAttribute('href', '/settlements/st_9')
     expect(screen.getByRole('link', { name: 'j_9' })).toHaveAttribute('href', '/ledger/journals/j_9')
     expect(screen.getByText('reconciliation unreachable')).toBeInTheDocument()
-    // Messaging: adapter + federation delivery; Kafka lag is honestly unavailable.
+    await user.click(screen.getByRole('tab', { name: 'Messaging' }))
     await waitFor(() => expect(screen.getByText('messaging-gateway')).toBeInTheDocument())
     expect(screen.getByText(/Federation exchange-delivery: ok/)).toBeInTheDocument()
     expect(screen.getByText(/lag 12s/)).toBeInTheDocument()
     expect(screen.getByText(/no backend source exists \(never a fabricated zero\)/)).toBeInTheDocument()
-    // Webhook deliveries (E112) are missing → Not found, honestly.
+    await user.click(screen.getByRole('tab', { name: 'Webhooks' }))
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
 
   it('shows Not found for the outbox list while E111 is missing, but messaging still loads', async () => {
+    const user = userEvent.setup()
     mockAll(errorResponse('not implemented', 'not implemented', 404))
     renderWithRouter(<Events />, '/events')
-    // Both the outbox list (E111) and webhook deliveries (E112) are missing.
     await waitFor(() => expect(screen.getAllByText('Not found').length).toBeGreaterThan(0))
+    await user.click(screen.getByRole('tab', { name: 'Messaging' }))
     await waitFor(() => expect(screen.getByText('messaging-gateway')).toBeInTheDocument())
   })
 

@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom'
 import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SectionTabs,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -43,7 +46,10 @@ import { formatLagosTime } from '../lib/money'
  * channel, with what severity. Severity → channel → recipients mapping is
  * in backend `docs/admin-alert-delivery.md` (B-31).
  */
+type AlertsTab = 'alerts' | 'incidents' | 'notifications'
+
 export default function Alerts() {
+  const [activeTab, setActiveTab] = useState<AlertsTab>('alerts')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AlertItem[]>([])
@@ -78,6 +84,8 @@ export default function Alerts() {
             title: 'No alerts',
             description: 'No alerts match these filters.',
           })
+        } else {
+          setState({ status: 'empty', title: '', description: '' })
         }
       })
       .catch((error: unknown) => {
@@ -238,10 +246,20 @@ export default function Alerts() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Severity
+      <SectionTabs
+        tabs={[
+          { id: 'alerts', label: 'Alerts', count: page.totalItems > 0 ? page.totalItems : undefined },
+          { id: 'incidents', label: 'Incidents', count: incidentPage.totalItems > 0 ? incidentPage.totalItems : undefined },
+          { id: 'notifications', label: 'Notifications' },
+        ]}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as AlertsTab)}
+      />
+
+      {activeTab === 'alerts' ? (
+      <>
+      <FilterBar>
+          <FilterField label="Severity">
             <Select
               aria-label="Severity filter"
               selectedKey={severityFilter}
@@ -261,9 +279,8 @@ export default function Alerts() {
                 </ListBox>
               </Select.Popover>
             </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
+          </FilterField>
+          <FilterField label="Status">
             <Select
               aria-label="Status filter"
               selectedKey={statusFilter}
@@ -283,9 +300,8 @@ export default function Alerts() {
                 </ListBox>
               </Select.Popover>
             </Select>
-          </label>
-        </Card.Content>
-      </Card>
+          </FilterField>
+      </FilterBar>
 
       {loading ? (
         <DataStateView state={{ status: 'loading' }} />
@@ -344,8 +360,12 @@ export default function Alerts() {
           />
         </>
       ) : null}
+      </>
+      ) : null}
 
-      <Card className="mb-4 mt-6 border border-line bg-canvas-elevated">
+      {activeTab === 'incidents' ? (
+      <>
+      <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Incidents (E93)</Card.Title>
         </Card.Header>
@@ -482,7 +502,11 @@ export default function Alerts() {
           {createResult ? <p className="text-sm text-fg">{createResult}</p> : null}
         </Card.Content>
       </Card>
+      </>
+      ) : null}
 
+      {activeTab === 'notifications' ? (
+      <>
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Notification send log (E95a — read-only)</Card.Title>
@@ -553,6 +577,8 @@ export default function Alerts() {
           </Alert.Description>
         </Alert.Content>
       </Alert>
+      </>
+      ) : null}
     </>
   )
 }

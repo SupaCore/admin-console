@@ -4,6 +4,8 @@ import { Alert, Button, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
+  SkeletonMetrics,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -145,8 +147,14 @@ export default function Config() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
 
-      {state.status === 'loading' || data === null ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
         <DataStateView state={state} onRetry={load} />
+      ) : state.status === 'loading' || data === null ? (
+        <SkeletonMetrics count={2} />
       ) : (
         <>
           <Card className="mb-4 border border-line bg-canvas-elevated">
@@ -155,7 +163,10 @@ export default function Config() {
             </Card.Header>
             <Card.Content className="flex flex-col gap-2 text-sm">
               <p>
-                Global pause: <strong>{pause?.active ? 'ACTIVE' : 'not active'}</strong>
+                Global pause:{' '}
+                <StatusBadge status={pause?.active ? 'active' : 'inactive'}>
+                  {pause?.active ? 'ACTIVE' : 'not active'}
+                </StatusBadge>
                 {pause?.active ? ` — reason: ${pause.reason ?? 'unavailable'}` : ''}
               </p>
               {pause?.active ? (

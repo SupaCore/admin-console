@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchCorridorDetail,
   fetchCorridorRails,
@@ -44,6 +50,9 @@ export default function Corridors() {
   const [detail, setDetail] = useState<CorridorDetail | null>(null)
   const [rails, setRails] = useState<CorridorRailMapping[]>([])
   const [detailState, setDetailState] = useState<DataState | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const filters = useMemo(
     () => ({
@@ -66,6 +75,8 @@ export default function Corridors() {
   )
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchCorridors(filters, { page: pageNumber, pageSize })
@@ -73,6 +84,9 @@ export default function Corridors() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -83,6 +97,7 @@ export default function Corridors() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [filters, pageNumber, pageSize])
@@ -118,6 +133,7 @@ export default function Corridors() {
         title="Corridor Registry"
         description="Corridors as entities independent of any one rail: origin/destination jurisdiction, participating institutions, assets, currencies, rails, settlement methods, limits. Multiple rails per corridor, multiple corridors per rail."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <Alert className="mb-4 max-w-2xl">
         <Alert.Indicator />
         <Alert.Content>
@@ -131,57 +147,57 @@ export default function Corridors() {
         </Alert.Content>
       </Alert>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-5">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Origin jurisdiction
-            <Input aria-label="Origin jurisdiction filter" value={filters.originJurisdiction ?? ''} onChange={(e) => setFilter('originJurisdiction', e.target.value)} placeholder="NG" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Destination jurisdiction
-            <Input aria-label="Destination jurisdiction filter" value={filters.destinationJurisdiction ?? ''} onChange={(e) => setFilter('destinationJurisdiction', e.target.value)} placeholder="US" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={filters.status ?? ''}
-              onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {STATUS_OPTIONS.map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Rail
-            <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="circle" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Institution
-            <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="inst_…" />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Origin jurisdiction">
+          <Input aria-label="Origin jurisdiction filter" value={filters.originJurisdiction ?? ''} onChange={(e) => setFilter('originJurisdiction', e.target.value)} placeholder="NG" />
+        </FilterField>
+        <FilterField label="Destination jurisdiction">
+          <Input aria-label="Destination jurisdiction filter" value={filters.destinationJurisdiction ?? ''} onChange={(e) => setFilter('destinationJurisdiction', e.target.value)} placeholder="US" />
+        </FilterField>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={filters.status ?? ''}
+            onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {STATUS_OPTIONS.map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Rail">
+          <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="circle" />
+        </FilterField>
+        <FilterField label="Institution">
+          <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="inst_…" />
+        </FilterField>
+      </FilterBar>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={7} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Corridors">
             <Table.Content>
               <Table.Header>
@@ -204,7 +220,7 @@ export default function Corridors() {
                     <Table.Cell>{row.supportedAssets?.join(', ') ?? '—'}</Table.Cell>
                     <Table.Cell>{row.supportedCurrencies?.join(', ') ?? '—'}</Table.Cell>
                     <Table.Cell>
-                      {row.activationStatus}
+                      <StatusBadge status={row.activationStatus}>{row.activationStatus}</StatusBadge>
                       {row.activationStatus === 'planned' ? (
                         <span className="block text-xs text-fg-muted">planned — not live</span>
                       ) : null}
@@ -219,6 +235,7 @@ export default function Corridors() {
               </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

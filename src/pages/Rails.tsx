@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Card, Table } from '@heroui/react'
+import { Alert, Table } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import { fetchRails, type GoLiveGate, type RailStatus } from '../api'
 import { formatLagosTime } from '../lib/money'
 
@@ -44,14 +47,22 @@ export default function Rails() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [rails, setRails] = useState<RailStatus[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchRails()
       .then((result) => {
         setRails(result)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.length === 0) {
           setState({
             status: 'empty',
@@ -62,6 +73,7 @@ export default function Rails() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [])
@@ -78,6 +90,7 @@ export default function Rails() {
         title="Rails & corridors"
         description="Per rail and corridor: environment, health, GetStatus liveness, auth status, last poll, go-live gate state. A rail that has not passed its go-live gate never shows as live."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <Alert className="mb-4 max-w-2xl">
         <Alert.Indicator />
         <Alert.Content>
@@ -90,15 +103,21 @@ export default function Rails() {
         </Alert.Content>
       </Alert>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Content>
+        <>
+        <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
             <Table aria-label="Rails and corridors">
               <Table.Content>
                 <Table.Header>
@@ -133,8 +152,12 @@ export default function Rails() {
                         </Table.Cell>
                         <Table.Cell>{corridor.corridor}</Table.Cell>
                         <Table.Cell>{corridor.environment}</Table.Cell>
-                        <Table.Cell>{corridor.health}</Table.Cell>
-                        <Table.Cell>{corridor.getStatus}</Table.Cell>
+                        <Table.Cell>
+                          {corridor.health ? <StatusBadge status={corridor.health} /> : '—'}
+                        </Table.Cell>
+                        <Table.Cell>
+                          {corridor.getStatus ? <StatusBadge status={corridor.getStatus} /> : '—'}
+                        </Table.Cell>
                         <Table.Cell>
                           {credential.present ? (
                             'present'
@@ -158,6 +181,7 @@ export default function Rails() {
                 </Table.Body>
               </Table.Content>
             </Table>
+        </div>
             <p className="mt-4 text-sm text-fg-muted">
               Rail and corridor controls (pause, resume) live on the{' '}
               <Link className="text-accent underline" to="/rails">
@@ -169,8 +193,7 @@ export default function Rails() {
               </Link>
               .
             </p>
-          </Card.Content>
-        </Card>
+        </>
       ) : null}
     </>
   )

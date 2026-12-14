@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -129,7 +134,7 @@ export default function SecurityKeys() {
     <>
       <PageHeader
         title="Keys & certificates"
-        description="mTLS certs, MLE keys, OAuth credentials, webhook secrets — status, expiry, rotation state. Secrets themselves are never shown."
+        description="mTLS certs, MLE keys, OAuth credentials, webhook secrets — status, expiry, rotation state. Secrets themselves are never shown. Severity (N-04): 30d warning, 14d escalation, 7d critical."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {unavailableNote ? (
@@ -153,58 +158,53 @@ export default function SecurityKeys() {
         </Alert.Content>
       </Alert>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={statusFilter}
-              onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {['', 'ACTIVE', 'REVOKED', 'EXPIRED'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Severity (N-04: 30d warning, 14d escalation, 7d critical)
-            <Select
-              aria-label="Severity filter"
-              selectedKey={severityFilter}
-              onSelectionChange={(key) => setSeverityFilter(key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {['', 'warning', 'escalation', 'critical', 'expired', 'revoked'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All severities' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Kind
-            <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. trust-anchor" />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={statusFilter}
+            onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {['', 'ACTIVE', 'REVOKED', 'EXPIRED'].map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Severity">
+          <Select
+            aria-label="Severity filter"
+            selectedKey={severityFilter}
+            onSelectionChange={(key) => setSeverityFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {['', 'warning', 'escalation', 'critical', 'expired', 'revoked'].map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All severities' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Kind">
+          <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. trust-anchor" />
+        </FilterField>
+      </FilterBar>
 
       {rotateTarget ? (
         <Card className="mb-4 border border-line bg-canvas-elevated">
@@ -236,14 +236,21 @@ export default function SecurityKeys() {
       ) : null}
       {rotateResult ? <p className="mb-4 text-sm text-fg">{rotateResult}</p> : null}
 
-      {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : loading && !loaded ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Keys and certificates">
             <Table.Content>
             <Table.Header>
@@ -264,8 +271,12 @@ export default function SecurityKeys() {
                     {row.name ? ` (${row.name})` : ''}
                   </Table.Cell>
                   <Table.Cell>{row.kind ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.severity ?? 'unavailable'}</Table.Cell>
+                  <Table.Cell>
+                    {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge> : '—'}
+                  </Table.Cell>
+                  <Table.Cell>
+                    {row.severity ? <StatusBadge status={row.severity} /> : 'unavailable'}
+                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
                   <Table.Cell>{formatLagosTime(row.lastRotatedAt) ?? '—'}</Table.Cell>
                   <Table.Cell>{row.rotationState ?? '—'}</Table.Cell>
@@ -279,6 +290,7 @@ export default function SecurityKeys() {
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

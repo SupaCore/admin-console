@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -133,48 +138,41 @@ export default function Audit() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Actor ID
-            <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="actor id" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Action
-            <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Result
-            <Select
-              aria-label="Result filter"
-              selectedKey={resultFilter}
-              onSelectionChange={(key) => setResultFilter(key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {['', 'success', 'denied', 'failed'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All results' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            From (date)
-            <Input aria-label="From date filter" type="date" value={fromFilter} onChange={(e) => setFromFilter(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            To (date)
-            <Input aria-label="To date filter" type="date" value={toFilter} onChange={(e) => setToFilter(e.target.value)} />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Actor ID">
+          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="actor id" />
+        </FilterField>
+        <FilterField label="Action">
+          <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
+        </FilterField>
+        <FilterField label="Result">
+          <Select
+            aria-label="Result filter"
+            selectedKey={resultFilter}
+            onSelectionChange={(key) => setResultFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {['', 'success', 'denied', 'failed'].map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All results' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="From (date)">
+          <Input aria-label="From date filter" type="date" value={fromFilter} onChange={(e) => setFromFilter(e.target.value)} />
+        </FilterField>
+        <FilterField label="To (date)">
+          <Input aria-label="To date filter" type="date" value={toFilter} onChange={(e) => setToFilter(e.target.value)} />
+        </FilterField>
+      </FilterBar>
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
@@ -219,14 +217,21 @@ export default function Audit() {
         </Card.Content>
       </Card>
 
-      {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : loading && !loaded ? (
+        <SkeletonTable cols={9} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Audit trail">
             <Table.Content>
             <Table.Header>
@@ -258,7 +263,9 @@ export default function Audit() {
                       {row.targetId ? `:${row.targetId}` : ''}
                     </span>
                   </Table.Cell>
-                  <Table.Cell>{row.result}</Table.Cell>
+                  <Table.Cell>
+                    {row.result ? <StatusBadge status={row.result} /> : '—'}
+                  </Table.Cell>
                   <Table.Cell>
                     <span className="font-mono">{row.requestId ?? '—'}</span>
                   </Table.Cell>
@@ -268,6 +275,7 @@ export default function Audit() {
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

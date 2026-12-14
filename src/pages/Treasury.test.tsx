@@ -157,6 +157,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
     await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
     expect(screen.getByLabelText('Fund institution ID')).toHaveValue('inst_a')
     await user.type(screen.getByLabelText('Fund amount (minor units)'), '125000')
@@ -201,6 +202,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
     await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
     expect(screen.getByLabelText('Transfer institution ID')).toHaveValue('inst_a')
     await user.type(screen.getByLabelText('Transfer from account'), 'acct_t1')
@@ -263,6 +265,8 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock, { transferApprovals: [escalated] })
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
+    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Filings/ }))
     await waitFor(() => expect(screen.getByText('ap_transfer_1')).toBeInTheDocument())
     expect(screen.getByText(/maker-1 → awaiting checker \(0 \/ 1 sign-offs\)/)).toBeInTheDocument()
     expect(screen.getByText('policy configured — escalated')).toBeInTheDocument()

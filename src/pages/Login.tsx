@@ -1,6 +1,5 @@
 import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Link } from '@heroui/react'
-import { PageHeader } from '../components/ui'
 import { loginUrl } from '../api/session'
 
 /**
@@ -41,37 +40,34 @@ export default function Login() {
   const error = friendlyError(searchParams.get('error'))
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <div className="w-full max-w-md">
-        <PageHeader
-          title="Sign in to the Admin Console"
-          description="You will be signed in through SupaCore's staging identity service."
-        />
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Content className="flex flex-col gap-4">
-            {error ? (
-              <Alert>
-                <Alert.Indicator />
-                <Alert.Content>
-                  <Alert.Title>Sign-in failed</Alert.Title>
-                  <Alert.Description>{error}</Alert.Description>
-                </Alert.Content>
-              </Alert>
-            ) : null}
-            <p className="text-sm text-fg-muted">
-              Use your staging identity-service account. The console itself never asks for a
-              password.
-            </p>
-            {/* HeroUI v3 Button renders a <button> and drops `href`, so the
-                gateway link is a Link inside it (same pattern as NotFound).
-                The anchor carries the login URL; clicking it navigates the
-                browser to the identity service. */}
-            <Button variant="primary">
-              <Link href={loginUrl(next)}>Sign in</Link>
-            </Button>
-          </Card.Content>
-        </Card>
-      </div>
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+      <Card className="w-full max-w-sm border border-line bg-canvas-elevated shadow-sm">
+        <Card.Header className="border-b border-line pb-4 text-center">
+          <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">SupaCore</p>
+          <Card.Title className="mt-1 text-lg">Admin Console</Card.Title>
+          <Card.Description className="mt-2 text-pretty">
+            You will be signed in through SupaCore&apos;s staging identity service. This portal never
+            collects your password.
+          </Card.Description>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-4 pt-4">
+          {error ? (
+            <Alert>
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>Sign-in failed</Alert.Title>
+                <Alert.Description>{error}</Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
+          <Button variant="primary" className="w-full">
+            <Link href={loginUrl(next)}>Sign in</Link>
+          </Button>
+          <p className="text-center text-xs text-fg-muted">
+            You will be redirected to complete authentication, then returned here.
+          </p>
+        </Card.Content>
+      </Card>
     </div>
   )
 }

@@ -5,17 +5,17 @@ import { portalApp } from '../../config/app'
 import type { SessionUser } from '../../api/session'
 
 type AppHeaderProps = {
-  title?: string
+  /** Light route context — page h1 remains the authoritative title. */
+  context?: string
   onMenuPress?: () => void
-  /** Signed-in user (from `/auth/session`). Shown with the primary role; cosmetic only — the BFF re-checks the role on every call. */
   user?: SessionUser | null
   onSignOut?: () => void
 }
 
-export function AppHeader({ title, onMenuPress, user, onSignOut }: AppHeaderProps) {
+export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
   const primaryRole = user?.roles[0]
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated px-4 md:px-6">
+    <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <Button
           className="md:hidden"
@@ -27,13 +27,13 @@ export function AppHeader({ title, onMenuPress, user, onSignOut }: AppHeaderProp
         >
           <HiOutlineBars3 className="h-5 w-5" />
         </Button>
-        <p className="truncate text-sm text-fg-muted">{title ?? portalApp.tagline}</p>
+        <p className="truncate text-xs text-fg-muted">{context ?? portalApp.tagline}</p>
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
         <ThemeToggle compact />
         {user ? (
           <>
-            <p className="hidden truncate text-sm text-fg sm:block" data-testid="session-user">
+            <p className="hidden truncate text-xs text-fg sm:block" data-testid="session-user">
               {user.name}
               {primaryRole ? <span className="text-fg-muted"> · {primaryRole}</span> : null}
             </p>

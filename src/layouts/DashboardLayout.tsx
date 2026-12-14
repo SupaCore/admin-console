@@ -11,7 +11,6 @@ import { SessionProvider } from '../auth/session-context'
 
 function titleForPathname(pathname: string): string {
   if (routeTitles[pathname]) return routeTitles[pathname]
-  // Detail routes: /settlements/<id>, /ledger/journals/<id>, /rails/<rail>.
   if (pathname.startsWith('/settlements/')) return routeTitles['/settlements/:id']
   if (pathname.startsWith('/ledger/journals/')) return routeTitles['/ledger/journals/:id']
   if (pathname.startsWith('/rails/')) return routeTitles['/rails/:rail']
@@ -19,15 +18,8 @@ function titleForPathname(pathname: string): string {
 }
 
 /**
- * Dashboard layout + session gate (B-03 plan §5.2).
- *
- * Before rendering any protected route, the layout checks the BFF session
- * (`GET /api/v1/auth/session`, once per page load — the api layer caches
- * the result). 200 → render, with the user available to the header.
- * 401 → redirect to `/login`, preserving the intended path as `next`.
- * Any other failure (gateway unreachable, …) renders the error state with
- * a retry instead of a blank screen. Mid-session expiry is handled by
- * the client's 401 redirect (`client.ts`), not by this check.
+ * Dashboard layout + session gate.
+ * Page h1 (PageHeader) is the authoritative title; header shows light context only.
  */
 export default function DashboardLayout() {
   const { pathname, search } = useLocation()
@@ -35,7 +27,7 @@ export default function DashboardLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionError, setSessionError] = useState<DataState | null>(null)
-  const title = titleForPathname(pathname)
+  const context = titleForPathname(pathname)
 
   useEffect(() => {
     let cancelled = false
@@ -56,15 +48,14 @@ export default function DashboardLayout() {
     return () => {
       cancelled = true
     }
-    // Once per mount (page load). The session is cached in the api layer,
-    // and mid-session expiry is handled by the client's 401 redirect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  useEffect(() => {
+    setMobileNavOpen(false)
+  }, [pathname])
+
   const handleSignOut = () => {
-    // The BFF revokes the refresh token and clears the cookies; the local
-    // session is dropped either way (see `logout`). A failed logout still
-    // leaves — the user asked to leave, so leave.
     void logout().finally(() => {
       navigate('/login', { replace: true })
     })
@@ -85,7 +76,7 @@ export default function DashboardLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    <div className="flex min-h-screen bg-canvas-subtle">
       <div className="hidden md:block">
         <AppSidebar roles={user.roles} />
       </div>
@@ -98,30 +89,36 @@ export default function DashboardLayout() {
             onClick={() => setMobileNavOpen(false)}
           />
           <div className="relative z-10 h-full shadow-[var(--shadow)]">
-            <AppSidebar roles={user.roles} />
+            <AppSidebar roles={user.roles} onNavigate={() => setMobileNavOpen(false)} />
           </div>
         </div>
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader title={title} onMenuPress={() => setMobileNavOpen((v) => !v)} user={user} onSignOut={handleSignOut} />
-        <main className={cn('flex-1 overflow-auto p-4 md:p-8')}>
-          <SessionProvider user={user}>
-            {canAccessRoute(user.roles, pathname) ? (
-              <Suspense fallback={<LoadingPage />}>
-                <Outlet />
-              </Suspense>
-            ) : (
-              <div className="mx-auto w-full max-w-2xl" role="alert">
-                <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
-                <p className="mt-2 text-sm text-fg-muted">
-                  Your signed-in role ({user.roles.join(', ') || 'none'}) does not include this
-                  screen. This is a visibility rule only — the backend independently enforces
-                  every permission, and direct API calls without the required role are denied
-                  server-side.
-                </p>
-              </div>
-            )}
-          </SessionProvider>
+        <AppHeader
+          context={context}
+          onMenuPress={() => setMobileNavOpen((v) => !v)}
+          user={user}
+          onSignOut={handleSignOut}
+        />
+        <main className={cn('flex-1 overflow-auto p-4 md:p-6')}>
+          <div className="mx-auto w-full max-w-7xl">
+            <SessionProvider user={user}>
+              {canAccessRoute(user.roles, pathname) ? (
+                <Suspense fallback={<LoadingPage />}>
+                  <Outlet />
+                </Suspense>
+              ) : (
+                <div className="mx-auto w-full max-w-2xl" role="alert">
+                  <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
+                  <p className="mt-2 text-sm text-fg-muted">
+                    Your signed-in role ({user.roles.join(', ') || 'none'}) does not include this
+                    screen. This is a visibility rule only — the backend independently enforces
+                    every permission.
+                  </p>
+                </div>
+              )}
+            </SessionProvider>
+          </div>
         </main>
       </div>
     </div>

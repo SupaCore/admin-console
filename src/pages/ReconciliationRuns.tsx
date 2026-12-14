@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
+  MetricsRow,
+  MetricCard,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchRailReport,
   fetchReconNetworkSummary,
@@ -36,6 +41,9 @@ export default function ReconciliationRuns() {
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [summary, setSummary] = useState<ReconNetworkSummary | null>(null)
   const [summaryState, setSummaryState] = useState<DataState | null>(null)
@@ -49,6 +57,8 @@ export default function ReconciliationRuns() {
   const [fetchResult, setFetchResult] = useState<string | null>(null)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchReconciliationRuns({}, { page: pageNumber, pageSize })
@@ -56,6 +66,9 @@ export default function ReconciliationRuns() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -66,6 +79,7 @@ export default function ReconciliationRuns() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [pageNumber, pageSize])
@@ -125,38 +139,20 @@ export default function ReconciliationRuns() {
         title="Reconciliation — runs & rail reports"
         description="Run history, rail-report ingestion status, cross-institution runs, network summary. A rail report is fetched from the rail and compared by the backend — never from caller-supplied balances."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Network summary</Card.Title>
-        </Card.Header>
-        <Card.Content>
-          {summaryState ? (
-            <DataStateView state={summaryState} />
-          ) : summary ? (
-            <dl className="grid gap-3 text-sm md:grid-cols-4">
-              <div>
-                <dt className="text-fg-muted">Open breaks</dt>
-                <dd>{summary.openBreaks ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Resolved breaks</dt>
-                <dd>{summary.resolvedBreaks ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Total runs</dt>
-                <dd>{summary.totalRuns ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Last run</dt>
-                <dd>{formatLagosTime(summary.lastRunAt) ?? 'unavailable'}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="text-sm text-fg-muted">Network summary unavailable.</p>
-          )}
-        </Card.Content>
-      </Card>
+      {summaryState ? (
+        <DataStateView state={summaryState} />
+      ) : summary ? (
+        <MetricsRow className="mb-4">
+          <MetricCard label="Open breaks" value={summary.openBreaks ?? 'unavailable'} />
+          <MetricCard label="Resolved breaks" value={summary.resolvedBreaks ?? 'unavailable'} />
+          <MetricCard label="Total runs" value={summary.totalRuns ?? 'unavailable'} />
+          <MetricCard label="Last run" value={formatLagosTime(summary.lastRunAt) ?? 'unavailable'} />
+        </MetricsRow>
+      ) : (
+        <p className="mb-4 text-sm text-fg-muted">Network summary unavailable.</p>
+      )}
 
       <div className="mb-4 grid gap-4 md:grid-cols-2">
         <Card className="border border-line bg-canvas-elevated">
@@ -197,14 +193,21 @@ export default function ReconciliationRuns() {
         </Card>
       </div>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Reconciliation runs">
             <Table.Content>
               <Table.Header>
@@ -223,7 +226,9 @@ export default function ReconciliationRuns() {
                     <Table.Cell>
                       <span className="font-mono">{row.runId ?? row.id}</span>
                     </Table.Cell>
-                    <Table.Cell>{row.status ?? '—'}</Table.Cell>
+                    <Table.Cell>
+                      {row.status ? <StatusBadge status={row.status} /> : '—'}
+                    </Table.Cell>
                     <Table.Cell>{row.rail ?? '—'}</Table.Cell>
                     <Table.Cell>{row.batchId ?? '—'}</Table.Cell>
                     <Table.Cell>{row.breaksFound ?? 'unavailable'}</Table.Cell>
@@ -235,6 +240,7 @@ export default function ReconciliationRuns() {
               </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

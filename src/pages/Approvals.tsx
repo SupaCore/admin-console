@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -131,40 +136,35 @@ export default function Approvals() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={statusFilter}
-              onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {['', 'PENDING', 'APPROVED', 'EXECUTED', 'REJECTED', 'EXPIRED'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Action
-            <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. kill-switch" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Target ID
-            <Input aria-label="Target ID filter" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} placeholder="target id" />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={statusFilter}
+            onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {['', 'PENDING', 'APPROVED', 'EXECUTED', 'REJECTED', 'EXPIRED'].map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Action">
+          <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. kill-switch" />
+        </FilterField>
+        <FilterField label="Target ID">
+          <Input aria-label="Target ID filter" value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} placeholder="target id" />
+        </FilterField>
+      </FilterBar>
 
       {selected ? (
         <RoleGate action="decideApproval">
@@ -215,14 +215,21 @@ export default function Approvals() {
       ) : null}
       {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
 
-      {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : loading && !loaded ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Dual-control approval requests">
             <Table.Content>
             <Table.Header>
@@ -261,8 +268,14 @@ export default function Approvals() {
                     {decisions.length > 0 ? ` (${decisions.map((d) => `${d.by} (${d.role})`).join(', ')})` : ''}
                   </Table.Cell>
                   <Table.Cell>
-                    {row.status}
-                    {row.executeError ? ` — effect error: ${row.executeError}` : ''}
+                    {row.status ? (
+                      <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge>
+                    ) : (
+                      '—'
+                    )}
+                    {row.executeError ? (
+                      <span className="block text-xs text-danger">effect error: {row.executeError}</span>
+                    ) : null}
                   </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
                   <Table.Cell>
@@ -280,6 +293,7 @@ export default function Approvals() {
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

@@ -3,8 +3,11 @@ import { Link } from 'react-router-dom'
 import { Alert, Button, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -131,20 +134,24 @@ export default function Reports() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Period (YYYY-MM)
-            <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-11" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Institution ID (required for the treasury leg)
-            <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="institution id" />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Period (YYYY-MM)">
+          <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-11" />
+        </FilterField>
+        <FilterField label="Institution ID">
+          <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="institution id" />
+        </FilterField>
+      </FilterBar>
 
-      {state.status === 'loading' || report === null ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : state.status === 'loading' ? (
+        <SkeletonTable cols={3} rows={6} />
+      ) : report === null ? (
         <DataStateView state={state} onRetry={load} />
       ) : (
         <Card className="mb-4 border border-line bg-canvas-elevated">

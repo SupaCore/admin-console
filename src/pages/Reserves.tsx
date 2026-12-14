@@ -2,11 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { Button, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   Money,
   PageHeader,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchAttestations,
   fetchReserveRatio,
@@ -30,6 +35,9 @@ export default function Reserves() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<Attestation[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [assetId, setAssetId] = useState('')
   const [ratio, setRatio] = useState<ReserveRatio | null>(null)
@@ -40,12 +48,17 @@ export default function Reserves() {
   const [verifyConfirm, setVerifyConfirm] = useState(false)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchAttestations()
       .then((result) => {
         setItems(result)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.length === 0) {
           setState({
             status: 'empty',
@@ -56,6 +69,7 @@ export default function Reserves() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [])
@@ -102,20 +116,20 @@ export default function Reserves() {
         title="Reserves & attestations"
         description="Reserve verification, attestations, ratios per asset. Reserves are evidenced by backend attestations, never asserted by the console."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Ratio per asset</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
-          <div className="grid gap-3 md:grid-cols-2">
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Asset ID
+          <FilterBar className="mb-0 border-0 bg-transparent p-0">
+            <FilterField label="Asset ID">
               <Input aria-label="Asset ID" value={assetId} onChange={(e) => setAssetId(e.target.value)} placeholder="e.g. asset_ngn" />
-            </label>
-            <div className="flex items-end">
-              <Button variant="secondary" size="sm" onPress={loadRatio}>Check ratio</Button>
-            </div>
+            </FilterField>
+          </FilterBar>
+          <div>
+            <Button variant="secondary" size="sm" onPress={loadRatio}>Check ratio</Button>
           </div>
           {ratioState ? <DataStateView state={ratioState} /> : null}
           {ratio ? (
@@ -179,13 +193,20 @@ export default function Reserves() {
         </Card.Content>
       </Card>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
+        <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
         <Table aria-label="Reserve attestations">
           <Table.Content>
             <Table.Header>
@@ -221,13 +242,16 @@ export default function Reserves() {
                     )}
                   </Table.Cell>
                   <Table.Cell>{row.verifier ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.status ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.verifiedAt) ?? '—'}</Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
           </Table.Content>
         </Table>
+        </div>
       ) : null}
     </>
   )

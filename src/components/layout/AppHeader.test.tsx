@@ -22,7 +22,7 @@ describe('AppHeader session display (B-03)', () => {
     const onSignOut = vi.fn()
     renderWithRouter(
       <ThemeProvider>
-        <AppHeader title="Overview" user={USER} onSignOut={onSignOut} />
+        <AppHeader context="Overview" user={USER} onSignOut={onSignOut} />
       </ThemeProvider>,
     )
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
@@ -35,7 +35,7 @@ describe('AppHeader session display (B-03)', () => {
   it('shows no Sign out button when there is no session user', () => {
     renderWithRouter(
       <ThemeProvider>
-        <AppHeader title="Overview" />
+        <AppHeader context="Overview" />
       </ThemeProvider>,
     )
     expect(screen.queryByRole('button', { name: /sign out/i })).not.toBeInTheDocument()

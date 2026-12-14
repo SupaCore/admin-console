@@ -2,14 +2,8 @@ import { Button } from '@heroui/react'
 import { formatLagosTime } from '../lib/money'
 
 /**
- * Explicit refresh + "last updated" (Phase A5 hardening).
- *
- * Every A4 list page renders this under its header: data is never silently
- * stale and never auto-refetched on a hidden timer — the operator presses
- * Refresh and sees exactly when the data was last fetched. `lastUpdated`
- * is null before the first successful load; `fetchMs` is the measured
- * duration of that load when the page records it. Text, not a colour dot,
- * carries the state (accessibility: no information by colour alone).
+ * Explicit refresh + "last updated".
+ * Data is never silently stale and never auto-refetched on a hidden timer.
  */
 export default function RefreshBar({
   lastUpdated,
@@ -23,10 +17,10 @@ export default function RefreshBar({
   onRefresh: () => void
 }) {
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 text-sm text-fg-muted">
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-canvas-elevated px-3 py-2 text-sm text-fg-muted">
       <span aria-live="polite">
         Last updated: {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) ?? '—' : 'never'}
-        {fetchMs !== null && fetchMs !== undefined ? ` (fetched in ${fetchMs} ms)` : ''}
+        {fetchMs !== null && fetchMs !== undefined ? ` · ${fetchMs} ms` : ''}
       </span>
       <Button variant="secondary" size="sm" onPress={onRefresh} isDisabled={loading}>
         {loading ? 'Refreshing…' : 'Refresh'}

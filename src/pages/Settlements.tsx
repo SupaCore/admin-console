@@ -4,12 +4,16 @@ import {Alert, Button, Card, Input, Table} from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   Money,
   PageHeader,
   PaginationControls,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchSettlements,
   initiateSettlement,
@@ -55,26 +59,6 @@ function filtersFromParams(params: URLSearchParams): SettlementFilters {
   }
 }
 
-function FilterField({ label, ariaLabel, value, onChange, placeholder }: {
-  label: string
-  ariaLabel?: string
-  value: string
-  onChange: (value: string) => void
-  placeholder?: string
-}) {
-  return (
-    <label className="flex flex-col gap-1 text-sm text-fg-muted">
-      {label}
-      <Input
-        aria-label={ariaLabel ?? label}
-        value={value}
-        placeholder={placeholder}
-        onChange={(event) => onChange(event.target.value)}
-      />
-    </label>
-  )
-}
-
 export default function Settlements() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -84,6 +68,9 @@ export default function Settlements() {
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [sort, setSort] = useState(searchParams.get('sort') ?? 'createdAt:desc')
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams])
   const setFilter = useCallback(
@@ -97,6 +84,8 @@ export default function Settlements() {
   )
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchSettlements(filters, { page: pageNumber, pageSize, sort })
@@ -104,6 +93,9 @@ export default function Settlements() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -113,6 +105,7 @@ export default function Settlements() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [filters, pageNumber, pageSize, sort])
@@ -214,6 +207,7 @@ export default function Settlements() {
           </Button>
         }
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {showInitiate ? (
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
@@ -232,13 +226,27 @@ export default function Settlements() {
               </Alert.Content>
             </Alert>
             <div className="grid gap-3 md:grid-cols-2">
-              <FilterField label="Institution ID" value={initForm.institutionId} onChange={(v) => setInitForm({ ...initForm, institutionId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-              <FilterField label="Amount (minor units, whole number)" value={initForm.amountMinor} onChange={(v) => setInitForm({ ...initForm, amountMinor: v })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
-              <FilterField label="Currency" value={initForm.currency} onChange={(v) => setInitForm({ ...initForm, currency: v })} />
-              <FilterField label="Asset class" value={initForm.assetClass} onChange={(v) => setInitForm({ ...initForm, assetClass: v })} />
-              <FilterField label="Asset ID (optional)" value={initForm.assetId} onChange={(v) => setInitForm({ ...initForm, assetId: v })} />
-              <FilterField label="From Account ID" value={initForm.fromAccountId} onChange={(v) => setInitForm({ ...initForm, fromAccountId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
-              <FilterField label="To Account ID" value={initForm.toAccountId} onChange={(v) => setInitForm({ ...initForm, toAccountId: v })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              <FilterField label="Institution ID">
+                <Input aria-label="Institution ID" value={initForm.institutionId} onChange={(e) => setInitForm({ ...initForm, institutionId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              </FilterField>
+              <FilterField label="Amount (minor units, whole number)">
+                <Input aria-label="Amount (minor units, whole number)" value={initForm.amountMinor} onChange={(e) => setInitForm({ ...initForm, amountMinor: e.target.value })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
+              </FilterField>
+              <FilterField label="Currency">
+                <Input aria-label="Currency" value={initForm.currency} onChange={(e) => setInitForm({ ...initForm, currency: e.target.value })} />
+              </FilterField>
+              <FilterField label="Asset class">
+                <Input aria-label="Asset class" value={initForm.assetClass} onChange={(e) => setInitForm({ ...initForm, assetClass: e.target.value })} />
+              </FilterField>
+              <FilterField label="Asset ID (optional)">
+                <Input aria-label="Asset ID (optional)" value={initForm.assetId} onChange={(e) => setInitForm({ ...initForm, assetId: e.target.value })} />
+              </FilterField>
+              <FilterField label="From Account ID">
+                <Input aria-label="From Account ID" value={initForm.fromAccountId} onChange={(e) => setInitForm({ ...initForm, fromAccountId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              </FilterField>
+              <FilterField label="To Account ID">
+                <Input aria-label="To Account ID" value={initForm.toAccountId} onChange={(e) => setInitForm({ ...initForm, toAccountId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              </FilterField>
             </div>
             {initConfirm ? (
               <div className="flex flex-col gap-2">
@@ -268,60 +276,68 @@ export default function Settlements() {
       ) : null}
       {initResult ? <p className="mb-4 text-sm text-fg">{initResult}</p> : null}
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={filters.status ?? ''}
-              onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {STATUS_OPTIONS.map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <FilterField label="Rail" value={filters.rail ?? ''} onChange={(v) => setFilter('rail', v)} />
-          <FilterField label="Corridor" value={filters.corridor ?? ''} onChange={(v) => setFilter('corridor', v)} />
-          <FilterField label="Institution ID" ariaLabel="Institution ID filter" value={filters.institutionId ?? ''} onChange={(v) => setFilter('institutionId', v)} />
-          <FilterField label="From (date)" value={filters.from ?? ''} onChange={(v) => setFilter('from', v)} placeholder="2026-11-01" />
-          <FilterField label="To (date)" value={filters.to ?? ''} onChange={(v) => setFilter('to', v)} placeholder="2026-11-27" />
-          <FilterField label="Idempotency key / ID (q)" value={filters.q ?? ''} onChange={(v) => setFilter('q', v)} />
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Sort
-            <Select
-              aria-label="Sort order"
-              selectedKey={sort}
-              onSelectionChange={(key) => setSort(key == null ? 'createdAt:desc' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {SORT_OPTIONS.map((o) => (
-                    <ListBox.Item key={o.value} id={o.value}>
-                      {o.label}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={filters.status ?? ''}
+            onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {STATUS_OPTIONS.map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Rail">
+          <Input aria-label="Rail filter" value={filters.rail ?? ''} onChange={(e) => setFilter('rail', e.target.value)} />
+        </FilterField>
+        <FilterField label="Corridor">
+          <Input aria-label="Corridor filter" value={filters.corridor ?? ''} onChange={(e) => setFilter('corridor', e.target.value)} />
+        </FilterField>
+        <FilterField label="Institution ID">
+          <Input aria-label="Institution ID filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
+        </FilterField>
+        <FilterField label="From (date)">
+          <Input aria-label="From date filter" value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} placeholder="2026-11-01" />
+        </FilterField>
+        <FilterField label="To (date)">
+          <Input aria-label="To date filter" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} placeholder="2026-11-27" />
+        </FilterField>
+        <FilterField label="Idempotency key / ID (q)">
+          <Input aria-label="Idempotency key or ID filter" value={filters.q ?? ''} onChange={(e) => setFilter('q', e.target.value)} />
+        </FilterField>
+        <FilterField label="Sort">
+          <Select
+            aria-label="Sort order"
+            selectedKey={sort}
+            onSelectionChange={(key) => setSort(key == null ? 'createdAt:desc' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {SORT_OPTIONS.map((o) => (
+                  <ListBox.Item key={o.value} id={o.value}>
+                    {o.label}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+      </FilterBar>
 
       {state.status === 'loading' ? (
         <DataStateView state={state} />
@@ -331,6 +347,7 @@ export default function Settlements() {
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Settlements">
             <Table.Content>
             <Table.Header>
@@ -376,13 +393,16 @@ export default function Settlements() {
                       <span className="block text-xs text-fg-muted">no fees</span>
                     )}
                   </Table.Cell>
-                  <Table.Cell>{row.status}</Table.Cell>
+                  <Table.Cell>
+                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.updatedAt) ?? '—'}</Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

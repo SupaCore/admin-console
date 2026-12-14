@@ -3,11 +3,18 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
+  MetricsRow,
+  MetricCard,
   PageHeader,
   PaginationControls,
+  SkeletonMetrics,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchComplianceHolds,
   fetchComplianceSummary,
@@ -83,6 +90,9 @@ export default function Compliance() {
   const [travelPage, setTravelPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [travelPageNumber, setTravelPageNumber] = useState(1)
   const [travelState, setTravelState] = useState<DataState | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -92,6 +102,8 @@ export default function Compliance() {
   }
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     Promise.all([
       institutionId ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
@@ -100,12 +112,14 @@ export default function Compliance() {
       .then(([summaryResult, watchlistResult]) => {
         setSummary(summaryResult)
         setWatchlist(watchlistResult)
-        // Same as the A1 pages: `state` stays 'loading' once data lands
-        // (the loading view renders above the content); it only leaves
-        // 'loading' for an empty / error state.
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setLoading(false)
         if (!institutionId) setState(NO_INSTITUTION)
+        else setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [institutionId])
@@ -179,19 +193,17 @@ export default function Compliance() {
         title="Compliance oversight"
         description="Screening summary, sanctions matches, holds overview, Travel Rule status, watchlist version/date. Casework itself stays in Compliance Console — Admin shows that a payment is held and why, and that the case exists."
       />
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-3">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Institution ID
-            <Input
-              aria-label="Institution ID filter"
-              value={institutionId}
-              onChange={(e) => setParam('institutionId', e.target.value)}
-              placeholder="inst_…"
-            />
-          </label>
-        </Card.Content>
-      </Card>
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <FilterBar>
+        <FilterField label="Institution ID">
+          <Input
+            aria-label="Institution ID filter"
+            value={institutionId}
+            onChange={(e) => setParam('institutionId', e.target.value)}
+            placeholder="inst_…"
+          />
+        </FilterField>
+      </FilterBar>
       <Alert className="mb-4 max-w-2xl">
         <Alert.Indicator />
         <Alert.Content>
@@ -205,8 +217,15 @@ export default function Compliance() {
         </Alert.Content>
       </Alert>
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
-      {state.status !== 'loading' && summary === null ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : loading && summary === null && institutionId ? (
+        <SkeletonMetrics count={4} />
+      ) : state.status === 'empty' && summary === null && institutionId === '' ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
@@ -217,32 +236,26 @@ export default function Compliance() {
               <Card.Title>Screening summary</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-4">
-              <dl className="grid gap-3 text-sm md:grid-cols-4">
-                <div>
-                  <dt className="text-fg-muted">Screening volume</dt>
-                  <dd>{screeningVolume}</dd>
-                </div>
-                <div>
-                  <dt className="text-fg-muted">Sanctions matches</dt>
-                  <dd>
+              <MetricsRow>
+                <MetricCard label="Screening volume" value={screeningVolume} />
+                <MetricCard
+                  label="Sanctions matches"
+                  value={
                     <Link className="text-accent underline" to="#screening">
                       {countOf(summary.sanctionsMatches)}
                     </Link>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-fg-muted">KYB failures</dt>
-                  <dd>
+                  }
+                />
+                <MetricCard
+                  label="KYB failures"
+                  value={
                     <Link className="text-accent underline" to="#screening">
                       {countOf(summary.kybFailures)}
                     </Link>
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-fg-muted">Open cases</dt>
-                  <dd>{countOf(summary.openCases)}</dd>
-                </div>
-              </dl>
+                  }
+                />
+                <MetricCard label="Open cases" value={countOf(summary.openCases)} />
+              </MetricsRow>
               <p className="text-sm text-fg-muted">
                 Sanctions matches and KYB failures are separate findings. A
                 sanctions match is the most serious finding and is never
@@ -332,7 +345,9 @@ export default function Compliance() {
                             <Table.Cell>{row.reason ?? '—'}</Table.Cell>
                             <Table.Cell>{row.ageDays ?? '—'}</Table.Cell>
                             <Table.Cell>{row.caseId ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.status ?? '—'}</Table.Cell>
+                            <Table.Cell>
+                              {row.status ? <StatusBadge status={row.status} /> : '—'}
+                            </Table.Cell>
                           </Table.Row>
                         ))}
                       </Table.Body>
@@ -449,7 +464,9 @@ export default function Compliance() {
                             <Table.Cell>{row.amount ?? '—'}</Table.Cell>
                             <Table.Cell>{row.vendor ?? 'unavailable'}</Table.Cell>
                             <Table.Cell>{row.protocol ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.status}</Table.Cell>
+                            <Table.Cell>
+                              {row.status ? <StatusBadge status={row.status} /> : '—'}
+                            </Table.Cell>
                             <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                           </Table.Row>
                         ))}

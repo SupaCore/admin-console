@@ -81,14 +81,16 @@ describe('On-call escalation (A5 chunk 4)', () => {
   }
 
   it('lists contacts, effective D-57 policies and escalations, with the delivery-seam banner', async () => {
+    const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
     await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
     expect(screen.getByText('Pages are recorded, not yet sent')).toBeInTheDocument()
-    // P1 5m/10m, P3 next business day — from the API, not hard-coded truth.
+    await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     expect(screen.getByText('5m')).toBeInTheDocument()
     expect(screen.getByText('10m')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Escalations' }))
     await waitFor(() => expect(screen.getByText(/Settlement backlog/)).toBeInTheDocument())
     expect(screen.getByText('escalated')).toBeInTheDocument()
   })
@@ -126,6 +128,8 @@ describe('On-call escalation (A5 chunk 4)', () => {
       expect(calls).toHaveLength(1)
       expect(JSON.parse((calls[0][1] as RequestInit).body as string)).toEqual({ enabled: false })
     })
+    await user.click(screen.getByRole('tab', { name: 'Escalations' }))
+    await waitFor(() => expect(screen.getByText(/Settlement backlog/)).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Acknowledge' }))
     await waitFor(() => expect(screen.getByText(/Escalation esc_1 acknowledged/)).toBeInTheDocument())
   })
@@ -134,6 +138,8 @@ describe('On-call escalation (A5 chunk 4)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
+    await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Save policy' }))
     await waitFor(() => expect(screen.getByText(/P1 policy saved/)).toBeInTheDocument())

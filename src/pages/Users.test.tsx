@@ -76,8 +76,11 @@ describe('Users & RBAC (A17, E80–E83, E87)', () => {
   })
 
   it('shows the honest unavailable state for the missing RBAC matrix (E87)', async () => {
+    const user = userEvent.setup()
     mockUsersAndMatrix()
     renderWithRouter(<Users />, '/users')
+    await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: 'Matrix' }))
     await waitFor(() => expect(screen.getByText('RBAC matrix (E87)')).toBeInTheDocument())
     await waitFor(() =>
       expect(screen.getByText(/not built yet/)).toBeInTheDocument(),

@@ -1,14 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
   Money,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchBreakDetail,
   fetchBreaks,
@@ -74,6 +80,9 @@ export default function Reconciliation() {
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<ReconciliationBreakDetail | null>(null)
@@ -103,6 +112,8 @@ export default function Reconciliation() {
   )
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     fetchBreaks(filters, { page: pageNumber, pageSize })
@@ -110,6 +121,9 @@ export default function Reconciliation() {
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -120,6 +134,7 @@ export default function Reconciliation() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [filters, pageNumber, pageSize])
@@ -174,53 +189,55 @@ export default function Reconciliation() {
         title="Reconciliation — breaks"
         description="Breaks list: internal ID ↔ rail reference ↔ batch, variance amount, age, status. The detail shows both sides compared — rail report vs ledger/settlement — not a caller-supplied diff."
       />
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-4">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={filters.status ?? ''}
-              onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {STATUS_OPTIONS.map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Rail
-            <Input aria-label="Rail filter" value={filters.rail ?? ''} onChange={(e) => setFilter('rail', e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Batch ID
-            <Input aria-label="Batch ID filter" value={filters.batchId ?? ''} onChange={(e) => setFilter('batchId', e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Settlement ID
-            <Input aria-label="Settlement ID filter" value={filters.settlementId ?? ''} onChange={(e) => setFilter('settlementId', e.target.value)} />
-          </label>
-        </Card.Content>
-      </Card>
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <FilterBar>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={filters.status ?? ''}
+            onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {STATUS_OPTIONS.map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Rail">
+          <Input aria-label="Rail filter" value={filters.rail ?? ''} onChange={(e) => setFilter('rail', e.target.value)} />
+        </FilterField>
+        <FilterField label="Batch ID">
+          <Input aria-label="Batch ID filter" value={filters.batchId ?? ''} onChange={(e) => setFilter('batchId', e.target.value)} />
+        </FilterField>
+        <FilterField label="Settlement ID">
+          <Input aria-label="Settlement ID filter" value={filters.settlementId ?? ''} onChange={(e) => setFilter('settlementId', e.target.value)} />
+        </FilterField>
+      </FilterBar>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Reconciliation breaks">
             <Table.Content>
               <Table.Header>
@@ -258,7 +275,9 @@ export default function Reconciliation() {
                       )}
                     </Table.Cell>
                     <Table.Cell>{row.ageDays ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.status}</Table.Cell>
+                    <Table.Cell>
+                      {row.status ? <StatusBadge status={row.status} /> : '—'}
+                    </Table.Cell>
                     <Table.Cell>
                       <Button variant="secondary" size="sm" onPress={() => openDetail(row.breakId)}>
                         Compare sides
@@ -269,6 +288,7 @@ export default function Reconciliation() {
               </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

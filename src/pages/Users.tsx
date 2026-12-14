@@ -5,6 +5,7 @@ import {
   DataStateView,
   PageHeader,
   PaginationControls,
+  SectionTabs,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -44,7 +45,10 @@ import { formatLagosTime } from '../lib/money'
  * honest unavailable state for the matrix section until the backend builds
  * it. The matrix is never hard-coded in the UI.
  */
+type UsersTab = 'users' | 'matrix' | 'sessions'
+
 export default function Users() {
+  const [activeTab, setActiveTab] = useState<UsersTab>('users')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AdminUser[]>([])
@@ -152,6 +156,7 @@ export default function Users() {
   const [sessionResult, setSessionResult] = useState<string | null>(null)
 
   const loadSessions = (user: AdminUser, clearResult = true) => {
+    setActiveTab('sessions')
     setSessionUser(user)
     setSessionState({ status: 'loading' })
     if (clearResult) setSessionResult(null)
@@ -203,7 +208,113 @@ export default function Users() {
         </Alert>
       ) : null}
 
+      <SectionTabs
+        tabs={[
+          { id: 'users', label: 'Users' },
+          { id: 'matrix', label: 'Matrix' },
+          { id: 'sessions', label: 'Sessions' },
+        ]}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as UsersTab)}
+      />
+
+      {activeTab === 'matrix' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
+        <Card.Header>
+          <Card.Title>RBAC matrix (E87)</Card.Title>
+        </Card.Header>
+        <Card.Content>
+          {matrixState.status === 'loading' ? (
+            <DataStateView state={matrixState} />
+          ) : matrix && matrix.actions && matrix.actions.length > 0 ? (
+            <Table aria-label="RBAC matrix">
+              <Table.Content>
+                <Table.Header>
+                  <Table.Column isRowHeader>Action</Table.Column>
+                  {(matrix.roles ?? []).map((role) => (
+                    <Table.Column key={role}>{role}</Table.Column>
+                  ))}
+                </Table.Header>
+                <Table.Body>
+                  {matrix.actions.map((row) => (
+                    <Table.Row key={row.action}>
+                      <Table.Cell>
+                        <span className="font-mono">{row.action}</span>
+                      </Table.Cell>
+                      {(matrix.roles ?? []).map((role) => (
+                        <Table.Cell key={role}>{String(row.roles[role] ?? '—')}</Table.Cell>
+                      ))}
+                    </Table.Row>
+                  ))}
+                </Table.Body>
+              </Table.Content>
+            </Table>
+          ) : (
+            <DataStateView
+              state={{
+                status: 'unavailable',
+                detail: `The RBAC matrix endpoint (E87, B-18/B-27) is not built yet — the backend matrix covers only ledger, settlement, treasury and audit-service today, and every other service/operation is deny-by-default (403). The matrix is rendered from the endpoint when it lands, never from a hard-coded copy.${matrixError ? ` Backend: ${matrixError}` : ''}`,
+              }}
+            />
+          )}
+        </Card.Content>
+      </Card>
+      ) : null}
+
+      {activeTab === 'users' ? (
+      <>
+      {loading ? (
+        <DataStateView state={{ status: 'loading' }} />
+      ) : !hasData ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : null}
+
+      {hasData ? (
+        <>
+          <Table aria-label="Admin users (live sessions)">
+            <Table.Content>
+            <Table.Header>
+              <Table.Column isRowHeader>User</Table.Column>
+              <Table.Column>Roles</Table.Column>
+              <Table.Column>MFA</Table.Column>
+              <Table.Column>Last login</Table.Column>
+              <Table.Column>Last seen</Table.Column>
+              <Table.Column>Live sessions</Table.Column>
+              <Table.Column>Sessions</Table.Column>
+            </Table.Header>
+            <Table.Body>
+              {items.map((row) => (
+                <Table.Row key={row.id}>
+                  <Table.Cell>
+                    <span className="font-mono">{row.subject ?? row.id}</span>
+                  </Table.Cell>
+                  <Table.Cell>{(row.roles ?? []).join(', ') || '—'}</Table.Cell>
+                  <Table.Cell>{row.mfa ? 'yes' : row.mfa === false ? 'no' : 'unavailable'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(row.lastLoginAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(row.lastSeenAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>{row.liveSessionCount ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
+                      View sessions
+                    </Button>
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+            </Table.Content>
+          </Table>
+          <PaginationControls
+            page={page}
+            onPageChange={(next) => setPageNumber(next)}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPageNumber(1)
+            }}
+          />
+        </>
+      ) : null}
+
+      <Card className="mb-4 mt-6 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Request a role change (dual control)</Card.Title>
         </Card.Header>
@@ -261,101 +372,19 @@ export default function Users() {
           {roleResult ? <p className="text-sm text-fg">{roleResult}</p> : null}
         </Card.Content>
       </Card>
-
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>RBAC matrix (E87)</Card.Title>
-        </Card.Header>
-        <Card.Content>
-          {matrixState.status === 'loading' ? (
-            <DataStateView state={matrixState} />
-          ) : matrix && matrix.actions && matrix.actions.length > 0 ? (
-            <Table aria-label="RBAC matrix">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Action</Table.Column>
-                  {(matrix.roles ?? []).map((role) => (
-                    <Table.Column key={role}>{role}</Table.Column>
-                  ))}
-                </Table.Header>
-                <Table.Body>
-                  {matrix.actions.map((row) => (
-                    <Table.Row key={row.action}>
-                      <Table.Cell>
-                        <span className="font-mono">{row.action}</span>
-                      </Table.Cell>
-                      {(matrix.roles ?? []).map((role) => (
-                        <Table.Cell key={role}>{String(row.roles[role] ?? '—')}</Table.Cell>
-                      ))}
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
-          ) : (
-            <DataStateView
-              state={{
-                status: 'unavailable',
-                detail: `The RBAC matrix endpoint (E87, B-18/B-27) is not built yet — the backend matrix covers only ledger, settlement, treasury and audit-service today, and every other service/operation is deny-by-default (403). The matrix is rendered from the endpoint when it lands, never from a hard-coded copy.${matrixError ? ` Backend: ${matrixError}` : ''}`,
-              }}
-            />
-          )}
-        </Card.Content>
-      </Card>
-
-      {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
-      ) : !hasData ? (
-        <DataStateView state={state} onRetry={load} />
+      <p className="mt-4 text-sm text-fg-muted">
+        Pending role changes are decided in the{' '}
+        <Link className="text-accent underline" to="/approvals">
+          approvals queue
+        </Link>{' '}
+        by a different person than the maker.
+      </p>
+      </>
       ) : null}
 
-      {hasData ? (
-        <>
-          <Table aria-label="Admin users (live sessions)">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>User</Table.Column>
-              <Table.Column>Roles</Table.Column>
-              <Table.Column>MFA</Table.Column>
-              <Table.Column>Last login</Table.Column>
-              <Table.Column>Last seen</Table.Column>
-              <Table.Column>Live sessions</Table.Column>
-              <Table.Column>Sessions</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {items.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
-                    <span className="font-mono">{row.subject ?? row.id}</span>
-                  </Table.Cell>
-                  <Table.Cell>{(row.roles ?? []).join(', ') || '—'}</Table.Cell>
-                  <Table.Cell>{row.mfa ? 'yes' : row.mfa === false ? 'no' : 'unavailable'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastLoginAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastSeenAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.liveSessionCount ?? '—'}</Table.Cell>
-                  <Table.Cell>
-                    <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
-                      View sessions
-                    </Button>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
-          <PaginationControls
-            page={page}
-            onPageChange={(next) => setPageNumber(next)}
-            onPageSizeChange={(size) => {
-              setPageSize(size)
-              setPageNumber(1)
-            }}
-          />
-        </>
-      ) : null}
-
-      {sessionUser ? (
-        <Card className="mt-4 border border-line bg-canvas-elevated">
+      {activeTab === 'sessions' ? (
+      sessionUser ? (
+        <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
             <Card.Title>Sessions for {sessionUser.subject ?? sessionUser.id}</Card.Title>
           </Card.Header>
@@ -403,11 +432,13 @@ export default function Users() {
             ) : null}
           </Card.Content>
         </Card>
+      ) : (
+        <p className="text-sm text-fg-muted">
+          Choose a user on the Users tab and select View sessions to inspect or revoke live gateway
+          sessions.
+        </p>
+      )
       ) : null}
-      <p className="mt-4 text-sm text-fg-muted">
-        Pending role changes are decided in the <Link className="text-accent underline" to="/approvals">approvals queue</Link> by a
-        different person than the maker.
-      </p>
     </>
   )
 }

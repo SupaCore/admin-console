@@ -31,6 +31,36 @@ export function fetchOverview(): Promise<OverviewData> {
   return get<OverviewData>(ADMIN_ENDPOINTS.overview.path)
 }
 
+/** One day in the analytics executive daily series (E02). */
+export type AnalyticsDailyPoint = {
+  date: string
+  volume: number
+  count?: number
+  success?: number
+  failed?: number
+}
+
+/** Typed subset of GET /api/v1/analytics/executive (E02). */
+export type AnalyticsExecutive = {
+  totalVolume?: number
+  dailyVolume?: number
+  settlementSuccessRate?: number
+  avgLatencyMs?: number
+  latencyP50Ms?: number
+  latencyP95Ms?: number
+  daily?: AnalyticsDailyPoint[]
+  settlementsByStatus?: Record<string, number>
+  valueByRail?: Array<{ rail: string; currency: string; amountMinor: number }>
+  valueByCorridor?: Array<{ corridor: string; currency: string; amountMinor: number }>
+  openBreaks?: { count: number; oldestAgeDays: number }
+  failedEvents?: { count: number }
+  railHealth?: { up: number; down: number; unknown: number }
+}
+
+export function fetchAnalyticsExecutive(): Promise<AnalyticsExecutive> {
+  return get<AnalyticsExecutive>(ADMIN_ENDPOINTS.analyticsExecutive.path)
+}
+
 /**
  * E02/E03 fallback, used ONLY when E01 is unavailable. The caller must say
  * so in the UI ("Overview source: analytics fallback — E01 unavailable").

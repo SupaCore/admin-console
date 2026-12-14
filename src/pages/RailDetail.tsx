@@ -5,9 +5,12 @@ import {
   DataStateView,
   Money,
   PageHeader,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchRailDetail,
   newIdempotencyKey,
@@ -38,6 +41,9 @@ export default function RailDetail() {
   const { rail = '' } = useParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [detail, setDetail] = useState<RailDetailData | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [pauseReason, setPauseReason] = useState('')
   const [pauseConfirm, setPauseConfirm] = useState(false)
@@ -55,12 +61,20 @@ export default function RailDetail() {
       setState({ status: 'not-found', message: 'No rail was named in the URL.' })
       return
     }
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
+    setDetail(null)
     fetchRailDetail(rail)
       .then((result) => {
         setDetail(result)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setLoading(false)
+        setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [rail])
@@ -121,9 +135,17 @@ export default function RailDetail() {
           ← Back to Rails &amp; corridors
         </Link>
       </p>
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
-      {state.status !== 'loading' && detail === null ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : loading && detail === null ? (
+        <SkeletonTable cols={7} />
+      ) : detail === null ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
@@ -148,6 +170,7 @@ export default function RailDetail() {
               <Card.Title>Corridors on this rail</Card.Title>
             </Card.Header>
             <Card.Content>
+              <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line">
               <Table aria-label="Corridors on this rail">
                 <Table.Content>
                   <Table.Header>
@@ -174,8 +197,12 @@ export default function RailDetail() {
                       <Table.Row key={corridor.corridor}>
                         <Table.Cell>{corridor.corridor}</Table.Cell>
                         <Table.Cell>{corridor.environment}</Table.Cell>
-                        <Table.Cell>{corridor.health}</Table.Cell>
-                        <Table.Cell>{corridor.getStatus}</Table.Cell>
+                        <Table.Cell>
+                          {corridor.health ? <StatusBadge status={corridor.health} /> : '—'}
+                        </Table.Cell>
+                        <Table.Cell>
+                          {corridor.getStatus ? <StatusBadge status={corridor.getStatus} /> : '—'}
+                        </Table.Cell>
                         <Table.Cell>
                           {credential.present
                             ? 'present'
@@ -194,6 +221,7 @@ export default function RailDetail() {
                   </Table.Body>
                 </Table.Content>
               </Table>
+              </div>
             </Card.Content>
           </Card>
 

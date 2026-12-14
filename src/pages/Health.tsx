@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Card, Table } from '@heroui/react'
+import { Table } from '@heroui/react'
 import {
   DataStateView,
+  MetricCard,
+  MetricsRow,
   PageHeader,
+  SkeletonMetrics,
+  SkeletonTable,
   stateForError,
+  StatusBadge,
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
@@ -47,8 +52,19 @@ export default function Health() {
     load()
   }, [load])
 
+  const isLoading = state.status === 'loading'
+  const isError = state.status !== 'loading' && state.status !== 'empty' && data === null
+
   const services = data?.services ?? []
-  const down = services.filter((s) => s.status && s.status.toLowerCase() !== 'ok' && s.status.toLowerCase() !== 'up')
+  const down = services.filter(
+    (s) => s.status && s.status.toLowerCase() !== 'ok' && s.status.toLowerCase() !== 'up',
+  )
+
+  const gatewayStatus = data?.gateway?.status ?? 'unavailable'
+  const gatewayHint =
+    data?.gateway?.lastSuccessfulCheckAt
+      ? `Last check ${formatLagosTime(data.gateway.lastSuccessfulCheckAt)}`
+      : undefined
 
   return (
     <>
@@ -56,47 +72,47 @@ export default function Health() {
         title="System health"
         description="Per-service health/readiness from dependency-checked /ready, gateway status, outbox dead-letters, Kafka/event failures, webhook delivery failures. A down service shows its last successful check — never “unknown” with no timestamp."
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={isLoading} onRefresh={load} />
 
-      {state.status === 'loading' || data === null ? (
-        <DataStateView state={state} onRetry={load} />
-      ) : (
+      {isError ? <DataStateView state={state} onRetry={load} /> : null}
+
+      {isLoading ? (
         <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Gateway &amp; queues</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-2 text-sm">
-              <p>
-                Gateway status: <strong>{data.gateway?.status ?? 'unavailable'}</strong>
-                {data.gateway?.lastSuccessfulCheckAt
-                  ? ` (last successful check ${formatLagosTime(data.gateway.lastSuccessfulCheckAt)})`
-                  : ''}
-              </p>
-              <p>
-                Outbox dead-letters:{' '}
-                <strong>{data.outboxDeadLetters ?? 'unavailable'}</strong> — a dead-letter is an
-                event that never reached reconciliation (see Events).
-              </p>
-              <p>
-                Kafka/event failures:{' '}
-                <strong>{data.kafkaFailures ?? 'unavailable'}</strong>
-              </p>
-              <p>
-                Webhook delivery failures:{' '}
-                <strong>{data.webhookFailures ?? 'unavailable'}</strong>
-              </p>
-              {down.length > 0 ? (
-                <p>
-                  <strong>{down.length} service(s) down:</strong>{' '}
-                  {down.map((s) => s.service).join(', ')} — last successful checks are in the table
-                  below.
-                </p>
-              ) : (
-                <p>No service reports down in this check.</p>
-              )}
-            </Card.Content>
-          </Card>
+          <SkeletonMetrics count={4} />
+          <div className="mt-4">
+            <SkeletonTable rows={6} cols={5} />
+          </div>
+        </>
+      ) : data !== null ? (
+        <>
+          <MetricsRow className="mb-4">
+            <MetricCard label="Gateway status" value={gatewayStatus} hint={gatewayHint} href="/events" />
+            <MetricCard
+              label="Outbox dead-letters"
+              value={data.outboxDeadLetters ?? 'unavailable'}
+              hint="Events that never reached reconciliation"
+              href="/events"
+            />
+            <MetricCard
+              label="Kafka / event failures"
+              value={data.kafkaFailures ?? 'unavailable'}
+            />
+            <MetricCard
+              label="Webhook failures"
+              value={data.webhookFailures ?? 'unavailable'}
+              href="/events"
+            />
+          </MetricsRow>
+
+          {down.length > 0 ? (
+            <p className="mb-4 text-sm text-fg-muted">
+              <strong className="text-fg">{down.length} service(s) down:</strong>{' '}
+              {down.map((s) => s.service).join(', ')} — last successful checks are in the table
+              below.
+            </p>
+          ) : (
+            <p className="mb-4 text-sm text-fg-muted">No service reports down in this check.</p>
+          )}
 
           {services.length === 0 ? (
             <DataStateView
@@ -110,26 +126,30 @@ export default function Health() {
           ) : (
             <Table aria-label="Per-service health">
               <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Service</Table.Column>
-                <Table.Column>Status</Table.Column>
-                <Table.Column>Last successful check</Table.Column>
-                <Table.Column>Last checked</Table.Column>
-                <Table.Column>Detail</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {services.map((row) => (
-                  <Table.Row key={row.service}>
-                    <Table.Cell>
-                      <span className="font-mono">{row.service}</span>
-                    </Table.Cell>
-                    <Table.Cell>{row.status}</Table.Cell>
-                    <Table.Cell>{formatLagosTime(row.lastSuccessfulCheckAt) ?? 'unavailable'}</Table.Cell>
-                    <Table.Cell>{formatLagosTime(row.lastCheckedAt) ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.detail ?? '—'}</Table.Cell>
-                  </Table.Row>
-                ))}
-              </Table.Body>
+                <Table.Header>
+                  <Table.Column isRowHeader>Service</Table.Column>
+                  <Table.Column>Status</Table.Column>
+                  <Table.Column>Last successful check</Table.Column>
+                  <Table.Column>Last checked</Table.Column>
+                  <Table.Column>Detail</Table.Column>
+                </Table.Header>
+                <Table.Body>
+                  {services.map((row) => (
+                    <Table.Row key={row.service}>
+                      <Table.Cell>
+                        <span className="font-mono">{row.service}</span>
+                      </Table.Cell>
+                      <Table.Cell>
+                        <StatusBadge status={row.status ?? 'unknown'} />
+                      </Table.Cell>
+                      <Table.Cell>
+                        {formatLagosTime(row.lastSuccessfulCheckAt) ?? 'unavailable'}
+                      </Table.Cell>
+                      <Table.Cell>{formatLagosTime(row.lastCheckedAt) ?? '—'}</Table.Cell>
+                      <Table.Cell>{row.detail ?? '—'}</Table.Cell>
+                    </Table.Row>
+                  ))}
+                </Table.Body>
               </Table.Content>
             </Table>
           )}
@@ -139,7 +159,7 @@ export default function Health() {
             restores) is not proven here — DR drills are still scheduled, not proven (RX-004).
           </p>
         </>
-      )}
+      ) : null}
     </>
   )
 }

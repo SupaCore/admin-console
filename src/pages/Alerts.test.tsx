@@ -84,12 +84,13 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     mockAll(jsonResponse({ data: ALERTS, page: PAGE }))
     renderWithRouter(<Alerts />, '/alerts')
     await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
-    // 'Critical' appears in both the alert row and the incident row (derived severity).
     expect(screen.getAllByText('Critical').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Open record' })).toHaveAttribute('href', '/settlements/st_9')
-    // Incidents + notification log load alongside.
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
-    expect(screen.getByText('nt_1')).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
+    await waitFor(() => expect(screen.getByText('nt_1')).toBeInTheDocument())
     expect(screen.getByText('ops@supacore.example')).toBeInTheDocument()
   })
 
@@ -97,6 +98,8 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     mockAll(errorResponse('not implemented', 'not implemented', 404))
     renderWithRouter(<Alerts />, '/alerts')
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
   })
 
@@ -104,6 +107,8 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     const user = userEvent.setup()
     mockAll(jsonResponse({ data: ALERTS, page: PAGE }))
     renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Assign' }))
     // Single change event, not per-keystroke typing (see Events.test.tsx).
@@ -133,6 +138,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     })
     renderWithRouter(<Alerts />, '/alerts')
     await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     // Single change events, not per-keystroke typing (see Events.test.tsx).
     fireEvent.change(screen.getByLabelText('Incident title'), { target: { value: 'Stuck settlement.' } })
     fireEvent.change(screen.getByLabelText('Alert ID'), { target: { value: 'al_1' } })

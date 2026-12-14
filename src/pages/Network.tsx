@@ -1,13 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  FilterBar,
+  FilterField,
+  MetricCard,
+  MetricsRow,
   PageHeader,
   PaginationControls,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchIntegrationCapabilities,
   fetchIntegrationDetail,
@@ -56,6 +64,9 @@ export default function Network() {
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [summary, setSummary] = useState<NetworkSummary | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<IntegrationDetail | null>(null)
@@ -84,6 +95,8 @@ export default function Network() {
   )
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     Promise.all([
@@ -95,6 +108,9 @@ export default function Network() {
         setPage(result.page)
         setSummary(summaryResult)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -105,6 +121,7 @@ export default function Network() {
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [filters, pageNumber, pageSize])
@@ -145,6 +162,7 @@ export default function Network() {
         title="Network & Integration Management"
         description="Global integration registry: every integration (traditional rails, SWIFT/ISO 20022, CBDC, stablecoins, blockchains/DLT, tokenised assets/custody) with its status. Planned is shown as planned, never as live."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <Alert className="mb-4 max-w-2xl">
         <Alert.Indicator />
         <Alert.Content>
@@ -158,89 +176,65 @@ export default function Network() {
       </Alert>
 
       {summary ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Network summary</Card.Title>
-          </Card.Header>
-          <Card.Content>
-            <dl className="grid gap-3 text-sm md:grid-cols-4">
-              <div>
-                <dt className="text-fg-muted">Planned integrations</dt>
-                <dd>{plannedCount ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Active integrations</dt>
-                <dd>{activeCount ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Corridors</dt>
-                <dd>{summary.corridors ?? 'unavailable'}</dd>
-              </div>
-              <div>
-                <dt className="text-fg-muted">Institutions</dt>
-                <dd>{summary.institutions ?? 'unavailable'}</dd>
-              </div>
-            </dl>
-            <p className="mt-2 text-xs text-fg-muted">
-              Planned and active are separate numbers, never merged — the
-              complete intended network is shown even while integrations are
-              still planned.
-            </p>
-          </Card.Content>
-        </Card>
+        <MetricsRow className="mb-4">
+          <MetricCard label="Planned integrations" value={plannedCount ?? 'unavailable'} />
+          <MetricCard label="Active integrations" value={activeCount ?? 'unavailable'} />
+          <MetricCard label="Corridors" value={summary.corridors ?? 'unavailable'} />
+          <MetricCard label="Institutions" value={summary.institutions ?? 'unavailable'} />
+        </MetricsRow>
       ) : null}
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-5">
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Category
-            <Input aria-label="Category filter" value={filters.category ?? ''} onChange={(e) => setFilter('category', e.target.value)} placeholder="e.g. cbdc" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Status
-            <Select
-              aria-label="Status filter"
-              selectedKey={filters.status ?? ''}
-              onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
-            >
-              <Select.Trigger>
-                <Select.Value />
-                <Select.Indicator />
-              </Select.Trigger>
-              <Select.Popover>
-                <ListBox>
-                  {STATUS_OPTIONS.map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
-                    </ListBox.Item>
-                  ))}
-                </ListBox>
-              </Select.Popover>
-            </Select>
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Environment
-            <Input aria-label="Environment filter" value={filters.environment ?? ''} onChange={(e) => setFilter('environment', e.target.value)} placeholder="sandbox" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Jurisdiction
-            <Input aria-label="Jurisdiction filter" value={filters.jurisdiction ?? ''} onChange={(e) => setFilter('jurisdiction', e.target.value)} placeholder="NG" />
-          </label>
-          <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Corridor
-            <Input aria-label="Corridor filter" value={filters.corridorId ?? ''} onChange={(e) => setFilter('corridorId', e.target.value)} placeholder="NG-USD" />
-          </label>
-        </Card.Content>
-      </Card>
+      <FilterBar>
+        <FilterField label="Category">
+          <Input aria-label="Category filter" value={filters.category ?? ''} onChange={(e) => setFilter('category', e.target.value)} placeholder="e.g. cbdc" />
+        </FilterField>
+        <FilterField label="Status">
+          <Select
+            aria-label="Status filter"
+            selectedKey={filters.status ?? ''}
+            onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {STATUS_OPTIONS.map((s) => (
+                  <ListBox.Item key={s} id={s}>
+                    {s === '' ? 'All statuses' : s}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FilterField>
+        <FilterField label="Environment">
+          <Input aria-label="Environment filter" value={filters.environment ?? ''} onChange={(e) => setFilter('environment', e.target.value)} placeholder="sandbox" />
+        </FilterField>
+        <FilterField label="Jurisdiction">
+          <Input aria-label="Jurisdiction filter" value={filters.jurisdiction ?? ''} onChange={(e) => setFilter('jurisdiction', e.target.value)} placeholder="NG" />
+        </FilterField>
+        <FilterField label="Corridor">
+          <Input aria-label="Corridor filter" value={filters.corridorId ?? ''} onChange={(e) => setFilter('corridorId', e.target.value)} placeholder="NG-USD" />
+        </FilterField>
+      </FilterBar>
 
-      {state.status === 'loading' ? (
-        <DataStateView state={state} />
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Integrations">
             <Table.Content>
               <Table.Header>
@@ -263,9 +257,11 @@ export default function Network() {
                     <Table.Cell>{row.networkOrRail ?? '—'}</Table.Cell>
                     <Table.Cell>{row.type ?? '—'}</Table.Cell>
                     <Table.Cell>{row.environment ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.health ?? '—'}</Table.Cell>
                     <Table.Cell>
-                      {row.activationStatus}
+                      {row.health ? <StatusBadge status={row.health} /> : '—'}
+                    </Table.Cell>
+                    <Table.Cell>
+                      <StatusBadge status={row.activationStatus}>{row.activationStatus}</StatusBadge>
                       {row.activationStatus === 'planned' ? (
                         <span className="block text-xs text-fg-muted">planned — not live</span>
                       ) : null}
@@ -280,6 +276,7 @@ export default function Network() {
               </Table.Body>
             </Table.Content>
           </Table>
+          </div>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

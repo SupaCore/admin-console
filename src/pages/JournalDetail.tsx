@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {Card, Table} from '@heroui/react'
 import { DataStateView, Money, PageHeader, stateForError, type DataState } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import { fetchJournal, type JournalDetail as JournalDetailData } from '../api'
 import { formatLagosTime } from '../lib/money'
 
@@ -17,20 +18,29 @@ export default function JournalDetail() {
   const { id } = useParams<{ id: string }>()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [journal, setJournal] = useState<JournalDetailData | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const load = useCallback(() => {
     if (!id) {
       setState({ status: 'not-found', message: 'No journal ID in the URL.' })
       return
     }
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setJournal(null)
     fetchJournal(id)
       .then((data) => {
         setJournal(data)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setLoading(false)
         setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [id])
@@ -43,6 +53,7 @@ export default function JournalDetail() {
     return (
       <>
         <PageHeader title="Journal detail" description={`Journal ${id ?? ''}`} />
+        <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
         <DataStateView state={state} onRetry={load} />
       </>
     )
@@ -51,6 +62,7 @@ export default function JournalDetail() {
   return (
     <>
       <PageHeader title={`Journal ${journal.journalId}`} description="Immutable ledger record — no edit UI, no edit endpoint." />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="border border-line bg-canvas-elevated">
           <Card.Header>
@@ -108,6 +120,7 @@ export default function JournalDetail() {
             {(journal.lines ?? []).length === 0 ? (
               <p className="text-sm text-fg-muted">This journal has no lines reported.</p>
             ) : (
+              <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line">
               <Table aria-label="Journal lines">
               <Table.Content>
                 <Table.Header>
@@ -130,6 +143,7 @@ export default function JournalDetail() {
                 </Table.Body>
                 </Table.Content>
               </Table>
+              </div>
             )}
           </Card.Content>
         </Card>

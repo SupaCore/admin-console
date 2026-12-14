@@ -1,30 +1,34 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Alert, Card } from '@heroui/react'
-import { DataStateView, Money, PageHeader, stateForError, type DataState } from '../components/ui'
-import { BarChart, type ChartTone } from '../components/charts/BarChart'
+import { Alert } from '@heroui/react'
+import {
+  DataStateView,
+  MetricCard,
+  MetricsRow,
+  PageHeader,
+  SkeletonChart,
+  SkeletonMetrics,
+  stateForError,
+  type DataState,
+} from '../components/ui'
+import { AreaChart } from '../components/charts/AreaChart'
+import { ChartCard } from '../components/charts/ChartCard'
+import { HorizontalBars } from '../components/charts/HorizontalBars'
+import type { ChartTone } from '../components/charts/BarChart'
+import RefreshBar from '../components/RefreshBar'
 import { formatMinor } from '../lib/money'
-import { fetchOverview, fetchOverviewFallback, isApiError, type OverviewData } from '../api'
+import {
+  fetchAnalyticsExecutive,
+  fetchOverview,
+  fetchOverviewFallback,
+  isApiError,
+  type AnalyticsDailyPoint,
+  type AnalyticsExecutive,
+  type OverviewData,
+} from '../api'
 import { portalApp } from '../config/app'
 
-/**
- * A1 Overview (`/`) — Phase A1.
- *
- * Calls `GET /api/v1/admin/overview` (contract E01). If E01 is unavailable
- * (404 / 503 / network), it falls back to the analytics rows E02/E03 and
- * says so in the UI — the fallback is labelled, never silent. Any figure
- * with no backend source renders "unavailable", never a fake zero (roadmap
- * A1, BFF contract §2.2 `meta.unavailable`). Every number links to its list.
- *
- * Open reconciliation breaks are a count only until Phase A2 (linked to
- * `/reconciliation`); rail health is a count only until Phase A2 (linked to
- * `/rails`). The BFF endpoints E04/E06/E13/E16/E17/E19/E21 are MISSING until
- * the A1 backend PR (B-06–B-11) lands — until then this page shows the
- * honest unavailable state, not fabricated figures.
- */
 const SETTLEMENT_STATUSES = ['pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
 
-/** Decorative bar-fill tones per settlement status — meaning is in the text labels, never the colour. */
 const SETTLEMENT_STATUS_TONES: Record<string, ChartTone> = {
   pending: 'warning',
   accepted: 'info',
@@ -34,47 +38,58 @@ const SETTLEMENT_STATUS_TONES: Record<string, ChartTone> = {
   cancelled: 'muted',
 }
 
-function StatCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <Card className="border border-line bg-canvas-elevated">
-      <Card.Header>
-        <Card.Title>{title}</Card.Title>
-      </Card.Header>
-      <Card.Content>{children}</Card.Content>
-    </Card>
-  )
-}
-
 function Unavailable() {
   return <span className="text-sm text-fg-muted">unavailable</span>
+}
+
+function formatVolumeText(volume: number): string {
+  return volume.toLocaleString('en-US')
 }
 
 export default function Overview() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [overview, setOverview] = useState<OverviewData | null>(null)
+  const [executive, setExecutive] = useState<AnalyticsExecutive | null>(null)
   const [fallbackUsed, setFallbackUsed] = useState(false)
+  const [seriesUnavailable, setSeriesUnavailable] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
     setOverview(null)
+    setExecutive(null)
     setFallbackUsed(false)
+    setSeriesUnavailable(false)
+    const started = performance.now()
+
+    const loadSeries = () =>
+      fetchAnalyticsExecutive()
+        .then((data) => {
+          setExecutive(data)
+          setSeriesUnavailable(false)
+        })
+        .catch(() => {
+          setExecutive(null)
+          setSeriesUnavailable(true)
+        })
+
     fetchOverview()
-      .then((data) => {
+      .then(async (data) => {
         setOverview(data)
         setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
+        await loadSeries()
+        setFetchMs(Math.round(performance.now() - started))
+        setLastUpdated(new Date())
       })
       .catch((error: unknown) => {
-        // E01 unavailable — fall back to E02/E03 analytics, labelled in the
-        // UI. A 403 (or 401 / not-configured) is NOT a fallback case: the
-        // caller lacks the role, and the analytics mounts would refuse the
-        // same caller — show the 403 state, never silently retry elsewhere.
         const fallbackKinds = ['not-found', 'service-unavailable', 'network', 'server']
         if (!isApiError(error) || !fallbackKinds.includes(error.kind)) {
           setState(stateForError(error))
           return
         }
         fetchOverviewFallback()
-          .then((data) => {
+          .then(async (data) => {
             const hasAnything =
               data.settlementsByStatus !== undefined ||
               data.valueByRail !== undefined ||
@@ -93,9 +108,12 @@ export default function Overview() {
             setOverview(data)
             setFallbackUsed(true)
             setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
+            await loadSeries()
+            setFetchMs(Math.round(performance.now() - started))
+            setLastUpdated(new Date())
           })
-          .catch((error: unknown) => {
-            setState(stateForError(error))
+          .catch((fallbackError: unknown) => {
+            setState(stateForError(fallbackError))
           })
       })
   }, [])
@@ -104,7 +122,9 @@ export default function Overview() {
     load()
   }, [load])
 
-  if (!overview) {
+  const loading = state.status === 'loading' || overview === null
+
+  if (state.status !== 'loading' && state.status !== 'empty' && !overview) {
     return (
       <>
         <PageHeader title="Overview" description={portalApp.tagline} />
@@ -113,174 +133,167 @@ export default function Overview() {
     )
   }
 
-  const byStatus = overview.settlementsByStatus
-  const valueByRail = overview.valueByRail
-  const valueByCorridor = overview.valueByCorridor
-  const openBreaks = overview.openBreaks
-  const failedEvents = overview.failedEvents
-  const railHealth = overview.railHealth
+  const byStatus = overview?.settlementsByStatus
+  const valueByRail = overview?.valueByRail
+  const valueByCorridor = overview?.valueByCorridor
+  const openBreaks = overview?.openBreaks
+  const failedEvents = overview?.failedEvents
+  const railHealth = overview?.railHealth
+
+  const confirmed = byStatus?.confirmed
+  const failed = byStatus?.failed
+  const pending = byStatus?.pending
+
+  const daily: AnalyticsDailyPoint[] | undefined = executive?.daily
+  const areaData =
+    daily?.map((point) => ({
+      label: point.date,
+      value: point.volume,
+      valueText: formatVolumeText(point.volume),
+    })) ?? []
 
   return (
     <>
       <PageHeader title="Overview" description={portalApp.tagline} />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+
       {fallbackUsed ? (
-        <Alert className="mb-4 max-w-2xl">
+        <Alert className="mb-4">
           <Alert.Indicator />
           <Alert.Content>
             <Alert.Title>Overview source: analytics fallback — E01 unavailable</Alert.Title>
             <Alert.Description>
-              The Admin BFF overview endpoint (E01) did not answer, so these figures come from the
-              analytics rows E02/E03 instead. Figures the analytics rows did not return show as
-              unavailable.
+              Figures come from analytics rows E02/E03. Missing fields show as unavailable.
             </Alert.Description>
           </Alert.Content>
         </Alert>
       ) : null}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <StatCard title="Settlements by status">
-          {byStatus ? (
-            <>
-              <BarChart
-                title="Settlements by status chart"
-                bars={SETTLEMENT_STATUSES.filter((status) => byStatus[status] !== undefined).map(
-                  (status) => ({
-                    label: status,
-                    value: byStatus[status] as number,
-                    valueText: String(byStatus[status]),
-                    href: `/settlements?status=${status}`,
-                    tone: SETTLEMENT_STATUS_TONES[status],
-                  }),
-                )}
-              />
-            <ul className="flex flex-col gap-1 text-sm">
-              {SETTLEMENT_STATUSES.map((status) => (
-                <li key={status} className="flex justify-between gap-2">
-                  <span className="capitalize">{status}</span>
-                  {byStatus[status] === undefined ? (
-                    <Unavailable />
-                  ) : (
-                    <Link className="font-mono text-accent-text underline" to={`/settlements?status=${status}`}>
-                      {byStatus[status]}
-                    </Link>
+
+      {loading ? (
+        <div className="flex flex-col gap-4">
+          <SkeletonMetrics count={4} />
+          <SkeletonChart />
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          <MetricsRow>
+            <MetricCard
+              label="Confirmed"
+              value={confirmed === undefined ? <Unavailable /> : confirmed}
+              hint="Settlements"
+              href="/settlements?status=confirmed"
+            />
+            <MetricCard
+              label="Failed"
+              value={failed === undefined ? <Unavailable /> : failed}
+              hint="Settlements"
+              href="/settlements?status=failed"
+            />
+            <MetricCard
+              label="Open breaks"
+              value={openBreaks === undefined ? <Unavailable /> : openBreaks.count}
+              hint={
+                openBreaks?.oldestAgeDays !== undefined
+                  ? `Oldest ${openBreaks.oldestAgeDays}d`
+                  : 'Reconciliation'
+              }
+              href="/reconciliation"
+            />
+            <MetricCard
+              label="Rail health"
+              value={
+                railHealth === undefined ? (
+                  <Unavailable />
+                ) : (
+                  `${railHealth.up}↑ ${railHealth.down}↓`
+                )
+              }
+              hint={
+                railHealth
+                  ? `${railHealth.unknown} unknown · ${failedEvents?.count ?? '—'} failed events`
+                  : 'Rails'
+              }
+              href="/rails"
+            />
+          </MetricsRow>
+
+          <div className="grid gap-4 lg:grid-cols-5">
+            <ChartCard
+              className="lg:col-span-3"
+              title="Settlement volume"
+              description={
+                seriesUnavailable
+                  ? 'Daily series unavailable (E02)'
+                  : executive?.dailyVolume !== undefined
+                    ? `Today (UTC): ${formatVolumeText(executive.dailyVolume)}`
+                    : 'Daily volume from analytics executive'
+              }
+            >
+              {seriesUnavailable ? (
+                <p className="py-12 text-center text-sm text-fg-muted">unavailable</p>
+              ) : (
+                <AreaChart data={areaData} valueLabel="Volume" emptyText="No daily volume points returned." />
+              )}
+            </ChartCard>
+
+            <ChartCard className="lg:col-span-2" title="By status" description="Counts link to filtered lists">
+              {byStatus ? (
+                <HorizontalBars
+                  bars={SETTLEMENT_STATUSES.filter((status) => byStatus[status] !== undefined).map(
+                    (status) => ({
+                      label: status,
+                      value: byStatus[status] as number,
+                      valueText: String(byStatus[status]),
+                      href: `/settlements?status=${status}`,
+                      tone: SETTLEMENT_STATUS_TONES[status],
+                    }),
                   )}
-                </li>
-              ))}
-            </ul>
-            </>
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
+                />
+              ) : (
+                <Unavailable />
+              )}
+              {pending !== undefined ? (
+                <p className="mt-3 text-xs text-fg-muted">
+                  Pending: <span className="tabular-nums text-fg">{pending}</span>
+                </p>
+              ) : null}
+            </ChartCard>
+          </div>
 
-        <StatCard title="Value by rail">
-          {valueByRail ? (
-            valueByRail.length === 0 ? (
-              <p className="text-sm text-fg-muted">No settlement value reported by rail.</p>
-            ) : (
-              <>
-              <BarChart
-                title="Value by rail chart"
-                bars={valueByRail.map((row) => ({
-                  label: row.rail,
-                  value: row.amountMinor,
-                  valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
-                  href: `/settlements?rail=${encodeURIComponent(row.rail)}`,
-                }))}
-              />
-              <ul className="flex flex-col gap-1 text-sm">
-                {valueByRail.map((row) => (
-                  <li key={`${row.rail}-${row.currency}`} className="flex justify-between gap-2">
-                    <Link className="text-accent-text underline" to={`/settlements?rail=${encodeURIComponent(row.rail)}`}>
-                      {row.rail}
-                    </Link>
-                    <Money amountMinor={row.amountMinor} currency={row.currency} />
-                  </li>
-                ))}
-              </ul>
-              </>
-            )
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
-
-        <StatCard title="Value by corridor">
-          {valueByCorridor ? (
-            valueByCorridor.length === 0 ? (
-              <p className="text-sm text-fg-muted">No settlement value reported by corridor.</p>
-            ) : (
-              <>
-              <BarChart
-                title="Value by corridor chart"
-                bars={valueByCorridor.map((row) => ({
-                  label: row.corridor,
-                  value: row.amountMinor,
-                  valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
-                  href: `/settlements?corridor=${encodeURIComponent(row.corridor)}`,
-                }))}
-              />
-              <ul className="flex flex-col gap-1 text-sm">
-                {valueByCorridor.map((row) => (
-                  <li key={`${row.corridor}-${row.currency}`} className="flex justify-between gap-2">
-                    <Link
-                      className="text-accent-text underline"
-                      to={`/settlements?corridor=${encodeURIComponent(row.corridor)}`}
-                    >
-                      {row.corridor}
-                    </Link>
-                    <Money amountMinor={row.amountMinor} currency={row.currency} />
-                  </li>
-                ))}
-              </ul>
-              </>
-            )
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
-
-        <StatCard title="Open reconciliation breaks">
-          {openBreaks ? (
-            <p className="text-sm">
-              <Link className="font-mono text-accent-text underline" to="/reconciliation">
-                {openBreaks.count}
-              </Link>{' '}
-              <span className="text-fg-muted">
-                open{openBreaks.oldestAgeDays !== undefined ? `, oldest ${openBreaks.oldestAgeDays} day(s)` : ''} —
-                count only until Phase A2.
-              </span>
-            </p>
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
-
-        <StatCard title="Failed / fail-closed events">
-          {failedEvents ? (
-            <p className="text-sm">
-              <Link className="font-mono text-accent-text underline" to="/settlements?status=failed">
-                {failedEvents.count}
-              </Link>{' '}
-              <span className="text-fg-muted">failed events</span>
-            </p>
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
-
-        <StatCard title="Rail health">
-          {railHealth ? (
-            <p className="text-sm">
-              <Link className="font-mono text-accent-text underline" to="/rails">
-                {railHealth.up} up · {railHealth.down} down · {railHealth.unknown} unknown
-              </Link>{' '}
-              <span className="text-fg-muted">— count only until Phase A2.</span>
-            </p>
-          ) : (
-            <Unavailable />
-          )}
-        </StatCard>
-      </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <ChartCard title="Value by rail">
+              {valueByRail ? (
+                <HorizontalBars
+                  bars={valueByRail.map((row) => ({
+                    label: row.rail,
+                    value: row.amountMinor,
+                    valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                    href: `/settlements?rail=${encodeURIComponent(row.rail)}`,
+                  }))}
+                  emptyText="No settlement value reported by rail."
+                />
+              ) : (
+                <Unavailable />
+              )}
+            </ChartCard>
+            <ChartCard title="Value by corridor">
+              {valueByCorridor ? (
+                <HorizontalBars
+                  bars={valueByCorridor.map((row) => ({
+                    label: row.corridor,
+                    value: row.amountMinor,
+                    valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                    href: `/settlements?corridor=${encodeURIComponent(row.corridor)}`,
+                  }))}
+                  emptyText="No settlement value reported by corridor."
+                />
+              ) : (
+                <Unavailable />
+              )}
+            </ChartCard>
+          </div>
+        </div>
+      )}
     </>
   )
 }

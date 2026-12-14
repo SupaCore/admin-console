@@ -5,9 +5,12 @@ import {
   Money,
   PageHeader,
   PaginationControls,
+  SkeletonMetrics,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchChangeRequests,
   fetchPolicy,
@@ -36,6 +39,9 @@ export default function Policy() {
   const [rules, setRules] = useState<PolicyRule[]>([])
   const [limits, setLimits] = useState<RiskLimit[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [requests, setRequests] = useState<ChangeRequest[]>([])
   const [requestsPage, setRequestsPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
@@ -43,6 +49,8 @@ export default function Policy() {
   const [requestsState, setRequestsState] = useState<DataState | null>(null)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     Promise.all([fetchPolicy(), fetchRiskLimits()])
@@ -50,6 +58,9 @@ export default function Policy() {
         setRules(policyRows)
         setLimits(limitRows)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (policyRows.length === 0 && limitRows.length === 0) {
           setState({
             status: 'empty',
@@ -57,9 +68,12 @@ export default function Policy() {
             description:
               'No policy rules or risk limits were returned. An empty page means no policy data is available — it is not an absence of limits.',
           })
+        } else {
+          setState({ status: 'empty', title: '', description: '' })
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [])
@@ -93,9 +107,17 @@ export default function Policy() {
         title="Policy & limits"
         description="Policy rules, amount/currency limits, per-institution limits, risk limits — read, with effective version/date. Changes are request-change only."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
-      {state.status !== 'loading' && !hasData ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonMetrics count={2} />
+      ) : state.status === 'empty' && !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
@@ -210,8 +232,10 @@ export default function Policy() {
               <Card.Title>Policy / limit change requests</Card.Title>
             </Card.Header>
             <Card.Content>
-              {requestsState ? (
+              {requestsState && requestsState.status !== 'loading' ? (
                 <DataStateView state={requestsState} />
+              ) : requestsState?.status === 'loading' ? (
+                <p className="text-sm text-fg-muted">Loading change requests…</p>
               ) : requests.length === 0 ? (
                 <p className="text-sm text-fg-muted">No change requests for policy or limits.</p>
               ) : (
@@ -239,7 +263,9 @@ export default function Policy() {
                               <span className="font-mono text-xs">{JSON.stringify(row.proposedChange)}</span>
                             </Table.Cell>
                             <Table.Cell>{row.reason}</Table.Cell>
-                            <Table.Cell>{row.status}</Table.Cell>
+                            <Table.Cell>
+                              {row.status ? <StatusBadge status={row.status} /> : '—'}
+                            </Table.Cell>
                             <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                           </Table.Row>
                         ))}

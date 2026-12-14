@@ -4,6 +4,7 @@ import {
   DataStateView,
   PageHeader,
   PaginationControls,
+  SectionTabs,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -96,7 +97,10 @@ function Picker({
   )
 }
 
+type OncallTab = 'contacts' | 'policies' | 'escalations'
+
 export default function Oncall() {
+  const [activeTab, setActiveTab] = useState<OncallTab>('contacts')
   const [institutionId, setInstitutionId] = useState('')
   const [appliedInstitution, setAppliedInstitution] = useState('')
 
@@ -339,6 +343,17 @@ export default function Oncall() {
         </Card.Content>
       </Card>
 
+      <SectionTabs
+        tabs={[
+          { id: 'contacts', label: 'Contacts' },
+          { id: 'policies', label: 'Policies' },
+          { id: 'escalations', label: 'Escalations' },
+        ]}
+        activeId={activeTab}
+        onChange={(id) => setActiveTab(id as OncallTab)}
+      />
+
+      {activeTab === 'contacts' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Escalation contacts</Card.Title>
@@ -461,7 +476,9 @@ export default function Oncall() {
           </RoleGate>
         </Card.Content>
       </Card>
+      ) : null}
 
+      {activeTab === 'policies' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Timer policies{appliedInstitution ? ` — ${appliedInstitution}` : ' — platform'}</Card.Title>
@@ -548,7 +565,9 @@ export default function Oncall() {
           </div>
         </Card.Content>
       </Card>
+      ) : null}
 
+      {activeTab === 'escalations' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
           <Card.Title>Escalations</Card.Title>
@@ -602,6 +621,7 @@ export default function Oncall() {
           {ackResult ? <p className="text-sm text-fg">{ackResult}</p> : null}
         </Card.Content>
       </Card>
+      ) : null}
     </>
   )
 }

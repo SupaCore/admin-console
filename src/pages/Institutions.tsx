@@ -3,9 +3,12 @@ import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
+  SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchInstitutionDetail,
   fetchInstitutions,
@@ -57,6 +60,9 @@ export default function Institutions() {
   // mismatch returns 500 for it while E76 succeeds. Tolerate that failure
   // (like the BFF does for the same data) instead of failing the page.
   const [onboardingUnavailable, setOnboardingUnavailable] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<InstitutionDetail | null>(null)
@@ -68,6 +74,8 @@ export default function Institutions() {
   const [statusResult, setStatusResult] = useState<string | null>(null)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     setOnboardingUnavailable(false)
@@ -89,6 +97,9 @@ export default function Institutions() {
           setOnboardingUnavailable(true)
         }
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (institutions.length === 0) {
           setState({
             status: 'empty',
@@ -146,14 +157,23 @@ export default function Institutions() {
         title="Institutions & onboarding"
         description="List/detail, KYB status + expiry, rails/corridors enabled, approve/suspend, onboarding + certification state. An institution with expired KYB shows as expired with the expiry date."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
-      {state.status !== 'loading' && !hasData ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={6} />
+      ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
+          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Institutions">
             <Table.Content>
               <Table.Header>
@@ -176,7 +196,9 @@ export default function Institutions() {
                         <span className="font-mono">{id}</span>
                       </Table.Cell>
                       <Table.Cell>{row.name ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.status ?? '—'}</Table.Cell>
+                      <Table.Cell>
+                        {row.status ? <StatusBadge status={row.status} /> : '—'}
+                      </Table.Cell>
                       <Table.Cell>
                         {row.kybStatus ?? '—'}
                         {expired ? ' (expired)' : ''}
@@ -193,6 +215,7 @@ export default function Institutions() {
               </Table.Body>
             </Table.Content>
           </Table>
+          </div>
 
           <Card className="mt-4 border border-line bg-canvas-elevated">
             <Card.Header>

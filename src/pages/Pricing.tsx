@@ -5,9 +5,12 @@ import {
   DataStateView,
   PageHeader,
   PaginationControls,
+  SkeletonMetrics,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import {
   fetchChangeRequests,
   fetchFeeSchedules,
@@ -49,6 +52,9 @@ export default function Pricing() {
   const [fees, setFees] = useState<FeeSchedule[]>([])
   const [routing, setRouting] = useState<RoutingRule[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
 
   const [requests, setRequests] = useState<ChangeRequest[]>([])
   const [requestsPage, setRequestsPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
@@ -56,6 +62,8 @@ export default function Pricing() {
   const [requestsState, setRequestsState] = useState<DataState | null>(null)
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
     Promise.all([fetchFxQuotes(), fetchFeeSchedules(), fetchRoutingRules()])
@@ -64,6 +72,9 @@ export default function Pricing() {
         setFees(feeRows)
         setRouting(routingRows)
         setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
         if (fxRows.length === 0 && feeRows.length === 0 && routingRows.length === 0) {
           setState({
             status: 'empty',
@@ -71,9 +82,12 @@ export default function Pricing() {
             description:
               'No FX quotes, fee schedules or routing rules were returned. An empty page means no pricing data is available — it is not a zero rate or a zero fee.',
           })
+        } else {
+          setState({ status: 'empty', title: '', description: '' })
         }
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [])
@@ -107,9 +121,17 @@ export default function Pricing() {
         title="FX, fees & routing"
         description="FX rates/quotes (read, with source, timestamp and expiry), fee schedules (read), routing rules (read). Changes are request-change only — Admin never silently edits a live rule from the browser."
       />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
-      {state.status !== 'loading' && !hasData ? (
+      {state.status === 'error' ||
+      state.status === 'forbidden' ||
+      state.status === 'not-found' ||
+      state.status === 'unavailable' ||
+      state.status === 'not-configured' ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonMetrics count={3} />
+      ) : state.status === 'empty' && !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
@@ -147,9 +169,13 @@ export default function Pricing() {
                           <Table.Cell>{formatLagosTime(quote.expiresAt) ?? '—'}</Table.Cell>
                           <Table.Cell>
                             {isStale(quote) ? (
-                              <span className="text-fg">expired — stale rate, do not use</span>
+                              <StatusBadge status="expired" variant="danger">
+                                expired — stale rate, do not use
+                              </StatusBadge>
                             ) : (
-                              'current'
+                              <StatusBadge status="current" variant="success">
+                                current
+                              </StatusBadge>
                             )}
                           </Table.Cell>
                         </Table.Row>
@@ -253,8 +279,10 @@ export default function Pricing() {
               <Card.Title>FX / fee / routing change requests</Card.Title>
             </Card.Header>
             <Card.Content>
-              {requestsState ? (
+              {requestsState && requestsState.status !== 'loading' ? (
                 <DataStateView state={requestsState} />
+              ) : requestsState?.status === 'loading' ? (
+                <p className="text-sm text-fg-muted">Loading change requests…</p>
               ) : requests.length === 0 ? (
                 <p className="text-sm text-fg-muted">No change requests for FX, fees or routing.</p>
               ) : (
@@ -282,7 +310,9 @@ export default function Pricing() {
                               <span className="font-mono text-xs">{JSON.stringify(row.proposedChange)}</span>
                             </Table.Cell>
                             <Table.Cell>{row.reason}</Table.Cell>
-                            <Table.Cell>{row.status}</Table.Cell>
+                            <Table.Cell>
+                              {row.status ? <StatusBadge status={row.status} /> : '—'}
+                            </Table.Cell>
                             <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                           </Table.Row>
                         ))}

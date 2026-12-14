@@ -5,58 +5,62 @@ import { primaryNav } from '../../config/navigation'
 import { canAccessRoute } from '../../auth/roles'
 
 export function AppSidebar({
-  collapsed,
   roles,
+  onNavigate,
 }: {
-  collapsed?: boolean
-  /** Session roles (real token claims via /auth/session). Nav shows only
-   * screens the role may use — usability only; the backend enforces. */
+  /** Session roles — nav shows only screens the role may use. */
   roles?: string[]
+  /** Close mobile drawer after navigation. */
+  onNavigate?: () => void
 }) {
   const visibleNav = primaryNav.filter((item) => canAccessRoute(roles, item.href))
   return (
-    <aside
-      className={cn(
-        'flex h-full flex-col border-r border-line bg-sidebar',
-        collapsed ? 'w-16' : 'w-60',
-      )}
-    >
-      <div className="flex h-14 items-center gap-2 border-b border-line px-4">
-        <img src="/brand/mark.png" alt="" className="h-8 w-8 shrink-0 object-contain dark:invert" aria-hidden />
-        {!collapsed ? (
-          <div className="min-w-0">
-            <p className="truncate text-xs font-medium uppercase tracking-wide text-fg-muted">{portalApp.orgLabel}</p>
-            <p className="truncate text-sm font-semibold text-fg">{portalApp.name}</p>
-          </div>
-        ) : null}
+    <aside className="flex h-full w-60 flex-col border-r border-line bg-sidebar">
+      <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
+        <img src="/brand/mark.png" alt="" className="h-7 w-7 shrink-0 object-contain dark:invert" aria-hidden />
+        <div className="min-w-0">
+          <p className="truncate text-[10px] font-medium uppercase tracking-wider text-fg-muted">
+            {portalApp.orgLabel}
+          </p>
+          <p className="truncate text-sm font-semibold text-fg">{portalApp.name}</p>
+        </div>
       </div>
-      <nav className="flex-1 space-y-1 overflow-y-auto p-2" aria-label="Primary">
+      <nav className="flex-1 space-y-0.5 overflow-y-auto p-2" aria-label="Primary">
         {visibleNav.map((item, index) => {
           const Icon = item.icon
           const previousSection = index === 0 ? undefined : visibleNav[index - 1].section
           const showHeading = item.section !== undefined && item.section !== previousSection
           return (
             <div key={item.href}>
-              {showHeading && !collapsed ? (
-                <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
+              {showHeading ? (
+                <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
                   {item.section}
                 </p>
               ) : null}
               <NavLink
                 to={item.href}
                 end={item.end}
+                onClick={onNavigate}
                 className={({ isActive }) =>
                   cn(
-                    'flex items-center gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm font-medium text-fg-muted transition-colors',
+                    'relative flex items-center gap-2.5 rounded-[var(--radius-control)] px-3 py-1.5 text-[13px] font-medium text-fg-muted transition-colors',
                     'hover:bg-canvas-subtle hover:text-fg',
-                    isActive && 'bg-accent/10 text-accent-text',
-                    collapsed && 'justify-center px-2',
+                    isActive && 'bg-canvas-subtle text-fg',
                   )
                 }
-                title={collapsed ? item.label : undefined}
               >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden />
-                {!collapsed ? <span>{item.label}</span> : null}
+                {({ isActive }) => (
+                  <>
+                    {isActive ? (
+                      <span
+                        className="absolute inset-y-1 left-0 w-0.5 rounded-full bg-accent"
+                        aria-hidden
+                      />
+                    ) : null}
+                    <Icon className={cn('h-4 w-4 shrink-0', isActive && 'text-accent-text')} aria-hidden />
+                    <span>{item.label}</span>
+                  </>
+                )}
               </NavLink>
             </div>
           )

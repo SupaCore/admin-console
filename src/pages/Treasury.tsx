@@ -5,6 +5,7 @@ import {
   DataStateView,
   Money,
   PageHeader,
+  SectionTabs,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -134,9 +135,12 @@ function parseAmount(raw: string): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
+type TreasuryTab = 'balances' | 'actions' | 'filings'
+
 export default function Treasury() {
   const [searchParams, setSearchParams] = useSearchParams()
   const scopeInstitutionId = searchParams.get('institutionId') ?? ''
+  const [activeTab, setActiveTab] = useState<TreasuryTab>('balances')
 
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [data, setData] = useState<TreasuryData | null>(null)
@@ -489,6 +493,21 @@ export default function Treasury() {
 
       {hasData ? (
         <>
+          <SectionTabs
+            tabs={[
+              { id: 'balances', label: 'Balances' },
+              { id: 'actions', label: 'Actions' },
+              {
+                id: 'filings',
+                label: 'Filings',
+                count: visibleApprovals.length > 0 ? visibleApprovals.length : undefined,
+              },
+            ]}
+            activeId={activeTab}
+            onChange={(id) => setActiveTab(id as TreasuryTab)}
+          />
+
+          {activeTab === 'balances' ? (
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Prefunded balances</Card.Title>
@@ -544,7 +563,10 @@ export default function Treasury() {
               )}
             </Card.Content>
           </Card>
+          ) : null}
 
+          {activeTab === 'actions' ? (
+          <>
           <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
@@ -651,7 +673,10 @@ export default function Treasury() {
             </Card.Content>
           </Card>
           </RoleGate>
+          </>
+          ) : null}
 
+          {activeTab === 'filings' ? (
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Treasury filings — maker-checker status</Card.Title>
@@ -736,7 +761,10 @@ export default function Treasury() {
               </p>
             </Card.Content>
           </Card>
+          ) : null}
 
+          {activeTab === 'balances' ? (
+          <>
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
               <Card.Title>Funding movements</Card.Title>
@@ -849,6 +877,8 @@ export default function Treasury() {
               )}
             </Card.Content>
           </Card>
+          </>
+          ) : null}
         </>
       ) : null}
     </>

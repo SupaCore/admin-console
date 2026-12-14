@@ -53,7 +53,7 @@ describe('System health (A20, E96)', () => {
     // Down service: 1 service down, named.
     expect(screen.getByText(/1 service\(s\) down:/)).toBeInTheDocument()
     // Gateway + queues.
-    expect(screen.getByText(/Outbox dead-letters:/)).toBeInTheDocument()
+    expect(screen.getByText('Outbox dead-letters')).toBeInTheDocument()
     expect(screen.getByText('3')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()

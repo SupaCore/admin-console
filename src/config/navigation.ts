@@ -16,6 +16,7 @@ import {
   HiOutlineHeart,
   HiOutlineKey,
   HiOutlineMap,
+  HiOutlinePhoneArrowUpRight,
   HiOutlineScale,
   HiOutlineServerStack,
   HiOutlineShieldCheck,
@@ -25,13 +26,8 @@ import {
 } from 'react-icons/hi2'
 
 /**
- * Primary navigation — Admin sections A1–A26 (roadmap §2.3).
- *
- * `section` groups items under a sidebar heading. Detail routes
- * (`/settlements/:id`, `/ledger/journals/:id`, `/rails/:rail`) are not nav
- * items: they are reached from their list pages. The bootstrap `Tenants`
- * and `Operations` entries are gone — their duties are A7–A8 (rails) and
- * A16 (institutions).
+ * Primary navigation — Admin sections A1–A26.
+ * Detail routes are reached from list pages, not the sidebar.
  */
 export type NavItem = {
   label: string
@@ -59,7 +55,7 @@ export const primaryNav: NavItem[] = [
   { label: 'Approvals', href: '/approvals', icon: HiOutlineCheckCircle, section: 'Oversight' },
   { label: 'Audit trail', href: '/audit', icon: HiOutlineDocumentText, section: 'Oversight' },
   { label: 'Alerts & incidents', href: '/alerts', icon: HiOutlineBellAlert, section: 'Oversight' },
-  { label: 'On-call escalation', href: '/oncall', icon: HiOutlineBellAlert, section: 'Oversight' },
+  { label: 'On-call escalation', href: '/oncall', icon: HiOutlinePhoneArrowUpRight, section: 'Oversight' },
   { label: 'System health', href: '/health', icon: HiOutlineHeart, section: 'Platform' },
   { label: 'Reports', href: '/reports', icon: HiOutlineDocumentText, section: 'Platform' },
   { label: 'Config & kill-switch', href: '/config', icon: HiOutlineBolt, section: 'Platform' },
@@ -71,36 +67,36 @@ export const primaryNav: NavItem[] = [
   { label: 'Settings', href: '/settings', icon: HiOutlineCog6Tooth, section: 'Console' },
 ]
 
-/** Header titles for routes (detail routes included; `*` falls back to 'Dashboard'). */
+/** Header breadcrumb context (detail routes included). Page h1 remains authoritative. */
 export const routeTitles: Record<string, string> = {
   '/': 'Overview',
   '/settlements': 'Settlements',
   '/settlements/:id': 'Settlement detail',
-  '/ledger': 'Ledger — accounts & balances',
+  '/ledger': 'Ledger',
   '/ledger/journals/:id': 'Journal detail',
-  '/ledger/corrections': 'Ledger — corrections & reversals',
+  '/ledger/corrections': 'Ledger corrections',
   '/rails': 'Rails & corridors',
-  '/rails/:rail': 'Rail / corridor controls',
-  '/reconciliation': 'Reconciliation — breaks',
-  '/reconciliation/runs': 'Reconciliation — runs & rail reports',
+  '/rails/:rail': 'Rail controls',
+  '/reconciliation': 'Reconciliation',
+  '/reconciliation/runs': 'Reconciliation runs',
   '/treasury': 'Treasury & liquidity',
-  '/treasury/reserves': 'Reserves & attestations',
+  '/treasury/reserves': 'Reserves',
   '/pricing': 'FX, fees & routing',
   '/policy': 'Policy & limits',
-  '/compliance': 'Compliance oversight',
-  '/institutions': 'Institutions & onboarding',
+  '/compliance': 'Compliance',
+  '/institutions': 'Institutions',
   '/users': 'Users & RBAC',
-  '/approvals': 'Approvals — dual control',
+  '/approvals': 'Approvals',
   '/audit': 'Audit trail',
   '/alerts': 'Alerts & incidents',
   '/oncall': 'On-call escalation',
   '/health': 'System health',
-  '/reports': 'Reporting & statements',
-  '/config': 'Configuration & kill-switch',
+  '/reports': 'Reports',
+  '/config': 'Configuration',
   '/security/keys': 'Keys & certificates',
-  '/events': 'Events, outbox & messaging',
-  '/network': 'Network & Integration Management',
-  '/corridors': 'Corridor Registry',
+  '/events': 'Events & outbox',
+  '/network': 'Network & integrations',
+  '/corridors': 'Corridor registry',
   '/settings': 'Settings',
   '/_ui': 'Design system',
 }
