@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
+import { RoleGate } from '../auth/session-context'
+import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import {
   DataStateView,
   FilterBar,
@@ -14,6 +17,9 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection,
+  LedgerTable,
+  PlannedNote,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -72,7 +78,7 @@ const NO_INSTITUTION: DataState = {
   status: 'empty',
   title: 'Choose an institution',
   description:
-    'Compliance oversight is institution-scoped: E64/E66/E67 require an institutionId. Add ?institutionId=<id> to the URL.',
+    'Choose an institution by name above to see its compliance oversight.',
 }
 
 export default function Compliance() {
@@ -235,7 +241,7 @@ export default function Compliance() {
       .then(() => {
         setActionState(null)
         setKybConfirm(false)
-        setActionResult(`KYB approved for ${institutionId}${expiresAt ? ` until ${kybExpiry.trim()}` : ' with no expiry recorded'}.`)
+        setActionResult(`KYB approved for ${institutionName(institutionId)}${expiresAt ? ` until ${kybExpiry.trim()}` : ' with no expiry recorded'}.`)
         load()
       })
       .catch((error: unknown) => setActionState(stateForError(error)))
@@ -251,6 +257,8 @@ export default function Compliance() {
       .finally(() => setDeciding(null))
   }
   const [screeningSearch, setScreeningSearch] = useState('')
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
 
   const screeningVolume =
     summary?.screeningVolume === undefined || summary.screeningVolume === null
@@ -265,13 +273,31 @@ export default function Compliance() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
-        <FilterField label="Institution ID">
-          <Input
-            aria-label="Institution ID filter"
-            value={institutionId}
-            onChange={(e) => setParam('institutionId', e.target.value)}
-            placeholder="inst_…"
-          />
+        <FilterField label="Institution (by name)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Institution filter"
+              selectedKey={institutionId || ''}
+              onSelectionChange={(key) => setParam('institutionId', key == null ? '' : String(key))}
+            >
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item key="" id="">Choose an institution</ListBox.Item>
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input
+              aria-label="Institution ID filter"
+              value={institutionId}
+              onChange={(e) => setParam('institutionId', e.target.value)}
+              placeholder="Institution reference"
+            />
+          )}
         </FilterField>
       </FilterBar>
       <Alert className="mb-4 max-w-2xl">
@@ -286,6 +312,11 @@ export default function Compliance() {
           </Alert.Description>
         </Alert.Content>
       </Alert>
+      <PlannedNote title="Compliance casework">
+        Clearing a screening, reviewing KYB documents and releasing holds belong to the
+        Compliance Console, which is planned — not built. This page shows the evidence and
+        the decisions the backend already allows here; it does not fake case actions.
+      </PlannedNote>
 
       {state.status === 'error' ||
       state.status === 'forbidden' ||
@@ -300,9 +331,9 @@ export default function Compliance() {
       ) : null}
 
       {institutionId ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header><Card.Title>Compliance actions</Card.Title></Card.Header>
-          <Card.Content className="flex flex-col gap-4">
+        <RoleGate action="decideApproval">
+        <LedgerSection className="mb-4" title={<>Compliance actions</>}>
+<div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Approve identity check (KYB) for this institution</p>
               <p className="text-sm text-fg-muted">
@@ -339,47 +370,43 @@ export default function Compliance() {
                   </p>
                 )
               ) : (
-                <Table aria-label="Compliance approvals waiting">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>What</Table.Column>
-                      <Table.Column>Asked by</Table.Column>
-                      <Table.Column>When</Table.Column>
-                      <Table.Column>Decision</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Compliance approvals waiting">
+                    <thead>
+                      <th scope="col">What</th>
+                      <th scope="col">Asked by</th>
+                      <th scope="col">When</th>
+                      <th scope="col">Decision</th>
+                    </thead>
+                    <tbody>
                       {compApprovals.map((row) => (
-                        <Table.Row key={row.id}>
-                          <Table.Cell>{row.action ?? row.kind ?? 'Compliance approval'}<span className="block text-xs text-fg-muted">{row.resourceId ?? row.id}</span></Table.Cell>
-                          <Table.Cell>{row.maker ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                          <Table.Cell>
+                        <tr key={row.id}>
+                          <td>{row.action ?? row.kind ?? 'Compliance approval'}<span className="block text-xs text-fg-muted">{row.resourceId ?? row.id}</span></td>
+                          <td>{row.maker ?? '—'}</td>
+                          <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                          <td>
                             <div className="flex gap-2">
                               <Button variant="primary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'approve')}>Approve</Button>
                               <Button variant="secondary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'reject')}>Reject</Button>
                             </div>
-                          </Table.Cell>
-                        </Table.Row>
+                          </td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               )}
               <p className="text-sm text-fg-muted">You cannot decide something you filed yourself — the backend refuses it.</p>
             </div>
             {actionState ? <DataStateView state={actionState} /> : null}
             {actionResult ? <p className="text-sm text-fg">{actionResult}</p> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
+        </RoleGate>
       ) : null}
 
       {summary ? (
         <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Screening summary</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-4">
+          <LedgerSection className="mb-4" title={<>Screening summary</>}>
+<div className="flex flex-col gap-4">
               <MetricsRow>
                 <MetricCard label="Screening volume" value={screeningVolume} />
                 <MetricCard
@@ -447,49 +474,44 @@ export default function Compliance() {
                 {watchlist?.localCount !== undefined ? ` · local entries: ${watchlist.localCount}` : ''}
                 {watchlist?.vendor ? ` · vendor: ${watchlist.vendor}` : ''}
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card id="holds" className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Holds on money</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection id="holds" className="mb-4" title={<>Holds on money</>}>
+<div>
               {holdsState ? (
                 <DataStateView state={holdsState} />
               ) : holds.length === 0 ? (
                 <p className="text-sm text-fg-muted">No holds returned for this institution.</p>
               ) : (
                 <>
-                  <Table aria-label="Compliance holds">
-                    <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Reason</Table.Column>
-                        <Table.Column>Amount</Table.Column>
-                        <Table.Column>Account</Table.Column>
-                        <Table.Column>Placed by</Table.Column>
-                        <Table.Column>Placed</Table.Column>
-                        <Table.Column>Status</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
+                  <LedgerTable label="Compliance holds">
+                      <thead>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Account</th>
+                        <th scope="col">Placed by</th>
+                        <th scope="col">Placed</th>
+                        <th scope="col">Status</th>
+                      </thead>
+                      <tbody>
                         {holds.map((row) => (
-                          <Table.Row key={row.id ?? row.holdId}>
-                            <Table.Cell>
+                          <tr key={row.id ?? row.holdId}>
+                            <td>
                               {row.reason ?? '—'}
                               <span className="block text-xs text-fg-muted">{row.reference ?? row.settlementId ?? row.caseId ?? row.id ?? row.holdId ?? ''}</span>
-                            </Table.Cell>
-                            <Table.Cell><Money amountMinor={row.amountMinor} currency={row.currency} /></Table.Cell>
-                            <Table.Cell>{row.accountId ?? row.paymentId ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.placedBy ?? '—'}</Table.Cell>
-                            <Table.Cell>{formatLagosTime(row.createdAt) ?? (row.ageDays !== undefined ? `${row.ageDays} days ago` : '—')}</Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td><Money amountMinor={row.amountMinor} currency={row.currency} /></td>
+                            <td>{row.accountId ?? row.paymentId ?? '—'}</td>
+                            <td>{row.placedBy ?? '—'}</td>
+                            <td>{formatLagosTime(row.createdAt) ?? (row.ageDays !== undefined ? `${row.ageDays} days ago` : '—')}</td>
+                            <td>
                               {row.status ? <StatusBadge status={row.status} /> : '—'}
-                            </Table.Cell>
-                          </Table.Row>
+                            </td>
+                          </tr>
                         ))}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table>
+                      </tbody>
+                  </LedgerTable>
                   <PaginationControls
                     page={holdsPage}
                     onPageChange={(next) => setHoldsPageNumber(next)}
@@ -501,14 +523,11 @@ export default function Compliance() {
                 Holds are read-only here. Releasing a hold is a Compliance
                 Console action — Admin cannot release its own compliance block.
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card id="screening" className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Screening results</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection id="screening" className="mb-4" title={<>Screening results</>}>
+<div>
               <div className="mb-3 max-w-sm">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Search screening results
@@ -521,46 +540,44 @@ export default function Compliance() {
                 <p className="text-sm text-fg-muted">No screening results returned.</p>
               ) : (
                 <>
-                  <Table aria-label="Screening results">
-                    <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Screening</Table.Column>
-                        <Table.Column>Institution</Table.Column>
-                        <Table.Column>Reason</Table.Column>
-                        <Table.Column>Risk score</Table.Column>
-                        <Table.Column>Approved</Table.Column>
-                        <Table.Column>Sanctions list status</Table.Column>
-                        <Table.Column>Sanctions warning</Table.Column>
-                        <Table.Column>Vendor</Table.Column>
-                        <Table.Column>Screened at</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
+                  <LedgerTable label="Screening results">
+                      <thead>
+                        <th scope="col">Screening</th>
+                        <th scope="col">Institution</th>
+                        <th scope="col">Reason</th>
+                        <th scope="col">Risk score</th>
+                        <th scope="col">Approved</th>
+                        <th scope="col">Sanctions list status</th>
+                        <th scope="col">Sanctions warning</th>
+                        <th scope="col">Vendor</th>
+                        <th scope="col">Screened at</th>
+                      </thead>
+                      <tbody>
                         {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
-                          <Table.Row key={row.id}>
-                            <Table.Cell>
+                          <tr key={row.id}>
+                            <td>
                               <span className="font-mono">{row.id}</span>
-                            </Table.Cell>
-                            <Table.Cell>{row.institutionId ?? '—'}</Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>{row.institutionId ?? '—'}</td>
+                            <td>
                               {row.reason === 'sanctions match' ? (
                                 <span className="text-fg">sanctions match</span>
                               ) : (
                                 (row.reason ?? '—')
                               )}
-                            </Table.Cell>
-                            <Table.Cell>{row.riskScore ?? '—'}</Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>{row.riskScore ?? '—'}</td>
+                            <td>
                               {row.approved === undefined ? '—' : row.approved ? 'yes' : 'no'}
-                            </Table.Cell>
-                            <Table.Cell>{row.sanctionsListStatus ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.sanctionsWarning ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.vendor ? row.vendor : 'none'}</Table.Cell>
-                            <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                          </Table.Row>
+                            </td>
+                            <td>{row.sanctionsListStatus ?? '—'}</td>
+                            <td>{row.sanctionsWarning ?? '—'}</td>
+                            <td>{row.vendor ? row.vendor : 'none'}</td>
+                            <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                          </tr>
                         ))}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table>
+                      </tbody>
+                  </LedgerTable>
                   <PaginationControls
                     page={screeningPage}
                     onPageChange={(next) => setScreeningPageNumber(next)}
@@ -568,54 +585,49 @@ export default function Compliance() {
                   />
                 </>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card id="travel-rule" className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Travel Rule status</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection id="travel-rule" className="mb-4" title={<>Travel Rule status</>}>
+<div>
               {travelState ? (
                 <DataStateView state={travelState} />
               ) : travelRule.length === 0 ? (
                 <p className="text-sm text-fg-muted">No Travel Rule records returned.</p>
               ) : (
                 <>
-                  <Table aria-label="Travel Rule records">
-                    <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Exchange</Table.Column>
-                        <Table.Column>Originator</Table.Column>
-                        <Table.Column>Beneficiary</Table.Column>
-                        <Table.Column>Asset</Table.Column>
-                        <Table.Column>Amount</Table.Column>
-                        <Table.Column>Vendor actually used</Table.Column>
-                        <Table.Column>Protocol</Table.Column>
-                        <Table.Column>Status</Table.Column>
-                        <Table.Column>Created at</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
+                  <LedgerTable label="Travel Rule records">
+                      <thead>
+                        <th scope="col">Exchange</th>
+                        <th scope="col">Originator</th>
+                        <th scope="col">Beneficiary</th>
+                        <th scope="col">Asset</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Vendor actually used</th>
+                        <th scope="col">Protocol</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Created at</th>
+                      </thead>
+                      <tbody>
                         {travelRule.map((row) => (
-                          <Table.Row key={row.id}>
-                            <Table.Cell>
+                          <tr key={row.id}>
+                            <td>
                               <span className="font-mono">{row.exchangeId ?? row.id}</span>
-                            </Table.Cell>
-                            <Table.Cell>{row.originator ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.beneficiary ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.asset ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.amount ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.vendor ?? 'unavailable'}</Table.Cell>
-                            <Table.Cell>{row.protocol ?? '—'}</Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>{row.originator ?? '—'}</td>
+                            <td>{row.beneficiary ?? '—'}</td>
+                            <td>{row.asset ?? '—'}</td>
+                            <td>{row.amount ?? '—'}</td>
+                            <td>{row.vendor ?? 'unavailable'}</td>
+                            <td>{row.protocol ?? '—'}</td>
+                            <td>
                               {row.status ? <StatusBadge status={row.status} /> : '—'}
-                            </Table.Cell>
-                            <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                          </Table.Row>
+                            </td>
+                            <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                          </tr>
                         ))}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table>
+                      </tbody>
+                  </LedgerTable>
                   <PaginationControls
                     page={travelPage}
                     onPageChange={(next) => setTravelPageNumber(next)}
@@ -627,8 +639,8 @@ export default function Compliance() {
                 The vendor shown is the vendor actually used. No vendor is
                 assumed — Notabene/TRISA selection is deferred (RX-002).
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
         </>
       ) : null}
     </>

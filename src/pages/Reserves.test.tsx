@@ -20,7 +20,10 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
   it('does not fetch until an asset is chosen (no hung spinner)', async () => {
     mockAll(); renderWithRouter(<Reserves />, '/treasury/reserves')
     expect(screen.getByText('No asset chosen yet')).toBeInTheDocument()
-    expect(fetchMock).not.toHaveBeenCalled()
+    // Only the asset directory (for the name picker) may load; no
+    // reserves/attestation fetch runs until an asset is chosen.
+    const urls = fetchMock.mock.calls.map(([u]) => String(u))
+    expect(urls.some((u) => u.includes('/treasury/reserves'))).toBe(false)
   })
   it('loads attestations + ratio via BFF with assetId, normalised fields', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Reserves />, '/treasury/reserves')
@@ -38,7 +41,7 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
     await user.click(screen.getByText('Show reserves'))
     await waitFor(() => expect(screen.getByText('att_1')).toBeInTheDocument())
     await user.click(screen.getByText('Review & verify'))
-    await user.click(screen.getByText('Confirm verification'))
+    await user.click(screen.getByRole('button', { name: 'Confirm verification' }))
     await waitFor(() => expect(screen.getByText(/Verification passed for USD/)).toBeInTheDocument())
     expect(screen.getByText(/no independent source cross-check ran/)).toBeInTheDocument()
   })

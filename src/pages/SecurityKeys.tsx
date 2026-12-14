@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -12,7 +12,13 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
+  PlannedNote,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   fetchSecurityKeys,
@@ -150,6 +156,12 @@ export default function SecurityKeys() {
         description="Certificates and keys, when they expire, and rotation requests. Secret values are never shown. Warnings start 30 days before expiry, then 14, then 7."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Keys matching" value={page.totalItems} />
+        <MetricCard label="Expiring within 30 days" value={items.filter((k) => { const d = daysLeft(k.expiresAt); return d !== null && d >= 0 && d <= 30 }).length} hint="On this page" />
+        <MetricCard label="Critical or expired" value={items.filter((k) => ['critical', 'expired'].includes((k.severity ?? '').toLowerCase())).length} hint="On this page" />
+        <MetricCard label="Revoked on this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
+      </MetricsRow>
       {unavailableNote ? (
         <Alert className="mb-4">
           <Alert.Indicator />
@@ -159,17 +171,12 @@ export default function SecurityKeys() {
           </Alert.Content>
         </Alert>
       ) : null}
-      <Alert className="mb-4">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>Sources are named, not invented</Alert.Title>
-          <Alert.Description>
-            Trust anchors and webhook secret health are real backend sources. mTLS, MLE and OAuth
-            legs have no backend source and are shown as unavailable — never as a presumed status.
-            No secret value is ever returned or rendered.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
+      <PlannedNote title="Some key sources are not available yet">
+        Trust anchors and webhook secret health are real sources. mTLS, MLE and OAuth legs
+        have no source yet and are shown as unavailable — never as a presumed status. No
+        secret value is ever returned or shown. Creating or revoking a key is also not
+        available here yet; rotation is a request a second person approves.
+      </PlannedNote>
 
       <FilterBar>
         <FilterField label="Status">
@@ -217,19 +224,18 @@ export default function SecurityKeys() {
         <FilterField label="Kind">
           <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. trust-anchor" />
         </FilterField>
+        <FilterField label="Search keys by name">
+          <Input aria-label="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind or status" />
+        </FilterField>
       </FilterBar>
 
       {rotateTarget ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Request rotation for {rotateTarget.name ?? rotateTarget.id}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+        <Modal open title={`Request rotation for ${rotateTarget.name ?? rotateTarget.id}`} eyebrow="Dual-control filing" onClose={() => setRotateTarget(null)}>
+<div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
-              Dual control: this creates a pending approval (E22, action{' '}
-              <span className="font-mono">key.rotate-request</span>). A different person must
-              approve it. The rotation itself is a backend/Vault operation — this endpoint never
-              rotates a key.
+              Dual control: this files a request waiting for a second admin. A different
+              person must approve it. The rotation itself happens outside this console — this
+              form never rotates a key by itself.
             </p>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Reason (required)
@@ -244,8 +250,8 @@ export default function SecurityKeys() {
               </Button>
             </div>
             {rotateState ? <DataStateView state={rotateState} /> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Modal>
       ) : null}
       {rotateResult ? <p className="mb-4 text-sm text-fg">{rotateResult}</p> : null}
 
@@ -263,43 +269,36 @@ export default function SecurityKeys() {
 
       {hasData ? (
         <>
-          <div className="mb-3 max-w-sm">
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Search keys
-              <Input aria-label="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind or status" />
-            </label>
-          </div>
           {visibleItems.length === 0 ? (
             <p className="mb-4 text-sm text-fg-muted">No keys match that search.</p>
           ) : null}
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Keys and certificates">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Key / certificate</Table.Column>
-              <Table.Column>Kind</Table.Column>
-              <Table.Column>Status</Table.Column>
-              <Table.Column>Severity</Table.Column>
-              <Table.Column>Expires</Table.Column>
-              <Table.Column>Last rotated</Table.Column>
-              <Table.Column>Rotation state</Table.Column>
-              <Table.Column>Rotate</Table.Column>
-            </Table.Header>
-            <Table.Body>
+          <div >
+          <LedgerTable label="Keys and certificates">
+            <thead>
+              <th scope="col">Key / certificate</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Status</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Expires</th>
+              <th scope="col">Last rotated</th>
+              <th scope="col">Rotation state</th>
+              <th scope="col">Rotate</th>
+            </thead>
+            <tbody>
               {visibleItems.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
+                <tr key={row.id}>
+                  <td>
                     {row.name ?? row.id}
                     {row.name ? <span className="block text-xs text-fg-muted">{row.id}</span> : null}
-                  </Table.Cell>
-                  <Table.Cell>{row.kind ?? '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{row.kind ?? '—'}</td>
+                  <td>
                     {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge> : '—'}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.severity ? <StatusBadge status={row.severity} /> : 'unavailable'}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {formatLagosTime(row.expiresAt) ?? '—'}
                     {daysLeft(row.expiresAt) !== null ? (
                       <span className="block text-xs text-fg-muted">
@@ -308,19 +307,20 @@ export default function SecurityKeys() {
                           : `${daysLeft(row.expiresAt)} days left`}
                       </span>
                     ) : null}
-                  </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastRotatedAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.rotationState ?? '—'}</Table.Cell>
-                  <Table.Cell>
-                    <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>
-                      Request rotation
-                    </Button>
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>{formatLagosTime(row.lastRotatedAt) ?? '—'}</td>
+                  <td>{row.rotationState ?? '—'}</td>
+                  <td>
+                    <RoleGate action="mutate">
+                      <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>
+                        Request rotation
+                      </Button>
+                    </RoleGate>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           </div>
           <PaginationControls
             page={page}

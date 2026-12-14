@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import {
   DataStateView,
   FilterBar,
@@ -10,7 +10,12 @@ import {
   SkeletonTable,
   stateForError,
   type DataState,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   fetchMonthEndList,
@@ -159,6 +164,12 @@ export default function Reports() {
         description="Period figures checked against the ledger, and month-end close. A figure that cannot be read shows as unavailable — never invented."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Period" value={period || '—'} hint={institutionId ? institutionName(institutionId) : 'All institutions'} />
+        <MetricCard label="Figures returned" value={report ? figureEntries.length : '—'} />
+        <MetricCard label="Days with activity" value={report ? daily.length : '—'} />
+        <MetricCard label="Closed periods" value={closedPage.totalItems} />
+      </MetricsRow>
 
       <FilterBar>
         <FilterField label="Period (YYYY-MM)">
@@ -207,18 +218,13 @@ export default function Reports() {
       ) : report === null ? (
         <DataStateView state={state} onRetry={load} />
       ) : (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>
-              {period || 'Period'} report
-              {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}
-            </Card.Title>
-            <Card.Description>
+        <LedgerSection className="mb-4" title={<>{period || 'Period'} report
+              {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
+<p className="mb-3 text-sm text-fg-muted">
               {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
               {report.figureSource ? `Figures: ${report.figureSource}.` : 'Figure source not stated by the backend.'}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+            </p>
+<div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
               <p className="text-sm text-fg-muted">
                 No figures returned for this period. A source that cannot be read is unavailable —
@@ -226,22 +232,20 @@ export default function Reports() {
               </p>
             ) : (
               <>
-                <Table aria-label="Period report figures">
-                  <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Figure</Table.Column>
-                    <Table.Column>Value</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
+                <LedgerTable label="Period report figures">
+                  <thead>
+                    <th scope="col">Figure</th>
+                    <th scope="col">Value</th>
+                  </thead>
+                  <tbody>
                     {figureEntries.map(([key, value]) => (
-                      <Table.Row key={key}>
-                        <Table.Cell>{plainFigureLabel(key)}</Table.Cell>
-                        <Table.Cell>{formatFigureValue(value)}</Table.Cell>
-                      </Table.Row>
+                      <tr key={key}>
+                        <td>{plainFigureLabel(key)}</td>
+                        <td>{formatFigureValue(value)}</td>
+                      </tr>
                     ))}
-                  </Table.Body>
-                  </Table.Content>
-                </Table>
+                  </tbody>
+                </LedgerTable>
                 <div>
                   <Button variant="secondary" size="sm" onPress={downloadCsv}>
                     Download CSV
@@ -252,26 +256,24 @@ export default function Reports() {
             {daily.length > 0 ? (
               <>
                 <p className="text-sm font-medium">Day by day</p>
-                <Table aria-label="Daily report breakdown">
-                  <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Date</Table.Column>
-                    <Table.Column>Volume (minor units)</Table.Column>
-                    <Table.Column>Completed</Table.Column>
-                    <Table.Column>Failed</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
+                <LedgerTable label="Daily report breakdown">
+                  <thead>
+                    <th scope="col">Date</th>
+                    <th scope="col" className="num">Volume (minor units, as returned)</th>
+                    <th scope="col">Completed</th>
+                    <th scope="col">Failed</th>
+                  </thead>
+                  <tbody>
                     {daily.map((day) => (
-                      <Table.Row key={day.date}>
-                        <Table.Cell>{day.date}</Table.Cell>
-                        <Table.Cell>{formatFigureValue(day.volume)}</Table.Cell>
-                        <Table.Cell>{formatFigureValue(day.completedCount)}</Table.Cell>
-                        <Table.Cell>{formatFigureValue(day.failedCount)}</Table.Cell>
-                      </Table.Row>
+                      <tr key={day.date}>
+                        <td>{day.date}</td>
+                        <td>{formatFigureValue(day.volume)}</td>
+                        <td>{formatFigureValue(day.completedCount)}</td>
+                        <td>{formatFigureValue(day.failedCount)}</td>
+                      </tr>
                     ))}
-                  </Table.Body>
-                  </Table.Content>
-                </Table>
+                  </tbody>
+                </LedgerTable>
               </>
             ) : (
               <p className="text-sm text-fg-muted">No daily breakdown returned for this period.</p>
@@ -288,15 +290,13 @@ export default function Reports() {
                   ? 'unavailable.'
                   : 'choose an institution above to include treasury figures.'}
             </p>
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
       )}
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Month-end close</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <RoleGate action="mutate">
+      <LedgerSection className="mb-4" title={<>Month-end close</>}>
+<div className="flex flex-col gap-3">
           <Alert>
             <Alert.Indicator />
             <Alert.Content>
@@ -326,48 +326,44 @@ export default function Reports() {
             </Link>
             . A closed month can only be reopened through a correction approval.
           </p>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
+      </RoleGate>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Closed periods</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Closed periods</>}>
+<div className="flex flex-col gap-3">
           {closedState.status === 'loading' || !closedLoaded ? (
             <DataStateView state={closedState} onRetry={loadMonthEnds} />
           ) : closed.length === 0 ? (
             <DataStateView state={closedState} onRetry={loadMonthEnds} />
           ) : (
             <>
-              <Table aria-label="Closed month-end periods">
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Period</Table.Column>
-                  <Table.Column>Signatories</Table.Column>
-                  <Table.Column>Reconciliation sign-off</Table.Column>
-                  <Table.Column>Approval</Table.Column>
-                  <Table.Column>Closed</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <LedgerTable label="Closed month-end periods">
+                <thead>
+                  <th scope="col">Period</th>
+                  <th scope="col">Signatories</th>
+                  <th scope="col">Reconciliation sign-off</th>
+                  <th scope="col">Approval</th>
+                  <th scope="col">Closed</th>
+                </thead>
+                <tbody>
                   {closed.map((row) => (
-                    <Table.Row key={row.period}>
-                      <Table.Cell>
+                    <tr key={row.period}>
+                      <td>
                         <span className="font-mono">{row.period}</span>
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         {(row.signatories ?? []).map((s) => `${plainActor(s.by)} (${s.role})`).join(', ') || '—'}
-                      </Table.Cell>
-                      <Table.Cell>{row.reconciliationSignoff ?? '—'}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{row.reconciliationSignoff ?? '—'}</td>
+                      <td>
                         <span className="font-mono">{row.approvalId ? shortId(row.approvalId) : '—'}</span>
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.closedAt) ?? '—'}</Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{formatLagosTime(row.closedAt) ?? '—'}</td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
               <PaginationControls
                 page={closedPage}
                 onPageChange={(next) => setClosedPageNumber(next)}
@@ -378,8 +374,8 @@ export default function Reports() {
               />
             </>
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
     </>
   )
 }

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Table } from '@heroui/react'
-import { Money, PageHeader, StatusBadge } from '../components/ui'
+import { Alert } from '@heroui/react'
+import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, PlannedNote, StatusBadge, LedgerTable } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
+import { Input } from '@heroui/react'
 import {
   fetchFeeSchedules,
   fetchFxQuotes,
@@ -31,6 +33,8 @@ function isStale(quote: FxQuote): boolean {
 export default function Pricing() {
   const [institutionId, setInstitutionId] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [search, setSearch] = useState('')
 
   const institutions = useSection(() => fetchInstitutions(), [])
   const fx = useSection(() => fetchFxQuotes(), [refreshKey])
@@ -55,6 +59,25 @@ export default function Pricing() {
         title="Fees, exchange rates & routing"
         description="See current exchange rates, the fees each institution pays, and how payments are routed. File a change below — a different person checks and approves it before anything changes live."
       />
+      <RefreshBar
+        lastUpdated={lastUpdated}
+        loading={fx.loading || fees.loading || routing.loading}
+        onRefresh={() => {
+          setLastUpdated(new Date())
+          setRefreshKey((k) => k + 1)
+        }}
+      />
+      <MetricsRow>
+        <MetricCard label="Exchange rates" value={fx.data?.length ?? '—'} hint={fx.data?.some(isStale) ? 'Some rates are stale' : undefined} />
+        <MetricCard label="Fee schedules" value={fees.data?.length ?? '—'} hint={institutionName || undefined} />
+        <MetricCard label="Routing rules" value={routing.data?.length ?? '—'} />
+        <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
+      </MetricsRow>
+      <FilterBar>
+        <FilterField label="Search fees and routes by name">
+          <Input aria-label="Search fees and routes" placeholder="Fee, corridor, rail or provider" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
+      </FilterBar>
 
       <SectionCard
         title="Exchange rates"
@@ -63,29 +86,28 @@ export default function Pricing() {
         isEmpty={(fx.data ?? []).length === 0}
         emptyText="No exchange rates were returned. That means no rate is available — it is not a zero rate."
       >
-        <Table aria-label="Exchange rates">
-          <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Pair</Table.Column>
-              <Table.Column>Rate</Table.Column>
-              <Table.Column>Source</Table.Column>
-              <Table.Column>Quoted at</Table.Column>
-              <Table.Column>Expires</Table.Column>
-              <Table.Column>Freshness</Table.Column>
-            </Table.Header>
-            <Table.Body>
+        <LedgerTable label="Exchange rates">
+            <thead>
+              <th scope="col">Pair</th>
+              <th scope="col">Rate</th>
+              <th scope="col">Source</th>
+              <th scope="col">Quoted at</th>
+              <th scope="col">Expires</th>
+              <th scope="col">Freshness</th>
+            </thead>
+            <tbody>
               {(fx.data ?? []).map((quote, index) => (
-                <Table.Row key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
-                  <Table.Cell>
+                <tr key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
+                  <td>
                     {quote.pair ?? `${quote.fromCurrency ?? '—'} → ${quote.toCurrency ?? '—'}`}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     <span className="font-mono">{quote.rate ?? 'unavailable'}</span>
-                  </Table.Cell>
-                  <Table.Cell>{quote.source ?? 'unavailable'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(quote.quotedAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(quote.expiresAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{quote.source ?? 'unavailable'}</td>
+                  <td>{formatLagosTime(quote.quotedAt) ?? '—'}</td>
+                  <td>{formatLagosTime(quote.expiresAt) ?? '—'}</td>
+                  <td>
                     {isStale(quote) ? (
                       <StatusBadge status="expired" variant="danger">
                         expired — stale rate, do not use
@@ -95,12 +117,11 @@ export default function Pricing() {
                         current
                       </StatusBadge>
                     )}
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-          </Table.Content>
-        </Table>
+            </tbody>
+        </LedgerTable>
       </SectionCard>
 
       <SectionCard
@@ -125,50 +146,48 @@ export default function Pricing() {
         {!institutionId ? (
           <p className="text-sm text-fg-muted">Pick an institution to see its fees.</p>
         ) : (fees.data ?? []).length > 0 ? (
-          <Table aria-label="Fee schedules">
-            <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Fee</Table.Column>
-                <Table.Column>Rate</Table.Column>
-                <Table.Column>Lowest fee</Table.Column>
-                <Table.Column>Highest fee</Table.Column>
-                <Table.Column>Applies to</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {(fees.data ?? []).map((row) => (
-                  <Table.Row key={row.id ?? row.scheduleId}>
-                    <Table.Cell>
+          <LedgerTable label="Fee schedules">
+              <thead>
+                <th scope="col">Fee</th>
+                <th scope="col">Rate</th>
+                <th scope="col">Lowest fee</th>
+                <th scope="col">Highest fee</th>
+                <th scope="col">Applies to</th>
+              </thead>
+              <tbody>
+                {(fees.data ?? []).filter((row) => !search.trim() || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
+                  <tr key={row.id ?? row.scheduleId}>
+                    <td>
                       {row.name ?? row.feeType ?? 'Fee'}
                       <span className="block text-xs text-fg-muted">
                         {row.currency ?? ''}
                         {row.id ?? row.scheduleId ? ` · ${row.id ?? row.scheduleId}` : ''}
                       </span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.rateBps != null ? `${percentTextFromBps(row.rateBps)}%` : '—'}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.minFee != null ? (
                         <Money amountMinor={row.minFee} currency={row.currency ?? 'USD'} />
                       ) : (
                         '—'
                       )}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.capFee ? (
                         <Money amountMinor={row.capFee} currency={row.currency ?? 'USD'} />
                       ) : (
                         'No cap'
                       )}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {[row.corridor, row.asset].filter(Boolean).join(' · ') || 'Everywhere'}
-                    </Table.Cell>
-                  </Table.Row>
+                    </td>
+                  </tr>
                 ))}
-              </Table.Body>
-            </Table.Content>
-          </Table>
+              </tbody>
+          </LedgerTable>
         ) : null}
       </SectionCard>
 
@@ -179,32 +198,34 @@ export default function Pricing() {
         isEmpty={(routing.data ?? []).length === 0}
         emptyText="No routing rules were returned. You can file a routing change below; it takes effect only after checker approval."
       >
-        <Table aria-label="Routing rules">
-          <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Route</Table.Column>
-              <Table.Column>Corridor</Table.Column>
-              <Table.Column>Rail / provider</Table.Column>
-              <Table.Column>Priority</Table.Column>
-              <Table.Column>When it applies</Table.Column>
-              <Table.Column>What happens</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {(routing.data ?? []).map((row, index) => (
-                <Table.Row key={row.ruleId ?? row.id ?? row.name ?? index}>
-                  <Table.Cell>{row.name ?? row.corridor ?? 'Route'}</Table.Cell>
-                  <Table.Cell>{row.corridor ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.rail ?? row.provider ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.priority ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.condition ?? 'Always'}</Table.Cell>
-                  <Table.Cell>{row.action ?? '—'}</Table.Cell>
-                </Table.Row>
+        <LedgerTable label="Routing rules">
+            <thead>
+              <th scope="col">Route</th>
+              <th scope="col">Corridor</th>
+              <th scope="col">Rail / provider</th>
+              <th scope="col">Priority</th>
+              <th scope="col">When it applies</th>
+              <th scope="col">What happens</th>
+            </thead>
+            <tbody>
+              {(routing.data ?? []).filter((row) => !search.trim() || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row, index) => (
+                <tr key={row.ruleId ?? row.id ?? row.name ?? index}>
+                  <td>{row.name ?? row.corridor ?? 'Route'}</td>
+                  <td>{row.corridor ?? '—'}</td>
+                  <td>{row.rail ?? row.provider ?? '—'}</td>
+                  <td>{row.priority ?? '—'}</td>
+                  <td>{row.condition ?? 'Always'}</td>
+                  <td>{row.action ?? '—'}</td>
+                </tr>
               ))}
-            </Table.Body>
-          </Table.Content>
-        </Table>
+            </tbody>
+        </LedgerTable>
       </SectionCard>
 
+      <PlannedNote title="Direct routing-rule editing">
+        Routing changes are filed below for a checker; there is no direct create/edit/delete
+        of a live routing rule in the console, and nothing here edits one in place.
+      </PlannedNote>
       <RuleChangeForm
         kinds={['fee', 'routing']}
         defaultKind="fee"

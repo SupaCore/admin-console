@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, Button, Card, Input } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import {
   DataStateView,
   Money,
@@ -9,7 +9,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection,
+  MetricCard,
+  MetricsRow,
+  Modal,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   cancelSettlement,
@@ -119,7 +124,7 @@ export default function SettlementDetail() {
     setCancelState({ status: 'loading' })
     cancelSettlement(id, cancelReason.trim(), { idempotencyKey: newIdempotencyKey() })
       .then(() => {
-        setCancelResult('Cancellation requested (pre-submission). The settlement will show as cancelled once the BFF confirms it.')
+        setCancelResult('Cancellation requested (pre-submission). The settlement will show as cancelled once SupaCore confirms it.')
         setCancelState(null)
         setCancelConfirm(false)
         load()
@@ -195,12 +200,15 @@ export default function SettlementDetail() {
         description={`${institutionName(detail.institutionId)} · ${detail.rail || 'no rail'} · ${detail.corridor || 'no corridor'}`}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Amount" value={<Money amountMinor={detail.amountMinor} currency={detail.currency} />} />
+        <MetricCard label="Status" value={<StatusBadge status={detail.status} />} />
+        <MetricCard label="Institution" value={institutionName(detail.institutionId)} />
+        <MetricCard label="Created" value={formatLagosTime(detail.createdAt) ?? '—'} hint={detail.rail || 'no rail'} />
+      </MetricsRow>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Summary</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-1 text-sm">
+        <LedgerSection title={<>Summary</>}>
+<div className="flex flex-col gap-1 text-sm">
             <p>
               Amount: <Money amountMinor={detail.amountMinor} currency={detail.currency} />
             </p>
@@ -264,14 +272,11 @@ export default function SettlementDetail() {
                 'not reported'
               )}
             </p>
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
 
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>What happened, step by step</Card.Title>
-          </Card.Header>
-          <Card.Content>
+        <LedgerSection title={<>What happened, step by step</>}>
+<div>
             <ol className="flex flex-col gap-2 text-sm">
               {COMPOSED_FLOW_STEPS.map((stepName, index) => {
                 const step = stepFor(detail.timeline, stepName)
@@ -297,15 +302,13 @@ export default function SettlementDetail() {
                 )
               })}
             </ol>
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
       </div>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Actions</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mt-4" title={<>Actions</>}>
+<div className="flex flex-col gap-3">
+          <RoleGate action="mutate">
           <div className="flex flex-wrap gap-2">
             <span title={cancelDisabledReason ?? 'Cancel this settlement (before submission only)'}>
               <Button
@@ -341,6 +344,7 @@ export default function SettlementDetail() {
               </Button>
             </span>
           </div>
+          </RoleGate>
           <p className="text-sm text-fg-muted">
             Retry and reverse need a second person: your request goes to the{' '}
             <Link className="text-accent-text underline" to="/approvals">
@@ -349,6 +353,12 @@ export default function SettlementDetail() {
             and runs only when a different admin approves it. Cancel only works before submission.
           </p>
           {filing ? (
+            <Modal
+              open
+              title={filing === 'retry' ? 'Request a retry' : 'Request a reversal'}
+              eyebrow="Dual-control filing"
+              onClose={() => setFiling(null)}
+            >
             <div className="flex flex-col gap-2">
               <Alert>
                 <Alert.Indicator />
@@ -382,11 +392,13 @@ export default function SettlementDetail() {
                 </Button>
               </div>
             </div>
+            </Modal>
           ) : null}
           {filingState ? <DataStateView state={filingState} /> : null}
           {filingResult ? <p className="text-sm text-fg">{filingResult}</p> : null}
           {cancelDisabledReason ? <p className="text-sm text-fg-muted">{cancelDisabledReason}</p> : null}
           {cancelConfirm ? (
+            <Modal open title="Confirm cancellation" eyebrow="Before submission only" onClose={() => setCancelConfirm(false)}>
             <div className="flex flex-col gap-2">
               <Alert>
                 <Alert.Indicator />
@@ -413,11 +425,12 @@ export default function SettlementDetail() {
                 <Button variant="secondary" size="sm" onPress={() => setCancelConfirm(false)}>Back</Button>
               </div>
             </div>
+            </Modal>
           ) : null}
           {cancelState ? <DataStateView state={cancelState} /> : null}
           {cancelResult ? <p className="text-sm text-fg">{cancelResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
     </>
   )
 }

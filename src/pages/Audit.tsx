@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button, Card, Input, Table } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -12,6 +12,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerDl,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -134,10 +140,18 @@ export default function Audit() {
         description="Who did what, and whether it was allowed. This record cannot be edited or deleted — denied attempts are recorded too."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      {loaded ? (
+        <MetricsRow>
+          <MetricCard label="Records matching" value={page.totalItems} />
+          <MetricCard label="Denied on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'denied').length} hint="Recorded, not hidden" />
+          <MetricCard label="Failed on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'failed').length} />
+          <MetricCard label="On this page" value={items.length} />
+        </MetricsRow>
+      ) : null}
 
       <FilterBar>
-        <FilterField label="Actor">
-          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Actor ID or email" />
+        <FilterField label="Actor (name or email)">
+          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Name or email" />
         </FilterField>
         <FilterField label="Action">
           <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
@@ -171,11 +185,8 @@ export default function Audit() {
         </FilterField>
       </FilterBar>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Export</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Export</>}>
+<div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Download exactly the records matching the filters above, as CSV or regulator JSON.
             The export itself is recorded in the trail.
@@ -210,8 +221,8 @@ export default function Audit() {
           </div>
           {exportState ? <DataStateView state={exportState} /> : null}
           {exportResult ? <p className="text-sm text-fg">{exportResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
       {state.status === 'error' ||
       state.status === 'forbidden' ||
@@ -227,62 +238,57 @@ export default function Audit() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Audit trail">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Who</Table.Column>
-              <Table.Column>What</Table.Column>
-              <Table.Column>Institution</Table.Column>
-              <Table.Column>Target</Table.Column>
-              <Table.Column>Result</Table.Column>
-              <Table.Column>When</Table.Column>
-              <Table.Column>Detail</Table.Column>
-            </Table.Header>
-            <Table.Body>
+          <div >
+          <LedgerTable label="Audit trail">
+            <thead>
+              <th scope="col">Who</th>
+              <th scope="col">What</th>
+              <th scope="col">Institution</th>
+              <th scope="col">Target</th>
+              <th scope="col">Result</th>
+              <th scope="col">When</th>
+              <th scope="col">Detail</th>
+            </thead>
+            <tbody>
               {items.map((row) => (
-                <Table.Row key={row.recordId}>
-                  <Table.Cell>
+                <tr key={row.recordId}>
+                  <td>
                     {plainActor(row.actorId)}
                     <span className="block text-xs text-fg-muted">
                       {row.actorRole ?? 'no role recorded'}
                       {row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
                     </span>
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {plainAction(row.action)}
                     {row.reason ? (
                       <span className="block text-xs text-fg-muted">{row.reason}</span>
                     ) : null}
-                  </Table.Cell>
-                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{institutionName(row.institutionId)}</td>
+                  <td>
                     {row.targetType ? row.targetType.replace(/[-_]+/g, ' ') : '—'}
                     {row.targetId ? (
                       <span className="font-mono" title={row.targetId}> {shortId(row.targetId)}</span>
                     ) : null}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.result ? <StatusBadge status={row.result} /> : '—'}
-                  </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                  <td>
                     <Button variant="secondary" size="sm" onPress={() => setSelected(row)}>
                       View
                     </Button>
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           </div>
           {selected ? (
-            <Card className="mt-4 border border-line bg-canvas-elevated">
-              <Card.Header>
-                <Card.Title>{plainAction(selected.action)} — detail</Card.Title>
-              </Card.Header>
-              <Card.Content className="flex flex-col gap-1 text-sm">
+            <Drawer open title={`${plainAction(selected.action)} — detail`} eyebrow="Audit record" onClose={() => setSelected(null)}>
+<div className="flex flex-col gap-1 text-sm">
                 <p>Who: {plainActor(selected.actorId)} ({selected.actorRole ?? 'no role recorded'})</p>
                 <p>Actor ID: <span className="font-mono">{selected.actorId ?? '—'}</span></p>
                 <p>Action code: <span className="font-mono">{selected.action}</span></p>
@@ -295,13 +301,16 @@ export default function Audit() {
                 <p>Record ID: <span className="font-mono">{selected.recordId}</span></p>
                 <p>Request ID: <span className="font-mono">{selected.requestId ?? '—'}</span></p>
                 <p>When: {formatLagosTime(selected.createdAt) ?? '—'}</p>
-                <div>
-                  <Button variant="secondary" size="sm" onPress={() => setSelected(null)}>
-                    Close detail
-                  </Button>
-                </div>
-              </Card.Content>
-            </Card>
+                <LedgerDl
+                  rows={[
+                    { term: 'Who', value: `${plainActor(selected.actorId)} (${selected.actorRole ?? 'no role recorded'})` },
+                    { term: 'Institution', value: institutionName(selected.institutionId) },
+                    { term: 'Result', value: selected.result ? <StatusBadge status={selected.result} /> : '—' },
+                    { term: 'When', value: formatLagosTime(selected.createdAt) ?? '—' },
+                  ]}
+                />
+              </div>
+            </Drawer>
           ) : null}
           <PaginationControls
             page={page}

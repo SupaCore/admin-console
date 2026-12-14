@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Button, Input, Table } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   FilterBar,
@@ -12,10 +13,15 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerDl,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchLedgerAccounts, fetchLedgerBalance, type LedgerAccount, type PageInfo } from '../api'
-import { shortId, useInstitutionNames } from './wave5-plain'
+import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 
 /**
  * Ledger — accounts & balances (`/ledger`) — Wave 5.
@@ -40,6 +46,9 @@ export default function Ledger() {
   const [loading, setLoading] = useState(true)
 
   const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
+  const [search, setSearch] = useState('')
+  const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null)
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
@@ -112,6 +121,14 @@ export default function Ledger() {
     setSearchParams(next)
   }
 
+  const visibleItems = items.filter((row) => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return true
+    return [institutionName(row.institutionId), row.currency, row.type, row.status ?? '']
+      .join(' ')
+      .toLowerCase()
+      .includes(needle)
+  })
   const hasData = loaded && items.length > 0
 
   return (
@@ -122,8 +139,29 @@ export default function Ledger() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
-        <FilterField label="Institution">
-          <Input aria-label="Institution ID filter" placeholder="Institution ID" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
+        <FilterField label="Search accounts">
+          <Input aria-label="Search accounts" placeholder="Institution, currency or type" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
+        <FilterField label="Institution (by name)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Institution filter"
+              selectedKey={institutionId || ''}
+              onSelectionChange={(key) => setParam('institutionId', key == null ? '' : String(key))}
+            >
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item key="" id="">All institutions</ListBox.Item>
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input aria-label="Institution ID filter" placeholder="Institution reference" value={institutionId} onChange={(e) => setParam('institutionId', e.target.value)} />
+          )}
         </FilterField>
         <FilterField label="Currency">
           <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="NGN" />
@@ -144,6 +182,14 @@ export default function Ledger() {
           </Button>
         </FilterField>
       </FilterBar>
+      {loaded ? (
+        <MetricsRow>
+          <MetricCard label="Accounts matching" value={accountId ? items.length : page.totalItems} />
+          <MetricCard label="On this page" value={visibleItems.length} hint={search ? 'After search' : undefined} />
+          <MetricCard label="Currencies on this page" value={new Set(items.map((r) => r.currency).filter(Boolean)).size} />
+          <MetricCard label="Zero balances" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
+        </MetricsRow>
+      ) : null}
       {loaded && !accountId ? (
         <p className="mb-3 text-sm text-fg-muted">
           {page.totalItems} account{page.totalItems === 1 ? '' : 's'} match these filters.
@@ -171,27 +217,27 @@ export default function Ledger() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Ledger accounts">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Account</Table.Column>
-              <Table.Column>Institution</Table.Column>
-              <Table.Column>Currency</Table.Column>
-              <Table.Column>Type</Table.Column>
-              <Table.Column>Available balance</Table.Column>
-              <Table.Column>Status</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {items.map((row) => (
-                <Table.Row key={row.accountId}>
-                  <Table.Cell>
+          <div >
+          <LedgerTable label="Ledger accounts">
+            <thead>
+              <th scope="col">Account</th>
+              <th scope="col">Institution</th>
+              <th scope="col">Currency</th>
+              <th scope="col">Type</th>
+              <th scope="col" className="num">Available balance</th>
+              <th scope="col">Detail</th>
+              <th scope="col">Status</th>
+            </thead>
+            <tbody>
+              {visibleItems.map((row) => (
+                <tr key={row.accountId}>
+                  <td>
                     <span className="font-mono" title={row.accountId}>{shortId(row.accountId)}</span>
-                  </Table.Cell>
-                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
-                  <Table.Cell>{row.currency}</Table.Cell>
-                  <Table.Cell>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{institutionName(row.institutionId)}</td>
+                  <td>{row.currency}</td>
+                  <td>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</td>
+                  <td>
                     {row.availableMinor === null || row.availableMinor === undefined ? (
                       <span className="text-fg-muted">unavailable</span>
                     ) : row.availableMinor === 0 ? (
@@ -202,15 +248,19 @@ export default function Ledger() {
                     ) : (
                       <Money amountMinor={row.availableMinor} currency={row.currency} />
                     )}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>
+                    <Button variant="secondary" size="sm" onPress={() => setSelectedAccount(row)}>
+                      Details
+                    </Button>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           </div>
           {accountId ? null : (
             <PaginationControls
@@ -230,6 +280,33 @@ export default function Ledger() {
           </p>
         </>
       ) : null}
+      <Drawer
+        open={selectedAccount !== null}
+        title={selectedAccount ? `${institutionName(selectedAccount.institutionId)} · ${selectedAccount.currency}` : 'Account'}
+        eyebrow="Ledger account"
+        onClose={() => setSelectedAccount(null)}
+      >
+        {selectedAccount ? (
+          <LedgerDl
+            rows={[
+              { term: 'Institution', value: institutionName(selectedAccount.institutionId) },
+              { term: 'Currency', value: selectedAccount.currency || '—' },
+              { term: 'Type', value: selectedAccount.type ? selectedAccount.type.replace(/[-_]+/g, ' ') : '—' },
+              {
+                term: 'Available balance',
+                value:
+                  selectedAccount.availableMinor === null || selectedAccount.availableMinor === undefined ? (
+                    'unavailable'
+                  ) : (
+                    <Money amountMinor={selectedAccount.availableMinor} currency={selectedAccount.currency} />
+                  ),
+              },
+              { term: 'Status', value: selectedAccount.status ? <StatusBadge status={selectedAccount.status} /> : '—' },
+              { term: 'Reference', value: <span className="font-mono text-xs">{selectedAccount.accountId}</span> },
+            ]}
+          />
+        ) : null}
+      </Drawer>
     </>
   )
 }

@@ -74,3 +74,54 @@
   .ledger-drawer { animation: ledger-slide-in 180ms ease-out; }
   .ledger-modal { animation: ledger-fade-in 150ms ease-out; }
 }
+
+@layer components {
+  /* Waves 3+ anatomy for the HeroUI controls that remain inside the
+     ledger sections: square corners, hairlines, dense 13.5px, purple
+     as flat ink. Token-driven, so light and dark share the anatomy.
+     Scoped to main so the ink rail and login keep their own styling. */
+  main .button {
+    border-radius: var(--radius-control);
+    font-size: 13px;
+    font-weight: 600;
+    box-shadow: none;
+  }
+  main .button--primary {
+    background: var(--accent);
+    color: var(--accent-fg);
+  }
+  main .button--primary:hover { background: var(--accent-deep); }
+  main .button--secondary {
+    background: var(--canvas-elevated);
+    color: var(--fg);
+    border: 1px solid var(--line-strong);
+  }
+  main .button--secondary:hover { background: var(--canvas-subtle); }
+  main .input,
+  main .select__trigger {
+    border-radius: var(--radius-control);
+    border: 1px solid var(--line-strong);
+    background: var(--canvas-elevated);
+    color: var(--fg);
+    font-size: 13.5px;
+    box-shadow: none;
+  }
+  main .input::placeholder { color: var(--fg-muted); }
+  main .alert {
+    border-radius: var(--radius-panel);
+    border: 1px solid var(--line-strong);
+    border-left: 2px solid var(--accent);
+    background: var(--canvas-subtle);
+    color: var(--fg);
+    box-shadow: none;
+  }
+  main .alert__title { font-weight: 700; color: var(--fg); }
+  main .alert__description { color: var(--fg-muted); }
+  /* Ledger tables: numeric cells right-aligned mono via .num, row
+     actions stay quiet until hover/focus, first column name-first. */
+  .ledger-table td:first-child { font-weight: 500; }
+  .ledger-table tbody tr:focus-within { background: var(--canvas-subtle); }
+  /* Section rhythm: consecutive ledger sections separate by rule,
+     not by card gaps. */
+  main section + section { margin-top: 1.75rem; }
+}

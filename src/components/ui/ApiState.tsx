@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
-import { Alert, Button, Card } from '@heroui/react'
+import { Button } from '@heroui/react'
+import { LedgerSection, PlannedNote } from './LedgerSection'
 import { LoadingPage } from './LoadingPage'
 import { PageHeader } from './PageHeader'
 import type { DataState } from './dataState'
@@ -15,12 +16,9 @@ import type { DataState } from './dataState'
 
 function StateCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="max-w-2xl border border-line bg-canvas-elevated">
-      <Card.Header>
-        <Card.Title>{title}</Card.Title>
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-4">{children}</Card.Content>
-    </Card>
+    <LedgerSection className="max-w-2xl" title={title}>
+      <div className="flex flex-col gap-4">{children}</div>
+    </LedgerSection>
   )
 }
 
@@ -70,7 +68,7 @@ export function ForbiddenState({ message }: { message?: string }) {
         request the backend rejected — not a partial list, not a blank screen.
       </p>
       <p className="text-sm text-fg-muted">
-        The denied attempt is written to the audit trail (B-24). If you believe
+        The denied attempt is written to the audit trail. If you believe
         your role should allow this, ask a Super Admin to check your role assignment.
       </p>
     </StateCard>
@@ -108,8 +106,8 @@ export function NotConfiguredState({ message }: { message: string }) {
     <StateCard title="Admin API not configured">
       <p className="text-sm text-fg-muted">{message}</p>
       <p className="text-sm text-fg-muted">
-        This console talks only to the api-gateway through <span className="font-mono">VITE_API_URL</span>.
-        There is no fallback URL and no demo data — a page with no configured API shows this state.
+        This console has no configured connection to SupaCore yet. There is no fallback
+        and no demo data — a page with no configured connection shows this state.
       </p>
     </StateCard>
   )
@@ -135,17 +133,15 @@ export function BackendNotReadyCard({
   return (
     <>
       <PageHeader title={title} description={description} />
-      <Alert className="max-w-2xl">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>Unavailable — backend not ready</Alert.Title>
-          <Alert.Description>
-            This page has no data source yet. The Admin BFF endpoint it needs (contract{' '}
-            {contractId}) does not exist in the backend, so nothing is shown rather than
-            a fabricated figure. Backend work: {backendItem}.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
+      <div className="max-w-2xl">
+        <PlannedNote title="Unavailable — not ready yet">
+          This page has no data source yet, so nothing is shown rather than a fabricated
+          figure. It will appear here when the service behind it is ready.
+          <span className="mt-1 block font-mono text-xs">
+            Reference {contractId} · {backendItem}
+          </span>
+        </PlannedNote>
+      </div>
     </>
   )
 }

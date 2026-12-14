@@ -162,6 +162,9 @@ export const ACTION_ROLES = {
   mutate: ADMIN_ONLY,
   /** Approve or reject a pending dual-control request. */
   decideApproval: ['admin', 'compliance'] as ConsoleRole[],
+  /** Day-to-day operations the BFF allows operators: acknowledge/resolve
+   * alerts, on-call acknowledgement and test escalations. */
+  operate: ['admin', 'operator'] as ConsoleRole[],
 } as const
 
 export type ConsoleAction = keyof typeof ACTION_ROLES

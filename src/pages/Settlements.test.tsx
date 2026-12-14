@@ -57,7 +57,7 @@ describe('Settlements list (A2)', () => {
   it('loads with pageSize 25 and renders rows with exact money and the backend FX/fee breakdown', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Settlements />, '/settlements')
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading table' })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('st_1')).toBeInTheDocument())
 
     const firstCall = lastFetchCall(fetchMock)

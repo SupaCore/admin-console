@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -14,7 +14,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerTable,
+  Modal,
+  PlannedNote,
 } from '../components/ui'
+import { useInstitutionOptions } from './wave5-plain'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
 import {
@@ -62,6 +67,7 @@ export default function Corridors() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
+  const institutionOptions = useInstitutionOptions()
 
   const filters = useMemo(
     () => ({
@@ -180,7 +186,11 @@ export default function Corridors() {
             {showCreate ? 'Close create form' : 'Create corridor'}
           </Button>
         </div>
-        {showCreate ? <CreateCorridorForm onFiled={load} /> : null}
+        {showCreate ? (
+          <Modal open title="Create corridor" eyebrow="Dual-control filing — starts planned" onClose={() => setShowCreate(false)}>
+            <CreateCorridorForm onFiled={load} />
+          </Modal>
+        ) : null}
       </RoleGate>
 
       <FilterBar
@@ -236,8 +246,26 @@ export default function Corridors() {
         <FilterField label="Rail">
           <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="e.g. circle" />
         </FilterField>
-        <FilterField label="Institution code">
-          <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="Institution code" />
+        <FilterField label="Institution (by name)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Institution filter"
+              selectedKey={filters.institutionId ?? ''}
+              onSelectionChange={(key) => setFilter('institutionId', key == null ? '' : String(key))}
+            >
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item key="" id="">All institutions</ListBox.Item>
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="Institution reference" />
+          )}
         </FilterField>
       </FilterBar>
 
@@ -256,46 +284,44 @@ export default function Corridors() {
             Showing {visible.length} of {items.length} on this page
             {search.trim() ? ` matching “${search.trim()}”` : ''}.
           </p>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-            <Table aria-label="Corridors">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Corridor</Table.Column>
-                  <Table.Column>Route</Table.Column>
-                  <Table.Column>Currencies</Table.Column>
-                  <Table.Column>Assets</Table.Column>
-                  <Table.Column>Rails</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Detail</Table.Column>
-                </Table.Header>
-                <Table.Body>
+          <div >
+            <LedgerTable label="Corridors">
+                <thead>
+                  <th scope="col">Corridor</th>
+                  <th scope="col">Route</th>
+                  <th scope="col">Currencies</th>
+                  <th scope="col">Assets</th>
+                  <th scope="col">Rails</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Detail</th>
+                </thead>
+                <tbody>
                   {visible.map((row) => (
-                    <Table.Row key={row.corridorId}>
-                      <Table.Cell>
+                    <tr key={row.corridorId}>
+                      <td>
                         <NameCell name={corridorName(row)} code={row.corridorId} />
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         {row.originJurisdiction ?? '—'} → {row.destinationJurisdiction ?? '—'}
-                      </Table.Cell>
-                      <Table.Cell>{listText(row.supportedCurrencies)}</Table.Cell>
-                      <Table.Cell>{listText(row.supportedAssets)}</Table.Cell>
-                      <Table.Cell>{listText([...(row.sourceRails ?? []), ...(row.destinationRails ?? [])].filter((v, i, a) => a.indexOf(v) === i))}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{listText(row.supportedCurrencies)}</td>
+                      <td>{listText(row.supportedAssets)}</td>
+                      <td>{listText([...(row.sourceRails ?? []), ...(row.destinationRails ?? [])].filter((v, i, a) => a.indexOf(v) === i))}</td>
+                      <td>
                         <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
                         {row.activationStatus === 'planned' ? (
                           <span className="block text-xs text-fg-muted">planned — not live</span>
                         ) : null}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.corridorId)}>
                           View detail
                         </Button>
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           </div>
           <PaginationControls
             page={page}
@@ -309,15 +335,17 @@ export default function Corridors() {
       ) : null}
 
       {selectedId ? (
-        <Card className="mt-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>{detail ? corridorName(detail) : selectedId}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-4">
+        <Drawer
+          open
+          title={detail ? corridorName(detail) : selectedId}
+          eyebrow="Corridor detail"
+          onClose={() => setSelectedId(null)}
+        >
+<div className="flex flex-col gap-4">
             {detailState ? <DataStateView state={detailState} onRetry={() => openDetail(selectedId)} /> : null}
             {detail ? (
               <>
-                <dl className="grid gap-3 text-sm md:grid-cols-3">
+                <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
                   <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainStatus(detail.activationStatus)}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Route</dt><dd>{detail.originJurisdiction ?? '—'} → {detail.destinationJurisdiction ?? '—'}</dd></div>
@@ -339,45 +367,37 @@ export default function Corridors() {
                 {rails.length > 0 ? (
                   <div>
                     <h3 className="mb-2 text-sm font-semibold">Rails serving this corridor</h3>
-                    <Table aria-label="Rails serving this corridor">
-                      <Table.Content>
-                        <Table.Header>
-                          <Table.Column isRowHeader>Rail</Table.Column>
-                          <Table.Column>Status</Table.Column>
-                          <Table.Column>Health</Table.Column>
-                          <Table.Column>Corridors served</Table.Column>
-                        </Table.Header>
-                        <Table.Body>
+                    <LedgerTable label="Rails serving this corridor">
+                        <thead>
+                          <th scope="col">Rail</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Health</th>
+                          <th scope="col">Corridors served</th>
+                        </thead>
+                        <tbody>
                           {rails.map((row) => (
-                            <Table.Row key={row.rail}>
-                              <Table.Cell>{row.rail}</Table.Cell>
-                              <Table.Cell>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge> : '—'}</Table.Cell>
-                              <Table.Cell>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</Table.Cell>
-                              <Table.Cell>{listText(row.corridorsServed)}</Table.Cell>
-                            </Table.Row>
+                            <tr key={row.rail}>
+                              <td>{row.rail}</td>
+                              <td>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge> : '—'}</td>
+                              <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
+                              <td>{listText(row.corridorsServed)}</td>
+                            </tr>
                           ))}
-                        </Table.Body>
-                      </Table.Content>
-                    </Table>
+                        </tbody>
+                    </LedgerTable>
                   </div>
                 ) : (
                   <p className="text-sm text-fg-muted">No rails are mapped to this corridor yet.</p>
                 )}
 
-                <Alert>
-                  <Alert.Indicator />
-                  <Alert.Content>
-                    <Alert.Title>Editing corridor fields is not available yet</Alert.Title>
-                    <Alert.Description>
-                      There is no admin endpoint to edit a corridor’s route, currencies or limits,
-                      so this page does not offer a form that would go nowhere. Create, activate,
-                      suspend, pause and resume below are real and dual-controlled.
-                    </Alert.Description>
-                  </Alert.Content>
-                </Alert>
+                <PlannedNote title="Editing corridor fields">
+                  Editing a corridor’s route, currencies or limits is not available yet,
+                  so this page does not offer a form that would go nowhere. Create, activate,
+                  suspend, pause and resume below are real and dual-controlled.
+                </PlannedNote>
 
                 <RoleGate action="mutate">
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="flex flex-col gap-4">
                     {detail.activationStatus !== 'active' ? (
                       <ReasonAction
                         title="Activate corridor"
@@ -425,8 +445,8 @@ export default function Corridors() {
                 </RoleGate>
               </>
             ) : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Drawer>
       ) : null}
     </>
   )

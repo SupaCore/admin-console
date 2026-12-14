@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import {Card, Table} from '@heroui/react'
-import { DataStateView, Money, PageHeader, stateForError, type DataState } from '../components/ui'
+import { DataStateView, MetricCard, MetricsRow, Money, PageHeader, SkeletonTable, stateForError, type DataState, LedgerSection, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchJournal, type JournalDetail as JournalDetailData } from '../api'
 import { formatLagosTime } from '../lib/money'
@@ -54,21 +53,29 @@ export default function JournalDetail() {
       <>
         <PageHeader title="Journal detail" description={`Journal ${id ?? ''}`} />
         <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
-        <DataStateView state={state} onRetry={load} />
+        {state.status === 'loading' ? <SkeletonTable cols={3} /> : <DataStateView state={state} onRetry={load} />}
       </>
     )
   }
 
+  const lines = journal.lines ?? []
+  const debitMinor = lines.filter((l) => l.side.toLowerCase() === 'debit').reduce((sum, l) => sum + l.amountMinor, 0)
+  const creditMinor = lines.filter((l) => l.side.toLowerCase() === 'credit').reduce((sum, l) => sum + l.amountMinor, 0)
+  const lineCurrency = lines[0]?.currency ?? 'NGN'
+
   return (
     <>
-      <PageHeader title={`Journal ${journal.journalId}`} description="Immutable ledger record — no edit UI, no edit endpoint." />
+      <PageHeader title={`Journal ${journal.journalId}`} description="Immutable ledger record — it cannot be edited. Corrections are filed separately." />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Lines" value={lines.length} />
+        <MetricCard label="Debits" value={<Money amountMinor={debitMinor} currency={lineCurrency} />} />
+        <MetricCard label="Credits" value={<Money amountMinor={creditMinor} currency={lineCurrency} />} />
+        <MetricCard label="Balanced" value={lines.length === 0 ? '—' : debitMinor === creditMinor ? 'Yes' : 'No'} hint={lines.length && debitMinor !== creditMinor ? 'Debits and credits differ' : undefined} />
+      </MetricsRow>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Record</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-1 text-sm">
+        <LedgerSection title={<>Record</>}>
+<div className="flex flex-col gap-1 text-sm">
             <p>
               Hash: {journal.hash ? <span className="font-mono break-all">{journal.hash}</span> : 'not reported'}
             </p>
@@ -110,43 +117,38 @@ export default function JournalDetail() {
               </Link>
               .
             </p>
-          </Card.Content>
-        </Card>
-        <Card className="border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Lines</Card.Title>
-          </Card.Header>
-          <Card.Content>
+          </div>
+        </LedgerSection>
+        <LedgerSection title={<>Lines</>}>
+<div>
             {(journal.lines ?? []).length === 0 ? (
               <p className="text-sm text-fg-muted">This journal has no lines reported.</p>
             ) : (
-              <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line">
-              <Table aria-label="Journal lines">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Account</Table.Column>
-                  <Table.Column>Side</Table.Column>
-                  <Table.Column>Amount</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <div>
+              <LedgerTable label="Journal lines">
+                <thead>
+                  <th scope="col">Account</th>
+                  <th scope="col">Side</th>
+                  <th scope="col" className="num">Amount</th>
+                </thead>
+                <tbody>
                   {(journal.lines ?? []).map((line, index) => (
-                    <Table.Row key={`${line.accountId}-${line.side}-${index}`}>
-                      <Table.Cell>
+                    <tr key={`${line.accountId}-${line.side}-${index}`}>
+                      <td>
                         <span className="font-mono">{line.accountId}</span>
-                      </Table.Cell>
-                      <Table.Cell>{line.side}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{line.side}</td>
+                      <td>
                         <Money amountMinor={line.amountMinor} currency={line.currency} />
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
               </div>
             )}
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
       </div>
     </>
   )

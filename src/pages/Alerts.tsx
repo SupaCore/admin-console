@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Input, ListBox, Select } from '@heroui/react'
 import {
   DataStateView,
   FilterBar,
@@ -11,7 +11,14 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
+  SkeletonTable,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   acknowledgeAlert,
@@ -60,6 +67,7 @@ export default function Alerts() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [severityFilter, setSeverityFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [search, setSearch] = useState('')
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -338,6 +346,12 @@ export default function Alerts() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
+      <MetricsRow>
+        <MetricCard label="Alerts matching" value={page.totalItems} />
+        <MetricCard label="Open on this page" value={items.filter((r) => (r.status ?? 'open').toLowerCase() === 'open').length} hint="Need acknowledgement" />
+        <MetricCard label="Critical on this page" value={items.filter((r) => (r.severity ?? '').toLowerCase() === 'critical').length} />
+        <MetricCard label="Incidents" value={incidentPage.totalItems} hint="Every incident needs an owner" />
+      </MetricsRow>
       <SectionTabs
         tabs={[
           { id: 'alerts', label: 'Alerts', count: page.totalItems > 0 ? page.totalItems : undefined },
@@ -351,6 +365,9 @@ export default function Alerts() {
       {activeTab === 'alerts' ? (
       <>
       <FilterBar>
+          <FilterField label="Search alerts by name">
+            <Input aria-label="Search alerts" placeholder="Title, detail or service" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </FilterField>
           <FilterField label="Severity">
             <Select
               aria-label="Severity filter"
@@ -396,7 +413,7 @@ export default function Alerts() {
       </FilterBar>
 
       {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+        <SkeletonTable cols={6} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
@@ -405,23 +422,22 @@ export default function Alerts() {
         <>
           {alertActionResult ? <p className="mb-3 text-sm text-fg">{alertActionResult}</p> : null}
           {alertActionState ? <DataStateView state={alertActionState} /> : null}
-          <Table aria-label="Alerts">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Alert</Table.Column>
-              <Table.Column>Severity</Table.Column>
-              <Table.Column>Status</Table.Column>
-              <Table.Column>From</Table.Column>
-              <Table.Column>Since</Table.Column>
-              <Table.Column>Action</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {items.map((row) => {
+          <LedgerTable label="Alerts">
+            <thead>
+              <th scope="col">Alert</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Status</th>
+              <th scope="col">From</th>
+              <th scope="col">Since</th>
+              <th scope="col">Action</th>
+            </thead>
+            <tbody>
+              {items.filter((row) => !search.trim() || [row.title, row.detail, row.source ? plainServiceName(row.source) : '', row.severity, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                 const link = alertLink(row)
                 const status = (row.status ?? 'open').toLowerCase()
                 return (
-                  <Table.Row key={row.id}>
-                    <Table.Cell>
+                  <tr key={row.id}>
+                    <td>
                       {row.title ?? 'Alert'}
                       {row.detail ? (
                         <span className="block text-xs text-fg-muted">{row.detail}</span>
@@ -437,21 +453,22 @@ export default function Alerts() {
                           </>
                         ) : null}
                       </span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.severity ? <StatusBadge status={row.severity} /> : '—'}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       <StatusBadge status={status} />
                       {row.acknowledgedAt ? (
                         <span className="block text-xs text-fg-muted">
                           Acknowledged {formatLagosTime(row.acknowledgedAt)}
                         </span>
                       ) : null}
-                    </Table.Cell>
-                    <Table.Cell>{row.source ? plainServiceName(row.source) : '—'}</Table.Cell>
-                    <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>{row.source ? plainServiceName(row.source) : '—'}</td>
+                    <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                    <td>
+                      <RoleGate action="operate">
                       <div className="flex gap-2">
                         {status === 'open' ? (
                           <Button
@@ -476,13 +493,13 @@ export default function Alerts() {
                           <span className="text-fg-muted">—</span>
                         )}
                       </div>
-                    </Table.Cell>
-                  </Table.Row>
+                      </RoleGate>
+                    </td>
+                  </tr>
                 )
               })}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}
@@ -498,11 +515,8 @@ export default function Alerts() {
 
       {activeTab === 'incidents' ? (
       <>
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Incidents</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Incidents</>}>
+<div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Severity follows the worst related alert. Every incident needs a named owner.
           </p>
@@ -534,40 +548,39 @@ export default function Alerts() {
             <DataStateView state={incidentState} onRetry={loadIncidents} />
           ) : (
             <>
-              <Table aria-label="Incidents">
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Incident</Table.Column>
-                  <Table.Column>Title</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Severity</Table.Column>
-                  <Table.Column>Owner</Table.Column>
-                  <Table.Column>Assigned by</Table.Column>
-                  <Table.Column>Created</Table.Column>
-                  <Table.Column>Assign</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <LedgerTable label="Incidents">
+                <thead>
+                  <th scope="col">Incident</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Severity</th>
+                  <th scope="col">Owner</th>
+                  <th scope="col">Assigned by</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Assign</th>
+                </thead>
+                <tbody>
                   {incidents.map((row) => (
-                    <Table.Row key={row.id}>
-                      <Table.Cell>
-                        <span className="font-mono">{row.id}</span>
-                      </Table.Cell>
-                      <Table.Cell>{row.title ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.severity ?? 'unavailable'}</Table.Cell>
-                      <Table.Cell>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">unassigned</span>}</Table.Cell>
-                      <Table.Cell>{row.assignedBy ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>
-                        <Button variant="secondary" size="sm" onPress={() => setAssignTarget(row)}>
-                          Assign
-                        </Button>
-                      </Table.Cell>
-                    </Table.Row>
+                    <tr key={row.id}>
+                      <td>
+                        {row.title ?? 'Incident'}
+                        <span className="block font-mono text-xs text-fg-muted">{row.id}</span>
+                      </td>
+                      <td>{row.status ?? '—'}</td>
+                      <td>{row.severity ?? 'unavailable'}</td>
+                      <td>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">unassigned</span>}</td>
+                      <td>{row.assignedBy ?? '—'}</td>
+                      <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                      <td>
+                        <RoleGate action="operate">
+                          <Button variant="secondary" size="sm" onPress={() => setAssignTarget(row)}>
+                            Assign
+                          </Button>
+                        </RoleGate>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
               <PaginationControls
                 page={incidentPage}
                 onPageChange={(next) => setIncidentPageNumber(next)}
@@ -579,7 +592,8 @@ export default function Alerts() {
             </>
           )}
           {assignTarget ? (
-            <div className="flex flex-col gap-2 border-t border-line pt-3">
+            <Modal open title="Assign incident" eyebrow={assignTarget.title ?? 'Incident'} onClose={() => setAssignTarget(null)}>
+            <div className="flex flex-col gap-2">
               <p className="text-sm">
                 Assign incident <span className="font-mono">{assignTarget.id}</span> — an alert with
                 no owner and no runbook is noise; assignment is part of the contract.
@@ -604,16 +618,15 @@ export default function Alerts() {
               </div>
               {assignState ? <DataStateView state={assignState} /> : null}
             </div>
+            </Modal>
           ) : null}
           {assignResult ? <p className="text-sm text-fg">{assignResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Create an incident from an alert</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <RoleGate action="operate">
+      <LedgerSection className="mb-4" title={<>Create an incident from an alert</>}>
+<div className="flex flex-col gap-3">
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Title
@@ -631,18 +644,17 @@ export default function Alerts() {
           </div>
           {createState ? <DataStateView state={createState} /> : null}
           {createResult ? <p className="text-sm text-fg">{createResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
+      </RoleGate>
       </>
       ) : null}
 
       {activeTab === 'notifications' ? (
       <>
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Send a message manually</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <RoleGate action="operate">
+      <LedgerSection className="mb-4" title={<>Send a message manually</>}>
+<div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Operational or institutional messages only — settlement, payment and compliance
             notifications are system-generated and cannot be sent by hand. The recipient is
@@ -822,14 +834,12 @@ export default function Alerts() {
           )}
           {sendState ? <DataStateView state={sendState} /> : null}
           {sendResult ? <p className="text-sm text-fg">{sendResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
+      </RoleGate>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Notification log</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Notification log</>}>
+<div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Who was actually sent what, by which channel — the real delivery record, never a
             presumed recipient.
@@ -840,35 +850,35 @@ export default function Alerts() {
             <DataStateView state={notificationState} onRetry={loadNotifications} />
           ) : (
             <>
-              <Table aria-label="Notification send log">
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Message</Table.Column>
-                  <Table.Column>Institution</Table.Column>
-                  <Table.Column>Channel</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Recipient</Table.Column>
-                  <Table.Column>Sent</Table.Column>
-                  <Table.Column>Action</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <LedgerTable label="Notification send log">
+                <thead>
+                  <th scope="col">Message</th>
+                  <th scope="col">Institution</th>
+                  <th scope="col">Channel</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Recipient</th>
+                  <th scope="col">Sent</th>
+                  <th scope="col">Action</th>
+                </thead>
+                <tbody>
                   {notifications.map((row) => (
-                    <Table.Row key={row.id}>
-                      <Table.Cell>
+                    <tr key={row.id}>
+                      <td>
                         {row.subject ?? row.category ?? 'Notification'}
                         <span className="block text-xs text-fg-muted">
                           {row.category ?? '—'} · Ref <span className="font-mono">{shortId(row.id)}</span>
                         </span>
-                      </Table.Cell>
-                      <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
-                      <Table.Cell>{row.channel ?? '—'}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{institutionName(row.institutionId)}</td>
+                      <td>{row.channel ?? '—'}</td>
+                      <td>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
-                      </Table.Cell>
-                      <Table.Cell>{row.recipient ?? row.to ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{row.recipient ?? row.to ?? '—'}</td>
+                      <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                      <td>
                         {(row.status ?? '').toLowerCase() === 'failed' ? (
+                          <RoleGate action="operate">
                           <Button
                             variant="secondary"
                             size="sm"
@@ -877,15 +887,15 @@ export default function Alerts() {
                           >
                             Retry
                           </Button>
+                          </RoleGate>
                         ) : (
                           <span className="text-fg-muted">—</span>
                         )}
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
               <PaginationControls
                 page={notificationPage}
                 onPageChange={(next) => setNotificationPageNumber(next)}
@@ -896,8 +906,8 @@ export default function Alerts() {
               />
             </>
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
       <Alert>
         <Alert.Indicator />
         <Alert.Content>

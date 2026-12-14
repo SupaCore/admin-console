@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
@@ -9,7 +9,17 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  FilterBar,
+  FilterField,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
+  PlannedNote,
+  SkeletonTable,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   fetchEventsMessaging,
@@ -48,6 +58,7 @@ export default function Events() {
   const [loaded, setLoaded] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [search, setSearch] = useState('')
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -176,6 +187,12 @@ export default function Events() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
+      <MetricsRow>
+        <MetricCard label="Failed events" value={page.totalItems} hint="Never reached reconciliation" />
+        <MetricCard label="On this page" value={items.length} />
+        <MetricCard label="Webhook failures" value={deliveryPage.totalItems} />
+        <MetricCard label="Messages waiting" value={messaging?.kafkaLag?.totals?.lagMessages ?? 'unavailable'} />
+      </MetricsRow>
       <SectionTabs
         tabs={[
           { id: 'outbox', label: 'Failed events' },
@@ -188,12 +205,14 @@ export default function Events() {
 
       {activeTab === 'outbox' ? (
       <>
+      <FilterBar>
+        <FilterField label="Search events by name">
+          <Input aria-label="Search events" placeholder="Event, error or status" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
+      </FilterBar>
       {replayTarget ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Request replay — {plainEventType(replayTarget.eventType)}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+        <Modal open title={`Request replay — ${plainEventType(replayTarget.eventType)}`} eyebrow="Dual-control filing" onClose={() => setReplayTarget(null)}>
+<div className="flex flex-col gap-3">
             <Alert>
               <Alert.Indicator />
               <Alert.Content>
@@ -218,40 +237,39 @@ export default function Events() {
               </Button>
             </div>
             {replayState ? <DataStateView state={replayState} /> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Modal>
       ) : null}
       {replayResult ? <p className="mb-4 text-sm text-fg">{replayResult}</p> : null}
 
       {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+        <SkeletonTable cols={6} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
-          <Table aria-label="Failed events">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Event</Table.Column>
-              <Table.Column>Linked settlement</Table.Column>
-              <Table.Column>Why it failed</Table.Column>
-              <Table.Column>Attempts</Table.Column>
-              <Table.Column>Failed since</Table.Column>
-              <Table.Column>Replay</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {items.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
+          <LedgerTable label="Failed events">
+            <thead>
+              <th scope="col">Event</th>
+              <th scope="col">Linked settlement</th>
+              <th scope="col">Why it failed</th>
+              <th scope="col">Attempts</th>
+              <th scope="col">Failed since</th>
+              <th scope="col">Replay</th>
+            </thead>
+            <tbody>
+              {items.filter((row) => !search.trim() || [plainEventType(row.eventType), row.lastError, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
+                <tr key={row.id}>
+                  <td>
                     {plainEventType(row.eventType)}
                     <span className="block text-xs text-fg-muted">
                       Ref <span className="font-mono">{shortId(row.id)}</span>
                       {row.status ? <> · <StatusBadge status={row.status} /></> : null}
                     </span>
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.settlementId ? (
                       <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
                         {shortId(row.settlementId)}
@@ -259,20 +277,21 @@ export default function Events() {
                     ) : (
                       '—'
                     )}
-                  </Table.Cell>
-                  <Table.Cell>{row.lastError || 'No error recorded'}</Table.Cell>
-                  <Table.Cell>{row.attempts ?? '—'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>
-                    <Button variant="secondary" size="sm" onPress={() => setReplayTarget(row)}>
-                      Request replay
-                    </Button>
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>{row.lastError || 'No error recorded'}</td>
+                  <td>{row.attempts ?? '—'}</td>
+                  <td>{formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? '—'}</td>
+                  <td>
+                    <RoleGate action="mutate">
+                      <Button variant="secondary" size="sm" onPress={() => setReplayTarget(row)}>
+                        Request replay
+                      </Button>
+                    </RoleGate>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}
@@ -294,11 +313,8 @@ export default function Events() {
       ) : null}
 
       {activeTab === 'messaging' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Messages waiting &amp; cross-border messaging</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Messages waiting &amp; cross-border messaging</>}>
+<div className="flex flex-col gap-3">
           {messagingState.status === 'loading' || messaging === null ? (
             <DataStateView state={messagingState} onRetry={loadMessaging} />
           ) : (
@@ -318,28 +334,26 @@ export default function Events() {
                       : ''}
                   </p>
                   {(messaging.kafkaLag.partitions ?? []).length > 0 ? (
-                    <Table aria-label="Messages waiting by consumer">
-                      <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Consumer</Table.Column>
-                        <Table.Column>Topic</Table.Column>
-                        <Table.Column>Messages waiting</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
+                    <LedgerTable label="Messages waiting by consumer">
+                      <thead>
+                        <th scope="col">Consumer</th>
+                        <th scope="col">Topic</th>
+                        <th scope="col">Messages waiting</th>
+                      </thead>
+                      <tbody>
                         {(messaging.kafkaLag.partitions ?? []).map((part, index) => (
-                          <Table.Row key={`${part.group ?? ''}-${part.topic ?? ''}-${part.partition ?? index}`}>
-                            <Table.Cell>{part.group ? plainServiceName(part.group) : '—'}</Table.Cell>
-                            <Table.Cell>{part.topic ?? '—'}</Table.Cell>
-                            <Table.Cell>
+                          <tr key={`${part.group ?? ''}-${part.topic ?? ''}-${part.partition ?? index}`}>
+                            <td>{part.group ? plainServiceName(part.group) : '—'}</td>
+                            <td>{part.topic ?? '—'}</td>
+                            <td>
                               {part.unknown || part.lagMessages === null || part.lagMessages === undefined
                                 ? 'unknown'
                                 : part.lagMessages.toLocaleString('en-GB')}
-                            </Table.Cell>
-                          </Table.Row>
+                            </td>
+                          </tr>
                         ))}
-                      </Table.Body>
-                      </Table.Content>
-                    </Table>
+                      </tbody>
+                    </LedgerTable>
                   ) : null}
                 </>
               ) : (
@@ -358,39 +372,35 @@ export default function Events() {
               </p>
             </>
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
       ) : null}
 
       {activeTab === 'webhooks' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Webhook delivery failures</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Failed deliveries only. Webhook subscriptions are managed in the Developer Portal,
-            not here.
-          </p>
+      <LedgerSection className="mb-4" title={<>Webhook delivery failures</>}>
+<div className="flex flex-col gap-3">
+          <PlannedNote title="Webhook subscriptions">
+            Failed deliveries only here. Webhook subscriptions are managed in the Developer
+            Portal, which is planned — not built — so no subscription form is offered here.
+          </PlannedNote>
           {deliveryState.status === 'loading' || !deliveryLoaded ? (
             <DataStateView state={deliveryState} onRetry={loadDeliveries} />
           ) : deliveries.length === 0 ? (
             <DataStateView state={deliveryState} onRetry={loadDeliveries} />
           ) : (
             <>
-              <Table aria-label="Webhook delivery failures">
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Event</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Attempts</Table.Column>
-                  <Table.Column>Next retry</Table.Column>
-                  <Table.Column>Error</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <LedgerTable label="Webhook delivery failures">
+                <thead>
+                  <th scope="col">Event</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Attempts</th>
+                  <th scope="col">Next retry</th>
+                  <th scope="col">Error</th>
+                </thead>
+                <tbody>
                   {deliveries.map((row) => (
-                    <Table.Row key={row.id}>
-                      <Table.Cell>
+                    <tr key={row.id}>
+                      <td>
                         {plainEventType(row.eventType)}
                         <span className="block text-xs text-fg-muted">
                           Ref <span className="font-mono">{shortId(row.id)}</span>
@@ -398,21 +408,20 @@ export default function Events() {
                             <> · Subscription <span className="font-mono">{shortId(row.subscriptionId)}</span></>
                           ) : null}
                         </span>
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
                         {row.responseCode ? (
                           <span className="block text-xs text-fg-muted">HTTP {row.responseCode}</span>
                         ) : null}
-                      </Table.Cell>
-                      <Table.Cell>{row.attemptCount ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.nextRetryAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.errorMessage || 'No error recorded'}</Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{row.attemptCount ?? '—'}</td>
+                      <td>{formatLagosTime(row.nextRetryAt) ?? '—'}</td>
+                      <td>{row.errorMessage || 'No error recorded'}</td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
               <PaginationControls
                 page={deliveryPage}
                 onPageChange={(next) => setDeliveryPageNumber(next)}
@@ -423,8 +432,8 @@ export default function Events() {
               />
             </>
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
       ) : null}
     </>
   )

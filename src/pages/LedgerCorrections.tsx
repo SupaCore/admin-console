@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import {Alert, Button, Card, Input, Table} from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -12,7 +12,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   createCorrection,
@@ -91,6 +96,8 @@ export default function LedgerCorrections() {
   const [confirming, setConfirming] = useState(false)
   const [formState, setFormState] = useState<DataState | null>(null)
   const [formResult, setFormResult] = useState<string | null>(null)
+  const [showForm, setShowForm] = useState(false)
+  const [search, setSearch] = useState('')
 
   const submitRequest = () => {
     if (!journalId.trim() || !reason.trim()) {
@@ -100,7 +107,8 @@ export default function LedgerCorrections() {
     setFormState({ status: 'loading' })
     createCorrection({ journalId: journalId.trim(), reason: reason.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
-        setFormResult(`Correction request created (ID: ${created.id}). Status: pending approval — approval is Phase A4.`)
+        setFormResult(`Correction request created (ID: ${created.id}). Status: pending approval by a different person.`)
+        setShowForm(false)
         setFormState(null)
         setConfirming(false)
         setJournalId('')
@@ -112,6 +120,14 @@ export default function LedgerCorrections() {
       })
   }
 
+  const visibleItems = items.filter((row) => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return true
+    return [row.reason, row.maker ?? '', row.makerId ?? '', row.status ?? '']
+      .join(' ')
+      .toLowerCase()
+      .includes(needle)
+  })
   const hasData = loaded && items.length > 0
 
   return (
@@ -119,22 +135,26 @@ export default function LedgerCorrections() {
       <PageHeader
         title="Ledger — corrections & reversals"
         description="Controlled reversal/correction requests with the original journal, reason, maker, approver and compensating journal. No direct edit of a journal, ever."
+        actions={
+          <RoleGate action="mutate">
+            <Button variant="primary" size="sm" onPress={() => setShowForm(true)}>
+              Request a correction
+            </Button>
+          </RoleGate>
+        }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Request a correction or reversal (maker only)</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      {showForm ? (
+      <Modal open title="Request a correction or reversal (maker only)" eyebrow="Dual-control filing" onClose={() => setShowForm(false)}>
+<div className="flex flex-col gap-3">
           <Alert>
             <Alert.Indicator />
             <Alert.Content>
-              <Alert.Title>Maker only — approval is Phase A4</Alert.Title>
+              <Alert.Title>Maker only — a different person approves</Alert.Title>
               <Alert.Description>
-                This creates a correction request and a pending approval (E19). It never edits the
-                journal. Approval — by a different person than the maker — is Phase A4 dual control
-                (E22). A fresh Idempotency-Key is generated for each submission.
+                This creates a correction request and a pending approval. It never edits the
+                journal. Approval is by a different person than the maker.
               </Alert.Description>
             </Alert.Content>
           </Alert>
@@ -165,9 +185,18 @@ export default function LedgerCorrections() {
             </div>
           )}
           {formState ? <DataStateView state={formState} /> : null}
-          {formResult ? <p className="text-sm text-fg">{formResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </Modal>
+      ) : null}
+      {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
+      {loaded ? (
+        <MetricsRow>
+          <MetricCard label="Requests matching" value={page.totalItems} />
+          <MetricCard label="Pending on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'pending').length} />
+          <MetricCard label="Approved on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'approved').length} />
+          <MetricCard label="On this page" value={items.length} />
+        </MetricsRow>
+      ) : null}
 
       <FilterBar>
         <FilterField label="Status">
@@ -191,7 +220,10 @@ export default function LedgerCorrections() {
             </Select.Popover>
           </Select>
         </FilterField>
-        <FilterField label="Journal ID">
+        <FilterField label="Search reason or maker">
+          <Input aria-label="Search corrections" placeholder="Reason or maker name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
+        <FilterField label="Journal reference">
           <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => setJournalFilter(e.target.value)} />
         </FilterField>
       </FilterBar>
@@ -210,40 +242,39 @@ export default function LedgerCorrections() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Correction and reversal requests">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Request</Table.Column>
-              <Table.Column>Original journal</Table.Column>
-              <Table.Column>Reason</Table.Column>
-              <Table.Column>Maker</Table.Column>
-              <Table.Column>Approver</Table.Column>
-              <Table.Column>Compensating journal</Table.Column>
-              <Table.Column>Status</Table.Column>
-              <Table.Column>Created</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {items.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
+          <div >
+          <LedgerTable label="Correction and reversal requests">
+            <thead>
+              <th scope="col">Request</th>
+              <th scope="col">Original journal</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Maker</th>
+              <th scope="col">Approver</th>
+              <th scope="col">Compensating journal</th>
+              <th scope="col">Status</th>
+              <th scope="col">Created</th>
+            </thead>
+            <tbody>
+              {visibleItems.map((row) => (
+                <tr key={row.id}>
+                  <td>
                     <span className="font-mono">{row.id}</span>
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
                       {row.journalId}
                     </Link>
-                  </Table.Cell>
-                  <Table.Cell>{row.reason}</Table.Cell>
-                  <Table.Cell>{row.maker ?? row.makerId ?? '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{row.reason}</td>
+                  <td>{row.maker ?? row.makerId ?? '—'}</td>
+                  <td>
                     {row.approver ?? row.approverId ? (
                       row.approver ?? row.approverId
                     ) : (
                       <span className="text-fg-muted">pending approval</span>
                     )}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.compensatingJournalId ? (
                       <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
                         {row.compensatingJournalId}
@@ -251,16 +282,15 @@ export default function LedgerCorrections() {
                     ) : (
                       '—'
                     )}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
-                  </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           </div>
           <PaginationControls
             page={page}
@@ -271,8 +301,8 @@ export default function LedgerCorrections() {
             }}
           />
           <p className="mt-4 text-sm text-fg-muted">
-            Approval is Phase A4 dual control (E22) — there is no approve button in this phase. A
-            request stays “pending approval” until a different authenticated user approves it there.
+            A request stays waiting for a second admin until a different person approves it
+            in the approvals queue.
           </p>
         </>
       ) : null}

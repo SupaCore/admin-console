@@ -16,6 +16,7 @@ export function MoneyInput({
   currency,
   decimals,
   disabled,
+  ariaLabel,
 }: {
   label: string
   value: string
@@ -25,6 +26,8 @@ export function MoneyInput({
   /** Explicit asset denomination; defaults to the currency exponent. */
   decimals?: number
   disabled?: boolean
+  /** Override the accessible name (default "<label> in <currency>"). */
+  ariaLabel?: string
 }) {
   const resolvedDecimals = decimals ?? decimalsFor(currency)
   const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals)
@@ -43,7 +46,7 @@ export function MoneyInput({
         {label} ({currency.toUpperCase()})
       </span>
       <input
-        aria-label={`${label} in ${currency.toUpperCase()}`}
+        aria-label={ariaLabel ?? `${label} in ${currency.toUpperCase()}`}
         className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 font-mono text-fg disabled:opacity-50"
         disabled={disabled}
         inputMode="decimal"

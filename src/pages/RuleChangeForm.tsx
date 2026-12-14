@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
-import { DataStateView, type DataState } from '../components/ui'
+import { Button, Input, ListBox, Select } from '@heroui/react'
+import { DataStateView, DiffView, type DataState, LedgerSection } from '../components/ui'
+import { MoneyInput } from '../components/forms/MoneyInput'
+import { RoleGate } from '../auth/session-context'
 import {
   createChangeRequest,
   newIdempotencyKey,
@@ -433,16 +435,14 @@ export default function RuleChangeForm(props: Props) {
   }, [kind, targetOptions.length])
 
   return (
-    <Card className="mb-4 border border-line bg-canvas-elevated">
-      <Card.Header>
-        <Card.Title>File a rule change</Card.Title>
-        <p className="text-sm text-fg-muted">
+    <RoleGate action="mutate">
+    <LedgerSection className="mb-4" title={<>File a rule change</>}>
+<p className="text-sm text-fg-muted">
           Fill the plain fields, review exactly what will change, then send it to a
           checker. You cannot approve your own change, and nothing changes live
           until a different person approves it.
         </p>
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-3">
+<div className="flex flex-col gap-3">
         <div className="grid gap-3 md:grid-cols-2">
           {props.kinds.length > 1 ? (
             <Choice
@@ -554,15 +554,9 @@ export default function RuleChangeForm(props: Props) {
               <Field label="Fee rate (%)" hint="For example 0.25 means 0.25% of the amount.">
                 <Input aria-label="Fee rate percent" value={ratePercent} onChange={(e) => setRatePercent(e.target.value)} placeholder="0.25" />
               </Field>
-              <Field label={`Lowest fee (${currency || 'currency'})`} hint="Normal amount, for example 10.50. Leave blank for none.">
-                <Input aria-label="Lowest fee" value={minFee} onChange={(e) => setMinFee(e.target.value)} placeholder="10.50" />
-              </Field>
-              <Field label={`Highest fee (${currency || 'currency'})`} hint="The fee never goes above this. Leave blank for no cap.">
-                <Input aria-label="Highest fee" value={capFee} onChange={(e) => setCapFee(e.target.value)} placeholder="250.00" />
-              </Field>
-              <Field label={`Tier starts above (${currency || 'currency'})`} hint="Optional. Above this amount the tier rate applies.">
-                <Input aria-label="Tier starts above" value={tierThreshold} onChange={(e) => setTierThreshold(e.target.value)} placeholder="10000.00" />
-              </Field>
+              <MoneyInput label="Lowest fee" ariaLabel="Lowest fee" value={minFee} currency={currency || 'USD'} onChange={setMinFee} />
+              <MoneyInput label="Highest fee" ariaLabel="Highest fee" value={capFee} currency={currency || 'USD'} onChange={setCapFee} />
+              <MoneyInput label="Tier starts above" ariaLabel="Tier starts above" value={tierThreshold} currency={currency || 'USD'} onChange={setTierThreshold} />
               <Field label="Tier fee rate (%)">
                 <Input aria-label="Tier fee rate percent" value={tierRatePercent} onChange={(e) => setTierRatePercent(e.target.value)} placeholder="0.10" />
               </Field>
@@ -576,12 +570,7 @@ export default function RuleChangeForm(props: Props) {
           ) : null}
 
           {kind === 'limit' ? (
-            <Field
-              label={`Highest exposure (${currency || 'currency'})`}
-              hint="Normal amount, for example 500000.00. This is the most this institution may have at risk at once."
-            >
-              <Input aria-label="Highest exposure" value={maxExposure} onChange={(e) => setMaxExposure(e.target.value)} placeholder="500000.00" />
-            </Field>
+            <MoneyInput label="Highest exposure" ariaLabel="Highest exposure" value={maxExposure} currency={currency || 'USD'} onChange={setMaxExposure} />
           ) : null}
 
           {kind === 'policy' ? (
@@ -607,12 +596,8 @@ export default function RuleChangeForm(props: Props) {
                   { id: 'platform', label: 'Whole platform' },
                 ]}
               />
-              <Field label={`Highest amount (${currency || 'currency'})`} hint="Normal amount. Leave blank for no highest amount in this filing.">
-                <Input aria-label="Highest amount" value={maxAmount} onChange={(e) => setMaxAmount(e.target.value)} placeholder="750000.00" />
-              </Field>
-              <Field label={`Lowest amount (${currency || 'currency'})`}>
-                <Input aria-label="Lowest amount" value={minAmount} onChange={(e) => setMinAmount(e.target.value)} placeholder="10.00" />
-              </Field>
+              <MoneyInput label="Highest amount" ariaLabel="Highest amount" value={maxAmount} currency={currency || 'USD'} onChange={setMaxAmount} />
+              <MoneyInput label="Lowest amount" ariaLabel="Lowest amount" value={minAmount} currency={currency || 'USD'} onChange={setMinAmount} />
               <Field label="Corridor (optional)">
                 <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
               </Field>
@@ -644,9 +629,7 @@ export default function RuleChangeForm(props: Props) {
                 ]}
               />
               {conditionKind !== 'always' ? (
-                <Field label={`Condition amount (${currency || 'currency'})`}>
-                  <Input aria-label="Condition amount" value={conditionAmount} onChange={(e) => setConditionAmount(e.target.value)} placeholder="10000.00" />
-                </Field>
+                <MoneyInput label="Condition amount" ariaLabel="Condition amount" value={conditionAmount} currency={currency || 'USD'} onChange={setConditionAmount} />
               ) : null}
               <Choice
                 label="What happens?"
@@ -678,24 +661,7 @@ export default function RuleChangeForm(props: Props) {
                 This is a new filing, so there is no live value to compare against.
               </p>
             ) : (
-              <Table aria-label="What will change">
-                <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Field</Table.Column>
-                    <Table.Column>Now</Table.Column>
-                    <Table.Column>Proposed</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
-                    {diff.map((row) => (
-                      <Table.Row key={row.key}>
-                        <Table.Cell>{row.label}</Table.Cell>
-                        <Table.Cell>{row.before}</Table.Cell>
-                        <Table.Cell>{row.after}</Table.Cell>
-                      </Table.Row>
-                    ))}
-                  </Table.Body>
-                </Table.Content>
-              </Table>
+              <DiffView rows={diff} />
             )}
             <p className="text-sm text-fg-muted">
               Reason: {reason}
@@ -719,7 +685,8 @@ export default function RuleChangeForm(props: Props) {
         )}
         {formState ? <DataStateView state={formState} /> : null}
         {result ? <p className="text-sm text-fg">{result}</p> : null}
-      </Card.Content>
-    </Card>
+      </div>
+    </LedgerSection>
+    </RoleGate>
   )
 }

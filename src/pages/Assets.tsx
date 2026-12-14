@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Button, Card, Table } from '@heroui/react'
+import { Button } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
@@ -7,7 +7,16 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  FilterBar,
+  LedgerDl,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  PlannedNote,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import { MoneyInput, NamePicker, PendingToast, SelectField, TextField, usePendingToast } from '../components/forms'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -81,6 +90,7 @@ export default function Assets() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
   const [busy, setBusy] = useState(false)
+  const [selectedAsset, setSelectedAsset] = useState<AssetRecord | null>(null)
 
   // Create form
   const [name, setName] = useState('')
@@ -310,9 +320,17 @@ export default function Assets() {
       {loaded && assets.length === 0 ? <DataStateView state={state} onRetry={load} /> : null}
       {!loaded && !loading ? <DataStateView state={state} onRetry={load} /> : null}
 
+      {loaded ? (
+        <MetricsRow>
+          <MetricCard label="Assets" value={assets.length} hint="Registered by name" />
+          <MetricCard label="Registered" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'REGISTERED').length} />
+          <MetricCard label="Suspended" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'SUSPENDED').length} />
+          <MetricCard label="Waiting for a checker" value={assetApprovals.length} hint="Second approver decides" />
+        </MetricsRow>
+      ) : null}
       {loaded && assets.length > 0 ? (
         <>
-          <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <FilterBar>
             <TextField
               label="Search assets"
               value={search}
@@ -330,52 +348,54 @@ export default function Assets() {
                 { value: 'DEREGISTERED', label: 'Deregistered' },
               ]}
             />
-          </div>
+          </FilterBar>
           <p className="mb-2 text-sm text-fg-muted">
             {filtered.length} of {assets.length} assets
           </p>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-            <Table aria-label="Assets">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Asset</Table.Column>
-                  <Table.Column>Code</Table.Column>
-                  <Table.Column>Issuer</Table.Column>
-                  <Table.Column>Denomination</Table.Column>
-                  <Table.Column>Supply cap</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                </Table.Header>
-                <Table.Body>
+          <div >
+            <LedgerTable label="Assets">
+                <thead>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Code</th>
+                  <th scope="col">Issuer</th>
+                  <th scope="col">Denomination</th>
+                  <th scope="col">Supply cap</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Detail</th>
+                </thead>
+                <tbody>
                   {filtered.map((asset) => (
-                    <Table.Row key={asset.id}>
-                      <Table.Cell>{asset.name}</Table.Cell>
-                      <Table.Cell>{asset.symbol}</Table.Cell>
-                      <Table.Cell>{institutionName(asset.issuerId)}</Table.Cell>
-                      <Table.Cell>{assetDecimals(asset)} decimals</Table.Cell>
-                      <Table.Cell>
+                    <tr key={asset.id}>
+                      <td>{asset.name}</td>
+                      <td>{asset.symbol}</td>
+                      <td>{institutionName(asset.issuerId)}</td>
+                      <td>{assetDecimals(asset)} decimals</td>
+                      <td>
                         {formatMinorWithDecimals(
                           asset.maxSupply,
                           asset.symbol,
                           assetDecimals(asset),
                         ) ?? 'unavailable'}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         {asset.status ? <StatusBadge status={asset.status} /> : '—'}
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>
+                        <Button variant="secondary" size="sm" onPress={() => setSelectedAsset(asset)}>
+                          Details
+                        </Button>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           </div>
         </>
       ) : null}
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Create asset</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
+      <RoleGate action="mutate">
+      <LedgerSection className="mt-4" title={<>Create asset</>}>
+<div className="flex flex-col gap-4">
           <div className="grid gap-3 md:grid-cols-2">
             <TextField label="Asset name" value={name} onChange={setName} placeholder="e.g. Test Dollar" />
             <TextField
@@ -414,14 +434,13 @@ export default function Assets() {
               Create asset
             </Button>
           </div>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Mint / redeem filing</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
+      </RoleGate>
+      <RoleGate action="mutate">
+      <LedgerSection className="mt-4" title={<>Mint / redeem filing</>}>
+<div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">
             Amounts are entered in normal units and converted using the asset denomination.
             Staff cannot mint or redeem directly — the issuer executes in the Issuer Portal,
@@ -453,14 +472,12 @@ export default function Assets() {
               File {filingKind}
             </Button>
           </div>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Pending asset approvals</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      </RoleGate>
+      <LedgerSection className="mt-4" title={<>Pending asset approvals</>}>
+<div className="flex flex-col gap-3">
           {assetApprovals.length === 0 ? (
             <p className="text-sm text-fg-muted">Nothing is waiting for a second approver.</p>
           ) : (
@@ -473,6 +490,7 @@ export default function Assets() {
                   </span>
                   {approval.status ? <StatusBadge status={approval.status} /> : null}
                   <span className="text-fg-muted">Filed by {approval.maker ?? 'unknown'}</span>
+                  <RoleGate action="decideApproval">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -503,18 +521,17 @@ export default function Assets() {
                   >
                     Reject
                   </Button>
+                  </RoleGate>
                 </div>
               )
             })
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Suspend / resume asset</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
+      <RoleGate action="mutate">
+      <LedgerSection className="mt-4" title={<>Suspend / resume asset</>}>
+<div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">
             Filing only: a second approver must decide before the asset status changes.
           </p>
@@ -540,8 +557,44 @@ export default function Assets() {
               File resume
             </Button>
           </div>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
+      </RoleGate>
+      <PlannedNote title="Deregistering an asset">
+        There is no deregistration filing in the console yet. Suspend/resume above is the
+        live route; nothing here deregisters an asset.
+      </PlannedNote>
+      <Drawer
+        open={selectedAsset !== null}
+        title={selectedAsset ? `${selectedAsset.name} (${selectedAsset.symbol})` : 'Asset'}
+        eyebrow="Asset detail"
+        onClose={() => setSelectedAsset(null)}
+      >
+        {selectedAsset ? (
+          <LedgerDl
+            rows={[
+              { term: 'Name', value: selectedAsset.name },
+              { term: 'Code', value: <span className="font-mono">{selectedAsset.symbol}</span> },
+              { term: 'Issuer', value: institutionName(selectedAsset.issuerId) },
+              { term: 'Denomination', value: `${assetDecimals(selectedAsset)} decimals` },
+              {
+                term: 'Supply cap',
+                value:
+                  formatMinorWithDecimals(
+                    selectedAsset.maxSupply,
+                    selectedAsset.symbol,
+                    assetDecimals(selectedAsset),
+                  ) ?? 'unavailable',
+              },
+              {
+                term: 'Status',
+                value: selectedAsset.status ? <StatusBadge status={selectedAsset.status} /> : '—',
+              },
+              { term: 'Reference', value: <span className="font-mono text-xs">{selectedAsset.id}</span> },
+            ]}
+          />
+        ) : null}
+      </Drawer>
     </>
   )
 }

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
+import RefreshBar from '../components/RefreshBar'
+import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import {
   DataStateView,
   Money,
@@ -9,6 +12,14 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerDl,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  PlannedNote,
+  SkeletonTable,
 } from '../components/ui'
 import {
   fetchApprovals,
@@ -138,7 +149,7 @@ function balanceCheck(
     }
   }
   return {
-    text: `Within the available balance ${available} on account ${match.accountId ?? '—'} (balance as returned by E45; rechecked by the backend at execution).`,
+    text: `Within the available balance ${available} on account ${match.accountId ?? '—'} (balance as returned; rechecked before anything moves).`,
     exceeds: false,
   }
 }
@@ -155,14 +166,25 @@ export default function Treasury() {
 
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [data, setData] = useState<TreasuryData | null>(null)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [loading, setLoading] = useState(true)
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
 
   const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
     setState({ status: 'loading' })
     fetchTreasury(scopeInstitutionId || undefined)
       .then((result) => {
         setData(result)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        setLoading(false)
       })
       .catch((error: unknown) => {
+        setLoading(false)
         setState(stateForError(error))
       })
   }, [scopeInstitutionId])
@@ -435,8 +457,8 @@ export default function Treasury() {
         person must still approve.
       </p>
       <p className="text-sm">
-        Idempotency: a fresh Idempotency-Key is generated when you file and is never reused for
-        another filing, so two distinct movements never share a key.
+        Each filing is sent once and never duplicated, so two distinct movements are
+        always recorded separately.
       </p>
     </>
   )
@@ -473,6 +495,16 @@ export default function Treasury() {
         title="Treasury & liquidity"
         description="Balances, funding movements, limits and holds. Adding or moving money needs a second person to approve — filing alone moves nothing."
       />
+      <RefreshBar
+        lastUpdated={lastUpdated}
+        fetchMs={fetchMs}
+        loading={loading}
+        onRefresh={() => {
+          load()
+          loadApprovals()
+          loadHolds()
+        }}
+      />
       <Alert className="mb-4 max-w-3xl">
         <Alert.Indicator />
         <Alert.Content>
@@ -497,31 +529,66 @@ export default function Treasury() {
         </Alert.Content>
       </Alert>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="grid gap-3 md:grid-cols-2">
-          <Field
-            label="Institution scope (institutionId)"
-            value={scopeInstitutionId}
-            onChange={(value) => {
-              const next = new URLSearchParams(searchParams)
-              if (value) next.set('institutionId', value)
-              else next.delete('institutionId')
-              setSearchParams(next, { replace: true })
-            }}
-            placeholder="institution id — scopes balances, movements and filings"
-          />
+      <LedgerSection className="mb-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          {institutionOptions.length > 0 ? (
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Institution scope (by name)
+              <Select
+                aria-label="Institution scope"
+                selectedKey={scopeInstitutionId || ''}
+                onSelectionChange={(key) => {
+                  const value = key == null ? '' : String(key)
+                  const next = new URLSearchParams(searchParams)
+                  if (value) next.set('institutionId', value)
+                  else next.delete('institutionId')
+                  setSearchParams(next, { replace: true })
+                }}
+              >
+                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item key="" id="">Session institution</ListBox.Item>
+                    {institutionOptions.map((option) => (
+                      <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </label>
+          ) : (
+            <Field
+              label="Institution scope (institutionId)"
+              value={scopeInstitutionId}
+              onChange={(value) => {
+                const next = new URLSearchParams(searchParams)
+                if (value) next.set('institutionId', value)
+                else next.delete('institutionId')
+                setSearchParams(next, { replace: true })
+              }}
+              placeholder="institution reference — scopes balances, movements and filings"
+            />
+          )}
           <p className="self-end text-sm text-fg-muted">
             {scopeInstitutionId
-              ? `Showing institution ${scopeInstitutionId} only.`
+              ? `Showing ${institutionName(scopeInstitutionId)} only.`
               : 'No institution scope set: the backend uses the institution on your session, or answers 400 naming the requirement — it never guesses one.'}
             {hiddenRows > 0
               ? ` ${hiddenRows} returned row(s) for another institution were hidden by the scope.`
               : ''}
           </p>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
-      {state.status === 'loading' ? <DataStateView state={state} /> : null}
+      {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
+      {hasData ? (
+        <MetricsRow>
+          <MetricCard label="Balance accounts" value={positions.length} />
+          <MetricCard label="Currencies" value={new Set(positions.map((p) => p.currency).filter(Boolean)).size} />
+          <MetricCard label="Active holds" value={holds.filter((h) => (h.status ?? '').toUpperCase() === 'ACTIVE').length} />
+          <MetricCard label="Filings waiting" value={visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length} hint="Second person decides" />
+        </MetricsRow>
+      ) : null}
       {state.status !== 'loading' && !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
@@ -544,74 +611,66 @@ export default function Treasury() {
           />
 
           {activeTab === 'balances' ? (
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Prefunded balances</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Prefunded balances</>}>
+<div>
               <div className="mb-3 max-w-sm">
                 <Field label="Search balances" value={balanceSearch} onChange={setBalanceSearch} placeholder="Account, institution or currency" />
               </div>
               {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
                 <p className="text-sm text-fg-muted">No balances match.</p>
               ) : (
-                <Table aria-label="Prefunded balances">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Account</Table.Column>
-                      <Table.Column>Institution</Table.Column>
-                      <Table.Column>Currency</Table.Column>
-                      <Table.Column>Available</Table.Column>
-                      <Table.Column>Reserved</Table.Column>
-                      <Table.Column>Credit line</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Prefunded balances">
+                    <thead>
+                      <th scope="col">Account</th>
+                      <th scope="col">Institution</th>
+                      <th scope="col">Currency</th>
+                      <th scope="col">Available</th>
+                      <th scope="col">Reserved</th>
+                      <th scope="col">Credit line</th>
+                    </thead>
+                    <tbody>
                       {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
-                        <Table.Row key={row.accountId ?? `${row.currency}-${index}`}>
-                          <Table.Cell>
+                        <tr key={row.accountId ?? `${row.currency}-${index}`}>
+                          <td>
                             <span className="font-mono">{row.accountId ?? '—'}</span>
-                          </Table.Cell>
-                          <Table.Cell>{row.institutionId ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.currency}</Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>{institutionName(row.institutionId)}</td>
+                          <td>{row.currency}</td>
+                          <td>
                             {row.availableMinor === null || row.availableMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
                             ) : (
                               <Money amountMinor={row.availableMinor} currency={row.currency} />
                             )}
-                          </Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>
                             {row.reservedMinor === null || row.reservedMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
                             ) : (
                               <Money amountMinor={row.reservedMinor} currency={row.currency} />
                             )}
-                          </Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>
                             {row.creditLineMinor === null || row.creditLineMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
                             ) : (
                               <Money amountMinor={row.creditLineMinor} currency={row.currency} />
                             )}
-                          </Table.Cell>
-                        </Table.Row>
+                          </td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           ) : null}
 
           {activeTab === 'actions' ? (
           <>
           <RoleGate action="mutate">
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Add money to a treasury account</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-3">
+          <LedgerSection className="mb-4" title={<>Add money to a treasury account</>}>
+<div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Fund institution ID" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} placeholder="institution id" />
                 <MoneyInput label="Fund amount" value={fund.amount} currency={fund.currency} onChange={(v) => setFund({ ...fund, amount: v })} />
@@ -654,16 +713,13 @@ export default function Treasury() {
               )}
               {fundState ? <DataStateView state={fundState} /> : null}
               {fundFiled ? filedSummary(fundFiled) : null}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </RoleGate>
 
           <RoleGate action="mutate">
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Move money between treasury accounts</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-3">
+          <LedgerSection className="mb-4" title={<>Move money between treasury accounts</>}>
+<div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Transfer institution ID" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} placeholder="institution id" />
                 <MoneyInput label="Transfer amount" value={transfer.amount} currency={transfer.currency} onChange={(v) => setTransfer({ ...transfer, amount: v })} />
@@ -707,17 +763,16 @@ export default function Treasury() {
               )}
               {transferState ? <DataStateView state={transferState} /> : null}
               {transferFiled ? filedSummary(transferFiled) : null}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </RoleGate>
           </>
           ) : null}
 
           {activeTab === 'limits' ? (
           <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header><Card.Title>Money limits</Card.Title></Card.Header>
-            <Card.Content className="flex flex-col gap-2 text-sm">
+          <LedgerSection className="mb-4" title={<>Money limits</>}>
+<div className="flex flex-col gap-2 text-sm">
               <p>
                 Each institution has its own limits: the most that can move in one go, the most
                 over a period, and the amount at which two approvers are needed instead of one.
@@ -731,11 +786,14 @@ export default function Treasury() {
                 “View intent” to see the exact caps in normal amounts. If no limits were set up
                 for an institution, the filing says so plainly and still needs approval.
               </p>
-            </Card.Content>
-          </Card>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header><Card.Title>Holds on money</Card.Title></Card.Header>
-            <Card.Content className="flex flex-col gap-3">
+              <PlannedNote title="Changing money limits in the console">
+                Thresholds are configurable per institution in gateway configuration today.
+                There is no console editor yet, so no limit field here pretends to save.
+              </PlannedNote>
+            </div>
+          </LedgerSection>
+          <LedgerSection className="mb-4" title={<>Holds on money</>}>
+<div className="flex flex-col gap-3">
               <p className="text-sm text-fg-muted">
                 A hold reserves money so it cannot be spent. Holds are shown here so you can see
                 what is reserved and why. Placing, releasing or capturing a hold is not done from
@@ -752,88 +810,82 @@ export default function Treasury() {
               {holds.length === 0 ? (
                 <DataStateView state={holdsState} onRetry={loadHolds} />
               ) : (
-                <Table aria-label="Holds">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Reason</Table.Column>
-                      <Table.Column>Amount</Table.Column>
-                      <Table.Column>Account</Table.Column>
-                      <Table.Column>Status</Table.Column>
-                      <Table.Column>Placed by</Table.Column>
-                      <Table.Column>Placed</Table.Column>
-                      <Table.Column>Expires</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Holds">
+                    <thead>
+                      <th scope="col">Reason</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Account</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Placed by</th>
+                      <th scope="col">Placed</th>
+                      <th scope="col">Expires</th>
+                    </thead>
+                    <tbody>
                       {holds.map((row) => (
-                        <Table.Row key={row.id ?? row.holdId}>
-                          <Table.Cell>{row.reason ?? '—'}<span className="block text-xs text-fg-muted">{row.reference ?? row.id ?? row.holdId ?? ''}</span></Table.Cell>
-                          <Table.Cell><Money amountMinor={row.amountMinor} currency={row.currency} /></Table.Cell>
-                          <Table.Cell>{row.accountId ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.status ? <StatusBadge status={row.status} /> : '—'}</Table.Cell>
-                          <Table.Cell>{row.placedBy ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
-                        </Table.Row>
+                        <tr key={row.id ?? row.holdId}>
+                          <td>{row.reason ?? '—'}<span className="block text-xs text-fg-muted">{row.reference ?? row.id ?? row.holdId ?? ''}</span></td>
+                          <td><Money amountMinor={row.amountMinor} currency={row.currency} /></td>
+                          <td>{row.accountId ?? '—'}</td>
+                          <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
+                          <td>{row.placedBy ?? '—'}</td>
+                          <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                          <td>{formatLagosTime(row.expiresAt) ?? '—'}</td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </>
           ) : null}
 
           {activeTab === 'filings' ? (
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Treasury filings — maker-checker status</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Treasury filings — maker-checker status</>}>
+<div>
               {approvalsState.status !== 'loading' && visibleApprovals.length === 0 ? (
                 <DataStateView state={approvalsState} onRetry={loadApprovals} />
               ) : visibleApprovals.length === 0 ? (
                 <p className="text-sm text-fg-muted">Loading treasury filings…</p>
               ) : (
-                <Table aria-label="Treasury filings">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Approval</Table.Column>
-                      <Table.Column>Action</Table.Column>
-                      <Table.Column>Institution</Table.Column>
-                      <Table.Column>Amount</Table.Column>
-                      <Table.Column>Maker → checker</Table.Column>
-                      <Table.Column>Threshold policy</Table.Column>
-                      <Table.Column>Status</Table.Column>
-                      <Table.Column>Intent</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Treasury filings">
+                    <thead>
+                      <th scope="col">Approval</th>
+                      <th scope="col">Action</th>
+                      <th scope="col">Institution</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Maker → checker</th>
+                      <th scope="col">Threshold policy</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">Intent</th>
+                    </thead>
+                    <tbody>
                       {visibleApprovals.map((row) => {
                         const intent = treasuryIntentOf(row)
                         return (
-                          <Table.Row key={row.approvalId}>
-                            <Table.Cell>
+                          <tr key={row.approvalId}>
+                            <td>
                               <span className="font-mono">{row.approvalId}</span>
-                            </Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>
                               <span className="font-mono">{row.action}</span>
-                            </Table.Cell>
-                            <Table.Cell>{intent?.institutionId ?? 'unavailable'}</Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>{intent ? institutionName(intent.institutionId) : 'unavailable'}</td>
+                            <td>
                               {intent ? (
                                 <Money amountMinor={intent.amountMinor} currency={intent.asset || 'NGN'} />
                               ) : (
                                 <span className="text-fg-muted">unavailable</span>
                               )}
-                            </Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>
                               {row.makerId} →{' '}
                               {(row.decisions ?? []).length === 0
                                 ? 'awaiting checker'
                                 : (row.decisions ?? []).map((d) => `${d.by} (${d.role})`).join(', ')}{' '}
                               ({(row.decisions ?? []).length} / {row.requiredSignoffs ?? 0} sign-offs)
-                            </Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>
                               {intent === null
                                 ? 'no persisted intent — investigate'
                                 : intent.policyConfigured
@@ -841,22 +893,21 @@ export default function Treasury() {
                                     ? 'limits checked — two approvers needed'
                                     : 'limits checked'
                                   : 'no limits set up'}
-                            </Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>
                               {row.status}
                               {row.executeError ? ` — effect error: ${row.executeError}` : ''}
-                            </Table.Cell>
-                            <Table.Cell>
+                            </td>
+                            <td>
                               <Button variant="secondary" size="sm" onPress={() => setSelected(row)}>
                                 View intent
                               </Button>
-                            </Table.Cell>
-                          </Table.Row>
+                            </td>
+                          </tr>
                         )
                       })}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               )}
               {selected ? <IntentDetail record={selected} onClose={() => setSelected(null)} /> : null}
               <p className="mt-4 text-sm text-fg-muted">
@@ -867,45 +918,41 @@ export default function Treasury() {
                 — the maker cannot approve their own filing (403). An effect failure leaves the
                 approval APPROVED with the error recorded, never EXECUTED.
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           ) : null}
 
           {activeTab === 'balances' ? (
           <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Funding movements</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Funding movements</>}>
+<div>
               {movements.length === 0 ? (
                 <p className="text-sm text-fg-muted">No funding movements returned.</p>
               ) : (
-                <Table aria-label="Funding movements">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Movement</Table.Column>
-                      <Table.Column>Type</Table.Column>
-                      <Table.Column>Amount</Table.Column>
-                      <Table.Column>Ledger journal</Table.Column>
-                      <Table.Column>Status</Table.Column>
-                      <Table.Column>When</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Funding movements">
+                    <thead>
+                      <th scope="col">Movement</th>
+                      <th scope="col">Type</th>
+                      <th scope="col">Amount</th>
+                      <th scope="col">Ledger journal</th>
+                      <th scope="col">Status</th>
+                      <th scope="col">When</th>
+                    </thead>
+                    <tbody>
                       {movements.map((row) => (
-                        <Table.Row key={row.movementId}>
-                          <Table.Cell>
+                        <tr key={row.movementId}>
+                          <td>
                             <span className="font-mono">{row.movementId}</span>
-                          </Table.Cell>
-                          <Table.Cell>{row.type ?? '—'}</Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>{row.type ?? '—'}</td>
+                          <td>
                             {row.amountMinor === null || row.amountMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
                             ) : (
                               <Money amountMinor={row.amountMinor} currency={row.currency ?? 'NGN'} />
                             )}
-                          </Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>
                             {row.journalId ? (
                               <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
                                 {row.journalId}
@@ -913,28 +960,24 @@ export default function Treasury() {
                             ) : (
                               <span className="text-fg">unlinked — investigate</span>
                             )}
-                          </Table.Cell>
-                          <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                        </Table.Row>
+                          </td>
+                          <td>{row.status ?? '—'}</td>
+                          <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               )}
               <p className="mt-4 text-sm text-fg-muted">
                 A movement with no journal link is flagged “unlinked — investigate” and is never
                 shown as funded: prefunding that never moved in the ledger is a discrepancy, not a
                 balance.
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Reconciliation visibility</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Reconciliation visibility</>}>
+<div>
               <p className="text-sm">
                 Of the {movements.length} movement(s) returned above, {linkedMovements} link to a
                 ledger journal and {movements.length - linkedMovements} are unlinked. Unlinked
@@ -953,38 +996,33 @@ export default function Treasury() {
                   Audit history
                 </Link>
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Exposure</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Exposure</>}>
+<div>
               {data.exposure && Object.keys(data.exposure).length > 0 ? (
-                <Table aria-label="Treasury exposure">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Field</Table.Column>
-                      <Table.Column>Value</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Treasury exposure">
+                    <thead>
+                      <th scope="col">Field</th>
+                      <th scope="col">Value</th>
+                    </thead>
+                    <tbody>
                       {Object.entries(data.exposure).map(([key, value]) => (
-                        <Table.Row key={key}>
-                          <Table.Cell>{key}</Table.Cell>
-                          <Table.Cell>
+                        <tr key={key}>
+                          <td>{key}</td>
+                          <td>
                             <span className="font-mono text-xs">{String(value ?? '—')}</span>
-                          </Table.Cell>
-                        </Table.Row>
+                          </td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               ) : (
                 <p className="text-sm text-fg-muted">Exposure unavailable.</p>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </>
           ) : null}
         </>
@@ -1013,7 +1051,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
           ['Purpose', intent.purpose],
           [
             'Amount',
-            `${formatMinor(intent.amountMinor, intent.asset || 'NGN') ?? 'unavailable'} (${intent.amountMinor} minor units, asset ${intent.asset || 'unavailable'})`,
+            `${formatMinor(intent.amountMinor, intent.asset || 'NGN') ?? 'unavailable'} (${intent.asset || 'asset unavailable'})`,
           ],
           ['Source', intent.source || 'not supplied'],
           ['Destination', intent.destination || 'not supplied'],
@@ -1045,10 +1083,12 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
           ['Expires', formatLagosTime(record.expiresAt) ?? 'unavailable'],
         ]
   return (
-    <div className="mt-4 flex flex-col gap-2">
-      <p className="text-sm font-medium">
-        Intent for approval {record.approvalId} ({record.action}, {record.status})
-      </p>
+    <Drawer
+      open
+      title={`Intent for approval ${record.approvalId}`}
+      eyebrow={`${record.action} · ${record.status}`}
+      onClose={onClose}
+    >
       {intent === null ? (
         <p className="text-sm">
           No persisted intent on this record (filed before D-57, or the payload is unavailable).
@@ -1056,28 +1096,8 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
           approve until this is understood.
         </p>
       ) : (
-        <Table aria-label="Treasury intent detail">
-          <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Field</Table.Column>
-              <Table.Column>Value</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {rows.map(([field, value]) => (
-                <Table.Row key={field}>
-                  <Table.Cell>{field}</Table.Cell>
-                  <Table.Cell>{value}</Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table>
+        <LedgerDl rows={rows.map(([term, value]) => ({ term, value }))} />
       )}
-      <div>
-        <Button variant="secondary" size="sm" onPress={onClose}>
-          Close intent
-        </Button>
-      </div>
-    </div>
+    </Drawer>
   )
 }
