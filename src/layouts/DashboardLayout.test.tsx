@@ -86,12 +86,17 @@ describe('DashboardLayout session gate (B-03)', () => {
     expect(screen.queryByText('ledger content')).not.toBeInTheDocument()
   })
 
-  it('redirects to /login when the session check 401s', async () => {
+  it('shows the sign-in page in place when the session check 401s', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401),
     )
     renderLayout('/settlements')
-    await screen.findByText('login page')
+    await screen.findByText('Admin Console')
+    expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute(
+      'href',
+      `${GATEWAY}/api/v1/auth/login?next=%2Fsettlements`,
+    )
+    expect(screen.queryByText('login page')).not.toBeInTheDocument()
     expect(screen.queryByText('overview content')).not.toBeInTheDocument()
   })
 

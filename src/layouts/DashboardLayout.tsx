@@ -8,6 +8,7 @@ import { cn } from '../lib/cn'
 import { getSession, invalidateSession, isApiError, logout, type SessionUser } from '../api'
 import { canAccessRoute } from '../auth/roles'
 import { SessionProvider } from '../auth/session-context'
+import Login from '../pages/Login'
 
 function titleForPathname(pathname: string): string {
   if (routeTitles[pathname]) return routeTitles[pathname]
@@ -27,6 +28,7 @@ export default function DashboardLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionError, setSessionError] = useState<DataState | null>(null)
+  const [unauthenticated, setUnauthenticated] = useState(false)
   const context = titleForPathname(pathname)
 
   useEffect(() => {
@@ -40,7 +42,9 @@ export default function DashboardLayout() {
         if (cancelled) return
         if (isApiError(error) && error.kind === 'unauthorized') {
           invalidateSession()
-          navigate(`/login?next=${encodeURIComponent(pathname + search)}`, { replace: true })
+          // Show the console sign-in page in place. Do not redirect to
+          // Keycloak automatically; only the Sign in click navigates there.
+          setUnauthenticated(true)
           return
         }
         setSessionError(stateForError(error))
@@ -69,6 +73,10 @@ export default function DashboardLayout() {
         </div>
       </div>
     )
+  }
+
+  if (unauthenticated) {
+    return <Login nextPath={pathname + search} />
   }
 
   if (!user) {

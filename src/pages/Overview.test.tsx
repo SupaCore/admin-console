@@ -38,7 +38,7 @@ describe('Overview (A1)', () => {
     vi.unstubAllEnvs()
   })
 
-  function mockOverviewAndExecutive(overview = OVERVIEW_BODY, executive: unknown = EXECUTIVE_BODY) {
+  function mockOverviewAndExecutive(overview: unknown = OVERVIEW_BODY, executive: unknown = EXECUTIVE_BODY) {
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
       const url = String(input)
       if (url.includes('/api/v1/admin/overview')) {

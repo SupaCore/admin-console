@@ -34,9 +34,9 @@ function friendlyError(code: string | null): string | null {
   return LOGIN_ERRORS[code] ?? `Sign-in failed (${code}). Please try again.`
 }
 
-export default function Login() {
+export default function Login({ nextPath }: { nextPath?: string } = {}) {
   const [searchParams] = useSearchParams()
-  const next = searchParams.get('next') ?? '/'
+  const next = nextPath ?? searchParams.get('next') ?? '/'
   const error = friendlyError(searchParams.get('error'))
 
   return (
