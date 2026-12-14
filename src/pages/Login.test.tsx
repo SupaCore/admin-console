@@ -6,6 +6,7 @@ import { loginNavigator } from '../api'
 
 describe('Login page (B-03)', () => {
   beforeEach(() => {
+    window.sessionStorage.clear()
     vi.stubEnv('VITE_API_URL', GATEWAY)
   })
 
@@ -26,6 +27,19 @@ describe('Login page (B-03)', () => {
     const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
     renderWithRouter(<Login />, '/login')
     expect(goSpy).toHaveBeenCalledWith(`${GATEWAY}/api/v1/auth/login?next=%2F`)
+    goSpy.mockRestore()
+  })
+
+  it('stops auto-redirecting when sign-in keeps returning without a session', () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
+    window.sessionStorage.setItem(
+      'supacore-admin-login-redirects',
+      JSON.stringify({ count: 2, firstAt: Date.now() }),
+    )
+    renderWithRouter(<Login />, '/login?next=/policy')
+    expect(goSpy).not.toHaveBeenCalled()
+    expect(screen.getByText(/sign-in did not stick/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /sign in/i })).toBeInTheDocument()
     goSpy.mockRestore()
   })
 

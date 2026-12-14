@@ -16,7 +16,9 @@ import { parsePageInfo } from './pagination'
  *   secure HttpOnly session cookie (`credentials: 'include'`) and NEVER holds
  *   an access token. This client sets no `Authorization` header, reads no
  *   token from any storage, and implements no refresh-token lifecycle.
- *   Nothing in `src/api/` touches `localStorage` or `sessionStorage`.
+ *   No token or credential is ever stored: the only browser storage
+ *   `src/api/` touches is a sessionStorage redirect-loop counter
+ *   (count + timestamp, no credential) in `beginLoginRedirect`.
  * - `X-Request-ID` (one per call) and `X-Correlation-ID` (one per user
  *   action) on every call.
  * - `Idempotency-Key` (one per user action, NOT per retry) on every mutation
@@ -90,16 +92,92 @@ export const loginNavigator = {
  * Skipped for the `/auth/session` probe itself: that call's 401 is the
  * signal DashboardLayout handles (it performs the same redirect).
  * Skipped when already on `/login`, so a 401 there cannot loop. The
- * module flag makes concurrent 401s redirect only once; the full-page
- * navigation resets it on the next load.
+ * module flag makes concurrent 401s redirect only once within a page
+ * load; `beginLoginRedirect` below bounds redirects across loads.
  */
 let loginRedirectScheduled = false
+
+/**
+ * Cross-page-load loop guard for automatic login redirects.
+ *
+ * The module flag above only dedupes concurrent 401s within one page
+ * load — it resets on every full-page navigation. If the identity
+ * callback keeps returning without a usable session (cookie not
+ * sticking, callback/session mismatch), each return 401s again and
+ * the console bounces login -> callback -> Loading -> login forever,
+ * never reaching an error state. Observed live on /policy: Loading
+ * past 12s with no fallback, because every cycle remounted the
+ * shell and restarted its timers.
+ *
+ * So automatic redirects are also counted in sessionStorage (same
+ * tab, survives the full-page hops, holds no token or credential —
+ * just a count and a timestamp): at most two automatic redirects in
+ * two minutes. Past that, callers must surface the sign-in failure
+ * with a manual Sign in action instead of redirecting again. A
+ * successful session check clears the guard, and an explicit Sign in
+ * click clears it too, so a human retry is never blocked.
+ */
+const LOGIN_REDIRECT_KEY = 'supacore-admin-login-redirects'
+const LOGIN_REDIRECT_WINDOW_MS = 120_000
+const LOGIN_REDIRECT_MAX = 2
+let memoryRedirects: { count: number; firstAt: number } | null = null
+
+function readRedirects(): { count: number; firstAt: number } | null {
+  try {
+    const raw = window.sessionStorage.getItem(LOGIN_REDIRECT_KEY)
+    if (!raw) return memoryRedirects
+    const parsed = JSON.parse(raw) as { count?: unknown; firstAt?: unknown }
+    if (typeof parsed.count === 'number' && typeof parsed.firstAt === 'number') {
+      return { count: parsed.count, firstAt: parsed.firstAt }
+    }
+    return null
+  } catch {
+    return memoryRedirects
+  }
+}
+
+function writeRedirects(value: { count: number; firstAt: number } | null): void {
+  memoryRedirects = value
+  try {
+    if (value) window.sessionStorage.setItem(LOGIN_REDIRECT_KEY, JSON.stringify(value))
+    else window.sessionStorage.removeItem(LOGIN_REDIRECT_KEY)
+  } catch {
+    // Storage unavailable (privacy mode): the in-memory count still
+    // bounds redirects within this page load.
+  }
+}
+
+/**
+ * Record an automatic login redirect attempt. Returns false when the
+ * loop limit is reached — the caller must show a sign-in error with
+ * a manual action instead of navigating to the identity service.
+ */
+export function beginLoginRedirect(): boolean {
+  if (typeof window === 'undefined') return false
+  const now = Date.now()
+  const prior = readRedirects()
+  const current =
+    prior && now - prior.firstAt <= LOGIN_REDIRECT_WINDOW_MS
+      ? prior
+      : { count: 0, firstAt: now }
+  if (current.count >= LOGIN_REDIRECT_MAX) return false
+  writeRedirects({ count: current.count + 1, firstAt: current.firstAt })
+  return true
+}
+
+/** Clear the loop guard — on a successful session and on explicit Sign in. */
+export function clearLoginRedirectGuard(): void {
+  loginRedirectScheduled = false
+  if (typeof window !== 'undefined') writeRedirects(null)
+  else memoryRedirects = null
+}
 
 function redirectToIdentityOnUnauthorized(path: string): void {
   if (typeof window === 'undefined') return
   if (path.startsWith('/api/v1/auth/session')) return
   if (window.location.pathname === '/login') return
   if (loginRedirectScheduled) return
+  if (!beginLoginRedirect()) return
   loginRedirectScheduled = true
   const next = window.location.pathname + window.location.search
   const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/'

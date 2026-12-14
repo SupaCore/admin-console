@@ -10,7 +10,28 @@ import { Button, Spinner } from '@heroui/react'
  * plain explanation and a Reload button. A stale cached shell asking
  * for a chunk that no longer exists lands here instead of trapping
  * the user on "Loading…".
+ *
+ * The deadline is anchored to the first mount for this path+label in
+ * this page load, not to each mount: a remount loop (session gate
+ * swapping to the Suspense fallback, route/auth cycling re-rendering
+ * the shell) must not restart the clock, or Loading sits past the
+ * deadline forever with no fallback — observed live on /policy
+ * (>12s, no fallback) after the per-mount timer shipped. The anchor
+ * expires shortly after the deadline so a later genuine visit to the
+ * same path gets a fresh clock.
  */
+const firstSeenAt = new Map<string, number>()
+
+function remainingMs(key: string, timeoutMs: number): number {
+  const now = Date.now()
+  const seen = firstSeenAt.get(key)
+  if (seen === undefined || now - seen > timeoutMs + 30_000) {
+    firstSeenAt.set(key, now)
+    return timeoutMs
+  }
+  return Math.max(0, timeoutMs - (now - seen))
+}
+
 export function LoadingPage({
   label = 'Loading…',
   timeoutMs = 10_000,
@@ -18,12 +39,16 @@ export function LoadingPage({
   label?: string
   timeoutMs?: number
 }) {
-  const [timedOut, setTimedOut] = useState(false)
+  const key = `${typeof window === 'undefined' ? '' : window.location.pathname}|${label}`
+  const [timedOut, setTimedOut] = useState(() => remainingMs(key, timeoutMs) === 0)
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setTimedOut(true), timeoutMs)
+    const timer = window.setTimeout(
+      () => setTimedOut(true),
+      remainingMs(key, timeoutMs),
+    )
     return () => window.clearTimeout(timer)
-  }, [timeoutMs])
+  }, [key, timeoutMs])
 
   if (timedOut) {
     return (
