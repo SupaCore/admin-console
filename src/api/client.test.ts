@@ -240,6 +240,30 @@ describe('api client', () => {
       expect(goSpy).not.toHaveBeenCalled()
     })
 
+    it('does not redirect when a data endpoint 401s but the session is valid (Policy loop)', async () => {
+      // Live b680: signed in, Overview loads, /policy sat on Loading.
+      // A data endpoint (e.g. the risk-limits proxy) can 401 for its
+      // own auth reasons while the BFF session is perfectly valid.
+      // Bouncing the whole page to login then returns to /policy,
+      // the session check succeeds (clearing the loop guard), the
+      // data call 401s again — Loading forever, no Retry. The 401
+      // must surface to the section instead; only a dead session
+      // (probe also 401) may redirect.
+      window.history.pushState({}, '', '/policy')
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          String(url).includes('/api/v1/auth/session')
+            ? jsonResponse({ data: { sub: 'u1', name: 'Admin', roles: ['admin'] } }, 200)
+            : jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401),
+        ),
+      )
+      const error = await getFresh('/api/v1/risk/limits?institutionId=inst-1').catch(
+        (e: unknown) => e,
+      )
+      expect((error as { kind?: string }).kind).toBe('unauthorized')
+      expect(goSpy).not.toHaveBeenCalled()
+    })
+
     it('stops redirecting after repeated 401s across page loads (no auth loop)', async () => {
       fetchMock.mockImplementation(() =>
         Promise.resolve(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401)),

@@ -172,10 +172,55 @@ export function clearLoginRedirectGuard(): void {
   else memoryRedirects = null
 }
 
-function redirectToIdentityOnUnauthorized(path: string): void {
+let sessionProbe: Promise<boolean> | null = null
+
+/**
+ * Is the BFF session itself dead? Raw fetch (not requestEnvelope, so
+ * no recursion), deduped across concurrent 401s, short timeout.
+ * Only a probe 401 means "no session"; anything else — a valid
+ * session, a 5xx, a network failure — must not bounce the page.
+ */
+function sessionIsDead(): Promise<boolean> {
+  if (!sessionProbe) {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 5_000)
+    sessionProbe = fetch(`${getApiBaseUrl()}/api/v1/auth/session`, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+      signal: controller.signal,
+    })
+      .then((response) => response.status === 401)
+      .catch(() => false)
+      .finally(() => {
+        window.clearTimeout(timer)
+        sessionProbe = null
+      })
+  }
+  return sessionProbe
+}
+
+/**
+ * A data endpoint's 401 is NOT proof the session died. Live b680:
+ * signed in, Overview loaded, /policy sat on Loading past 20s with
+ * no Retry — a Policy data call (the risk-limits proxy mount, which
+ * does not ride the BFF session the way /api/v1/admin/* does) 401'd,
+ * this client bounced the whole page to login, the callback returned
+ * to /policy, the session check succeeded and cleared the loop
+ * guard, and the data call 401'd again. Every cycle restarted the
+ * Loading clock, so no watchdog or Retry ever appeared.
+ *
+ * So: verify the session first. Redirect only when the session
+ * probe itself 401s (genuine expiry / no session). Otherwise throw
+ * the original 401 to the caller — the section renders its error
+ * with Retry and the rest of the page stays usable.
+ */
+async function redirectToIdentityOnUnauthorized(path: string): Promise<void> {
   if (typeof window === 'undefined') return
   if (path.startsWith('/api/v1/auth/session')) return
   if (window.location.pathname === '/login') return
+  if (loginRedirectScheduled) return
+  if (!(await sessionIsDead())) return
   if (loginRedirectScheduled) return
   if (!beginLoginRedirect()) return
   loginRedirectScheduled = true
@@ -281,7 +326,7 @@ export async function requestEnvelope<T>(
   if (!response.ok) {
     const error = errorFromResponse(response.status, parsed, responseRequestId)
     if (error.kind === 'unauthorized') {
-      redirectToIdentityOnUnauthorized(path)
+      await redirectToIdentityOnUnauthorized(path)
     }
     throw error
   }

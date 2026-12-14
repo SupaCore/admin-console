@@ -22,11 +22,39 @@ import { Button, Spinner } from '@heroui/react'
  */
 const firstSeenAt = new Map<string, number>()
 
+/**
+ * The anchor also lives in sessionStorage: a full-page cycle (login
+ * bounce returning to the same path) destroys module state, so a
+ * Map-only anchor restarted the 10s clock on every cycle and
+ * Loading sat past 20s with no Reload (live b680 /policy). The
+ * stored value is just a timestamp — no credential, no user data.
+ */
+function readAnchor(key: string): number | undefined {
+  const inMemory = firstSeenAt.get(key)
+  if (inMemory !== undefined) return inMemory
+  try {
+    const raw = window.sessionStorage.getItem(`supacore-admin-loading:${key}`)
+    const parsed = raw === null ? NaN : Number(raw)
+    return Number.isFinite(parsed) ? parsed : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeAnchor(key: string, at: number): void {
+  firstSeenAt.set(key, at)
+  try {
+    window.sessionStorage.setItem(`supacore-admin-loading:${key}`, String(at))
+  } catch {
+    // Storage unavailable: the in-memory anchor still bounds remounts.
+  }
+}
+
 function remainingMs(key: string, timeoutMs: number): number {
   const now = Date.now()
-  const seen = firstSeenAt.get(key)
+  const seen = readAnchor(key)
   if (seen === undefined || now - seen > timeoutMs + 30_000) {
-    firstSeenAt.set(key, now)
+    writeAnchor(key, now)
     return timeoutMs
   }
   return Math.max(0, timeoutMs - (now - seen))
@@ -43,11 +71,19 @@ export function LoadingPage({
   const [timedOut, setTimedOut] = useState(() => remainingMs(key, timeoutMs) === 0)
 
   useEffect(() => {
-    const timer = window.setTimeout(
-      () => setTimedOut(true),
-      remainingMs(key, timeoutMs),
-    )
-    return () => window.clearTimeout(timer)
+    // Interval, not a single timeout: if the first timer is starved
+    // or the anchor was written by a previous page load, the next
+    // tick still lands the hard stop instead of trusting one shot.
+    const check = () => {
+      if (remainingMs(key, timeoutMs) === 0) setTimedOut(true)
+    }
+    check()
+    const deadline = window.setTimeout(check, remainingMs(key, timeoutMs))
+    const timer = window.setInterval(check, 500)
+    return () => {
+      window.clearTimeout(deadline)
+      window.clearInterval(timer)
+    }
   }, [key, timeoutMs])
 
   if (timedOut) {
