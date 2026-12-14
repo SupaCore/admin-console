@@ -34,6 +34,7 @@ function resolveMode(mode: ThemeMode): ResolvedTheme {
 function applyResolved(resolved: ResolvedTheme) {
   const root = document.documentElement
   root.classList.toggle('dark', resolved === 'dark')
+  root.dataset.theme = resolved
   root.style.colorScheme = resolved
 }
 

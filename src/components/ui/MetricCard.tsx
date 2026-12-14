@@ -10,41 +10,31 @@ export type MetricCardProps = {
   className?: string
 }
 
-/** Stripe-style KPI tile: label, value, optional muted hint / link. */
+/**
+ * Ledger summary-band stat: divided by hairlines, not a card.
+ * Serif display numeral, micro label, plain hint.
+ */
 export function MetricCard({ label, value, hint, href, className }: MetricCardProps) {
   const body = (
     <>
-      <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">{label}</p>
-      <div className="mt-2 text-2xl font-semibold tracking-tight text-fg tabular-nums">{value}</div>
-      {hint ? <div className="mt-1 text-xs text-fg-muted">{hint}</div> : null}
+      <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-fg-muted">{label}</p>
+      <div className="mt-1 font-serif text-[31px] leading-[1.15] text-fg">{value}</div>
+      {hint ? <div className="mt-0.5 text-xs text-fg-muted">{hint}</div> : null}
     </>
   )
-
   const shellClass = cn(
-    'rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-4 transition-colors',
-    href && 'hover:border-fg-muted/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+    'border-l border-line px-4 py-3.5 first:border-l-0 first:pl-0.5 transition-colors',
+    href && 'hover:bg-canvas-elevated focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,
   )
-
-  if (href) {
-    return (
-      <Link to={href} className={shellClass}>
-        {body}
-      </Link>
-    )
-  }
-
+  if (href) return <Link to={href} className={shellClass}>{body}</Link>
   return <div className={shellClass}>{body}</div>
 }
 
-export function MetricsRow({
-  children,
-  className,
-}: {
-  children: ReactNode
-  className?: string
-}) {
+export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>{children}</div>
+    <div className={cn('grid grid-cols-2 border-b border-line-strong lg:grid-cols-4', className)}>
+      {children}
+    </div>
   )
 }

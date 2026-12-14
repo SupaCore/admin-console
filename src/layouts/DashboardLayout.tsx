@@ -115,7 +115,13 @@ export default function DashboardLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-canvas-subtle">
+    <div className="flex min-h-screen bg-canvas">
+      <a
+        href="#console-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[70] focus:bg-canvas-elevated focus:px-3 focus:py-2 focus:text-sm focus:font-semibold"
+      >
+        Skip to content
+      </a>
       <div className="hidden md:block">
         <AppSidebar roles={user.roles} />
       </div>
@@ -139,8 +145,8 @@ export default function DashboardLayout() {
           user={user}
           onSignOut={handleSignOut}
         />
-        <main className={cn('min-w-0 flex-1 p-4 md:p-6')}>
-          <div className="mx-auto w-full max-w-[1440px]">
+        <main id="console-main" className={cn('min-w-0 flex-1 px-4 py-5 md:px-[26px]')}>
+          <div className="mx-auto w-full max-w-[1460px]">
             <SessionProvider user={user}>
               {canAccessRoute(user.roles, pathname) ? (
                 <TelemetryErrorBoundary key={pathname}>

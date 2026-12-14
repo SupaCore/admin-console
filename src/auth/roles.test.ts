@@ -50,6 +50,18 @@ describe('frontend role gating (usability only; backend enforces)', () => {
     expect(canAccessRoute([], '/')).toBe(false)
   })
 
+  it('assets is gated and operator sees alerts, on-call and compliance (audit fix)', () => {
+    expect(canAccessRoute(['operator'], '/assets')).toBe(true)
+    expect(canAccessRoute(['auditor'], '/assets')).toBe(true)
+    expect(canAccessRoute(['compliance'], '/assets')).toBe(false)
+    expect(canAccessRoute(['treasury'], '/assets')).toBe(false)
+    expect(canAccessRoute([], '/assets')).toBe(false)
+    expect(canAccessRoute(['operator'], '/alerts')).toBe(true)
+    expect(canAccessRoute(['operator'], '/oncall')).toBe(true)
+    expect(canAccessRoute(['operator'], '/compliance')).toBe(true)
+    expect(canAccessRoute(['auditor'], '/alerts')).toBe(false)
+  })
+
   it('unknown routes stay visible so the honest 404 renders', () => {
     expect(canAccessRoute(['read-only'], '/no-such-page')).toBe(true)
   })

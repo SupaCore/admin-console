@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { HiOutlineBars3 } from 'react-icons/hi2'
 import { Button } from '@heroui/react'
 import { ThemeToggle } from '../ui/ThemeToggle'
@@ -6,22 +7,38 @@ import { portalApp } from '../../config/app'
 import type { SessionUser } from '../../api/session'
 
 type AppHeaderProps = {
-  /** Light route context — page h1 remains the authoritative title. */
   context?: string
   onMenuPress?: () => void
   user?: SessionUser | null
   onSignOut?: () => void
 }
 
+function useLagosClock(): string {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  return (
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Africa/Lagos',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(now) + ' WAT'
+  )
+}
+
 /**
- * Sticky top bar (Wave 1 shell): route context, global search,
- * theme, signed-in user and sign out. Stays pinned while the page
- * scrolls underneath.
+ * Ledger top strip: route context, name-first search (⌘K), Lagos
+ * clock, light/dark toggle, signed-in user and sign out.
  */
 export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
   const primaryRole = user?.roles?.[0]
+  const clock = useLagosClock()
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated/95 px-4 backdrop-blur md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line-strong bg-canvas px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <Button
           className="md:hidden"
@@ -33,7 +50,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
         >
           <HiOutlineBars3 className="h-5 w-5" />
         </Button>
-        <p className="hidden truncate text-sm font-medium text-fg lg:block">
+        <p className="hidden truncate font-mono text-[11px] uppercase tracking-[0.12em] text-fg-muted lg:block">
           {context ?? portalApp.tagline}
         </p>
       </div>
@@ -41,6 +58,9 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
         <GlobalSearch roles={user?.roles} />
       </div>
       <div className="flex shrink-0 items-center gap-2.5">
+        <span className="hidden font-mono text-xs text-fg-muted xl:block" aria-hidden>
+          {clock}
+        </span>
         <ThemeToggle compact />
         {user ? (
           <>

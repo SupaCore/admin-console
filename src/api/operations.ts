@@ -164,7 +164,19 @@ export function fileRedeem(
  * approves it in Approvals.
  */
 export function fileInstitutionCreate(
-  body: { name: string; legalName: string; jurisdiction: string; reason: string },
+  body: {
+    name: string
+    legalName: string
+    jurisdiction: string
+    reason: string
+    /**
+     * Optional opening limit, already converted major -> minor by the
+     * form. Recorded on the filing for the checker; limit enforcement
+     * is Planned (no threshold endpoint yet), so approval does not
+     * apply it today — the UI says so plainly.
+     */
+    openingLimit?: { currency: string; minor: number }
+  },
   options: { idempotencyKey?: string } = {},
 ): Promise<ApprovalRecord> {
   return createApproval(
@@ -179,6 +191,12 @@ export function fileInstitutionCreate(
         name: body.name,
         legalName: body.legalName,
         jurisdiction: body.jurisdiction,
+        ...(body.openingLimit
+          ? {
+              openingLimitCurrency: body.openingLimit.currency,
+              openingLimitMinor: body.openingLimit.minor,
+            }
+          : {}),
       },
     },
     options,

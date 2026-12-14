@@ -221,6 +221,30 @@ describe('Approvals queue — dual control (A4, E22/E22b)', () => {
     await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
   })
 
+  it('drawer shows the filed parameters as a before -> after diff', async () => {
+    const user = userEvent.setup()
+    const row = {
+      ...ROWS[0],
+      action: 'institution.create',
+      payload: {
+        name: 'Demo Bank',
+        legalName: 'Demo Bank Ltd',
+        jurisdiction: 'NG',
+        openingLimitCurrency: 'JPY',
+        openingLimitMinor: 500000,
+      },
+    }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [row], page: PAGE })))
+    renderWithRouter(<Approvals />, '/approvals')
+    await waitFor(() => expect(screen.getByText('ap_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Decide' }))
+    await waitFor(() => expect(screen.getByText('What changes')).toBeInTheDocument())
+    expect(screen.getByText('Demo Bank Ltd')).toBeInTheDocument()
+    // JPY has no minor unit: 500000 minor renders as JPY 500,000.
+    expect(screen.getByText('JPY 500,000')).toBeInTheDocument()
+    expect(screen.getAllByText('— (new)').length).toBeGreaterThan(0)
+  })
+
   it('partial sign-off (202, still PENDING) is named in the result', async () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {

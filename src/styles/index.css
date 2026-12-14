@@ -1,9 +1,5 @@
 @import 'tailwindcss';
 @import '@heroui/styles';
-@import '@fontsource/outfit/400.css';
-@import '@fontsource/outfit/500.css';
-@import '@fontsource/outfit/600.css';
-@import '@fontsource/outfit/700.css';
 @import './tokens.css';
 
 /* Strict class-only dark variant: the app theme is driven by the `.dark`
@@ -26,6 +22,9 @@
 
   body {
     @apply m-0 min-h-screen bg-canvas font-sans text-fg;
+    font-size: 13.5px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
   }
 
   a {
@@ -56,4 +55,22 @@
     z-index: 10;
     background: var(--canvas-elevated);
   }
+}
+
+@layer components {
+  /* Ledger tables: hairlines, dense rows, uppercase micro-headers. */
+  .ledger-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .ledger-table th {
+    text-align: left; font-size: 11px; letter-spacing: 0.11em;
+    text-transform: uppercase; color: var(--fg-muted); font-weight: 600;
+    padding: 8px 10px; border-bottom: 2px solid var(--fg); white-space: nowrap;
+  }
+  .ledger-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  .ledger-table tbody tr:hover { background: var(--canvas-elevated); }
+  .ledger-table .num { text-align: right; font-family: var(--font-mono); }
+  th.num { text-align: right; }
+  @keyframes ledger-slide-in { from { transform: translateX(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+  @keyframes ledger-fade-in { from { opacity: 0; } to { opacity: 1; } }
+  .ledger-drawer { animation: ledger-slide-in 180ms ease-out; }
+  .ledger-modal { animation: ledger-fade-in 150ms ease-out; }
 }

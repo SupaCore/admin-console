@@ -23,12 +23,12 @@ export function SkeletonText({ className, lines = 1 }: { className?: string; lin
 export function SkeletonMetrics({ count = 4 }: { count?: number }) {
   return (
     <div
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      className="grid grid-cols-2 border-b border-line-strong lg:grid-cols-4"
       role="status"
       aria-label="Loading metrics"
     >
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-4">
+        <div key={i} className="border-l border-line px-4 py-3.5 first:border-l-0">
           <Skeleton className="mb-3 h-3 w-20" />
           <Skeleton className="h-7 w-24" />
           <Skeleton className="mt-2 h-3 w-16" />
