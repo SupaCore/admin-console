@@ -113,8 +113,8 @@ export default function DashboardLayout() {
           user={user}
           onSignOut={handleSignOut}
         />
-        <main className={cn('flex-1 overflow-auto p-4 md:p-6')}>
-          <div className="mx-auto w-full max-w-7xl">
+        <main className={cn('min-w-0 flex-1 p-4 md:p-6')}>
+          <div className="mx-auto w-full max-w-[1440px]">
             <SessionProvider user={user}>
               {canAccessRoute(user.roles, pathname) ? (
                 <TelemetryErrorBoundary key={pathname}>

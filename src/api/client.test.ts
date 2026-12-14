@@ -49,6 +49,21 @@ describe('api client', () => {
     expect(headers.has('Idempotency-Key')).toBe(false)
   })
 
+  it('times out instead of hanging forever (no spinner trap)', async () => {
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError')),
+          )
+        }),
+    )
+    await expect(get('/api/v1/admin/overview', { timeoutMs: 20 })).rejects.toMatchObject({
+      kind: 'service-unavailable',
+      code: 'timeout',
+    })
+  })
+
   it('never reads or writes a token in browser storage', async () => {
     const getSpy = vi.spyOn(window.localStorage, 'getItem')
     const setSpy = vi.spyOn(window.localStorage, 'setItem')

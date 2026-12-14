@@ -47,3 +47,13 @@
     }
   }
 }
+@layer components {
+  /* Sticky table headers under the sticky top bar (Wave 1 shell).
+     Long lists keep their column labels while the page scrolls. */
+  main table thead th {
+    position: sticky;
+    top: 3.5rem;
+    z-index: 10;
+    background: var(--canvas-elevated);
+  }
+}

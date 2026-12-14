@@ -95,7 +95,6 @@ const ANY_ADMIN_ROLE: ConsoleRole[] = [
  */
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: ConsoleRole[] }> = [
   { prefix: '/users', roles: ADMIN_ONLY },
-  { prefix: '/_ui', roles: ADMIN_ONLY },
   { prefix: '/settlements', roles: ADMIN_READONLY_COMPLIANCE },
   { prefix: '/compliance', roles: ADMIN_READONLY_COMPLIANCE },
   { prefix: '/audit', roles: ADMIN_READONLY_COMPLIANCE },
