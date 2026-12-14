@@ -128,13 +128,26 @@ export default function SecurityKeys() {
       })
   }
 
+  const [search, setSearch] = useState('')
+  const visibleItems = items.filter(
+    (row) =>
+      !search.trim() ||
+      `${row.name ?? ''} ${row.id} ${row.kind ?? ''} ${row.status ?? ''}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  )
+  const daysLeft = (iso?: string | null) => {
+    if (!iso) return null
+    const ms = new Date(iso).getTime() - Date.now()
+    return Number.isNaN(ms) ? null : Math.ceil(ms / 86_400_000)
+  }
   const hasData = loaded && items.length > 0
 
   return (
     <>
       <PageHeader
         title="Keys & certificates"
-        description="mTLS certs, MLE keys, OAuth credentials, webhook secrets — status, expiry, rotation state. Secrets themselves are never shown. Severity (N-04): 30d warning, 14d escalation, 7d critical."
+        description="Certificates and keys, when they expire, and rotation requests. Secret values are never shown. Warnings start 30 days before expiry, then 14, then 7."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {unavailableNote ? (
@@ -209,7 +222,7 @@ export default function SecurityKeys() {
       {rotateTarget ? (
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
-            <Card.Title>Request rotation for {rotateTarget.id}</Card.Title>
+            <Card.Title>Request rotation for {rotateTarget.name ?? rotateTarget.id}</Card.Title>
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
@@ -223,8 +236,8 @@ export default function SecurityKeys() {
               <Input aria-label="Rotation reason" value={rotateReason} onChange={(e) => setRotateReason(e.target.value)} placeholder="Why rotate this key?" />
             </label>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" onPress={submitRotate}>
-                Request rotation
+              <Button variant="primary" size="sm" onPress={submitRotate} isDisabled={rotateState?.status === 'loading'}>
+                {rotateState?.status === 'loading' ? 'Filing…' : 'Request rotation'}
               </Button>
               <Button variant="secondary" size="sm" onPress={() => setRotateTarget(null)}>
                 Cancel
@@ -250,6 +263,15 @@ export default function SecurityKeys() {
 
       {hasData ? (
         <>
+          <div className="mb-3 max-w-sm">
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Search keys
+              <Input aria-label="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind or status" />
+            </label>
+          </div>
+          {visibleItems.length === 0 ? (
+            <p className="mb-4 text-sm text-fg-muted">No keys match that search.</p>
+          ) : null}
           <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
           <Table aria-label="Keys and certificates">
             <Table.Content>
@@ -264,11 +286,11 @@ export default function SecurityKeys() {
               <Table.Column>Rotate</Table.Column>
             </Table.Header>
             <Table.Body>
-              {items.map((row) => (
+              {visibleItems.map((row) => (
                 <Table.Row key={row.id}>
                   <Table.Cell>
-                    <span className="font-mono">{row.id}</span>
-                    {row.name ? ` (${row.name})` : ''}
+                    {row.name ?? row.id}
+                    {row.name ? <span className="block text-xs text-fg-muted">{row.id}</span> : null}
                   </Table.Cell>
                   <Table.Cell>{row.kind ?? '—'}</Table.Cell>
                   <Table.Cell>
@@ -277,7 +299,16 @@ export default function SecurityKeys() {
                   <Table.Cell>
                     {row.severity ? <StatusBadge status={row.severity} /> : 'unavailable'}
                   </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    {formatLagosTime(row.expiresAt) ?? '—'}
+                    {daysLeft(row.expiresAt) !== null ? (
+                      <span className="block text-xs text-fg-muted">
+                        {daysLeft(row.expiresAt)! < 0
+                          ? `expired ${Math.abs(daysLeft(row.expiresAt)!)} days ago`
+                          : `${daysLeft(row.expiresAt)} days left`}
+                      </span>
+                    ) : null}
+                  </Table.Cell>
                   <Table.Cell>{formatLagosTime(row.lastRotatedAt) ?? '—'}</Table.Cell>
                   <Table.Cell>{row.rotationState ?? '—'}</Table.Cell>
                   <Table.Cell>
@@ -300,7 +331,8 @@ export default function SecurityKeys() {
             }}
           />
           <p className="mt-4 text-sm text-fg-muted">
-            Rotation requests are decided in the{' '}
+            Creating or revoking a key is not available here yet — there is no backend key store
+            to create one in, and this page will not invent one. Rotation requests are decided in the{' '}
             <Link className="text-accent underline" to="/approvals">
               approvals queue
             </Link>{' '}

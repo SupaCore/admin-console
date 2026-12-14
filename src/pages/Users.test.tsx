@@ -70,7 +70,7 @@ describe('Users & RBAC (A17, E80–E83, E87)', () => {
     renderWithRouter(<Users />, '/users')
     await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
     expect(screen.getByText('treasury_bob')).toBeInTheDocument()
-    expect(screen.getByText('admin, ops')).toBeInTheDocument()
+    expect(screen.getByText('admin')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
   })
@@ -81,9 +81,9 @@ describe('Users & RBAC (A17, E80–E83, E87)', () => {
     renderWithRouter(<Users />, '/users')
     await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: 'Matrix' }))
-    await waitFor(() => expect(screen.getByText('RBAC matrix (E87)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Who can do what')).toBeInTheDocument())
     await waitFor(() =>
-      expect(screen.getByText(/not built yet/)).toBeInTheDocument(),
+      expect(screen.getByText(/not available from the backend yet/)).toBeInTheDocument(),
     )
   })
 

@@ -160,21 +160,21 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
     expect(screen.getByLabelText('Fund institution ID')).toHaveValue('inst_a')
-    await user.type(screen.getByLabelText('Fund amount (minor units)'), '125000')
+    await user.type(screen.getByLabelText('Fund amount in NGN'), '1250.00')
     await user.type(screen.getByLabelText('Fund destination account (optional)'), 'acct_t1')
     await user.type(screen.getByLabelText('Fund purpose (reason)'), 'Prefund corridor')
     await user.click(screen.getByRole('button', { name: 'Preview fund filing' }))
 
     // Preview shows the intent, balance validation and honest policy note
     // before anything is filed.
-    await waitFor(() => expect(screen.getByText(/Preview — intent to be persisted/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Preview — exactly what will be filed/)).toBeInTheDocument())
     expect(screen.getByText(/Within the available balance NGN 50,000\.00/)).toBeInTheDocument()
-    expect(screen.getByText(/policyConfigured: false/)).toBeInTheDocument()
+    expect(screen.getByText(/no limit check ran|limits are set|second person must still approve/i)).toBeInTheDocument()
     expect(filingCalls(fetchMock)).toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: 'File fund for approval' }))
     await waitFor(() => expect(screen.getByText(/Filed — approval ap_fund_1 is PENDING/)).toBeInTheDocument())
-    expect(screen.getByText(/No threshold policy was configured/)).toBeInTheDocument()
+    expect(screen.getByText(/No limits were set up/)).toBeInTheDocument()
 
     const calls = filingCalls(fetchMock)
     expect(calls).toHaveLength(1)
@@ -191,7 +191,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
 
     // A second, distinct filing must not reuse the first key.
     await user.click(screen.getByRole('button', { name: 'Preview fund filing' }))
-    await waitFor(() => expect(screen.getByText(/Preview — intent to be persisted/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Preview — exactly what will be filed/)).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'File fund for approval' }))
     await waitFor(() => expect(filingCalls(fetchMock)).toHaveLength(2))
     expect(filingCalls(fetchMock)[1].headers.get('Idempotency-Key')).not.toBe(firstKey)
@@ -207,7 +207,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.getByLabelText('Transfer institution ID')).toHaveValue('inst_a')
     await user.type(screen.getByLabelText('Transfer from account'), 'acct_t1')
     await user.type(screen.getByLabelText('Transfer to account'), 'acct_t1')
-    await user.type(screen.getByLabelText('Transfer amount (minor units)'), '1000')
+    await user.type(screen.getByLabelText('Transfer amount in NGN'), '10.00')
     await user.type(screen.getByLabelText('Transfer purpose (reason)'), 'Rebalance')
     await user.click(screen.getByRole('button', { name: 'Preview transfer filing' }))
     await waitFor(() =>
@@ -216,8 +216,8 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
 
     await user.clear(screen.getByLabelText('Transfer to account'))
     await user.type(screen.getByLabelText('Transfer to account'), 'acct_t9')
-    await user.clear(screen.getByLabelText('Transfer amount (minor units)'))
-    await user.type(screen.getByLabelText('Transfer amount (minor units)'), '999999999')
+    await user.clear(screen.getByLabelText('Transfer amount in NGN'))
+    await user.type(screen.getByLabelText('Transfer amount in NGN'), '9999999.99')
     await user.click(screen.getByRole('button', { name: 'Preview transfer filing' }))
     await waitFor(() =>
       expect(screen.getByText(/exceeds the available balance NGN 50,000\.00/)).toBeInTheDocument(),
@@ -269,7 +269,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     await user.click(screen.getByRole('tab', { name: /^Filings/ }))
     await waitFor(() => expect(screen.getByText('ap_transfer_1')).toBeInTheDocument())
     expect(screen.getByText(/maker-1 → awaiting checker \(0 \/ 1 sign-offs\)/)).toBeInTheDocument()
-    expect(screen.getByText('policy configured — escalated')).toBeInTheDocument()
+    expect(screen.getByText('limits checked — two approvers needed')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'View intent' }))
     await waitFor(() => expect(screen.getByText('Per-transaction cap')).toBeInTheDocument())

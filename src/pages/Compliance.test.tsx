@@ -41,7 +41,7 @@ const WATCHLIST = {
 }
 
 const HOLDS = [
-  { holdId: 'hold_1', settlementId: 'st_9', reason: 'sanctions review', ageDays: 2, caseId: 'case_4', status: 'open', createdAt: '2026-12-02T10:00:00Z' },
+  { id: 'hold_1', institutionId: 'inst_b', accountId: 'acct_9', currency: 'NGN', amountMinor: 250000, reason: 'sanctions review', reference: 'st_9', placedBy: 'ops_alice', status: 'ACTIVE', createdAt: '2026-12-02T10:00:00Z' },
 ]
 
 // E66 screening, real W6 shape: persisted ComplianceDecision.
@@ -85,6 +85,12 @@ describe('Compliance oversight (A15)', () => {
       if (url.includes('/api/v1/admin/compliance/screening')) {
         return Promise.resolve(jsonResponse({ data: SCREENING, page: PAGE }))
       }
+      if (url.includes('/api/v1/admin/compliance/approvals')) {
+        return Promise.resolve(jsonResponse({ data: [{ id: 'ca_1', kind: 'sanction', action: 'sanction.delete', resourceId: 'entry_9', maker: 'maker_1', status: 'PENDING', createdAt: '2026-12-04T08:00:00Z' }] }))
+      }
+      if (url.includes('/api/v1/admin/compliance/kyb/')) {
+        return Promise.resolve(jsonResponse({ data: { institutionId: 'inst_b', status: 'APPROVED' } }))
+      }
       if (url.includes('/api/v1/admin/compliance/travel-rule')) {
         return Promise.resolve(jsonResponse({ data: TRAVEL_RULE, page: PAGE }))
       }
@@ -108,13 +114,13 @@ describe('Compliance oversight (A15)', () => {
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
   })
 
-  it('lists holds with reason, age and linked case — read-only', async () => {
+  it('lists holds with reason and amount — read-only', async () => {
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
-    await waitFor(() => expect(screen.getByText('hold_1')).toBeInTheDocument())
-    expect(screen.getByText('sanctions review')).toBeInTheDocument()
-    expect(screen.getByText('case_4')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('sanctions review')).toBeInTheDocument())
+    expect(screen.getByText('NGN 2,500.00')).toBeInTheDocument()
     expect(screen.getByText('st_9')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /release hold/i })).not.toBeInTheDocument()
   })
 
   it('screening rows keep a sanctions match distinct from a KYB failure', async () => {
@@ -171,5 +177,22 @@ describe('Compliance oversight (A15)', () => {
     )
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+
+  it('KYB approve requires confirmation and compliance approvals can be decided', async () => {
+    const user = (await import('@testing-library/user-event')).default.setup()
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    await waitFor(() => expect(screen.getByText('Compliance actions')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Approve KYB' }))
+    await waitFor(() => expect(screen.getByText(/Tick the confirmation/)).toBeInTheDocument())
+    await user.click(screen.getByLabelText('I confirm the documents were checked'))
+    await user.click(screen.getByRole('button', { name: 'Approve KYB' }))
+    await waitFor(() => expect(screen.getByText(/KYB approved for inst_b/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('/compliance/approvals/ca_1/approve') && (i as RequestInit).method === 'POST')).toBe(true),
+    )
   })
 })

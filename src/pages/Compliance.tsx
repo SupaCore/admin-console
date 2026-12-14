@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Card, Input, Table } from '@heroui/react'
 import {
   DataStateView,
   FilterBar,
+  Money,
   FilterField,
   MetricsRow,
   MetricCard,
@@ -16,11 +17,16 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
+  approveKyb,
+  decideComplianceApproval,
+  fetchComplianceApprovals,
   fetchComplianceHolds,
   fetchComplianceSummary,
   fetchScreeningResults,
   fetchTravelRuleRecords,
   fetchWatchlist,
+  newIdempotencyKey,
+  type ComplianceApproval,
   type ComplianceHold,
   type ComplianceSummary,
   type PageInfo,
@@ -130,7 +136,7 @@ export default function Compliance() {
       return
     }
     setHoldsState({ status: 'loading' })
-    fetchComplianceHolds({ page: holdsPageNumber, pageSize: 25 })
+    fetchComplianceHolds({ page: holdsPageNumber, pageSize: 25 }, { institutionId })
       .then((result) => {
         setHolds(result.items)
         setHoldsPage(result.page)
@@ -182,6 +188,70 @@ export default function Compliance() {
     loadTravelRule()
   }, [load, loadHolds, loadScreening, loadTravelRule])
 
+  // Compliance actions (Wave 4): KYB approval for the scoped
+  // institution and the compliance approvals queue. Casework beyond
+  // these real endpoints (clearing a screening, releasing a hold)
+  // is deliberately not offered here.
+  const [kybExpiry, setKybExpiry] = useState('')
+  const [kybConfirm, setKybConfirm] = useState(false)
+  const [actionState, setActionState] = useState<DataState | null>(null)
+  const [actionResult, setActionResult] = useState<string | null>(null)
+  const [compApprovals, setCompApprovals] = useState<ComplianceApproval[]>([])
+  const [compApprovalsState, setCompApprovalsState] = useState<DataState>({ status: 'loading' })
+  const [deciding, setDeciding] = useState<string | null>(null)
+  const loadCompApprovals = useCallback(() => {
+    setCompApprovalsState({ status: 'loading' })
+    fetchComplianceApprovals('PENDING')
+      .then((items) => {
+        setCompApprovals(items)
+        setCompApprovalsState(
+          items.length === 0
+            ? { status: 'empty', title: 'Nothing waiting', description: 'No compliance approvals are waiting for a decision.' }
+            : { status: 'loading' },
+        )
+      })
+      .catch((error: unknown) => setCompApprovalsState(stateForError(error)))
+  }, [])
+  useEffect(() => {
+    loadCompApprovals()
+  }, [loadCompApprovals])
+  const submitKyb = () => {
+    if (!institutionId) return
+    if (!kybConfirm) {
+      setActionState({ status: 'error', message: 'Tick the confirmation first — this records a real KYB approval.' })
+      return
+    }
+    let expiresAt: string | undefined
+    if (kybExpiry.trim()) {
+      const parsed = new Date(kybExpiry.trim())
+      if (Number.isNaN(parsed.getTime())) {
+        setActionState({ status: 'error', message: 'Expiry must be a valid date, for example 2027-12-31.' })
+        return
+      }
+      expiresAt = parsed.toISOString()
+    }
+    setActionState({ status: 'loading' })
+    approveKyb(institutionId, expiresAt ?? null, { idempotencyKey: newIdempotencyKey() })
+      .then(() => {
+        setActionState(null)
+        setKybConfirm(false)
+        setActionResult(`KYB approved for ${institutionId}${expiresAt ? ` until ${kybExpiry.trim()}` : ' with no expiry recorded'}.`)
+        load()
+      })
+      .catch((error: unknown) => setActionState(stateForError(error)))
+  }
+  const decide = (row: ComplianceApproval, decision: 'approve' | 'reject') => {
+    setDeciding(row.id)
+    decideComplianceApproval(row.id, decision, { idempotencyKey: newIdempotencyKey() })
+      .then(() => {
+        setActionResult(`${decision === 'approve' ? 'Approved' : 'Rejected'}: ${row.action ?? row.kind ?? 'compliance approval'} (${row.id}).`)
+        loadCompApprovals()
+      })
+      .catch((error: unknown) => setActionState(stateForError(error)))
+      .finally(() => setDeciding(null))
+  }
+  const [screeningSearch, setScreeningSearch] = useState('')
+
   const screeningVolume =
     summary?.screeningVolume === undefined || summary.screeningVolume === null
       ? 'unavailable'
@@ -190,8 +260,8 @@ export default function Compliance() {
   return (
     <>
       <PageHeader
-        title="Compliance oversight"
-        description="Screening summary, sanctions matches, holds overview, Travel Rule status, watchlist version/date. Casework itself stays in Compliance Console — Admin shows that a payment is held and why, and that the case exists."
+        title="Compliance"
+        description="Screening results, sanctions matches, holds, identity checks (KYB) and decisions waiting for you."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
@@ -207,12 +277,12 @@ export default function Compliance() {
       <Alert className="mb-4 max-w-2xl">
         <Alert.Indicator />
         <Alert.Content>
-          <Alert.Title>Oversight only — no case actions in Admin</Alert.Title>
+          <Alert.Title>What you can and cannot do here</Alert.Title>
           <Alert.Description>
-            Admin cannot clear, reject or escalate a case, edit a sanctions
-            list, review KYB documents, or release a hold. Those actions live
-            in Compliance Console, by the <span className="font-mono">compliance</span> role.
-            An admin token attempting one gets 403 “requires Compliance Console”.
+            You can approve an institution&apos;s identity check (KYB) and decide compliance
+            approvals below. You cannot clear a screening result, edit the sanctions list, or
+            release a hold from this console — those stay with the compliance process, so nobody
+            can quietly clear their own block. The backend refuses them here too.
           </Alert.Description>
         </Alert.Content>
       </Alert>
@@ -227,6 +297,80 @@ export default function Compliance() {
         <SkeletonMetrics count={4} />
       ) : state.status === 'empty' && summary === null && institutionId === '' ? (
         <DataStateView state={state} onRetry={load} />
+      ) : null}
+
+      {institutionId ? (
+        <Card className="mb-4 border border-line bg-canvas-elevated">
+          <Card.Header><Card.Title>Compliance actions</Card.Title></Card.Header>
+          <Card.Content className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">Approve identity check (KYB) for this institution</p>
+              <p className="text-sm text-fg-muted">
+                Only do this once the institution&apos;s documents have actually been checked.
+                A suspended institution cannot be brought back this way.
+              </p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                  Expiry date (optional)
+                  <Input aria-label="KYB expiry date" value={kybExpiry} onChange={(e) => setKybExpiry(e.target.value)} placeholder="e.g. 2027-12-31" />
+                </label>
+                <label className="flex items-center gap-2 self-end text-sm text-fg">
+                  <input type="checkbox" aria-label="I confirm the documents were checked" checked={kybConfirm} onChange={(e) => setKybConfirm(e.target.checked)} />
+                  I confirm the documents were checked
+                </label>
+              </div>
+              <div>
+                <Button variant="primary" size="sm" onPress={submitKyb} isDisabled={actionState?.status === 'loading'}>
+                  {actionState?.status === 'loading' ? 'Saving…' : 'Approve KYB'}
+                </Button>
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <p className="text-sm font-medium">Decisions waiting</p>
+              {compApprovals.length === 0 ? (
+                compApprovalsState.status === 'empty' ? (
+                  <p className="text-sm text-fg-muted">{compApprovalsState.description}</p>
+                ) : compApprovalsState.status === 'loading' ? (
+                  <p className="text-sm text-fg-muted">Loading decisions waiting…</p>
+                ) : (
+                  <p className="text-sm text-fg-muted">
+                    Decisions waiting could not be loaded.{' '}
+                    <Button variant="secondary" size="sm" onPress={loadCompApprovals}>Retry</Button>
+                  </p>
+                )
+              ) : (
+                <Table aria-label="Compliance approvals waiting">
+                  <Table.Content>
+                    <Table.Header>
+                      <Table.Column isRowHeader>What</Table.Column>
+                      <Table.Column>Asked by</Table.Column>
+                      <Table.Column>When</Table.Column>
+                      <Table.Column>Decision</Table.Column>
+                    </Table.Header>
+                    <Table.Body>
+                      {compApprovals.map((row) => (
+                        <Table.Row key={row.id}>
+                          <Table.Cell>{row.action ?? row.kind ?? 'Compliance approval'}<span className="block text-xs text-fg-muted">{row.resourceId ?? row.id}</span></Table.Cell>
+                          <Table.Cell>{row.maker ?? '—'}</Table.Cell>
+                          <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
+                          <Table.Cell>
+                            <div className="flex gap-2">
+                              <Button variant="primary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'approve')}>Approve</Button>
+                              <Button variant="secondary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'reject')}>Reject</Button>
+                            </div>
+                          </Table.Cell>
+                        </Table.Row>
+                      ))}
+                    </Table.Body>
+                  </Table.Content>
+                </Table>
+              )}
+              <p className="text-sm text-fg-muted">You cannot decide something you filed yourself — the backend refuses it.</p>
+            </div>
+            {actionState ? <DataStateView state={actionState} /> : null}
+            {actionResult ? <p className="text-sm text-fg">{actionResult}</p> : null}
+          </Card.Content>
+        </Card>
       ) : null}
 
       {summary ? (
@@ -308,43 +452,36 @@ export default function Compliance() {
 
           <Card id="holds" className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Holds overview</Card.Title>
+              <Card.Title>Holds on money</Card.Title>
             </Card.Header>
             <Card.Content>
               {holdsState ? (
                 <DataStateView state={holdsState} />
               ) : holds.length === 0 ? (
-                <p className="text-sm text-fg-muted">No open holds.</p>
+                <p className="text-sm text-fg-muted">No holds returned for this institution.</p>
               ) : (
                 <>
                   <Table aria-label="Compliance holds">
                     <Table.Content>
                       <Table.Header>
-                        <Table.Column isRowHeader>Hold</Table.Column>
-                        <Table.Column>Payment / settlement</Table.Column>
-                        <Table.Column>Reason</Table.Column>
-                        <Table.Column>Age (days)</Table.Column>
-                        <Table.Column>Linked case</Table.Column>
+                        <Table.Column isRowHeader>Reason</Table.Column>
+                        <Table.Column>Amount</Table.Column>
+                        <Table.Column>Account</Table.Column>
+                        <Table.Column>Placed by</Table.Column>
+                        <Table.Column>Placed</Table.Column>
                         <Table.Column>Status</Table.Column>
                       </Table.Header>
                       <Table.Body>
                         {holds.map((row) => (
-                          <Table.Row key={row.holdId}>
+                          <Table.Row key={row.id ?? row.holdId}>
                             <Table.Cell>
-                              <span className="font-mono">{row.holdId}</span>
+                              {row.reason ?? '—'}
+                              <span className="block text-xs text-fg-muted">{row.reference ?? row.settlementId ?? row.caseId ?? row.id ?? row.holdId ?? ''}</span>
                             </Table.Cell>
-                            <Table.Cell>
-                              {row.settlementId ? (
-                                <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
-                                  {row.settlementId}
-                                </Link>
-                              ) : (
-                                row.paymentId ?? '—'
-                              )}
-                            </Table.Cell>
-                            <Table.Cell>{row.reason ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.ageDays ?? '—'}</Table.Cell>
-                            <Table.Cell>{row.caseId ?? '—'}</Table.Cell>
+                            <Table.Cell><Money amountMinor={row.amountMinor} currency={row.currency} /></Table.Cell>
+                            <Table.Cell>{row.accountId ?? row.paymentId ?? '—'}</Table.Cell>
+                            <Table.Cell>{row.placedBy ?? '—'}</Table.Cell>
+                            <Table.Cell>{formatLagosTime(row.createdAt) ?? (row.ageDays !== undefined ? `${row.ageDays} days ago` : '—')}</Table.Cell>
                             <Table.Cell>
                               {row.status ? <StatusBadge status={row.status} /> : '—'}
                             </Table.Cell>
@@ -372,6 +509,12 @@ export default function Compliance() {
               <Card.Title>Screening results</Card.Title>
             </Card.Header>
             <Card.Content>
+              <div className="mb-3 max-w-sm">
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                  Search screening results
+                  <Input aria-label="Search screening results" value={screeningSearch} onChange={(e) => setScreeningSearch(e.target.value)} placeholder="Reason, vendor or reference" />
+                </label>
+              </div>
               {screeningState ? (
                 <DataStateView state={screeningState} />
               ) : screening.length === 0 ? (
@@ -392,7 +535,7 @@ export default function Compliance() {
                         <Table.Column>Screened at</Table.Column>
                       </Table.Header>
                       <Table.Body>
-                        {screening.map((row) => (
+                        {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
                           <Table.Row key={row.id}>
                             <Table.Cell>
                               <span className="font-mono">{row.id}</span>

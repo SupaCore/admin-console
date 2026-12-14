@@ -721,22 +721,33 @@ export function fetchComplianceSummary(institutionId: string): Promise<Complianc
 }
 
 export type ComplianceHold = {
-  holdId: string
+  /** Ledger-engine hold record (the real E65 shape). */
+  id?: string
+  holdId?: string
+  institutionId?: string
+  accountId?: string
+  currency?: string
+  amountMinor?: number | null
+  status?: string
+  reason?: string
+  reference?: string
+  placedBy?: string
+  expiresAt?: string | null
+  createdAt?: string
+  // Legacy fields older fixtures carried; rendered only when present.
   paymentId?: string
   settlementId?: string
-  reason?: string
   ageDays?: number
   caseId?: string
-  status?: string
-  createdAt?: string
 }
 
 export function fetchComplianceHolds(
   pageParams: PageParams = {},
+  filters: { institutionId?: string; status?: string; accountId?: string } = {},
 ): Promise<ListPage<ComplianceHold>> {
   return getList<ComplianceHold>(
     ADMIN_ENDPOINTS.complianceHolds.path,
-    buildListQuery(pageParams, {}),
+    buildListQuery(pageParams, filters),
   )
 }
 

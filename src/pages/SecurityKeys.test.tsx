@@ -55,7 +55,7 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     expect(screen.getByText('warning')).toBeInTheDocument()
     expect(screen.getByText('critical')).toBeInTheDocument()
     // Severity meaning (N-04) is stated on the page.
-    expect(screen.getByText(/30d warning, 14d escalation, 7d critical/)).toBeInTheDocument()
+    expect(screen.getByText(/Warnings start 30 days/)).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
     // No secret material anywhere on the page (PEM blocks, private keys).
     // The page's own prose says secrets are never shown — that wording is
