@@ -44,9 +44,9 @@ describe('Policies & risk limits (Wave 2)', () => {
         if (!url.includes('region=NG')) return Promise.resolve(errorResponse('validation', 'region query parameter is required', 400))
         return Promise.resolve(jsonResponse({ data: POLICY }))
       }
-      if (url.includes('/api/v1/risk/limits')) {
+      if (url.includes('/api/v1/admin/risk/limits')) {
         if (!url.includes('institutionId=inst_a')) return Promise.resolve(errorResponse('validation', 'institutionId required', 400))
-        return Promise.resolve(jsonResponse(RISK_LIMITS))
+        return Promise.resolve(jsonResponse({ data: RISK_LIMITS }))
       }
       return Promise.resolve(jsonResponse({ data: [] }))
     })
@@ -65,7 +65,7 @@ describe('Policies & risk limits (Wave 2)', () => {
     mockPolicy()
     const base = fetchMock.getMockImplementation()! as (url: string, init?: RequestInit) => Promise<Response>
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/risk/limits')) return Promise.resolve(errorResponse('unavailable', 'risk down', 503))
+      if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(errorResponse('unavailable', 'risk down', 503))
       return base(url, init)
     })
     renderWithRouter(<Policy />, '/policy')
@@ -96,7 +96,7 @@ describe('Policies & risk limits (Wave 2)', () => {
     expect(body.targetId).toBe('pol_1')
     expect(body.proposedChange.maxAmountMinor).toBe(75000000)
     const mutations = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST' || init?.method === 'PUT')
-    expect(mutations.some(([url]) => (url as string).includes('/api/v1/risk/limits'))).toBe(false)
+    expect(mutations.some(([url]) => (url as string).includes('/api/v1/admin/risk/limits'))).toBe(false)
   })
 
   it('shows access denied per section instead of a stuck skeleton', async () => {
@@ -111,7 +111,7 @@ describe('Policies & risk limits (Wave 2)', () => {
       fetchMock.mockImplementation((url: string) => {
         if (url.includes('/api/v1/admin/policy')) return new Promise(() => {})
         if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
-        if (url.includes('/api/v1/risk/limits')) return Promise.resolve(jsonResponse(RISK_LIMITS))
+        if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(jsonResponse({ data: RISK_LIMITS }))
         return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
       })
       renderWithRouter(<Policy />, '/policy')

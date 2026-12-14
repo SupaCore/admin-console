@@ -13,8 +13,8 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return Promise.resolve(jsonResponse({ rail: 'stellar', items: [] }))
-      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse(SUMMARY))
+      if (url.includes('/api/v1/admin/reconciliation/rail-report/fetch') && init?.method === 'POST') return Promise.resolve(jsonResponse({ data: { rail: 'stellar', items: [] } }))
+      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
       if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
       if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
@@ -29,7 +29,7 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   })
   it('summary failure does not hang or blank the list', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/network/summary')) return Promise.resolve(errorResponse('unavailable', 'down', 503))
+      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(errorResponse('unavailable', 'down', 503))
       if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
       if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
@@ -45,12 +45,13 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
     await user.type(screen.getByLabelText('Rail for report fetch'), 'stellar')
     await user.click(screen.getByText('Fetch rail report'))
     await waitFor(() => expect(screen.getByText(/Report fetched from stellar/)).toBeInTheDocument())
-    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'POST')
+    const post = fetchMock.mock.calls.find(([url, init]) => (url as string).includes('/api/v1/admin/reconciliation/rail-report/fetch') && (init as RequestInit)?.method === 'POST')
+    expect(post).toBeDefined()
     expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ rail: 'stellar' })
   })
   it('empty state', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse(SUMMARY))
+      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
       if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [] }))
       return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
     })

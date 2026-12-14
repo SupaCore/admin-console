@@ -219,7 +219,7 @@ export function fetchBreakDetail(id: string): Promise<ReconciliationBreakDetail>
   return get<ReconciliationBreakDetail>(ADMIN_ENDPOINTS.reconciliationBreakDetail(id).path)
 }
 
-/** E30 — resolve a variance (proxy, EXISTS). Writes an audit record. */
+/** E30 — resolve a variance (BFF). Writes an audit record. */
 export function resolveBreak(
   id: string,
   body: { resolution: string; note?: string },
@@ -265,7 +265,7 @@ export function fetchReconciliationRuns(
   )
 }
 
-/** E36 — network summary (proxy, EXISTS). Shape CONTRACT. */
+/** E36 — network summary (BFF). Shape CONTRACT. */
 /** Real engine shape (cross_institution.go NetworkSummary) — no invented fields. */
 export type ReconNetworkSummary = {
   totalCrossRuns?: number
@@ -284,7 +284,7 @@ export function fetchReconNetworkSummary(): Promise<ReconNetworkSummary> {
   return get<ReconNetworkSummary>(ADMIN_ENDPOINTS.reconNetworkSummary.path)
 }
 
-/** E33 — start a reconciliation run (proxy, EXISTS). Reads Idempotency-Key. */
+/** E33 — start a reconciliation run (BFF). Reads Idempotency-Key. */
 export function startReconciliationRun(
   body: Record<string, unknown>,
   options: { idempotencyKey?: string; correlationId?: string } = {},
@@ -296,7 +296,7 @@ export function startReconciliationRun(
 }
 
 /**
- * E34 — fetch a real rail report and compare it (proxy, EXISTS). The
+ * E34 — fetch a real rail report and compare it (BFF). The
  * backend must not accept caller-supplied balances as the comparison
  * (B-14): this call sends only the rail identifier, never balances.
  */
