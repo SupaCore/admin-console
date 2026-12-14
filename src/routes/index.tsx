@@ -8,7 +8,6 @@ import {
   Compliance,
   Config,
   Corridors,
-  DesignSystem,
   Events,
   Health,
   Institutions,
@@ -56,7 +55,8 @@ import {
  * The bootstrap placeholders `Operations` (`/operations`) and `Tenants`
  * (`/tenants`) are deleted in this phase, not carried forward: their duties
  * are covered by the A7–A8 rail pages and the A16 institutions page.
- * `Settings` and `DesignSystem` (`/_ui`) are kept as-is.
+ * `Settings` is kept as-is. The Design System page was removed in
+ * the Wave 1 shell redesign — it is not a product screen.
  */
 export const routes: RouteObject[] = [
   // Sign-in (B-03 plan §5.2) sits outside the dashboard layout: it renders
@@ -102,7 +102,6 @@ export const routes: RouteObject[] = [
       { path: 'network', element: <Network /> },
       { path: 'corridors', element: <Corridors /> },
       { path: 'settings', element: <Settings /> },
-      { path: '_ui', element: <DesignSystem /> },
       { path: '*', element: <NotFound /> },
     ],
   },

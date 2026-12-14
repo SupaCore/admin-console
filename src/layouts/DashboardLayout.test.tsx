@@ -71,8 +71,8 @@ describe('DashboardLayout session gate (B-03)', () => {
     renderLayout('/settlements')
     // Settlements is in the compliance matrix: content renders.
     await screen.findByText('settlements content')
-    // Users & RBAC (admin only) and Ledger (admin/read-only) are not offered.
-    expect(screen.queryByRole('link', { name: /users & rbac/i })).not.toBeInTheDocument()
+    // Users & roles (admin only) and Ledger (admin/read-only) are not offered.
+    expect(screen.queryByRole('link', { name: /users & roles/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /^ledger$/i })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: /compliance/i })).toBeInTheDocument()
   })

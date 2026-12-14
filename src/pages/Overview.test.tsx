@@ -47,6 +47,23 @@ describe('Overview (A1)', () => {
       if (url.includes('/api/v1/analytics/executive')) {
         return Promise.resolve(jsonResponse({ data: executive }))
       }
+      if (
+        url.includes('/api/v1/admin/settlements') ||
+        url.includes('/api/v1/admin/approvals') ||
+        url.includes('/api/v1/admin/incidents') ||
+        url.includes('/api/v1/admin/audit') ||
+        url.includes('/api/v1/admin/users')
+      ) {
+        return Promise.resolve(
+          jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }),
+        )
+      }
+      if (url.includes('/api/v1/admin/institutions') || url.includes('/api/v1/admin/rails')) {
+        return Promise.resolve(jsonResponse({ data: [] }))
+      }
+      if (url.includes('/api/v1/admin/treasury')) {
+        return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      }
       return Promise.resolve(errorResponse('not found', 'missing', 404))
     })
   }
@@ -55,16 +72,16 @@ describe('Overview (A1)', () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
     expect(screen.getByLabelText('Loading metrics')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Confirmed')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
 
-    const confirmed = screen.getByText('Confirmed').closest('a')
+    const confirmed = screen.getByText('Completed settlements').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
     expect(screen.getByText('By status')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume')).toBeInTheDocument()
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
     expect(screen.getByText('NGN 500.00')).toBeInTheDocument()
-    expect(screen.getByText('Open breaks').closest('a')).toHaveAttribute('href', '/reconciliation')
-    expect(screen.getByText('Rail health').closest('a')).toHaveAttribute('href', '/rails')
+    expect(screen.getByText(/Open breaks: 2/).closest('a')).toHaveAttribute('href', '/reconciliation')
+    expect(within(screen.getByText('Rail health').closest('section') as HTMLElement).getByRole('link', { name: /view all/i })).toHaveAttribute('href', '/rails')
     expect(fetchCallsTo(fetchMock, '/api/v1/admin/overview')).toHaveLength(1)
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive')).toHaveLength(1)
   })
@@ -129,7 +146,7 @@ describe('Overview (A1)', () => {
     await waitFor(() =>
       expect(screen.getByText(/Overview source: analytics fallback/i)).toBeInTheDocument(),
     )
-    expect(screen.getByText('Confirmed')).toBeInTheDocument()
+    expect(screen.getByText('Completed settlements')).toBeInTheDocument()
   })
 
   it('shows series unavailable when executive daily fails after overview succeeds', async () => {
@@ -164,6 +181,49 @@ describe('Overview (A1)', () => {
     renderWithRouter(<Overview />)
     await waitFor(() => expect(screen.getByText('Rail health')).toBeInTheDocument())
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+  })
+
+  it('renders every grid panel from its real endpoint, names first', async () => {
+    const list = (items: unknown[], totalItems = items.length) =>
+      jsonResponse({ data: items, page: { page: 1, pageSize: 6, totalItems, totalPages: 1 } })
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) return Promise.resolve(jsonResponse({ data: OVERVIEW_BODY }))
+      if (url.includes('/api/v1/analytics/executive'))
+        return Promise.resolve(jsonResponse({ data: { ...EXECUTIVE_BODY, settlementSuccessRate: 0.986 } }))
+      if (url.includes('/api/v1/admin/institutions'))
+        return Promise.resolve(jsonResponse({ data: [{ id: 'inst-1', name: 'Atlas Payments Ltd', status: 'active' }] }))
+      if (url.includes('/api/v1/admin/settlements') && url.includes('status=failed'))
+        return Promise.resolve(list([{ id: 'stl-failed-1', institutionId: 'inst-1', rail: 'swift', corridor: 'NG-KE', amountMinor: 980050, currency: 'USD', status: 'failed', createdAt: '2026-12-14T09:00:00Z' }]))
+      if (url.includes('/api/v1/admin/settlements'))
+        return Promise.resolve(list([{ id: 'stl-1', institutionId: 'inst-1', rail: 'swift', corridor: 'NG-KE', amountMinor: 4825000, currency: 'USD', status: 'confirmed', createdAt: '2026-12-14T09:42:00Z' }]))
+      if (url.includes('/api/v1/admin/approvals'))
+        return Promise.resolve(list([{ approvalId: 'ap-1', action: 'treasury.transfer', targetType: 'treasury', targetId: 'inst-1', makerId: 'maker-1', status: 'PENDING', reason: 'fund', createdAt: '2026-12-14T09:18:00Z', expiresAt: '2026-12-15T09:18:00Z', requiredSignoffs: 1, decisions: [] }], 1))
+      if (url.includes('/api/v1/admin/incidents'))
+        return Promise.resolve(list([{ id: 'inc-1', title: 'Settlement rail degraded', severity: 'critical', status: 'open', owner: 'ops-1', createdAt: '2026-12-14T08:57:00Z' }]))
+      if (url.includes('/api/v1/admin/treasury'))
+        return Promise.resolve(jsonResponse({ data: { positions: [{ currency: 'USD', availableMinor: 84230000, reservedMinor: 120000 }] } }))
+      if (url.includes('/api/v1/admin/rails'))
+        return Promise.resolve(jsonResponse({ data: [{ rail: 'stellar-testnet', corridors: [{ corridor: 'NG-KE', environment: 'testnet', health: 'up', getStatus: 'live', credential: { present: true }, goLiveGate: 'sandbox' }] }] }))
+      if (url.includes('/api/v1/admin/audit'))
+        return Promise.resolve(list([{ recordId: 'aud-1', actorId: 'user-9', actorRole: 'admin', action: 'institution.suspend', targetType: 'institution', targetId: 'inst-1', result: 'approved', createdAt: '2026-12-14T09:31:00Z' }]))
+      if (url.includes('/api/v1/admin/users')) return Promise.resolve(list([]))
+      return Promise.resolve(errorResponse('not found', 'missing', 404))
+    })
+    renderWithRouter(<Overview />)
+    // Institution name leads, not the raw ID; status is a semantic pill.
+    expect((await screen.findAllByText('Atlas Payments Ltd')).length).toBeGreaterThan(0)
+    expect(screen.getByText('98.6%')).toBeInTheDocument()
+    expect(screen.getByText('Treasury transfer')).toBeInTheDocument()
+    expect(screen.getByText('Settlement rail degraded')).toBeInTheDocument()
+    expect(screen.getByText('USD 842,300.00')).toBeInTheDocument()
+    expect(screen.getByText(/USD 1,200\.00 reserved/)).toBeInTheDocument()
+    expect(screen.getByText('stellar testnet')).toBeInTheDocument()
+    expect(screen.getByText('Institution suspension')).toBeInTheDocument()
+    expect(screen.getByText('Recent settlements')).toBeInTheDocument()
+    expect(screen.getByText('Failed settlements')).toBeInTheDocument()
+    expect(screen.getByText('Liquidity')).toBeInTheDocument()
+    expect(screen.getByText('Recent audit activity')).toBeInTheDocument()
   })
 
   it('does not fall back on 403', async () => {

@@ -1,6 +1,7 @@
 import { HiOutlineBars3 } from 'react-icons/hi2'
 import { Button } from '@heroui/react'
 import { ThemeToggle } from '../ui/ThemeToggle'
+import { GlobalSearch } from './GlobalSearch'
 import { portalApp } from '../../config/app'
 import type { SessionUser } from '../../api/session'
 
@@ -12,10 +13,15 @@ type AppHeaderProps = {
   onSignOut?: () => void
 }
 
+/**
+ * Sticky top bar (Wave 1 shell): route context, global search,
+ * theme, signed-in user and sign out. Stays pinned while the page
+ * scrolls underneath.
+ */
 export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
   const primaryRole = user?.roles?.[0]
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated px-4 md:px-6">
+    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line bg-canvas-elevated/95 px-4 backdrop-blur md:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <Button
           className="md:hidden"
@@ -27,9 +33,14 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
         >
           <HiOutlineBars3 className="h-5 w-5" />
         </Button>
-        <p className="truncate text-xs text-fg-muted">{context ?? portalApp.tagline}</p>
+        <p className="hidden truncate text-sm font-medium text-fg lg:block">
+          {context ?? portalApp.tagline}
+        </p>
       </div>
-      <div className="flex items-center gap-2.5">
+      <div className="flex flex-1 justify-center px-2">
+        <GlobalSearch roles={user?.roles} />
+      </div>
+      <div className="flex shrink-0 items-center gap-2.5">
         <ThemeToggle compact />
         {user ? (
           <>

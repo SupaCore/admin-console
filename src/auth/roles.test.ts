@@ -13,16 +13,15 @@ describe('frontend role gating (usability only; backend enforces)', () => {
   })
 
   it('admin sees every screen', () => {
-    for (const path of ['/', '/users', '/treasury', '/network', '/_ui', '/settings']) {
+    for (const path of ['/', '/users', '/treasury', '/network', '/settings']) {
       expect(canAccessRoute(['admin'], path)).toBe(true)
     }
   })
 
-  it('read-only sees read screens but not users or design system', () => {
+  it('read-only sees read screens but not users', () => {
     expect(canAccessRoute(['read-only'], '/ledger')).toBe(true)
     expect(canAccessRoute(['read-only'], '/approvals')).toBe(true)
     expect(canAccessRoute(['read-only'], '/users')).toBe(false)
-    expect(canAccessRoute(['read-only'], '/_ui')).toBe(false)
   })
 
   it('compliance sees overview, settlements, compliance and audit only', () => {

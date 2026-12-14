@@ -42,9 +42,18 @@ export type RequestOptions = {
   idempotencyKey?: string
   /** AbortSignal for cancellation (e.g. unmount). */
   signal?: AbortSignal
+  /**
+   * Hard request timeout in ms (default 10s). No spinner trap: a call
+   * that has not answered in time fails with a plain timeout error
+   * the page renders with Retry, instead of hanging forever.
+   */
+  timeoutMs?: number
   /** Send the CSRF header on this mutation (default true for mutations). */
   csrf?: boolean
 }
+
+/** Default hard timeout for every gateway call — no spinner traps. */
+export const DEFAULT_TIMEOUT_MS = 10_000
 
 const MUTATION_METHODS: ReadonlySet<HttpMethod> = new Set(['POST', 'PATCH', 'PUT', 'DELETE'])
 
@@ -138,6 +147,18 @@ export async function requestEnvelope<T>(
   // A5 telemetry: API-call duration (templated path + status only,
   // recorded inside the telemetry module; no-op when disabled).
   const startedAt = performance.now()
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = window.setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+  const onCallerAbort = () => controller.abort()
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort()
+    else options.signal.addEventListener('abort', onCallerAbort, { once: true })
+  }
   let response: Response
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -147,11 +168,23 @@ export async function requestEnvelope<T>(
       // Server-managed session: the HttpOnly session cookie rides along.
       // No token is ever read from, or written to, browser storage.
       credentials: 'include',
-      signal: options.signal,
+      signal: controller.signal,
     })
   } catch (error) {
     recordApiTiming({ method, path, status: 0, durationMs: performance.now() - startedAt })
+    if (timedOut) {
+      throw new ApiError({
+        kind: 'service-unavailable',
+        status: 0,
+        code: 'timeout',
+        message: `The request timed out after ${Math.round(timeoutMs / 1000)} seconds. The data is unknown — it is not zero. Try again.`,
+        requestId,
+      })
+    }
     throw errorFromFetchFailure(error)
+  } finally {
+    window.clearTimeout(timer)
+    options.signal?.removeEventListener('abort', onCallerAbort)
   }
 
   const responseRequestId = response.headers.get('X-Request-ID') ?? requestId
