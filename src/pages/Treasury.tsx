@@ -6,11 +6,13 @@ import {
   Money,
   PageHeader,
   SectionTabs,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
 import {
   fetchApprovals,
+  fetchComplianceHolds,
   fetchTreasury,
   fileTreasuryFund,
   fileTreasuryTransfer,
@@ -18,10 +20,22 @@ import {
   treasuryIntentOf,
   treasuryPayloadOf,
   type ApprovalRecord,
+  type ComplianceHold,
   type TreasuryData,
   type TreasuryPosition,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
+import { MoneyInput } from '../components/forms/MoneyInput'
+import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
+
+function majorToMinorNumber(value: string, currency: string): number | null {
+  const parsed = parseMajorToMinor(value, currency || 'NGN')
+  return parsed.ok ? minorToWireNumber(parsed.minor) : null
+}
+function majorAmountError(value: string, currency: string): string | null {
+  const parsed = parseMajorToMinor(value, currency || 'NGN')
+  return parsed.ok ? null : parsed.error
+}
 import { RoleGate } from '../auth/session-context'
 
 /**
@@ -52,7 +66,7 @@ import { RoleGate } from '../auth/session-context'
 
 type FundForm = {
   institutionId: string
-  amountMinor: string
+  amount: string
   currency: string
   account: string
   sourceAccount: string
@@ -64,7 +78,7 @@ type TransferForm = {
   institutionId: string
   fromAccount: string
   toAccount: string
-  amountMinor: string
+  amount: string
   currency: string
   ledgerJournalReference: string
   jurisdiction: string
@@ -129,13 +143,10 @@ function balanceCheck(
   }
 }
 
-function parseAmount(raw: string): number | null {
-  if (!/^\d+$/.test(raw.trim())) return null
-  const value = Number(raw.trim())
-  return Number.isSafeInteger(value) && value > 0 ? value : null
-}
+/* Amounts are entered in major units (10.50); conversion to minor
+ * units for the wire happens in majorToMinorNumber, currency-aware. */
 
-type TreasuryTab = 'balances' | 'actions' | 'filings'
+type TreasuryTab = 'balances' | 'actions' | 'limits' | 'filings'
 
 export default function Treasury() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -198,6 +209,32 @@ export default function Treasury() {
     loadApprovals()
   }, [loadApprovals])
 
+  // Holds (read-only here: placing/releasing a hold is not a console
+  // action — the backend deliberately does not expose it to Admin).
+  const [holds, setHolds] = useState<ComplianceHold[]>([])
+  const [holdsState, setHoldsState] = useState<DataState>({ status: 'loading' })
+  const [holdStatus, setHoldStatus] = useState('ACTIVE')
+  const loadHolds = useCallback(() => {
+    setHoldsState({ status: 'loading' })
+    fetchComplianceHolds(
+      { page: 1, pageSize: 25 },
+      { institutionId: scopeInstitutionId || undefined, status: holdStatus || undefined },
+    )
+      .then((result) => {
+        setHolds(result.items)
+        setHoldsState(
+          result.items.length === 0
+            ? { status: 'empty', title: 'No holds', description: 'No holds match this view.' }
+            : { status: 'loading' },
+        )
+      })
+      .catch((error: unknown) => setHoldsState(stateForError(error)))
+  }, [scopeInstitutionId, holdStatus])
+  useEffect(() => {
+    loadHolds()
+  }, [loadHolds])
+  const [balanceSearch, setBalanceSearch] = useState('')
+
   const allPositions = data?.positions ?? []
   const allMovements = data?.movements ?? []
   // Institution scope enforced in display: hide (and count) rows for any
@@ -218,7 +255,7 @@ export default function Treasury() {
   /* ------------------------------------------------------------ fund -- */
   const [fund, setFund] = useState<FundForm>({
     institutionId: scopeInstitutionId,
-    amountMinor: '',
+    amount: '',
     currency: 'NGN',
     account: '',
     sourceAccount: '',
@@ -231,14 +268,14 @@ export default function Treasury() {
 
   const validateFund = (): string | null => {
     if (!fund.institutionId.trim()) return 'Institution ID is required.'
-    if (parseAmount(fund.amountMinor) === null)
-      return 'Amount must be a positive whole number of minor units.'
+    if (majorToMinorNumber(fund.amount, fund.currency) === null)
+      return majorAmountError(fund.amount, fund.currency) ?? 'Enter a valid amount.'
     if (!fund.currency.trim()) return 'Currency / asset is required.'
     if (!fund.reason.trim()) return 'Purpose (reason) is required — it is persisted on the intent.'
     return null
   }
 
-  const fundAmount = parseAmount(fund.amountMinor)
+  const fundAmount = majorToMinorNumber(fund.amount, fund.currency)
   const fundBalance =
     fundAmount === null
       ? null
@@ -264,7 +301,7 @@ export default function Treasury() {
 
   const submitFund = () => {
     const error = validateFund()
-    const amount = parseAmount(fund.amountMinor)
+    const amount = majorToMinorNumber(fund.amount, fund.currency)
     if (error || amount === null) {
       setFundState({ status: 'error', message: error ?? 'Invalid amount.' })
       return
@@ -299,7 +336,7 @@ export default function Treasury() {
     institutionId: scopeInstitutionId,
     fromAccount: '',
     toAccount: '',
-    amountMinor: '',
+    amount: '',
     currency: 'NGN',
     ledgerJournalReference: '',
     jurisdiction: '',
@@ -315,15 +352,15 @@ export default function Treasury() {
       return 'From account and to account are required.'
     if (transfer.fromAccount.trim() === transfer.toAccount.trim())
       return 'From account and to account must differ — a transfer to itself moves nothing.'
-    if (parseAmount(transfer.amountMinor) === null)
-      return 'Amount must be a positive whole number of minor units.'
+    if (majorToMinorNumber(transfer.amount, transfer.currency) === null)
+      return majorAmountError(transfer.amount, transfer.currency) ?? 'Enter a valid amount.'
     if (!transfer.currency.trim()) return 'Currency / asset is required.'
     if (!transfer.reason.trim())
       return 'Purpose (reason) is required — it is persisted on the intent.'
     return null
   }
 
-  const transferAmount = parseAmount(transfer.amountMinor)
+  const transferAmount = majorToMinorNumber(transfer.amount, transfer.currency)
   const transferBalance =
     transferAmount === null
       ? null
@@ -354,7 +391,7 @@ export default function Treasury() {
 
   const submitTransfer = () => {
     const error = validateTransfer()
-    const amount = parseAmount(transfer.amountMinor)
+    const amount = majorToMinorNumber(transfer.amount, transfer.currency)
     if (error || amount === null) {
       setTransferState({ status: 'error', message: error ?? 'Invalid amount.' })
       return
@@ -393,11 +430,9 @@ export default function Treasury() {
         before anything moves. Filing alone moves nothing.
       </p>
       <p className="text-sm">
-        Threshold / escalation: evaluated by the backend against the institution&apos;s configured
-        threshold policy at filing, and the snapshot is persisted on the intent. No threshold value
-        is assumed in this UI. If no policy is configured, the intent records{' '}
-        <span className="font-mono">policyConfigured: false</span> and dual control still applies —
-        that is shown on the filed record below, not hidden.
+        Limits: the backend checks this institution&apos;s limits when you file and records
+        exactly what applied. If no limits are set up, the filing says so plainly — a second
+        person must still approve.
       </p>
       <p className="text-sm">
         Idempotency: a fresh Idempotency-Key is generated when you file and is never reused for
@@ -423,8 +458,8 @@ export default function Treasury() {
             .{' '}
             {intent
               ? intent.policyConfigured
-                ? `Threshold policy was configured for this institution${intent.escalated ? ' and this filing is marked escalated' : ''} — see the intent detail in the filings table.`
-                : 'No threshold policy was configured for this institution at filing (policyConfigured: false) — dual control still applies.'
+                ? `This institution's limits were checked${intent.escalated ? ' and this amount needs two approvers, not one' : ''} — see the filing detail.`
+                : 'No limits were set up for this institution when this was filed, so no limit check ran — a second person must still approve. Set limits in the gateway configuration before filing more.'
               : 'The backend returned no persisted intent on this record — investigate before approval.'}
           </Alert.Description>
         </Alert.Content>
@@ -436,7 +471,7 @@ export default function Treasury() {
     <>
       <PageHeader
         title="Treasury & liquidity"
-        description="Prefunded balances and funding movements, each linked to a ledger journal. Fund and transfer file under dual control (E43/E44): preview the intent, file it, and a second, different admin approves before anything moves."
+        description="Balances, funding movements, limits and holds. Adding or moving money needs a second person to approve — filing alone moves nothing."
       />
       <Alert className="mb-4 max-w-3xl">
         <Alert.Indicator />
@@ -497,6 +532,7 @@ export default function Treasury() {
             tabs={[
               { id: 'balances', label: 'Balances' },
               { id: 'actions', label: 'Actions' },
+              { id: 'limits', label: 'Limits & holds' },
               {
                 id: 'filings',
                 label: 'Filings',
@@ -513,8 +549,11 @@ export default function Treasury() {
               <Card.Title>Prefunded balances</Card.Title>
             </Card.Header>
             <Card.Content>
-              {positions.length === 0 ? (
-                <p className="text-sm text-fg-muted">No prefunded positions returned.</p>
+              <div className="mb-3 max-w-sm">
+                <Field label="Search balances" value={balanceSearch} onChange={setBalanceSearch} placeholder="Account, institution or currency" />
+              </div>
+              {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
+                <p className="text-sm text-fg-muted">No balances match.</p>
               ) : (
                 <Table aria-label="Prefunded balances">
                   <Table.Content>
@@ -527,7 +566,7 @@ export default function Treasury() {
                       <Table.Column>Credit line</Table.Column>
                     </Table.Header>
                     <Table.Body>
-                      {positions.map((row, index) => (
+                      {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
                         <Table.Row key={row.accountId ?? `${row.currency}-${index}`}>
                           <Table.Cell>
                             <span className="font-mono">{row.accountId ?? '—'}</span>
@@ -570,12 +609,12 @@ export default function Treasury() {
           <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Fund treasury account (E43)</Card.Title>
+              <Card.Title>Add money to a treasury account</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Fund institution ID" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} placeholder="institution id" />
-                <Field label="Fund amount (minor units)" value={fund.amountMinor} onChange={(v) => setFund({ ...fund, amountMinor: v })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
+                <MoneyInput label="Fund amount" value={fund.amount} currency={fund.currency} onChange={(v) => setFund({ ...fund, amount: v })} />
                 <Field label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v })} />
                 <Field label="Fund destination account (optional)" value={fund.account} onChange={(v) => setFund({ ...fund, account: v })} placeholder="account to fund" />
                 <Field label="Fund source account (optional)" value={fund.sourceAccount} onChange={(v) => setFund({ ...fund, sourceAccount: v })} placeholder="source account" />
@@ -585,10 +624,9 @@ export default function Treasury() {
               {fundPreview && fundAmount !== null ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
-                    Preview — intent to be persisted: <span className="font-mono">treasury.fund</span>{' '}
+                    Preview — exactly what will be filed: <span className="font-mono">treasury.fund</span>{' '}
                     for institution <span className="font-mono">{fund.institutionId.trim()}</span>,{' '}
-                    <Money amountMinor={fundAmount} currency={fund.currency.trim() || 'NGN'} /> (
-                    {fundAmount} minor units), source{' '}
+                    <Money amountMinor={fundAmount} currency={fund.currency.trim() || 'NGN'} />, source{' '}
                     <span className="font-mono">{fund.sourceAccount.trim() || 'not supplied'}</span>{' '}
                     → destination{' '}
                     <span className="font-mono">{fund.account.trim() || 'not supplied'}</span>,
@@ -599,7 +637,7 @@ export default function Treasury() {
                   {fundBalance ? <p className="text-sm">{fundBalance.text}</p> : null}
                   {previewNotes}
                   <div className="flex gap-2">
-                    <Button variant="primary" size="sm" onPress={submitFund}>
+                    <Button variant="primary" size="sm" onPress={submitFund} isDisabled={fundState?.status === 'loading'}>
                       File fund for approval
                     </Button>
                     <Button variant="secondary" size="sm" onPress={() => setFundPreview(false)}>
@@ -623,12 +661,12 @@ export default function Treasury() {
           <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Transfer between treasury accounts (E44)</Card.Title>
+              <Card.Title>Move money between treasury accounts</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Field label="Transfer institution ID" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} placeholder="institution id" />
-                <Field label="Transfer amount (minor units)" value={transfer.amountMinor} onChange={(v) => setTransfer({ ...transfer, amountMinor: v })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
+                <MoneyInput label="Transfer amount" value={transfer.amount} currency={transfer.currency} onChange={(v) => setTransfer({ ...transfer, amount: v })} />
                 <Field label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v })} />
                 <Field label="Transfer from account" value={transfer.fromAccount} onChange={(v) => setTransfer({ ...transfer, fromAccount: v })} placeholder="source account" />
                 <Field label="Transfer to account" value={transfer.toAccount} onChange={(v) => setTransfer({ ...transfer, toAccount: v })} placeholder="destination account" />
@@ -639,11 +677,10 @@ export default function Treasury() {
               {transferPreview && transferAmount !== null ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
-                    Preview — intent to be persisted:{' '}
+                    Preview — exactly what will be filed:{' '}
                     <span className="font-mono">treasury.transfer</span> for institution{' '}
                     <span className="font-mono">{transfer.institutionId.trim()}</span>,{' '}
-                    <Money amountMinor={transferAmount} currency={transfer.currency.trim() || 'NGN'} />{' '}
-                    ({transferAmount} minor units), source{' '}
+                    <Money amountMinor={transferAmount} currency={transfer.currency.trim() || 'NGN'} />, source{' '}
                     <span className="font-mono">{transfer.fromAccount.trim()}</span> → destination{' '}
                     <span className="font-mono">{transfer.toAccount.trim()}</span>, jurisdiction{' '}
                     {transfer.jurisdiction.trim() || 'not supplied'}, purpose “
@@ -653,7 +690,7 @@ export default function Treasury() {
                   {transferBalance ? <p className="text-sm">{transferBalance.text}</p> : null}
                   {previewNotes}
                   <div className="flex gap-2">
-                    <Button variant="primary" size="sm" onPress={submitTransfer}>
+                    <Button variant="primary" size="sm" onPress={submitTransfer} isDisabled={transferState?.status === 'loading'}>
                       File transfer for approval
                     </Button>
                     <Button variant="secondary" size="sm" onPress={() => setTransferPreview(false)}>
@@ -673,6 +710,77 @@ export default function Treasury() {
             </Card.Content>
           </Card>
           </RoleGate>
+          </>
+          ) : null}
+
+          {activeTab === 'limits' ? (
+          <>
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header><Card.Title>Money limits</Card.Title></Card.Header>
+            <Card.Content className="flex flex-col gap-2 text-sm">
+              <p>
+                Each institution has its own limits: the most that can move in one go, the most
+                over a period, and the amount at which two approvers are needed instead of one.
+                The backend checks them when money is filed and again before it moves. A filing
+                over a hard limit is refused; it is never quietly allowed.
+              </p>
+              <p className="text-fg-muted">
+                Limits are set in the gateway configuration for each institution — there is no
+                screen to change them here, and this page will not pretend otherwise. The limits
+                that applied to a filing are recorded on it: open a filing and choose
+                “View intent” to see the exact caps in normal amounts. If no limits were set up
+                for an institution, the filing says so plainly and still needs approval.
+              </p>
+            </Card.Content>
+          </Card>
+          <Card className="mb-4 border border-line bg-canvas-elevated">
+            <Card.Header><Card.Title>Holds on money</Card.Title></Card.Header>
+            <Card.Content className="flex flex-col gap-3">
+              <p className="text-sm text-fg-muted">
+                A hold reserves money so it cannot be spent. Holds are shown here so you can see
+                what is reserved and why. Placing, releasing or capturing a hold is not done from
+                this console — that stays with the ledger/compliance process, so nobody can
+                quietly release their own block.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {['ACTIVE', 'RELEASED', 'CAPTURED', 'EXPIRED', ''].map((status) => (
+                  <Button key={status || 'all'} variant={holdStatus === status ? 'primary' : 'secondary'} size="sm" onPress={() => setHoldStatus(status)}>
+                    {status === '' ? 'All' : status.charAt(0) + status.slice(1).toLowerCase()}
+                  </Button>
+                ))}
+              </div>
+              {holds.length === 0 ? (
+                <DataStateView state={holdsState} onRetry={loadHolds} />
+              ) : (
+                <Table aria-label="Holds">
+                  <Table.Content>
+                    <Table.Header>
+                      <Table.Column isRowHeader>Reason</Table.Column>
+                      <Table.Column>Amount</Table.Column>
+                      <Table.Column>Account</Table.Column>
+                      <Table.Column>Status</Table.Column>
+                      <Table.Column>Placed by</Table.Column>
+                      <Table.Column>Placed</Table.Column>
+                      <Table.Column>Expires</Table.Column>
+                    </Table.Header>
+                    <Table.Body>
+                      {holds.map((row) => (
+                        <Table.Row key={row.id ?? row.holdId}>
+                          <Table.Cell>{row.reason ?? '—'}<span className="block text-xs text-fg-muted">{row.reference ?? row.id ?? row.holdId ?? ''}</span></Table.Cell>
+                          <Table.Cell><Money amountMinor={row.amountMinor} currency={row.currency} /></Table.Cell>
+                          <Table.Cell>{row.accountId ?? '—'}</Table.Cell>
+                          <Table.Cell>{row.status ? <StatusBadge status={row.status} /> : '—'}</Table.Cell>
+                          <Table.Cell>{row.placedBy ?? '—'}</Table.Cell>
+                          <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
+                          <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
+                        </Table.Row>
+                      ))}
+                    </Table.Body>
+                  </Table.Content>
+                </Table>
+              )}
+            </Card.Content>
+          </Card>
           </>
           ) : null}
 
@@ -730,9 +838,9 @@ export default function Treasury() {
                                 ? 'no persisted intent — investigate'
                                 : intent.policyConfigured
                                   ? intent.escalated
-                                    ? 'policy configured — escalated'
-                                    : 'policy configured'
-                                  : 'no policy configured (policyConfigured: false)'}
+                                    ? 'limits checked — two approvers needed'
+                                    : 'limits checked'
+                                  : 'no limits set up'}
                             </Table.Cell>
                             <Table.Cell>
                               {row.status}
@@ -917,7 +1025,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
             'Threshold policy',
             intent.policyConfigured
               ? `configured${intent.escalated ? ' — this filing is marked escalated' : ''}`
-              : 'no threshold policy configured at filing (policyConfigured: false); dual control still applied',
+              : 'no limits were set up when this was filed; a second person still had to approve',
           ],
           ...(policy
             ? ([

@@ -101,7 +101,7 @@ export const ADMIN_ENDPOINTS = {
   reserves: bff('/treasury/reserves', 'E49', 'B-29'),
   pricingFx: bff('/pricing/fx', 'E50', 'B-20'),
   policy: bff('/policy', 'E60', 'B-20'),
-  complianceSummary: bff('/compliance/summary', 'E64', 'B-19/B-22'),
+  complianceSummary: bff('/compliance/summary', 'E64', 'B-19/B-22', 'exists'),
   institutions: bff('/institutions', 'E76', 'B-21'),
   users: bff('/users', 'E80', 'B-27', 'exists'),
   /** E81 role change — dual control via E22 (`role-change`), returns 202. */
@@ -200,10 +200,10 @@ export const ADMIN_ENDPOINTS = {
   /** E61 — risk limits (proxy, EXISTS). Read-only in v1; never PUT directly. */
   riskLimits: proxy('/api/v1/risk/limits', 'E61', 'B-20'),
   /** E65–E68 — compliance oversight reads (MISSING until B-19/B-22). */
-  complianceHolds: bff('/compliance/holds', 'E65', 'B-19'),
-  complianceScreening: bff('/compliance/screening', 'E66', 'B-19'),
-  complianceTravelRule: bff('/compliance/travel-rule', 'E67', 'B-22'),
-  complianceWatchlist: bff('/compliance/watchlist', 'E68', 'B-22'),
+  complianceHolds: bff('/compliance/holds', 'E65', 'B-19', 'exists'),
+  complianceScreening: bff('/compliance/screening', 'E66', 'B-19', 'exists'),
+  complianceTravelRule: bff('/compliance/travel-rule', 'E67', 'B-22', 'exists'),
+  complianceWatchlist: bff('/compliance/watchlist', 'E68', 'B-22', 'exists'),
   /** E76 — institution detail (MISSING until B-21). */
   institutionDetail: (id: string) => bff(`/institutions/${encodeURIComponent(id)}`, 'E76', 'B-21'),
   /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
@@ -252,6 +252,11 @@ export const ADMIN_ENDPOINTS = {
       'Wave 0',
       'exists',
     ),
+  /* --- Wave 4 (compliance decisions / settings) --- */
+  complianceApprovals: bff('/compliance/approvals', '—', 'Wave 0', 'exists'),
+  complianceApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
+    bff(`/compliance/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
+  settings: bff('/settings', '—', 'Wave 0', 'exists'),
   onboardingStepComplete: (id: string, step: string) =>
     bff(
       `/onboarding/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/complete`,

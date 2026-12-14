@@ -75,12 +75,17 @@ export default function Config() {
   const [ksReason, setKsReason] = useState('')
   const [ksIncidentId, setKsIncidentId] = useState('')
   const [ksEmergency, setKsEmergency] = useState(false)
+  const [ksConfirm, setKsConfirm] = useState('')
   const [ksState, setKsState] = useState<DataState | null>(null)
   const [ksResult, setKsResult] = useState<string | null>(null)
 
   const submitKillSwitch = () => {
     if (!ksReason.trim()) {
       setKsState({ status: 'error', message: 'A reason is required.' })
+      return
+    }
+    if (ksConfirm.trim() !== 'PAUSE') {
+      setKsState({ status: 'error', message: 'Type PAUSE to confirm you want to request this.' })
       return
     }
     if (ksEmergency && !ksIncidentId.trim()) {
@@ -106,6 +111,7 @@ export default function Config() {
         setKsReason('')
         setKsIncidentId('')
         setKsEmergency(false)
+        setKsConfirm('')
       })
       .catch((error: unknown) => {
         setKsState(stateForError(error))
@@ -114,12 +120,17 @@ export default function Config() {
 
   // Kill-switch release (E105).
   const [relReason, setRelReason] = useState('')
+  const [relConfirm, setRelConfirm] = useState('')
   const [relState, setRelState] = useState<DataState | null>(null)
   const [relResult, setRelResult] = useState<string | null>(null)
 
   const submitRelease = () => {
     if (!relReason.trim()) {
       setRelState({ status: 'error', message: 'A reason is required.' })
+      return
+    }
+    if (relConfirm.trim() !== 'RELEASE') {
+      setRelState({ status: 'error', message: 'Type RELEASE to confirm you want to request this.' })
       return
     }
     setRelState({ status: 'loading' })
@@ -130,6 +141,7 @@ export default function Config() {
         )
         setRelState(null)
         setRelReason('')
+        setRelConfirm('')
       })
       .catch((error: unknown) => {
         setRelState(stateForError(error))
@@ -142,8 +154,8 @@ export default function Config() {
   return (
     <>
       <PageHeader
-        title="Configuration & kill-switch"
-        description="What can be paused/killed, who can do it, what it affects, pause history. The kill-switch is a backend control, not a frontend flag."
+        title="Configuration"
+        description="Pause all new settlements in an emergency, or release the pause. Nothing here takes effect until a second person approves it."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
 
@@ -159,13 +171,13 @@ export default function Config() {
         <>
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Global pause state (E103)</Card.Title>
+              <Card.Title>Are new settlements paused?</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-2 text-sm">
               <p>
                 Global pause:{' '}
                 <StatusBadge status={pause?.active ? 'active' : 'inactive'}>
-                  {pause?.active ? 'ACTIVE' : 'not active'}
+                  {pause?.active ? 'Paused' : 'not active'}
                 </StatusBadge>
                 {pause?.active ? ` — reason: ${pause.reason ?? 'unavailable'}` : ''}
               </p>
@@ -187,14 +199,25 @@ export default function Config() {
                 </>
               ) : null}
               <p>
-                Who can act: {(data.whoCanAct ?? []).join(', ') || 'unavailable — founder/CTO only, dual control'}.
+                Who can act:{' '}
+                {Array.isArray(data.whoCanAct)
+                  ? data.whoCanAct.join(', ')
+                  : (data.whoCanAct?.killSwitch ?? 'Founder or CTO only, with a second person approving.')}
               </p>
               <p>
-                <strong>Blast radius — stops:</strong>{' '}
+                Settlement engine check:{' '}
+                {data.enginePause?.verified
+                  ? data.enginePause.active
+                    ? 'confirmed paused in the engine as well.'
+                    : 'confirmed not paused in the engine.'
+                  : 'could not be confirmed right now — treat the state above as unconfirmed, not as “all clear”.'}
+              </p>
+              <p>
+                <strong>This stops:</strong>{' '}
                 {(data.blastRadius?.stops ?? ['New settlement initiations on all rails/corridors']).join('; ')}
               </p>
               <p>
-                <strong>Blast radius — does NOT stop:</strong>{' '}
+                <strong>This does not stop:</strong>{' '}
                 {(data.blastRadius?.doesNotStop ?? [
                   'In-flight settlements (listed, not hidden)',
                   'Ledger reads',
@@ -209,13 +232,13 @@ export default function Config() {
           <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Request kill-switch (E104 — founder/CTO only, dual control)</Card.Title>
+              <Card.Title>Request a pause of all new settlements</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <Alert>
                 <Alert.Indicator />
                 <Alert.Content>
-                  <Alert.Title>This only requests the backend control</Alert.Title>
+                  <Alert.Title>This only files a request</Alert.Title>
                   <Alert.Description>
                     Nothing is paused by this form. It creates a pending approval (E22, action{' '}
                     <span className="font-mono">kill-switch</span>
@@ -242,9 +265,13 @@ export default function Config() {
                 />
                 Emergency suspension (break-glass, 1-hour maximum)
               </label>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Type PAUSE to confirm
+                <Input aria-label="Type PAUSE to confirm" value={ksConfirm} onChange={(e) => setKsConfirm(e.target.value)} placeholder="PAUSE" />
+              </label>
               <div>
-                <Button variant="primary" size="sm" onPress={submitKillSwitch}>
-                  Request kill-switch
+                <Button variant="primary" size="sm" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading'}>
+                  {ksState?.status === 'loading' ? 'Filing…' : 'Request kill-switch'}
                 </Button>
               </div>
               {ksState ? <DataStateView state={ksState} /> : null}
@@ -256,16 +283,20 @@ export default function Config() {
           <RoleGate action="mutate">
           <Card className="mb-4 border border-line bg-canvas-elevated">
             <Card.Header>
-              <Card.Title>Release kill-switch (E105 — founder/CTO only, dual control)</Card.Title>
+              <Card.Title>Request releasing the pause</Card.Title>
             </Card.Header>
             <Card.Content className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Reason (required)
                 <Input aria-label="Kill-switch release reason" value={relReason} onChange={(e) => setRelReason(e.target.value)} placeholder="Why release the pause?" />
               </label>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Type RELEASE to confirm
+                <Input aria-label="Type RELEASE to confirm" value={relConfirm} onChange={(e) => setRelConfirm(e.target.value)} placeholder="RELEASE" />
+              </label>
               <div>
-                <Button variant="primary" size="sm" onPress={submitRelease}>
-                  Request release
+                <Button variant="primary" size="sm" onPress={submitRelease} isDisabled={relState?.status === 'loading'}>
+                  {relState?.status === 'loading' ? 'Filing…' : 'Request release'}
                 </Button>
               </div>
               {relState ? <DataStateView state={relState} /> : null}
@@ -304,7 +335,7 @@ export default function Config() {
                         <Table.Cell>
                           <span className="font-mono">{row.action}</span>
                         </Table.Cell>
-                        <Table.Cell>{row.actorId ?? '—'}</Table.Cell>
+                        <Table.Cell>{row.actor ?? row.actorId ?? '—'}</Table.Cell>
                         <Table.Cell>{row.reason ?? '—'}</Table.Cell>
                         <Table.Cell>
                           <span className="font-mono">{row.approvalId ?? '—'}</span>

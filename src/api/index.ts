@@ -23,6 +23,7 @@ export * from './admin'
 export * from './a2a3'
 export * from './oncall'
 export * from './operations'
+export * from './wave4'
 export type {
   MoneyMinor,
   PageParams,

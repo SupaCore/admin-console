@@ -6,6 +6,7 @@ import {
   PageHeader,
   PaginationControls,
   SectionTabs,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -189,13 +190,21 @@ export default function Users() {
       })
   }
 
+  const [search, setSearch] = useState('')
+  const visibleItems = items.filter(
+    (row) =>
+      !search.trim() ||
+      `${row.subject ?? ''} ${row.id} ${(row.roles ?? []).join(' ')}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  )
   const hasData = loaded && items.length > 0
 
   return (
     <>
       <PageHeader
-        title="Users & RBAC"
-        description="Full role matrix, role assignment, MFA status, last login, sessions, least privilege, segregation of duties. Roles are the seven Admin roles of roadmap §2.6 — service, regulator, regional_admin and council_member are never granted through Admin."
+        title="Users & roles"
+        description="People who are signed in now, their roles, and their sessions. Role changes need a second person to approve. Inviting a new person is not available here yet — accounts are created in the identity service."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {unavailableNote ? (
@@ -221,7 +230,7 @@ export default function Users() {
       {activeTab === 'matrix' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>RBAC matrix (E87)</Card.Title>
+          <Card.Title>Who can do what</Card.Title>
         </Card.Header>
         <Card.Content>
           {matrixState.status === 'loading' ? (
@@ -253,7 +262,7 @@ export default function Users() {
             <DataStateView
               state={{
                 status: 'unavailable',
-                detail: `The RBAC matrix endpoint (E87, B-18/B-27) is not built yet — the backend matrix covers only ledger, settlement, treasury and audit-service today, and every other service/operation is deny-by-default (403). The matrix is rendered from the endpoint when it lands, never from a hard-coded copy.${matrixError ? ` Backend: ${matrixError}` : ''}`,
+                detail: `This table is not available from the backend yet, so it is not shown rather than guessed. Access is denied by default unless a role allows it.${matrixError ? ` Backend said: ${matrixError}` : ''}`,
               }}
             />
           )}
@@ -271,6 +280,15 @@ export default function Users() {
 
       {hasData ? (
         <>
+          <div className="mb-3 max-w-sm">
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Search people
+              <Input aria-label="Search people" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or role" />
+            </label>
+          </div>
+          {visibleItems.length === 0 ? (
+            <p className="mb-4 text-sm text-fg-muted">No one matches that search.</p>
+          ) : null}
           <Table aria-label="Admin users (live sessions)">
             <Table.Content>
             <Table.Header>
@@ -283,20 +301,33 @@ export default function Users() {
               <Table.Column>Sessions</Table.Column>
             </Table.Header>
             <Table.Body>
-              {items.map((row) => (
+              {visibleItems.map((row) => (
                 <Table.Row key={row.id}>
                   <Table.Cell>
                     <span className="font-mono">{row.subject ?? row.id}</span>
                   </Table.Cell>
-                  <Table.Cell>{(row.roles ?? []).join(', ') || '—'}</Table.Cell>
+                  <Table.Cell>
+                    {(row.roles ?? []).length === 0 ? '—' : (
+                      <span className="flex flex-wrap gap-1">
+                        {(row.roles ?? []).map((role) => (
+                          <StatusBadge key={role} status={role} />
+                        ))}
+                      </span>
+                    )}
+                  </Table.Cell>
                   <Table.Cell>{row.mfa ? 'yes' : row.mfa === false ? 'no' : 'unavailable'}</Table.Cell>
                   <Table.Cell>{formatLagosTime(row.lastLoginAt) ?? '—'}</Table.Cell>
                   <Table.Cell>{formatLagosTime(row.lastSeenAt) ?? '—'}</Table.Cell>
                   <Table.Cell>{row.liveSessionCount ?? '—'}</Table.Cell>
                   <Table.Cell>
-                    <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
-                      View sessions
-                    </Button>
+                    <span className="flex gap-2">
+                      <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
+                        View sessions
+                      </Button>
+                      <Button variant="secondary" size="sm" onPress={() => setRoleUserId(row.id)}>
+                        Change role
+                      </Button>
+                    </span>
                   </Table.Cell>
                 </Table.Row>
               ))}
@@ -333,8 +364,8 @@ export default function Users() {
           </Alert>
           <div className="grid gap-3 md:grid-cols-3">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              User ID
-              <Input aria-label="User ID" value={roleUserId} onChange={(e) => setRoleUserId(e.target.value)} placeholder="subject id" />
+              Person
+              <Input aria-label="User ID" value={roleUserId} onChange={(e) => setRoleUserId(e.target.value)} placeholder="Pick “Change role” above, or paste an ID" />
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               New role
@@ -364,8 +395,8 @@ export default function Users() {
             </label>
           </div>
           <div>
-            <Button variant="primary" size="sm" onPress={submitRoleChange}>
-              Request role change
+            <Button variant="primary" size="sm" onPress={submitRoleChange} isDisabled={roleState?.status === 'loading'}>
+              {roleState?.status === 'loading' ? 'Filing…' : 'Request role change'}
             </Button>
           </div>
           {roleState ? <DataStateView state={roleState} /> : null}
