@@ -15,6 +15,25 @@ describe('LoadingPage hard stop', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   })
 
+  it('full-page cycles do not reset the hard stop (anchor survives reload)', () => {
+    vi.useFakeTimers()
+    window.sessionStorage.clear()
+    window.history.pushState({}, '', '/policy-full-page-cycle')
+    // Simulate a previous page load that started Loading 20s ago and
+    // navigated away (login bounce) before the deadline: the anchor
+    // in sessionStorage is all that survives. The new load must show
+    // the hard stop immediately, not restart a fresh 10s spinner.
+    window.sessionStorage.setItem(
+      'supacore-admin-loading:/policy-full-page-cycle|Loading…',
+      String(Date.now() - 20_000),
+    )
+    render(<LoadingPage timeoutMs={10_000} />)
+    expect(screen.getByText('This is taking too long')).toBeInTheDocument()
+    expect(screen.getByText('Reload page')).toBeInTheDocument()
+    window.sessionStorage.clear()
+    window.history.pushState({}, '', '/')
+  })
+
   it('remounting does not reset the hard stop (auth/route remount loop)', () => {
     vi.useFakeTimers()
     window.history.pushState({}, '', '/policy-remount-loop')
