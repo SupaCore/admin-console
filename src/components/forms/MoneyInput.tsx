@@ -30,7 +30,7 @@ export function MoneyInput({
   const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals)
   const preview =
     parsed?.ok === true
-      ? formatMinorWithDecimals(parsed.minor, currency, resolvedDecimals)
+      ? `${formatMinorWithDecimals(parsed.minor, currency, resolvedDecimals)} — files as ${Number(parsed.minor).toLocaleString('en-US')} minor units; you never type minor units.`
       : null
   const hint =
     resolvedDecimals === 0
@@ -39,12 +39,12 @@ export function MoneyInput({
 
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="text-fg-muted">
+      <span className="font-semibold text-fg">
         {label} ({currency.toUpperCase()})
       </span>
       <input
         aria-label={`${label} in ${currency.toUpperCase()}`}
-        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 font-mono text-fg disabled:opacity-50"
         disabled={disabled}
         inputMode="decimal"
         placeholder={resolvedDecimals === 0 ? '500' : `10.${'0'.repeat(resolvedDecimals)}`}
@@ -52,7 +52,7 @@ export function MoneyInput({
         onChange={(event) => onChange(event.target.value)}
       />
       {parsed && !parsed.ok ? (
-        <span className="text-xs text-danger">{parsed.error}</span>
+        <span className="text-xs text-danger-text">{parsed.error}</span>
       ) : preview ? (
         <span className="text-xs text-fg-muted">{preview}</span>
       ) : (

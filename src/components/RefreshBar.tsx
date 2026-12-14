@@ -1,9 +1,13 @@
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@heroui/react'
 import { formatLagosTime } from '../lib/money'
 
 /**
- * Explicit refresh + "last updated".
- * Data is never silently stale and never auto-refetched on a hidden timer.
+ * Explicit refresh + "last updated", with an opt-in Live mode
+ * (30-second refresh while the page is open). Data is never
+ * silently stale and never auto-refetched on a hidden timer:
+ * Live is off until the operator turns it on, and the state is
+ * always visible next to the timestamp.
  */
 export default function RefreshBar({
   lastUpdated,
@@ -16,15 +20,45 @@ export default function RefreshBar({
   loading: boolean
   onRefresh: () => void
 }) {
+  const [live, setLive] = useState(false)
+  const refreshRef = useRef(onRefresh)
+  useEffect(() => {
+    refreshRef.current = onRefresh
+  })
+  useEffect(() => {
+    if (!live) return
+    const timer = window.setInterval(() => refreshRef.current(), 30_000)
+    return () => window.clearInterval(timer)
+  }, [live])
+
   return (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border border-line bg-canvas-elevated px-3 py-2 text-sm text-fg-muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 font-mono text-xs text-fg-muted">
       <span aria-live="polite">
+        <span
+          aria-hidden
+          className={
+            'mr-2 inline-block h-2 w-2 rounded-full ' + (live ? 'bg-success' : 'bg-line-strong')
+          }
+        />
         Last updated: {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) ?? '—' : 'never'}
         {fetchMs !== null && fetchMs !== undefined ? ` · ${fetchMs} ms` : ''}
+        {live ? ' · live, refreshing every 30s' : ''}
       </span>
-      <Button variant="secondary" size="sm" onPress={onRefresh} isDisabled={loading}>
-        {loading ? 'Refreshing…' : 'Refresh'}
-      </Button>
+      <span className="flex items-center gap-3">
+        <label className="flex cursor-pointer items-center gap-1.5 font-sans text-[13px] font-medium text-fg">
+          <input
+            type="checkbox"
+            aria-label="Live refresh every 30 seconds"
+            checked={live}
+            onChange={(event) => setLive(event.target.checked)}
+            className="h-4 w-4 accent-[#6b2bff]"
+          />
+          Live
+        </label>
+        <Button variant="secondary" size="sm" onPress={onRefresh} isDisabled={loading}>
+          {loading ? 'Refreshing…' : 'Refresh'}
+        </Button>
+      </span>
     </div>
   )
 }

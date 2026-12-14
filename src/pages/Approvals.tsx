@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
+  DiffView,
+  Drawer,
   FilterBar,
   FilterField,
+  LedgerDl,
+  LedgerTable,
   PageHeader,
   PaginationControls,
   SkeletonTable,
   StatusBadge,
+  drawerButtonClass,
   stateForError,
   type DataState,
 } from '../components/ui'
+import { diffFields, type DiffRow } from '../lib/diff'
+import { formatMinor } from '../lib/money'
+import { useSessionUser } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   APPROVAL_ACTIONS,
@@ -25,8 +33,51 @@ import { formatLagosTime } from '../lib/money'
 import { RoleGate } from '../auth/session-context'
 import { plainAction, plainActor, shortId } from './wave5-plain'
 
+/** Filed parameters as a plain before -> after diff for the checker. */
+function approvalDiff(record: ApprovalRecord): DiffRow[] {
+  const payload = record.payload
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return []
+  const obj = payload as Record<string, unknown>
+  const before =
+    obj.before && typeof obj.before === 'object' && !Array.isArray(obj.before)
+      ? (obj.before as Record<string, unknown>)
+      : obj.current && typeof obj.current === 'object' && !Array.isArray(obj.current)
+        ? (obj.current as Record<string, unknown>)
+        : null
+  const after =
+    obj.after && typeof obj.after === 'object' && !Array.isArray(obj.after)
+      ? (obj.after as Record<string, unknown>)
+      : obj
+  const currency =
+    typeof obj.currency === 'string'
+      ? obj.currency
+      : typeof obj.openingLimitCurrency === 'string'
+        ? obj.openingLimitCurrency
+        : undefined
+  const fields = Object.keys(after)
+    .filter((key) => !['before', 'current', 'after'].includes(key))
+    .map((key) => ({
+      key,
+      label: key
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/[_-]+/g, ' ')
+        .replace(/^./, (c) => c.toUpperCase()),
+      format: (value: unknown) => {
+        if (/minor$/i.test(key) && currency && (typeof value === 'number' || typeof value === 'string')) {
+          return formatMinor(value as number, currency) ?? String(value)
+        }
+        if (value && typeof value === 'object') return JSON.stringify(value)
+        return String(value)
+      },
+    }))
+  return diffFields(before, after, fields).map((row) =>
+    before ? row : { ...row, before: '— (new)' },
+  )
+}
+
 /**
- * Approvals queue — Wave 5.
+ * Approvals queue — settlement-ledger docket with a right
+ * properties drawer and before -> after diff. Wave 5 contract:
  *
  * Every privileged action files here first and runs only when a
  * second, different person approves (you cannot approve your own
@@ -36,6 +87,7 @@ import { plainAction, plainActor, shortId } from './wave5-plain'
  * fails, the error is shown on the request — file a fresh one.
  */
 export default function Approvals() {
+  const sessionUser = useSessionUser()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<ApprovalRecord[]>([])
@@ -203,53 +255,96 @@ export default function Approvals() {
         </p>
       ) : null}
 
-      {selected ? (
-        <RoleGate action="decideApproval">
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>{plainAction(selected.action)} — decide</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
-            <Alert>
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Title>Second person required</Alert.Title>
-                <Alert.Description>
-                  {plainAction(selected.action)} on {selected.targetType.replace(/[-_]+/g, ' ')}{' '}
-                  <span className="font-mono">{shortId(selected.targetId)}</span>, requested by{' '}
-                  {plainActor(selected.makerId)}. You cannot approve your own request. Month-end
-                  close needs an admin and a compliance officer — two different people. Expires{' '}
-                  {formatLagosTime(selected.expiresAt) ?? '—'} — expired approvals cannot execute.
-                </Alert.Description>
-              </Alert.Content>
-            </Alert>
+      <Drawer
+        open={selected != null}
+        title={selected ? plainAction(selected.action) : 'Approval'}
+        eyebrow="Identity / Approvals"
+        onClose={() => setSelected(null)}
+        footer={
+          selected && selected.status === 'PENDING' ? (
+            <RoleGate action="decideApproval">
+              <button type="button" className={drawerButtonClass()} onClick={() => setSelected(null)}>
+                Cancel
+              </button>
+              <button type="button" className={drawerButtonClass('danger')} onClick={() => decide('reject')}>
+                Reject
+              </button>
+              <button
+                type="button"
+                className={drawerButtonClass('primary')}
+                disabled={sessionUser != null && selected.makerId === sessionUser.sub}
+                onClick={() => decide('approve')}
+              >
+                Approve
+              </button>
+            </RoleGate>
+          ) : (
+            <button type="button" className={drawerButtonClass()} onClick={() => setSelected(null)}>
+              Close
+            </button>
+          )
+        }
+      >
+        {selected ? (
+          <div className="flex flex-col gap-4">
+            <p className="border border-line-strong border-l-[3px] border-l-accent px-3 py-2.5 text-sm text-fg-muted">
+              <b className="text-fg">Second person required.</b> {plainAction(selected.action)} on{' '}
+              {selected.targetType.replace(/[-_]+/g, ' ')}{' '}
+              <span className="font-mono">{shortId(selected.targetId)}</span>, requested by{' '}
+              {plainActor(selected.makerId)}. You cannot approve your own request. Month-end close
+              needs an admin and a compliance officer — two different people. Expires{' '}
+              {formatLagosTime(selected.expiresAt) ?? '—'} — expired approvals cannot execute.
+            </p>
+            {sessionUser != null && selected.makerId === sessionUser.sub ? (
+              <p className="text-sm font-medium text-danger-text" role="alert">
+                You filed this request, so Approve is disabled — a different person must decide it.
+                The backend enforces this too.
+              </p>
+            ) : null}
+            <LedgerDl
+              rows={[
+                { term: 'Request', value: <span className="font-mono text-xs">{selected.approvalId}</span> },
+                { term: 'Status', value: <StatusBadge status={selected.status.toLowerCase()}>{selected.status}</StatusBadge> },
+                { term: 'Reason for the request', value: selected.reason || '—' },
+                { term: 'Requested by', value: plainActor(selected.makerId) },
+                { term: 'Filed', value: formatLagosTime(selected.createdAt) ?? '—' },
+                { term: 'Expires', value: formatLagosTime(selected.expiresAt) ?? '—' },
+              ]}
+            />
+            <div>
+              <h3 className="mb-2 text-xs font-bold uppercase tracking-[0.13em] text-fg">
+                What changes
+              </h3>
+              <DiffView rows={approvalDiff(selected)} />
+            </div>
             <p className="text-sm">
-              Reason for the request: {selected.reason}. Sign-offs so far:{' '}
+              Sign-offs so far:{' '}
               {(selected.decisions ?? []).length === 0
                 ? 'none'
                 : (selected.decisions ?? []).map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')}
               . Required sign-offs: {selected.requiredSignoffs ?? 0}.
             </p>
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Decision reason (required)
-              <Input aria-label="Decision reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why approve or reject?" />
-            </label>
-            <div className="flex gap-2">
-              <Button variant="primary" size="sm" onPress={() => decide('approve')}>
-                Approve
-              </Button>
-              <Button variant="secondary" size="sm" onPress={() => decide('reject')}>
-                Reject
-              </Button>
-              <Button variant="secondary" size="sm" onPress={() => setSelected(null)}>
-                Cancel
-              </Button>
-            </div>
+            {selected.status === 'PENDING' ? (
+              <RoleGate action="decideApproval">
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                  Decision reason (required)
+                  <Input
+                    aria-label="Decision reason"
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    placeholder="Why approve or reject?"
+                  />
+                </label>
+              </RoleGate>
+            ) : null}
             {formState ? <DataStateView state={formState} /> : null}
-          </Card.Content>
-        </Card>
-        </RoleGate>
-      ) : null}
+            <p className="text-xs text-fg-muted">
+              Withdrawing a filed request is <b>Planned</b> — there is no withdraw endpoint yet;
+              let it expire or ask a checker to reject it.
+            </p>
+          </div>
+        ) : null}
+      </Drawer>
       {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
 
       {state.status === 'error' ||
@@ -266,20 +361,20 @@ export default function Approvals() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Dual-control approval requests">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>What</Table.Column>
-              <Table.Column>Reason</Table.Column>
-              <Table.Column>Target</Table.Column>
-              <Table.Column>Requested by</Table.Column>
-              <Table.Column>Sign-offs</Table.Column>
-              <Table.Column>Status</Table.Column>
-              <Table.Column>Expires</Table.Column>
-              <Table.Column>Decide</Table.Column>
-            </Table.Header>
-            <Table.Body>
+          <LedgerTable label="Dual-control approval requests">
+            <thead>
+              <tr>
+                <th>What</th>
+                <th>Reason</th>
+                <th>Target</th>
+                <th>Requested by</th>
+                <th>Sign-offs</th>
+                <th>Status</th>
+                <th>Expires</th>
+                <th>Decide</th>
+              </tr>
+            </thead>
+            <tbody>
               {items.map((row) => {
                 // `decisions` arrives as `null` for records with no
                 // decisions yet (Go nil slice); the API layer normalises
@@ -287,51 +382,52 @@ export default function Approvals() {
                 // null must never crash the queue again.
                 const decisions = row.decisions ?? []
                 return (
-                <Table.Row key={row.approvalId}>
-                  <Table.Cell>
+                <tr key={row.approvalId} onClick={() => setSelected(row)} className="cursor-pointer">
+                  <td>
                     {plainAction(row.action)}
                     <span className="block text-xs text-fg-muted">
                       Request <span className="font-mono">{shortId(row.approvalId)}</span> ·{' '}
                       {formatLagosTime(row.createdAt) ?? '—'}
                     </span>
-                  </Table.Cell>
-                  <Table.Cell>{row.reason || '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{row.reason || '—'}</td>
+                  <td>
                     {row.targetType.replace(/[-_]+/g, ' ')}{' '}
                     <span className="font-mono" title={row.targetId}>{shortId(row.targetId)}</span>
-                  </Table.Cell>
-                  <Table.Cell>{plainActor(row.makerId)}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{plainActor(row.makerId)}</td>
+                  <td>
                     {decisions.length} / {row.requiredSignoffs ?? 0}
                     {decisions.length > 0 ? ` (${decisions.map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')})` : ''}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.status ? (
                       <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge>
                     ) : (
                       '—'
                     )}
                     {row.executeError ? (
-                      <span className="block text-xs text-danger">Running it failed: {row.executeError}</span>
+                      <span className="block text-xs text-danger-text">Running it failed: {row.executeError}</span>
                     ) : null}
-                  </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.expiresAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>
-                    {row.status === 'PENDING' ? (
-                      <Button variant="secondary" size="sm" onPress={() => setSelected(row)}>
-                        Decide
-                      </Button>
-                    ) : (
-                      <span className="text-fg-muted">—</span>
-                    )}
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>{formatLagosTime(row.expiresAt) ?? '—'}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className={drawerButtonClass()}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        setSelected(row)
+                      }}
+                    >
+                      {row.status === 'PENDING' ? 'Decide' : 'Review'}
+                    </button>
+                  </td>
+                </tr>
                 )
               })}
-            </Table.Body>
-            </Table.Content>
-          </Table>
-          </div>
+            </tbody>
+          </LedgerTable>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}

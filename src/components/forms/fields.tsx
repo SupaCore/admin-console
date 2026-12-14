@@ -21,10 +21,10 @@ export function TextField({
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="text-fg-muted">{label}</span>
+      <span className="font-semibold text-fg">{label}</span>
       <input
         aria-label={label}
-        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
         disabled={disabled}
         placeholder={placeholder}
         value={value}
@@ -50,10 +50,10 @@ export function SelectField({
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="text-fg-muted">{label}</span>
+      <span className="font-semibold text-fg">{label}</span>
       <select
         aria-label={label}
-        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(event.target.value)}

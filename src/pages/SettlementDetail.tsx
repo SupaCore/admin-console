@@ -283,7 +283,7 @@ export default function SettlementDetail() {
                       <strong>{step ? STEP_STATUS_LABEL[step.status] ?? step.status : 'not reported'}</strong>
                     </span>
                     {step?.error ? (
-                      <span className="text-danger">
+                      <span className="text-danger-text">
                         {step.error.code}: {step.error.message}
                       </span>
                     ) : null}

@@ -88,14 +88,16 @@ describe('tokens.css — light mode text (≥ 4.5:1)', () => {
     expectText(token(light, 'fg'), canvas, 'fg/canvas')
     expectText(token(light, 'fg-muted'), canvas, 'fg-muted/canvas')
     expectText(token(light, 'fg-muted'), token(light, 'canvas-subtle'), 'fg-muted/subtle')
-    expectText(token(light, 'fg-muted'), token(light, 'sidebar'), 'fg-muted/sidebar')
+    // Sidebar is the ink rail in both themes: rail text pairs, not fg-muted.
+    expectText(token(light, 'rail-fg'), token(light, 'sidebar'), 'rail-fg/rail')
+    expectText(token(light, 'rail-muted'), token(light, 'sidebar'), 'rail-muted/rail')
   })
 
   it('passes accent text on every canvas (F1 light half)', () => {
     const accentText = token(light, 'accent-text')
     expectText(accentText, token(light, 'canvas'), 'accent-text/canvas')
     expectText(accentText, token(light, 'canvas-subtle'), 'accent-text/subtle')
-    expectText(accentText, token(light, 'sidebar'), 'accent-text/sidebar')
+    // Accent text is never set on the ink rail; the active bar is non-text.
   })
 
   it('passes status text on canvas (F2: success darkened to #1f7a33)', () => {
@@ -126,8 +128,8 @@ describe('tokens.css — dark mode text (≥ 4.5:1)', () => {
     expectText(token(dark, 'fg-muted'), canvas, 'fg-muted/canvas')
   })
 
-  it('passes accent text on every canvas (F1: #8b5cff, not brand #6b2bff)', () => {
-    expect(token(dark, 'accent-text')).toBe('#8b5cff')
+  it('passes accent text on every canvas (F1: #9d7bff, not brand #6b2bff)', () => {
+    expect(token(dark, 'accent-text')).toBe('#9d7bff')
     const accentText = token(dark, 'accent-text')
     expectText(accentText, token(dark, 'canvas'), 'accent-text/canvas')
     expectText(accentText, token(dark, 'canvas-elevated'), 'accent-text/elevated')
@@ -139,7 +141,7 @@ describe('tokens.css — dark mode text (≥ 4.5:1)', () => {
     const canvas = token(dark, 'canvas')
     expectText(token(dark, 'success'), canvas, 'success/canvas')
     expectText(token(dark, 'warning'), canvas, 'warning/canvas')
-    expectText(token(dark, 'danger'), canvas, 'danger/canvas')
+    expectText(token(dark, 'danger-text'), canvas, 'danger-text/canvas')
     expectText(token(dark, 'info'), canvas, 'info/canvas')
   })
 

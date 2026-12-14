@@ -38,11 +38,11 @@ export function HorizontalBars({
           <>
             <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
               <span className="truncate text-fg">{bar.label}</span>
-              <span className="shrink-0 tabular-nums text-fg-muted">{bar.valueText}</span>
+              <span className="shrink-0 font-mono text-xs text-fg-muted">{bar.valueText}</span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-canvas-subtle">
+            <div className="h-[3px] overflow-hidden bg-canvas-subtle">
               <div
-                className="h-full rounded-full"
+                className="h-full"
                 style={{ width: `${width}%`, background: fill }}
               />
             </div>

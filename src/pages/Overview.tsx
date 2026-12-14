@@ -43,7 +43,8 @@ import {
 } from '../api'
 
 /**
- * Overview (Wave 1 redesign): a 12-column desktop grid where every
+ * Overview (settlement-ledger redesign): divided summary band with
+ * serif numerals, then hairline panels where every
  * panel reads its own real endpoint, shows a skeleton while loading,
  * and fails on its own with a plain error + Retry (the API client
  * times out at 10s — no spinner traps). Names lead every list;
@@ -377,8 +378,8 @@ export default function Overview() {
   })()
 
   const settlementRow = (row: SettlementSummary) => (
-    <tr key={row.id} className="border-b border-line last:border-b-0 hover:bg-canvas-subtle">
-      <td className="py-2.5 pr-3">
+    <tr key={row.id}>
+      <td>
         <Link to={`/settlements/${encodeURIComponent(row.id)}`} className="font-medium text-fg hover:text-accent-text">
           {institutionName(row.institutionId)}
         </Link>
@@ -386,13 +387,13 @@ export default function Overview() {
           {row.corridor || '—'} · Ref {shortId(row.id)}
         </div>
       </td>
-      <td className="py-2.5 pr-3 tabular-nums text-fg">
+      <td className="num">
         {formatMinor(row.amountMinor, row.currency) ?? <Unavailable />}
       </td>
-      <td className="py-2.5 pr-3">
+      <td>
         <StatusBadge status={STATUS_LABELS[row.status] ?? row.status} />
       </td>
-      <td className="py-2.5 text-right text-xs text-fg-muted">
+      <td className="text-right font-mono text-xs text-fg-muted">
         {formatLagosTime(row.createdAt ?? row.updatedAt) ?? '—'}
       </td>
     </tr>
@@ -423,13 +424,13 @@ export default function Overview() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-12 gap-4">
+      <div className="grid grid-cols-12 gap-x-6">
         {/* Row 1 — KPIs */}
         <div className="col-span-12">
           {loading ? (
             <SkeletonMetrics count={4} />
           ) : (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-2 border-b border-line-strong lg:grid-cols-4">
               <MetricCard
                 label="Settled today"
                 value={settledToday == null ? <Unavailable /> : settledToday.toLocaleString('en-US')}
@@ -551,13 +552,13 @@ export default function Overview() {
             <Empty>No settlements yet.</Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="ledger-table">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-fg-muted">
-                    <th className="py-2 pr-3 font-medium">Institution</th>
-                    <th className="py-2 pr-3 font-medium">Amount</th>
-                    <th className="py-2 pr-3 font-medium">Status</th>
-                    <th className="py-2 text-right font-medium">When</th>
+                  <tr>
+                    <th >Institution</th>
+                    <th >Amount</th>
+                    <th >Status</th>
+                    <th className="num">When</th>
                   </tr>
                 </thead>
                 <tbody>{(recent.data ?? []).map(settlementRow)}</tbody>
@@ -580,10 +581,13 @@ export default function Overview() {
           {(approvals.data?.items ?? []).length === 0 ? (
             <Empty>Nothing waiting for a checker.</Empty>
           ) : (
-            <ul className="divide-y divide-line">
-              {(approvals.data?.items ?? []).map((row: ApprovalRecord) => (
-                <li key={row.approvalId} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0">
+            <ol className="border-t border-line">
+              {(approvals.data?.items ?? []).map((row: ApprovalRecord, index: number) => (
+                <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
+                  <span aria-hidden className="w-7 shrink-0 font-serif text-[17px] text-fg-muted">
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-fg">{plainAction(row.action)}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {personName(row.makerId)} · {formatLagosTime(row.createdAt) ?? '—'}
@@ -591,13 +595,13 @@ export default function Overview() {
                   </div>
                   <Link
                     to="/approvals"
-                    className="shrink-0 rounded-[var(--radius-control)] bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg hover:bg-accent-deep"
+                    className="shrink-0 rounded-[var(--radius-control)] border border-accent bg-accent px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-deep"
                   >
                     Review
                   </Link>
                 </li>
               ))}
-            </ul>
+            </ol>
           )}
         </ChartCard>
 
@@ -615,7 +619,7 @@ export default function Overview() {
             <Empty>No failed settlements. </Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="ledger-table">
                 <tbody>{(failedList.data ?? []).map(settlementRow)}</tbody>
               </table>
             </div>
@@ -764,25 +768,25 @@ export default function Overview() {
             <Empty>No audit activity returned.</Empty>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="ledger-table">
                 <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-wide text-fg-muted">
-                    <th className="py-2 pr-3 font-medium">Who</th>
-                    <th className="py-2 pr-3 font-medium">Action</th>
-                    <th className="py-2 pr-3 font-medium">Result</th>
-                    <th className="py-2 text-right font-medium">When</th>
+                  <tr>
+                    <th >Who</th>
+                    <th >Action</th>
+                    <th >Result</th>
+                    <th className="num">When</th>
                   </tr>
                 </thead>
                 <tbody>
                   {(audit.data ?? []).map((row: AuditRecord) => (
-                    <tr key={row.recordId} className="border-b border-line last:border-b-0 hover:bg-canvas-subtle">
-                      <td className="py-2.5 pr-3 font-medium text-fg">
+                    <tr key={row.recordId}>
+                      <td className="font-semibold text-fg">
                         {personName(row.actorId)}
                         {row.actorRole ? (
                           <span className="block text-xs font-normal text-fg-muted">{row.actorRole}</span>
                         ) : null}
                       </td>
-                      <td className="py-2.5 pr-3 text-fg">
+                      <td className="text-fg">
                         {plainAction(row.action)}
                         {row.targetType ? (
                           <span className="block text-xs text-fg-muted">
@@ -791,10 +795,10 @@ export default function Overview() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="py-2.5 pr-3">
+                      <td>
                         <StatusBadge status={row.result} />
                       </td>
-                      <td className="py-2.5 text-right text-xs text-fg-muted">
+                      <td className="text-right font-mono text-xs text-fg-muted">
                         {formatLagosTime(row.createdAt) ?? '—'}
                       </td>
                     </tr>

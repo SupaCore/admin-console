@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { configure, screen, waitFor } from '@testing-library/react'
+import { configure, fireEvent, screen, waitFor } from '@testing-library/react'
 
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
@@ -60,10 +60,17 @@ describe('InstitutionOperations (Wave 1)', () => {
   it('files institution creation for checker approval with structured fields', async () => {
     const user = userEvent.setup()
     renderOps()
+    await user.click(screen.getByRole('button', { name: 'Create institution' }))
     await user.type(screen.getByLabelText('Institution name'), 'Demo Bank')
     await user.type(screen.getByLabelText('Legal name'), 'Demo Bank Ltd')
     await user.type(screen.getByLabelText('Jurisdiction'), 'NG')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    // Opening limit in major units converts to minor behind the scenes.
+    fireEvent.change(screen.getByLabelText('Opening limit (optional) in USD'), { target: { value: '10000' } })
+    await waitFor(() => expect(screen.getByText(/files as 1,000,000 minor units/)).toBeInTheDocument())
     await user.type(screen.getByLabelText('Reason'), 'Pilot partner')
+    await user.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(screen.getByText(/Planned enforcement/)).toBeInTheDocument()
     await user.click(screen.getByText('File institution creation'))
 
     await waitFor(() =>
@@ -78,7 +85,13 @@ describe('InstitutionOperations (Wave 1)', () => {
       action: 'institution.create',
       targetType: 'institution',
       reason: 'Pilot partner',
-      payload: { name: 'Demo Bank', legalName: 'Demo Bank Ltd', jurisdiction: 'NG' },
+      payload: {
+        name: 'Demo Bank',
+        legalName: 'Demo Bank Ltd',
+        jurisdiction: 'NG',
+        openingLimitCurrency: 'USD',
+        openingLimitMinor: 1000000,
+      },
     })
   })
 

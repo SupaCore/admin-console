@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react'
-import { Button, Card, Table } from '@heroui/react'
-import { StatusBadge } from '../../components/ui'
+import { useSearchParams } from 'react-router-dom'
+import { Button } from '@heroui/react'
+import { LedgerDl, LedgerTable, Modal, StatusBadge, drawerButtonClass } from '../../components/ui'
 import {
+  MoneyInput,
   NamePicker,
   PendingToast,
   SelectField,
   TextField,
   usePendingToast,
 } from '../../components/forms'
+import { DENOMINATION_CURRENCIES, minorToWireNumber, parseMajorToMinor } from '../../lib/moneyInput'
 import {
   ONBOARDING_STEPS,
   approveKyb,
@@ -74,11 +77,16 @@ export function InstitutionOperations({
   const [busy, setBusy] = useState(false)
   const [now] = useState(() => Date.now())
 
-  // Create filing
+  // Create filing (multi-step modal: Institution -> Opening limit -> Review)
+  const [searchParams] = useSearchParams()
+  const [createOpen, setCreateOpen] = useState(() => searchParams.get('create') === '1')
+  const [createStep, setCreateStep] = useState(1)
   const [name, setName] = useState('')
   const [legalName, setLegalName] = useState('')
   const [jurisdiction, setJurisdiction] = useState('')
   const [createReason, setCreateReason] = useState('')
+  const [limitCurrency, setLimitCurrency] = useState<string>('USD')
+  const [limitMajor, setLimitMajor] = useState('')
 
   // KYB queue
   const [kybInstitutionId, setKybInstitutionId] = useState('')
@@ -109,7 +117,7 @@ export function InstitutionOperations({
           : false
         return status !== 'approved' || expired
       }),
-    [institutions],
+    [institutions, now],
   )
 
   const run = (pending: string, action: () => Promise<unknown>, success: string) => {
@@ -124,10 +132,24 @@ export function InstitutionOperations({
       .finally(() => setBusy(false))
   }
 
+  const limitParsed = limitMajor.trim() === '' ? null : parseMajorToMinor(limitMajor, limitCurrency)
   const submitCreate = () => {
     if (!name.trim() || !legalName.trim() || !jurisdiction.trim() || !createReason.trim()) {
       showError('Name, legal name, jurisdiction and reason are all required.')
       return
+    }
+    let openingLimit: { currency: string; minor: number } | undefined
+    if (limitParsed) {
+      if (!limitParsed.ok) {
+        showError(limitParsed.error)
+        return
+      }
+      const minor = minorToWireNumber(limitParsed.minor)
+      if (minor == null) {
+        showError('That opening limit is too large to file exactly.')
+        return
+      }
+      openingLimit = { currency: limitCurrency, minor }
     }
     run(
       `Filing institution ${name.trim()} for checker approval…`,
@@ -138,14 +160,18 @@ export function InstitutionOperations({
             legalName: legalName.trim(),
             jurisdiction: jurisdiction.trim().toUpperCase(),
             reason: createReason.trim(),
+            openingLimit,
           },
           { idempotencyKey: newIdempotencyKey() },
         ),
       `Institution ${name.trim()} filed. A second admin must approve it in Approvals before it exists.`,
     )
+    setCreateOpen(false)
+    setCreateStep(1)
     setName('')
     setLegalName('')
     setCreateReason('')
+    setLimitMajor('')
   }
 
   const submitKyb = () => {
@@ -189,18 +215,101 @@ export function InstitutionOperations({
     <>
       <PendingToast toast={toast} onDismiss={dismiss} />
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Create institution</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-strong py-3">
+        <div>
+          <h2 className="text-xs font-bold uppercase tracking-[0.13em] text-fg">Create institution</h2>
+          <p className="mt-0.5 text-sm text-fg-muted">
             Filing only: a second admin must approve in Approvals before the institution exists.
           </p>
-          <div className="grid gap-3 md:grid-cols-2">
+        </div>
+        <button
+          type="button"
+          className={drawerButtonClass('primary')}
+          onClick={() => {
+            setCreateStep(1)
+            setCreateOpen(true)
+          }}
+        >
+          Create institution
+        </button>
+      </div>
+      <Modal
+        open={createOpen}
+        title="Create institution"
+        eyebrow="Institutions"
+        steps={['Institution', 'Opening limit', 'Review']}
+        step={createStep}
+        onClose={() => setCreateOpen(false)}
+        footer={
+          <>
+            <button type="button" className={drawerButtonClass()} onClick={() => setCreateOpen(false)}>
+              Cancel
+            </button>
+            {createStep > 1 ? (
+              <button type="button" className={drawerButtonClass()} onClick={() => setCreateStep(createStep - 1)}>
+                Back
+              </button>
+            ) : null}
+            {createStep < 3 ? (
+              <button
+                type="button"
+                className={drawerButtonClass('primary')}
+                onClick={() => {
+                  if (createStep === 1 && (!name.trim() || !legalName.trim() || !jurisdiction.trim())) {
+                    showError('Name, legal name and jurisdiction are required.')
+                    return
+                  }
+                  if (createStep === 2 && limitParsed && !limitParsed.ok) {
+                    showError(limitParsed.error)
+                    return
+                  }
+                  if (createStep === 2 && !createReason.trim()) {
+                    showError('A reason is required — it is written to the audit trail.')
+                    return
+                  }
+                  setCreateStep(createStep + 1)
+                }}
+              >
+                Continue
+              </button>
+            ) : (
+              <button type="button" className={drawerButtonClass('primary')} disabled={busy} onClick={submitCreate}>
+                File institution creation
+              </button>
+            )}
+          </>
+        }
+      >
+        {createStep === 1 ? (
+          <div className="flex flex-col gap-4">
             <TextField label="Institution name" value={name} onChange={setName} placeholder="e.g. Demo Bank" />
-            <TextField label="Legal name" value={legalName} onChange={setLegalName} placeholder="e.g. Demo Bank Ltd" />
-            <TextField label="Jurisdiction" value={jurisdiction} onChange={setJurisdiction} placeholder="e.g. NG" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <TextField label="Legal name" value={legalName} onChange={setLegalName} placeholder="e.g. Demo Bank Ltd" />
+              <TextField label="Jurisdiction" value={jurisdiction} onChange={setJurisdiction} placeholder="e.g. NG" />
+            </div>
+          </div>
+        ) : createStep === 2 ? (
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+              <SelectField
+                label="Limit currency"
+                value={limitCurrency}
+                onChange={setLimitCurrency}
+                options={DENOMINATION_CURRENCIES.map((code) => ({ value: code, label: code }))}
+              />
+              <MoneyInput
+                label="Opening limit (optional)"
+                value={limitMajor}
+                onChange={setLimitMajor}
+                currency={limitCurrency}
+              />
+            </div>
+            <p className="border border-line-strong border-l-[3px] border-l-accent px-3 py-2.5 text-sm text-fg-muted">
+              Amounts are entered in major units and converted behind the scenes. The opening
+              limit is recorded on the filing for the checker; limit enforcement is{' '}
+              <b className="text-fg">Planned</b> — approval does not apply it today. KYB document
+              upload is also Planned; verification runs through the KYB queue below.
+            </p>
             <TextField
               label="Reason"
               value={createReason}
@@ -208,44 +317,50 @@ export function InstitutionOperations({
               placeholder="Why is this institution being created? (audit trail)"
             />
           </div>
-          <div>
-            <Button variant="primary" size="sm" isDisabled={busy} onPress={submitCreate}>
-              File institution creation
-            </Button>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <LedgerDl
+              rows={[
+                { term: 'Institution', value: name.trim() || '—' },
+                { term: 'Legal name', value: legalName.trim() || '—' },
+                { term: 'Jurisdiction', value: jurisdiction.trim().toUpperCase() || '—' },
+                {
+                  term: 'Opening limit',
+                  value:
+                    limitParsed?.ok === true
+                      ? `${limitCurrency} ${limitMajor.trim()} (= ${Number(limitParsed.minor).toLocaleString('en-US')} minor, Planned enforcement)`
+                      : 'Not set',
+                },
+                { term: 'Reason', value: createReason.trim() || '—' },
+                { term: 'Next', value: 'A second admin approves in Approvals — nothing exists until then.' },
+              ]}
+            />
           </div>
-        </Card.Content>
-      </Card>
+        )}
+      </Modal>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>KYB queue</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
+      <section className="border-b border-line-strong py-4">
+        <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.13em] text-fg">KYB queue</h2>
+        <div className="flex flex-col gap-4">
           {kybQueue.length === 0 ? (
             <p className="text-sm text-fg-muted">
               No institutions are waiting on KYB. Every listed institution is approved and in date.
             </p>
           ) : (
-            <Table aria-label="KYB queue">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Institution</Table.Column>
-                  <Table.Column>KYB status</Table.Column>
-                  <Table.Column>KYB expiry</Table.Column>
-                </Table.Header>
-                <Table.Body>
+            <LedgerTable label="KYB queue">
+              <thead><tr><th>Institution</th><th>KYB status</th><th>KYB expiry</th></tr></thead>
+              <tbody>
                   {kybQueue.map((row) => (
-                    <Table.Row key={row.institutionId ?? row.id}>
-                      <Table.Cell>{row.name ?? row.id}</Table.Cell>
-                      <Table.Cell>
+                    <tr key={row.institutionId ?? row.id}>
+                      <td>{row.name ?? row.id}</td>
+                      <td>
                         {row.kybStatus ? <StatusBadge status={row.kybStatus} /> : 'unknown'}
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.kybExpiresAt) ?? '—'}</Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           )}
           <div className="grid gap-3 md:grid-cols-2">
             <NamePicker
@@ -271,14 +386,12 @@ export function InstitutionOperations({
               Approve KYB
             </Button>
           </div>
-        </Card.Content>
-      </Card>
+        </div>
+      </section>
 
-      <Card className="mt-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Onboarding queue</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-4">
+      <section className="border-b border-line-strong py-4">
+        <h2 className="mb-3 text-xs font-bold uppercase tracking-[0.13em] text-fg">Onboarding queue</h2>
+        <div className="flex flex-col gap-4">
           {onboardingUnavailable ? (
             <p className="text-sm text-fg-muted">
               Onboarding unavailable — the onboarding list could not be loaded.
@@ -286,26 +399,20 @@ export function InstitutionOperations({
           ) : onboarding.length === 0 ? (
             <p className="text-sm text-fg-muted">No onboarding cases yet. Start one below.</p>
           ) : (
-            <Table aria-label="Onboarding cases">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Institution</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Updated</Table.Column>
-                  <Table.Column>Actions</Table.Column>
-                </Table.Header>
-                <Table.Body>
+            <LedgerTable label="Onboarding cases">
+              <thead><tr><th>Institution</th><th>Status</th><th>Updated</th><th>Actions</th></tr></thead>
+              <tbody>
                   {onboarding.map((record) => {
                     const id = onboardingCaseId(record)
                     const status = (record.status ?? '').toUpperCase()
                     return (
-                      <Table.Row key={id}>
-                        <Table.Cell>{institutionName(record.institutionId)}</Table.Cell>
-                        <Table.Cell>
+                      <tr key={id}>
+                        <td>{institutionName(record.institutionId)}</td>
+                        <td>
                           {record.status ? <StatusBadge status={record.status} /> : '—'}
-                        </Table.Cell>
-                        <Table.Cell>{formatLagosTime(record.updatedAt) ?? '—'}</Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>{formatLagosTime(record.updatedAt) ?? '—'}</td>
+                        <td>
                           <div className="flex flex-wrap gap-2">
                             {status === 'DRAFT' || status === 'CHANGES_REQUESTED' ? (
                               <Button
@@ -360,13 +467,12 @@ export function InstitutionOperations({
                               Complete step
                             </Button>
                           </div>
-                        </Table.Cell>
-                      </Table.Row>
+                        </td>
+                      </tr>
                     )
                   })}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           )}
           <div className="grid gap-3 md:grid-cols-2">
             <NamePicker
@@ -417,8 +523,8 @@ export function InstitutionOperations({
               Start onboarding case
             </Button>
           </div>
-        </Card.Content>
-      </Card>
+        </div>
+      </section>
     </>
   )
 }

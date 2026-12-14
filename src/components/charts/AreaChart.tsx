@@ -39,13 +39,8 @@ export function AreaChart({
     <div className="h-56 w-full" role="img" aria-label={`${valueLabel} over time`}>
       <ResponsiveContainer width="100%" height="100%">
         <RechartsAreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <defs>
-            <linearGradient id="areaAccent" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--accent)" stopOpacity={0.28} />
-              <stop offset="100%" stopColor="var(--accent)" stopOpacity={0.02} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid stroke="var(--line)" strokeDasharray="3 3" vertical={false} />
+          {/* Ledger graph paper, flat brand fill — no gradient. */}
+          <CartesianGrid stroke="var(--line)" />
           <XAxis
             dataKey="label"
             tick={{ fill: 'var(--fg-muted)', fontSize: 11 }}
@@ -78,7 +73,7 @@ export function AreaChart({
             dataKey="value"
             stroke="var(--accent)"
             strokeWidth={2}
-            fill="url(#areaAccent)"
+            fill="var(--accent)" fillOpacity={0.14}
             isAnimationActive={false}
           />
         </RechartsAreaChart>

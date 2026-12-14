@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
-import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { Button, Input, ListBox, Select } from '@heroui/react'
 import {
   DataStateView,
+  Drawer,
+  FilterBar,
+  FilterField,
+  LedgerDl,
+  LedgerTable,
   PageHeader,
   SkeletonTable,
   StatusBadge,
+  drawerButtonClass,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -23,7 +30,9 @@ import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 
 /**
- * A16 Institutions & onboarding (`/institutions`) — Phase A3.
+ * Institutions & onboarding (`/institutions`) — settlement-ledger
+ * directory: name-first search/filter, dense ledger table, detail
+ * in a right properties drawer. Phase A3 data contract:
  *
  * Calls E72 list (proxy, EXISTS), E76 detail (KYB status + expiry,
  * rails/corridors enabled, onboarding + certification state) and E77
@@ -150,13 +159,40 @@ export default function Institutions() {
       })
   }
 
+  const [searchParams] = useSearchParams()
+  const [query, setQuery] = useState(() => searchParams.get('q') ?? '')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [kybFilter, setKybFilter] = useState('')
+  const filtered = useMemo(
+    () =>
+      items.filter((row) => {
+        const q = query.trim().toLowerCase()
+        if (q && !(row.name ?? '').toLowerCase().includes(q)) return false
+        if (statusFilter && (row.status ?? '').toLowerCase() !== statusFilter) return false
+        if (kybFilter && (row.kybStatus ?? '').toLowerCase() !== kybFilter) return false
+        return true
+      }),
+    [items, query, statusFilter, kybFilter],
+  )
+  const statuses = useMemo(
+    () => [...new Set(items.map((r) => (r.status ?? '').toLowerCase()).filter(Boolean))],
+    [items],
+  )
+  const kybStatuses = useMemo(
+    () => [...new Set(items.map((r) => (r.kybStatus ?? '').toLowerCase()).filter(Boolean))],
+    [items],
+  )
+  const selectedName =
+    items.find((row) => (row.institutionId ?? row.id) === selectedId)?.name ?? selectedId ?? ''
+
   const hasData = loaded && items.length > 0
 
   return (
     <>
       <PageHeader
-        title="Institutions & onboarding"
-        description="List/detail, KYB status + expiry, rails/corridors enabled, approve/suspend, onboarding + certification state. An institution with expired KYB shows as expired with the expiry date."
+        title="Institutions"
+        breadcrumbs={[{ label: 'Institutions' }, { label: 'Directory' }]}
+        description="Who is on the platform, and whether they are verified. An institution with expired KYB shows as expired with the expiry date."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -174,50 +210,112 @@ export default function Institutions() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Institutions">
-            <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Institution</Table.Column>
-                <Table.Column>Reference</Table.Column>
-                <Table.Column>Status</Table.Column>
-                <Table.Column>KYB status</Table.Column>
-                <Table.Column>KYB expiry</Table.Column>
-                <Table.Column>Detail</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {items.map((row) => {
-                  const id = row.institutionId ?? row.id
-                  const expired = row.kybExpiresAt
-                    ? new Date(row.kybExpiresAt).getTime() < now
-                    : false
-                  return (
-                    <Table.Row key={id}>
-                      <Table.Cell>{row.name ?? '—'}</Table.Cell>
-                      <Table.Cell>
-                        <span className="font-mono text-xs text-fg-muted">{id}</span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        {row.status ? <StatusBadge status={row.status} /> : '—'}
-                      </Table.Cell>
-                      <Table.Cell>
-                        {row.kybStatus ?? '—'}
-                        {expired ? ' (expired)' : ''}
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.kybExpiresAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>
-                        <Button variant="secondary" size="sm" onPress={() => openDetail(id)}>
-                          View detail
-                        </Button>
-                      </Table.Cell>
-                    </Table.Row>
-                  )
-                })}
-              </Table.Body>
-            </Table.Content>
-          </Table>
-          </div>
-
+          <FilterBar>
+            <FilterField label="Search by name">
+              <Input
+                aria-label="Search institutions by name"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Institution name…"
+              />
+            </FilterField>
+            <FilterField label="Status">
+              <Select
+                aria-label="Status filter"
+                selectedKey={statusFilter}
+                onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+              >
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item key="" id="">
+                      All statuses
+                    </ListBox.Item>
+                    {statuses.map((s) => (
+                      <ListBox.Item key={s} id={s}>
+                        {s}
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </FilterField>
+            <FilterField label="KYB">
+              <Select
+                aria-label="KYB filter"
+                selectedKey={kybFilter}
+                onSelectionChange={(key) => setKybFilter(key == null ? '' : String(key))}
+              >
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item key="" id="">
+                      All KYB states
+                    </ListBox.Item>
+                    {kybStatuses.map((s) => (
+                      <ListBox.Item key={s} id={s}>
+                        {s}
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </FilterField>
+          </FilterBar>
+          <LedgerTable label="Institutions">
+            <thead>
+              <tr>
+                <th>Institution</th>
+                <th>Status</th>
+                <th>KYB status</th>
+                <th>KYB expiry</th>
+                <th>Detail</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map((row) => {
+                const id = row.institutionId ?? row.id
+                const expired = row.kybExpiresAt
+                  ? new Date(row.kybExpiresAt).getTime() < now
+                  : false
+                return (
+                  <tr key={id} onClick={() => openDetail(id)} className="cursor-pointer">
+                    <td>
+                      <span className="font-semibold text-fg">{row.name ?? '—'}</span>
+                      <span className="block font-mono text-[11.5px] text-fg-muted">{id}</span>
+                    </td>
+                    <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
+                    <td>
+                      {row.kybStatus ?? '—'}
+                      {expired ? ' (expired)' : ''}
+                    </td>
+                    <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
+                    <td>
+                      <button
+                        type="button"
+                        className={drawerButtonClass()}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          openDetail(id)
+                        }}
+                      >
+                        View detail
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </LedgerTable>
+          <p className="py-2 text-xs text-fg-muted" aria-live="polite">
+            {filtered.length} of {items.length} institutions
+          </p>
         </>
       ) : null}
 
@@ -230,113 +328,110 @@ export default function Institutions() {
         />
       ) : null}
 
-      {selectedId ? (
-        <Card className="mt-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Institution {selectedId}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-4">
-            {detailState ? <DataStateView state={detailState} /> : null}
-            {detail ? (
-              <>
-                {(() => {
-                  const kyb = kybLabel(detail, now)
-                  return (
-                    <p className="text-sm">
-                      KYB: <span className="text-fg">{kyb.text}</span>
-                      {kyb.expired ? (
-                        <span>
-                          {' '}
-                          — an expired-KYB institution must not appear as
-                          active, and suspending it blocks new initiations
-                          for that institution.
-                        </span>
-                      ) : null}
-                    </p>
-                  )
-                })()}
-                <dl className="grid gap-3 text-sm md:grid-cols-3">
-                  <div>
-                    <dt className="text-fg-muted">Status</dt>
-                    <dd>{detail.status ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-fg-muted">Rails enabled</dt>
-                    <dd>{detail.rails && detail.rails.length > 0 ? detail.rails.join(', ') : 'none returned'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-fg-muted">Corridors enabled</dt>
-                    <dd>{detail.corridors && detail.corridors.length > 0 ? detail.corridors.join(', ') : 'none returned'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-fg-muted">Contact</dt>
-                    <dd>{detail.contact ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-fg-muted">Onboarding</dt>
-                    <dd>{detail.onboardingStatus ?? '—'}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-fg-muted">Certification</dt>
-                    <dd>{detail.certificationStatus ?? '—'}</dd>
-                  </div>
-                </dl>
-
-                <div className="flex flex-col gap-3 border-t border-line pt-4">
-                  <h3 className="text-sm font-semibold">Approve / suspend</h3>
-                  <p className="text-sm text-fg-muted">
-                    Suspending an institution is dual control in Phase A4
-                    (B-23). Until then this status change executes via E75 and
-                    is written to the audit trail — it is not yet
-                    dual-controlled, and the page says so rather than
-                    implying a second approval happened.
-                  </p>
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                      New status
-                      <Select
-                        aria-label="New institution status"
-                        selectedKey={statusTarget}
-                        onSelectionChange={(key) => setStatusTarget(key == null ? '' : String(key))}
-                      >
-                        <Select.Trigger>
-                          <Select.Value />
-                          <Select.Indicator />
-                        </Select.Trigger>
-                        <Select.Popover>
-                          <ListBox>
-                            {['approved', 'suspended', 'active', 'inactive'].map((s) => (
-                              <ListBox.Item key={s} id={s}>
-                                {s}
-                              </ListBox.Item>
-                            ))}
-                          </ListBox>
-                        </Select.Popover>
-                      </Select>
-                    </label>
-                    <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                      Reason (written to the audit trail)
-                      <Input aria-label="Status change reason" value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Why is this status changing?" />
-                    </label>
-                  </div>
-                  <div>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      isDisabled={!statusTarget}
-                      onPress={() => submitStatus(statusTarget)}
-                    >
-                      Apply status change
-                    </Button>
-                  </div>
-                  {statusState ? <DataStateView state={statusState} /> : null}
-                  {statusResult ? <p className="text-sm text-fg">{statusResult}</p> : null}
-                </div>
-              </>
-            ) : null}
-          </Card.Content>
-        </Card>
-      ) : null}
+      <Drawer
+        open={selectedId != null}
+        title={selectedName}
+        eyebrow="Institutions / Detail"
+        onClose={() => setSelectedId(null)}
+      >
+        {detailState ? <DataStateView state={detailState} /> : null}
+        {detail ? (
+          <div className="flex flex-col gap-4">
+            {(() => {
+              const kyb = kybLabel(detail, now)
+              return (
+                <p className="text-sm">
+                  KYB: <span className="text-fg">{kyb.text}</span>
+                  {kyb.expired ? (
+                    <span>
+                      {' '}
+                      — an expired-KYB institution must not appear as active, and suspending it
+                      blocks new initiations for that institution.
+                    </span>
+                  ) : null}
+                </p>
+              )
+            })()}
+            <LedgerDl
+              rows={[
+                { term: 'Reference', value: <span className="font-mono text-xs">{selectedId}</span> },
+                {
+                  term: 'Status',
+                  value: detail.status ? <StatusBadge status={detail.status} /> : '—',
+                },
+                {
+                  term: 'Rails enabled',
+                  value: detail.rails && detail.rails.length > 0 ? detail.rails.join(', ') : 'none returned',
+                },
+                {
+                  term: 'Corridors enabled',
+                  value:
+                    detail.corridors && detail.corridors.length > 0
+                      ? detail.corridors.join(', ')
+                      : 'none returned',
+                },
+                { term: 'Contact', value: detail.contact ?? '—' },
+                { term: 'Onboarding', value: detail.onboardingStatus ?? '—' },
+                { term: 'Certification', value: detail.certificationStatus ?? '—' },
+              ]}
+            />
+            <div className="flex flex-col gap-3 border-t border-line-strong pt-4">
+              <h3 className="text-xs font-bold uppercase tracking-[0.13em] text-fg">
+                Approve / suspend
+              </h3>
+              <p className="text-sm text-fg-muted">
+                Suspending an institution is dual control in Phase A4 (B-23). Until then this
+                status change executes via E75 and is written to the audit trail — it is not yet
+                dual-controlled, and the page says so rather than implying a second approval
+                happened.
+              </p>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                New status
+                <Select
+                  aria-label="New institution status"
+                  selectedKey={statusTarget}
+                  onSelectionChange={(key) => setStatusTarget(key == null ? '' : String(key))}
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {['approved', 'suspended', 'active', 'inactive'].map((s) => (
+                        <ListBox.Item key={s} id={s}>
+                          {s}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              </label>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Reason (written to the audit trail)
+                <Input
+                  aria-label="Status change reason"
+                  value={statusReason}
+                  onChange={(e) => setStatusReason(e.target.value)}
+                  placeholder="Why is this status changing?"
+                />
+              </label>
+              <div>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isDisabled={!statusTarget}
+                  onPress={() => submitStatus(statusTarget)}
+                >
+                  Apply status change
+                </Button>
+              </div>
+              {statusState ? <DataStateView state={statusState} /> : null}
+              {statusResult ? <p className="text-sm text-fg">{statusResult}</p> : null}
+            </div>
+          </div>
+        ) : null}
+      </Drawer>
     </>
   )
 }

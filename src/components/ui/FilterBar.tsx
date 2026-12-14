@@ -16,7 +16,7 @@ export function FilterBar({
   return (
     <div
       className={cn(
-        'mb-4 flex flex-col gap-3 rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-3 sm:flex-row sm:flex-wrap sm:items-end',
+        'mb-2 flex flex-col gap-3 border-b border-line py-3 sm:flex-row sm:flex-wrap sm:items-end',
         className,
       )}
     >

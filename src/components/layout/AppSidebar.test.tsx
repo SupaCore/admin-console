@@ -1,23 +1,38 @@
 import { describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AppSidebar } from './AppSidebar'
 import { renderWithRouter } from '../../test-helpers'
+import { beforeEach, vi } from 'vitest'
 
-describe('AppSidebar (Wave 1 shell)', () => {
+describe('AppSidebar (settlement-ledger rail)', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ data: { globalPause: { active: false } } }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+      ),
+    )
+  })
   it('groups nav into collapsible sections and has no Design System entry', async () => {
     renderWithRouter(<AppSidebar roles={['admin']} />)
     expect(screen.getByRole('link', { name: /overview/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /settlements/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^settlements$/i })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /design system/i })).not.toBeInTheDocument()
-    const oversight = screen.getByRole('button', { name: /oversight/i })
+    const oversight = screen.getByRole('button', { name: /^identity$/i })
     expect(oversight).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: /approvals/i })).toBeInTheDocument()
+    const nav = within(screen.getByRole('navigation', { name: 'Primary' }))
+    expect(nav.getByRole('link', { name: /approvals/i })).toBeInTheDocument()
     await userEvent.click(oversight)
     expect(oversight).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('link', { name: /approvals/i })).not.toBeInTheDocument()
+    expect(nav.queryByRole('link', { name: /approvals/i })).not.toBeInTheDocument()
     await userEvent.click(oversight)
-    expect(screen.getByRole('link', { name: /approvals/i })).toBeInTheDocument()
+    expect(nav.getByRole('link', { name: /approvals/i })).toBeInTheDocument()
   })
 
   it('hides screens outside the session role', () => {

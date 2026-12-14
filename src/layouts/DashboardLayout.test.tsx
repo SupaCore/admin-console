@@ -62,8 +62,11 @@ describe('DashboardLayout session gate (B-03)', () => {
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
     expect(screen.getByTestId('session-user')).toHaveTextContent('admin')
     expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // Session probe + the rail's pause-state read (settlement-ledger shell).
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/admin/config/pause-state')),
+    ).toBe(true)
   })
 
   it('hides screens and nav items outside the session role', async () => {

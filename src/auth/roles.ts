@@ -78,6 +78,11 @@ const ADMIN_READONLY: ConsoleRole[] = ['admin', 'read-only']
 const ADMIN_READONLY_COMPLIANCE: ConsoleRole[] = ['admin', 'read-only', 'compliance']
 const ADMIN_READONLY_AUDITOR: ConsoleRole[] = ['admin', 'read-only', 'auditor']
 const NETWORK: ConsoleRole[] = ['admin', 'operator', 'auditor', 'read-only']
+/** Assets read gate (audit 14 Dec): admin/operator/auditor/read-only. */
+const ASSETS: ConsoleRole[] = ['admin', 'operator', 'auditor', 'read-only']
+/** Operator acks alerts/on-call and decides compliance/asset approvals in the BFF. */
+const ALERTS: ConsoleRole[] = ['admin', 'operator', 'read-only']
+const COMPLIANCE: ConsoleRole[] = ['admin', 'operator', 'read-only', 'compliance']
 const ADMIN_ONLY: ConsoleRole[] = ['admin']
 /** Any Admin role (console-only screens with no backend data: settings). */
 const ANY_ADMIN_ROLE: ConsoleRole[] = [
@@ -96,7 +101,8 @@ const ANY_ADMIN_ROLE: ConsoleRole[] = [
 export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: ConsoleRole[] }> = [
   { prefix: '/users', roles: ADMIN_ONLY },
   { prefix: '/settlements', roles: ADMIN_READONLY_COMPLIANCE },
-  { prefix: '/compliance', roles: ADMIN_READONLY_COMPLIANCE },
+  { prefix: '/compliance', roles: COMPLIANCE },
+  { prefix: '/assets', roles: ASSETS },
   { prefix: '/audit', roles: ADMIN_READONLY_COMPLIANCE },
   { prefix: '/approvals', roles: ADMIN_READONLY_AUDITOR },
   { prefix: '/network', roles: NETWORK },
@@ -109,8 +115,8 @@ export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: ConsoleRole[] }
   { prefix: '/pricing', roles: ADMIN_READONLY },
   { prefix: '/policy', roles: ADMIN_READONLY },
   { prefix: '/institutions', roles: ADMIN_READONLY },
-  { prefix: '/alerts', roles: ADMIN_READONLY },
-  { prefix: '/oncall', roles: ADMIN_READONLY },
+  { prefix: '/alerts', roles: ALERTS },
+  { prefix: '/oncall', roles: ALERTS },
   { prefix: '/health', roles: ADMIN_READONLY },
   { prefix: '/reports', roles: ADMIN_READONLY },
   { prefix: '/config', roles: ADMIN_READONLY },

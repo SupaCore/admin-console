@@ -65,11 +65,12 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold capitalize',
+        'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold capitalize',
         statusBadgeVariants[resolved],
         className,
       )}
     >
+      <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
       {children ?? (status ? status.replace(/_+/g, ' ').toLowerCase() : status)}
     </span>
   )
