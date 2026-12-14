@@ -1,0 +1,63 @@
+import { decimalsFor, formatMinorWithDecimals, parseMajorToMinor } from '../../lib/moneyInput'
+
+/**
+ * Major-unit amount field (redesign Wave 1).
+ *
+ * The operator types a normal amount (10.50); the denomination comes
+ * from the currency/asset — JPY takes whole amounts, KWD takes three
+ * decimals. Conversion to minor units happens on submit via
+ * parseMajorToMinor; this field only previews the formatted amount and
+ * flags excess precision inline. Users never enter minor units.
+ */
+export function MoneyInput({
+  label,
+  value,
+  onChange,
+  currency,
+  decimals,
+  disabled,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  /** Currency/asset code shown with the amount, e.g. USD, JPY, KWD. */
+  currency: string
+  /** Explicit asset denomination; defaults to the currency exponent. */
+  decimals?: number
+  disabled?: boolean
+}) {
+  const resolvedDecimals = decimals ?? decimalsFor(currency)
+  const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals)
+  const preview =
+    parsed?.ok === true
+      ? formatMinorWithDecimals(parsed.minor, currency, resolvedDecimals)
+      : null
+  const hint =
+    resolvedDecimals === 0
+      ? `${currency.toUpperCase()} has no minor unit — whole amounts only.`
+      : `Up to ${resolvedDecimals} decimal place${resolvedDecimals === 1 ? '' : 's'}.`
+
+  return (
+    <label className="flex flex-col gap-1 text-sm">
+      <span className="text-fg-muted">
+        {label} ({currency.toUpperCase()})
+      </span>
+      <input
+        aria-label={`${label} in ${currency.toUpperCase()}`}
+        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        disabled={disabled}
+        inputMode="decimal"
+        placeholder={resolvedDecimals === 0 ? '500' : `10.${'0'.repeat(resolvedDecimals)}`}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {parsed && !parsed.ok ? (
+        <span className="text-xs text-danger">{parsed.error}</span>
+      ) : preview ? (
+        <span className="text-xs text-fg-muted">{preview}</span>
+      ) : (
+        <span className="text-xs text-fg-muted">{hint}</span>
+      )}
+    </label>
+  )
+}

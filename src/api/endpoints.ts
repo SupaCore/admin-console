@@ -207,7 +207,7 @@ export const ADMIN_ENDPOINTS = {
   /** E76 — institution detail (MISSING until B-21). */
   institutionDetail: (id: string) => bff(`/institutions/${encodeURIComponent(id)}`, 'E76', 'B-21'),
   /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
-  onboardingList: proxy('/api/v1/certification/onboarding', 'E77', 'B-21'),
+  onboardingList: bff('/onboarding?pageSize=100', 'E77', 'Wave 0', 'exists'),
   /** E75 — approve/suspend (proxy, EXISTS). Suspend is dual control in A4. */
   institutionStatus: (id: string) =>
     proxy(`/api/v1/institutions/${encodeURIComponent(id)}/status`, 'E75', 'B-21'),
@@ -221,6 +221,44 @@ export const ADMIN_ENDPOINTS = {
   /** E127/E131 — Corridor Registry reads (MISSING until B-47). */
   corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47'),
   corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47'),
+  /* --- Wave 1 operations (assets / institutions create / KYB / onboarding) --- */
+  /** Wave 0 BFF asset surface (backend 12eeb175). List/create exist;
+   * suspend/resume file a pending independent approval (202, CR-02). */
+  assets: bff('/assets', '—', 'Wave 0', 'exists'),
+  assetSuspend: (id: string) =>
+    bff(`/assets/${encodeURIComponent(id)}/suspend`, '—', 'Wave 0', 'exists'),
+  assetResume: (id: string) =>
+    bff(`/assets/${encodeURIComponent(id)}/resume`, '—', 'Wave 0', 'exists'),
+  assetApprovals: bff('/assets/approvals?status=PENDING', '—', 'Wave 0', 'exists'),
+  assetApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
+    bff(`/assets/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
+  /** Issuance mint/redeem filing. Gateway group is issuer-role only and the
+   * service matrix denies staff direct mint/redeem (B2) — a staff filing is
+   * rejected 403 and the page says so plainly; the issuer executes. */
+  issuanceMint: proxy('/api/v1/issuance/mint', '—', 'Wave 1'),
+  issuanceRedeem: proxy('/api/v1/issuance/redeem', '—', 'Wave 1'),
+  /** KYB approval (Wave 0 BFF, admin or compliance). */
+  kybApprove: (institutionId: string) =>
+    bff(`/compliance/kyb/${encodeURIComponent(institutionId)}/approve`, '—', 'Wave 0', 'exists'),
+  /** Onboarding cases via the Wave 0 BFF surface (backend 12eeb175):
+   * create / submit / decide / step-complete, admin session. */
+  onboardingCreate: bff('/onboarding', '—', 'Wave 0', 'exists'),
+  onboardingSubmit: (id: string) =>
+    bff(`/onboarding/${encodeURIComponent(id)}/submit`, '—', 'Wave 0', 'exists'),
+  onboardingDecide: (id: string, decision: 'approve' | 'reject' | 'request-changes') =>
+    bff(
+      `/onboarding/${encodeURIComponent(id)}/${decision}`,
+      '—',
+      'Wave 0',
+      'exists',
+    ),
+  onboardingStepComplete: (id: string, step: string) =>
+    bff(
+      `/onboarding/${encodeURIComponent(id)}/steps/${encodeURIComponent(step)}/complete`,
+      '—',
+      'Wave 0',
+      'exists',
+    ),
 } as const
 
 /**
