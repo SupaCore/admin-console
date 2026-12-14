@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatLagosTime, formatMinor, minorDigitsFor } from './money'
+import { formatLagosTime, formatMinor, majorTextFromMinor, minorDigitsFor, parseMajorToMinor, parsePercentToBps, percentTextFromBps } from './money'
 
 describe('formatMinor — exact minor-unit money, never floats', () => {
   it('formats NGN minor units with grouping and two decimals', () => {
@@ -48,5 +48,32 @@ describe('formatLagosTime', () => {
   it('returns null for missing or invalid timestamps', () => {
     expect(formatLagosTime(null)).toBeNull()
     expect(formatLagosTime('not-a-date')).toBeNull()
+  })
+})
+
+describe('major-unit input — users never enter minor units', () => {
+  it('converts USD 10.50 to 1050, JPY 500 to 500, KWD 1.234 to 1234', () => {
+    expect(parseMajorToMinor('10.50', 'USD')).toBe(1050)
+    expect(parseMajorToMinor('500', 'JPY')).toBe(500)
+    expect(parseMajorToMinor('1.234', 'KWD')).toBe(1234)
+    expect(parseMajorToMinor('1,250', 'NGN')).toBe(125000)
+  })
+  it('rejects too many decimals, negatives and junk', () => {
+    expect(parseMajorToMinor('10.5', 'JPY')).toBeNull()
+    expect(parseMajorToMinor('10.505', 'USD')).toBeNull()
+    expect(parseMajorToMinor('-5', 'USD')).toBeNull()
+    expect(parseMajorToMinor('abc', 'USD')).toBeNull()
+    expect(parseMajorToMinor('', 'USD')).toBeNull()
+  })
+  it('round-trips prefill text', () => {
+    expect(majorTextFromMinor(1050, 'USD')).toBe('10.50')
+    expect(majorTextFromMinor(500, 'JPY')).toBe('500')
+    expect(majorTextFromMinor(1234, 'KWD')).toBe('1.234')
+  })
+  it('converts percent to basis points exactly', () => {
+    expect(parsePercentToBps('0.25')).toBe(25)
+    expect(parsePercentToBps('1')).toBe(100)
+    expect(parsePercentToBps('0')).toBeNull()
+    expect(percentTextFromBps(25)).toBe('0.25')
   })
 })
