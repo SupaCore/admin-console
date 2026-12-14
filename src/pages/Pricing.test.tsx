@@ -26,9 +26,9 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
       if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
       if (url.includes('/api/v1/admin/pricing/fx')) return Promise.resolve(jsonResponse({ data: FX }))
       if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
-      if (url.includes('/api/v1/fees/schedules')) {
+      if (url.includes('/api/v1/admin/fees/schedules')) {
         if (!url.includes('institutionId=inst_a')) return Promise.resolve(errorResponse('validation', 'institutionId required', 400))
-        return Promise.resolve(jsonResponse(FEES))
+        return Promise.resolve(jsonResponse({ data: FEES }))
       }
       if (url.includes('/api/v1/admin/pricing/routing')) return Promise.resolve(jsonResponse({ data: ROUTING_VIEW }))
       return Promise.resolve(jsonResponse({ data: [] }))
@@ -85,8 +85,8 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     expect(body.proposedChange.rateBps).toBe(25)
     expect(body.proposedChange.minFee).toBe(1050)
     const mutations = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST' || init?.method === 'PUT')
-    expect(mutations.some(([url]) => (url as string).includes('/api/v1/fees/schedules'))).toBe(false)
-    expect(mutations.some(([url]) => (url as string).includes('/api/v1/risk/limits'))).toBe(false)
+    expect(mutations.some(([url]) => (url as string).includes('/api/v1/admin/fees/schedules'))).toBe(false)
+    expect(mutations.some(([url]) => (url as string).includes('/api/v1/admin/risk/limits'))).toBe(false)
   })
 
   it('shows access denied per section instead of a stuck skeleton', async () => {

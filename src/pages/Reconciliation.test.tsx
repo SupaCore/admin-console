@@ -95,7 +95,7 @@ describe('Reconciliation breaks (A9)', () => {
     await user.click(screen.getByText('Resolve break'))
     await waitFor(() => expect(screen.getByText(/Break brk_1 resolved/)).toBeInTheDocument())
     const calls = fetchMock.mock.calls.map(([url]) => url as string)
-    expect(calls.some((url) => url.includes('/api/v1/reconciliation/variances/brk_1/resolve'))).toBe(true)
+    expect(calls.some((url) => url.includes('/api/v1/admin/reconciliation/variances/brk_1/resolve'))).toBe(true)
   })
 
   it('shows the empty and 403 states', async () => {

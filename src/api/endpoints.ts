@@ -40,10 +40,19 @@ const bff = (
 /**
  * Proxied endpoint that EXISTS today (contract §3). A `proxy` row is only
  * listed where the contract explicitly keeps it as the Phase A1 route:
- * E08 initiate, E14 single-balance fallback and E02/E03 analytics fallback.
- * Everything else stays on its BFF row above — Admin reads go through the
- * BFF (contract §1, correction 2: the gateway groups for the proxied mounts
- * allow `admin` only, so `read-only` / `compliance` views cannot use them).
+ * E08 initiate, E14 single-balance fallback, E02/E03 analytics fallback,
+ * E75 institution status, and issuance mint/redeem (staff filing is 403
+ * by design — the issuer executes). Everything else stays on its BFF
+ * row — Admin reads go through the BFF (contract §1, correction 2: the
+ * gateway groups for the proxied mounts allow `admin` only, so
+ * `read-only` / `compliance` views cannot use them).
+ *
+ * 14 Dec 2026 batch: E30/E33/E34/E36 (reconciliation), E47 (reserve
+ * verify), E51 (fee schedules) and E61 (risk limits) moved from their
+ * proxy mounts to Admin BFF routes with the SAME suffix structure under
+ * `/api/v1/admin` (e.g. `/api/v1/risk/limits` → `/api/v1/admin/risk/limits`),
+ * added by the backend in the same batch. If the backend names any of
+ * these differently, this file is the one place to reconcile.
  */
 const proxy = (path: string, contractId: string, backendItem: string): AdminEndpoint => ({
   path,
@@ -188,23 +197,23 @@ export const ADMIN_ENDPOINTS = {
   /** E31 — one reconciliation break (MISSING until B-14). */
   reconciliationBreakDetail: (id: string) =>
     bff(`/reconciliation/breaks/${encodeURIComponent(id)}`, 'E31', 'B-14', 'exists'),
-  /** E30 — resolve a variance (proxy, EXISTS). Writes an audit record. */
+  /** E30 — resolve a variance (BFF, 14 Dec batch). Writes an audit record. */
   varianceResolve: (id: string) =>
-    proxy(`/api/v1/reconciliation/variances/${encodeURIComponent(id)}/resolve`, 'E30', 'B-14'),
-  /** E33 — start a reconciliation run (proxy, EXISTS). */
-  reconRunStart: proxy('/api/v1/reconciliation/run', 'E33', 'B-14'),
-  /** E34 — fetch a real rail report (proxy, EXISTS). Never caller-supplied balances. */
-  railReportFetch: proxy('/api/v1/reconciliation/rail-report/fetch', 'E34', 'B-14'),
-  /** E36 — network summary (proxy, EXISTS). */
-  reconNetworkSummary: proxy('/api/v1/reconciliation/network/summary', 'E36', 'B-14'),
+    bff(`/reconciliation/variances/${encodeURIComponent(id)}/resolve`, 'E30', 'B-14', 'exists'),
+  /** E33 — start a reconciliation run (BFF, 14 Dec batch). */
+  reconRunStart: bff('/reconciliation/run', 'E33', 'B-14', 'exists'),
+  /** E34 — fetch a real rail report (BFF, 14 Dec batch). Never caller-supplied balances. */
+  railReportFetch: bff('/reconciliation/rail-report/fetch', 'E34', 'B-14', 'exists'),
+  /** E36 — network summary (BFF, 14 Dec batch). */
+  reconNetworkSummary: bff('/reconciliation/network/summary', 'E36', 'B-14', 'exists'),
   /** E46 — attestations via BFF; assetId query is required by the backend. */
   reserveAttestations: bff('/treasury/reserves', 'E46', 'B-17', 'exists'),
   reserveRatio: (assetId: string) =>
     bff(`/treasury/reserves/ratios/${encodeURIComponent(assetId)}`, 'E48', 'B-17', 'exists'),
-  /** E47 — verify reserves (proxy, EXISTS). */
-  reserveVerify: proxy('/api/v1/reserves/verify', 'E47', 'B-17'),
-  /** E51 — fee schedules (proxy, EXISTS, admin only). Read-only in v1. */
-  feeSchedules: proxy('/api/v1/fees/schedules', 'E51', 'B-20'),
+  /** E47 — verify reserves (BFF, 14 Dec batch). */
+  reserveVerify: bff('/reserves/verify', 'E47', 'B-17', 'exists'),
+  /** E51 — fee schedules (BFF, 14 Dec batch). Read-only in v1. */
+  feeSchedules: bff('/fees/schedules', 'E51', 'B-20', 'exists'),
   /** E55 — routing rules (MISSING until B-20). Read-only in v1. */
   pricingRouting: bff('/pricing/routing', 'E55', 'B-20', 'exists'),
   /** E57/E58/E59 — change requests (MISSING until B-20). Request-change only.
@@ -212,8 +221,8 @@ export const ADMIN_ENDPOINTS = {
   changeRequests: bff('/change-requests', 'E57', 'B-20', 'exists'),
   changeRequestDetail: (id: string) =>
     bff(`/change-requests/${encodeURIComponent(id)}`, 'E59', 'B-20', 'exists'),
-  /** E61 — risk limits (proxy, EXISTS). Read-only in v1; never PUT directly. */
-  riskLimits: proxy('/api/v1/risk/limits', 'E61', 'B-20'),
+  /** E61 — risk limits (BFF, 14 Dec batch). Read-only in v1; never PUT directly. */
+  riskLimits: bff('/risk/limits', 'E61', 'B-20', 'exists'),
   /** E65–E68 — compliance oversight reads (MISSING until B-19/B-22). */
   complianceHolds: bff('/compliance/holds', 'E65', 'B-19', 'exists'),
   complianceScreening: bff('/compliance/screening', 'E66', 'B-19', 'exists'),

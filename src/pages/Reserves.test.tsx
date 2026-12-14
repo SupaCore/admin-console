@@ -11,7 +11,7 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (init?.method === 'POST') return Promise.resolve(jsonResponse({ assetId: 'USD', ratio: 1.02, sufficient: true, attestedBy: 'Custodian Co', independentChecked: false }))
+      if (url.includes('/api/v1/admin/reserves/verify') && init?.method === 'POST') return Promise.resolve(jsonResponse({ data: { assetId: 'USD', ratio: 1.02, sufficient: true, attestedBy: 'Custodian Co', independentChecked: false } }))
       if (url.includes('/treasury/reserves/ratios/USD')) return Promise.resolve(jsonResponse({ data: { assetId: 'USD', ratio: 1.02, reserveMinor: 10200, liabilityMinor: 10000, sufficient: true, currency: null, verifiedAt: null } }))
       if (url.includes('/treasury/reserves')) return Promise.resolve(jsonResponse({ data: [{ id: 'att_1', assetId: 'USD', reserveAmount: 10200, issuedAmount: 10000, ratio: 1.02, attestedBy: 'Custodian Co', createdAt: '2026-12-14T00:00:00Z' }], page: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
@@ -43,6 +43,8 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
     await user.click(screen.getByText('Review & verify'))
     await user.click(screen.getByRole('button', { name: 'Confirm verification' }))
     await waitFor(() => expect(screen.getByText(/Verification passed for USD/)).toBeInTheDocument())
+    const urls = fetchMock.mock.calls.map(([u]) => String(u))
+    expect(urls.some((u) => u.includes('/api/v1/admin/reserves/verify'))).toBe(true)
     expect(screen.getByText(/no independent source cross-check ran/)).toBeInTheDocument()
   })
   it('empty attestations state names the asset', async () => {
