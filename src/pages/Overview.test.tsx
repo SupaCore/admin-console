@@ -234,4 +234,14 @@ describe('Overview (A1)', () => {
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive')).toHaveLength(0)
   })
+
+  it('overview error ends loading instead of skeleton forever', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) return Promise.resolve(errorResponse('forbidden', 'no', 403))
+      return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }))
+    })
+    renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.queryByLabelText('Loading metrics')).not.toBeInTheDocument())
+  })
 })

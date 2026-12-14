@@ -160,6 +160,7 @@ export async function requestEnvelope<T>(
     else options.signal.addEventListener('abort', onCallerAbort, { once: true })
   }
   let response: Response
+  let parsed: unknown
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
@@ -170,6 +171,10 @@ export async function requestEnvelope<T>(
       credentials: 'include',
       signal: controller.signal,
     })
+    // The timeout covers reading the body too: headers arriving is
+    // not the answer arriving, and a body that never finishes must
+    // not leave the page on a spinner forever.
+    parsed = await parseBody(response)
   } catch (error) {
     recordApiTiming({ method, path, status: 0, durationMs: performance.now() - startedAt })
     if (timedOut) {
@@ -188,7 +193,6 @@ export async function requestEnvelope<T>(
   }
 
   const responseRequestId = response.headers.get('X-Request-ID') ?? requestId
-  const parsed = await parseBody(response)
   recordApiTiming({
     method,
     path,
