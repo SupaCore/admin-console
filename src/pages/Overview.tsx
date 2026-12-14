@@ -154,20 +154,31 @@ function usePanel<T>(loader: () => Promise<T>, deps: unknown[] = []): Panel<T> {
 
   useEffect(() => {
     let cancelled = false
+    // Watchdog: a panel skeleton always ends, even if the loader
+    // promise never settles.
+    const watchdog = window.setTimeout(() => {
+      if (cancelled) return
+      setError('This panel took too long to load. The data is unknown — it is not zero.')
+      setLoading(false)
+    }, 10_000)
     loaderRef
       .current()
       .then((result) => {
         if (cancelled) return
+        window.clearTimeout(watchdog)
         setData(result)
+        setError(null)
         setLoading(false)
       })
       .catch((err: unknown) => {
         if (cancelled) return
+        window.clearTimeout(watchdog)
         setError(panelError(err))
         setLoading(false)
       })
     return () => {
       cancelled = true
+      window.clearTimeout(watchdog)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nonce, ...deps])
@@ -325,7 +336,7 @@ export default function Overview() {
     )
   }
 
-  const loading = state.status === 'loading' || overview === null
+  const loading = state.status === 'loading'
   const byStatus = overview?.settlementsByStatus
   const confirmed = byStatus?.confirmed
   const failed = byStatus?.failed
@@ -406,7 +417,7 @@ export default function Overview() {
           </Alert.Content>
         </Alert>
       ) : null}
-      {state.status === 'unavailable' && !overview ? (
+      {state.status !== 'loading' && state.status !== 'empty' && !overview ? (
         <div className="mb-4">
           <DataStateView state={state} onRetry={load} />
         </div>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { configure, screen, waitFor } from '@testing-library/react'
+import { act, configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import Policy from './Policy'
@@ -103,5 +103,23 @@ describe('Policies & risk limits (Wave 2)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Policy />, '/policy')
     await waitFor(() => expect(screen.getAllByText('Access denied').length).toBeGreaterThan(0))
+  })
+
+  it('a policy call that never answers ends in error + Retry, not a stuck spinner', async () => {
+    vi.useFakeTimers()
+    try {
+      fetchMock.mockImplementation((url: string) => {
+        if (url.includes('/api/v1/admin/policy')) return new Promise(() => {})
+        if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+        if (url.includes('/api/v1/risk/limits')) return Promise.resolve(jsonResponse(RISK_LIMITS))
+        return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      })
+      renderWithRouter(<Policy />, '/policy')
+      await act(async () => { vi.advanceTimersByTime(10_001) })
+      expect(screen.getAllByText(/took too long/i).length).toBeGreaterThan(0)
+      expect(screen.getAllByText(/Retry/).length).toBeGreaterThan(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
