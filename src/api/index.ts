@@ -22,6 +22,7 @@ export type { AdminEndpoint, EndpointStatus } from './endpoints'
 export * from './admin'
 export * from './a2a3'
 export * from './oncall'
+export * from './operations'
 export type {
   MoneyMinor,
   PageParams,
