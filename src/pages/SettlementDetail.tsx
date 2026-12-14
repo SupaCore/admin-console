@@ -132,10 +132,10 @@ export default function SettlementDetail() {
     )
   }
 
-  const cancellable = PRE_SUBMISSION_STATUSES.includes(detail.status.toLowerCase())
+  const cancellable = PRE_SUBMISSION_STATUSES.includes((detail.status ?? '').toLowerCase())
   const cancelDisabledReason = cancellable
     ? null
-    : `Too late to cancel — status is ${detail.status}. Cancel is pre-submission only (E10); the backend returns 422 after submission.`
+    : `Too late to cancel — status is ${detail.status ?? 'unknown'}. Cancel is pre-submission only (E10); the backend returns 422 after submission.`
 
   return (
     <>

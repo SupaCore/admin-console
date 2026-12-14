@@ -5,10 +5,18 @@ import { AppSidebar } from '../components/layout/AppSidebar'
 import { DataStateView, LoadingPage, stateForError, type DataState } from '../components/ui'
 import { routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
-import { getSession, invalidateSession, isApiError, logout, type SessionUser } from '../api'
+import {
+  getSession,
+  invalidateSession,
+  isApiError,
+  loginNavigator,
+  loginUrl,
+  logout,
+  type SessionUser,
+} from '../api'
 import { canAccessRoute } from '../auth/roles'
 import { SessionProvider } from '../auth/session-context'
-import Login from '../pages/Login'
+import { TelemetryErrorBoundary } from '../telemetry/TelemetryErrorBoundary'
 
 function titleForPathname(pathname: string): string {
   if (routeTitles[pathname]) return routeTitles[pathname]
@@ -28,7 +36,6 @@ export default function DashboardLayout() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionError, setSessionError] = useState<DataState | null>(null)
-  const [unauthenticated, setUnauthenticated] = useState(false)
   const context = titleForPathname(pathname)
 
   useEffect(() => {
@@ -42,9 +49,11 @@ export default function DashboardLayout() {
         if (cancelled) return
         if (isApiError(error) && error.kind === 'unauthorized') {
           invalidateSession()
-          // Show the console sign-in page in place. Do not redirect to
-          // Keycloak automatically; only the Sign in click navigates there.
-          setUnauthenticated(true)
+          // Founder direction 2026-12-14: no session → straight to the
+          // identity service (Keycloak via the gateway), no intermediate
+          // console sign-in screen. With a session, dashboard renders.
+          // The loading state stays up while the browser navigates away.
+          loginNavigator.go(loginUrl(pathname + search))
           return
         }
         setSessionError(stateForError(error))
@@ -61,7 +70,7 @@ export default function DashboardLayout() {
 
   const handleSignOut = () => {
     void logout().finally(() => {
-      navigate('/login', { replace: true })
+      navigate('/login?signedOut=1', { replace: true })
     })
   }
 
@@ -73,10 +82,6 @@ export default function DashboardLayout() {
         </div>
       </div>
     )
-  }
-
-  if (unauthenticated) {
-    return <Login nextPath={pathname + search} />
   }
 
   if (!user) {
@@ -112,14 +117,16 @@ export default function DashboardLayout() {
           <div className="mx-auto w-full max-w-7xl">
             <SessionProvider user={user}>
               {canAccessRoute(user.roles, pathname) ? (
-                <Suspense fallback={<LoadingPage />}>
-                  <Outlet />
-                </Suspense>
+                <TelemetryErrorBoundary key={pathname}>
+                  <Suspense fallback={<LoadingPage />}>
+                    <Outlet />
+                  </Suspense>
+                </TelemetryErrorBoundary>
               ) : (
                 <div className="mx-auto w-full max-w-2xl" role="alert">
                   <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
                   <p className="mt-2 text-sm text-fg-muted">
-                    Your signed-in role ({user.roles.join(', ') || 'none'}) does not include this
+                    Your signed-in role ({(user.roles ?? []).join(', ') || 'none'}) does not include this
                     screen. This is a visibility rule only — the backend independently enforces
                     every permission.
                   </p>

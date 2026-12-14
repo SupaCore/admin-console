@@ -114,6 +114,14 @@ describe('api client', () => {
     expect(page.page.pageSize).toBe(100)
   })
 
+  it('getList drops null entries and tolerates a null data body', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: [{ id: 'a' }, null, { id: 'b' }] }))
+    const page = await getList('/api/v1/admin/settlements', '')
+    expect(page.items).toEqual([{ id: 'a' }, { id: 'b' }])
+    fetchMock.mockResolvedValue(jsonResponse({ data: null }))
+    await expect(getList('/api/v1/admin/settlements', '')).resolves.toMatchObject({ items: [] })
+  })
+
   it.each([
     [401, { code: 'missing claims', message: 'missing claims' }, 'unauthorized'],
     [403, { code: 'insufficient role', message: 'Admin Console requires the admin role' }, 'forbidden'],
@@ -151,7 +159,7 @@ describe('api client', () => {
     expect((error as ApiError).kind).toBe('server')
   })
 
-  describe('401 → /login redirect (B-03)', () => {
+  describe('401 → identity service redirect (founder 2026-12-14)', () => {
     // The redirect-once flag lives in module state, so these tests reload
     // the client module fresh (vi.resetModules + dynamic import) to reset it.
     // The redirect goes through `loginNavigator.go` (exported from client.ts)
@@ -172,14 +180,14 @@ describe('api client', () => {
       window.history.pushState({}, '', '/')
     })
 
-    it('redirects to /login on a 401, preserving the path as next', async () => {
+    it('redirects straight to gateway login/Keycloak on a 401, preserving next', async () => {
       fetchMock.mockResolvedValue(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401))
       const error = await getFresh('/api/v1/admin/overview').catch((e: unknown) => e)
       // No instanceof check here: the fresh module (vi.resetModules) has its
       // own ApiError class identity, so assert on the error shape instead.
       expect((error as { kind?: string }).kind).toBe('unauthorized')
       expect(goSpy).toHaveBeenCalledTimes(1)
-      expect(goSpy).toHaveBeenCalledWith('/login?next=%2Fsettlements')
+      expect(goSpy).toHaveBeenCalledWith(`${GATEWAY}/api/v1/auth/login?next=%2Fsettlements`)
     })
 
     it('redirects only once for concurrent 401s', async () => {

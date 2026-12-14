@@ -31,6 +31,12 @@ describe('formatMinor — exact minor-unit money, never floats', () => {
     expect(formatMinor(undefined, 'NGN')).toBeNull()
     expect(formatMinor('', 'NGN')).toBeNull()
   })
+
+  it('returns null for a missing currency instead of crashing', () => {
+    expect(formatMinor(125000, null)).toBeNull()
+    expect(formatMinor(125000, undefined)).toBeNull()
+    expect(minorDigitsFor(null)).toBe(2)
+  })
 })
 
 describe('formatLagosTime', () => {

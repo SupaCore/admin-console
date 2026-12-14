@@ -242,7 +242,7 @@ export default function Users() {
                         <span className="font-mono">{row.action}</span>
                       </Table.Cell>
                       {(matrix.roles ?? []).map((role) => (
-                        <Table.Cell key={role}>{String(row.roles[role] ?? '—')}</Table.Cell>
+                        <Table.Cell key={role}>{String(row.roles?.[role] ?? '—')}</Table.Cell>
                       ))}
                     </Table.Row>
                   ))}

@@ -30,6 +30,9 @@ export class TelemetryErrorBoundary extends Component<
       <main style={{ padding: '2rem', fontFamily: 'system-ui, sans-serif' }}>
         <h1>Something went wrong</h1>
         <p>The console hit an unexpected error. Reloading usually clears it.</p>
+        <button type="button" onClick={() => this.setState({ failed: false })}>
+          Try again
+        </button>{' '}
         <button type="button" onClick={() => window.location.reload()}>
           Reload
         </button>

@@ -27,7 +27,8 @@ const MINOR_DIGITS: Record<string, number> = {
   TND: 3,
 }
 
-export function minorDigitsFor(currency: string): number {
+export function minorDigitsFor(currency: string | null | undefined): number {
+  if (!currency) return 2
   return MINOR_DIGITS[currency.toUpperCase()] ?? 2
 }
 
@@ -44,9 +45,10 @@ function groupIntegerPart(digits: string): string {
  */
 export function formatMinor(
   amountMinor: number | bigint | string | null | undefined,
-  currency: string,
+  currency: string | null | undefined,
 ): string | null {
   if (amountMinor === null || amountMinor === undefined || amountMinor === '') return null
+  if (!currency) return null
   let value: bigint
   try {
     value = typeof amountMinor === 'bigint' ? amountMinor : BigInt(amountMinor)

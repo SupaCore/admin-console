@@ -27,8 +27,31 @@ export type OverviewData = {
   railHealth?: { up: number; down: number; unknown: number }
 }
 
+/**
+ * Normalise an overview-shaped body at the API boundary: Go nil
+ * pointers/slices/maps serialise as JSON null, and pages guard
+ * `undefined` for "unavailable" — a null railHealth crashed the
+ * dashboard reading `.up` (2026-12-14). Null fields become undefined,
+ * null array rows are dropped.
+ */
+function normaliseOverview<T extends OverviewData>(data: T | null | undefined): T {
+  const rows = <R,>(value: R[] | null | undefined): R[] | undefined =>
+    Array.isArray(value) ? value.filter((row) => row !== null && row !== undefined) : undefined
+  const obj = <O,>(value: O | null | undefined): O | undefined =>
+    value !== null && typeof value === 'object' ? value : undefined
+  return {
+    ...(data ?? ({} as T)),
+    settlementsByStatus: obj(data?.settlementsByStatus),
+    valueByRail: rows(data?.valueByRail),
+    valueByCorridor: rows(data?.valueByCorridor),
+    openBreaks: obj(data?.openBreaks),
+    failedEvents: obj(data?.failedEvents),
+    railHealth: obj(data?.railHealth),
+  }
+}
+
 export function fetchOverview(): Promise<OverviewData> {
-  return get<OverviewData>(ADMIN_ENDPOINTS.overview.path)
+  return get<OverviewData>(ADMIN_ENDPOINTS.overview.path).then(normaliseOverview)
 }
 
 /** One day in the analytics executive daily series (E02). */
@@ -58,7 +81,13 @@ export type AnalyticsExecutive = {
 }
 
 export function fetchAnalyticsExecutive(): Promise<AnalyticsExecutive> {
-  return get<AnalyticsExecutive>(ADMIN_ENDPOINTS.analyticsExecutive.path)
+  return get<AnalyticsExecutive>(ADMIN_ENDPOINTS.analyticsExecutive.path).then((data) => ({
+    ...normaliseOverview(data),
+    dailyVolume: typeof data?.dailyVolume === 'number' ? data.dailyVolume : undefined,
+    daily: Array.isArray(data?.daily)
+      ? data.daily.filter((point) => point !== null && typeof point === 'object')
+      : undefined,
+  }))
 }
 
 /**
@@ -76,14 +105,14 @@ export async function fetchOverviewFallback(): Promise<OverviewData> {
     row: Record<string, unknown> | null,
     key: K,
   ): OverviewData[K] | undefined => (row?.[key] as OverviewData[K] | undefined) ?? undefined
-  return {
+  return normaliseOverview({
     settlementsByStatus: from(executive, 'settlementsByStatus') ?? from(settlement, 'settlementsByStatus'),
     valueByRail: from(executive, 'valueByRail') ?? from(settlement, 'valueByRail'),
     valueByCorridor: from(executive, 'valueByCorridor') ?? from(settlement, 'valueByCorridor'),
     openBreaks: from(executive, 'openBreaks') ?? from(settlement, 'openBreaks'),
     failedEvents: from(executive, 'failedEvents') ?? from(settlement, 'failedEvents'),
     railHealth: from(executive, 'railHealth') ?? from(settlement, 'railHealth'),
-  }
+  })
 }
 
 /* ------------------------------------------------------------- E04 / E06 */

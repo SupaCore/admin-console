@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
+import RouteError from '../pages/RouteError'
 import {
   Alerts,
   Approvals,
@@ -65,10 +66,12 @@ export const routes: RouteObject[] = [
   {
     path: '/login',
     element: <Login />,
+    errorElement: <RouteError />,
   },
   {
     path: '/',
     element: <DashboardLayout />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <Overview /> },
       { path: 'settlements', element: <Settlements /> },

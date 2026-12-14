@@ -10,7 +10,7 @@ export function Money({
   currency,
 }: {
   amountMinor: number | bigint | string | null | undefined
-  currency: string
+  currency: string | null | undefined
 }) {
   const formatted = formatMinor(amountMinor, currency)
   if (formatted === null) {
