@@ -546,33 +546,84 @@ export function fetchFxQuotes(): Promise<FxQuote[]> {
 }
 
 export type FeeSchedule = {
-  scheduleId: string
+  /** Backend fee-engine shape (id, not scheduleId). Legacy fields kept optional. */
+  id?: string
+  scheduleId?: string
+  institutionId?: string
+  feeType?: string
+  rateBps?: number
+  minFee?: number
+  capFee?: number
+  tierThreshold?: number
+  tierRateBps?: number
   name?: string
   currency?: string
+  corridor?: string
+  asset?: string
   description?: string
   effectiveFrom?: string
   effectiveTo?: string | null
+  createdAt?: string
   [key: string]: unknown
 }
 
-/** E51 — fee schedules (proxy, EXISTS, admin only at gateway). Read-only. */
-export function fetchFeeSchedules(): Promise<FeeSchedule[]> {
-  return getArray<FeeSchedule>(ADMIN_ENDPOINTS.feeSchedules.path)
+/**
+ * Fee schedules for one institution. The fee service requires
+ * institutionId — calling without it always failed, which (via a
+ * page-wide Promise.all) hung the whole Pricing page. Callers pass
+ * the institution the user picked by name.
+ */
+export function fetchFeeSchedules(institutionId: string): Promise<FeeSchedule[]> {
+  return getArray<FeeSchedule>(
+    `${ADMIN_ENDPOINTS.feeSchedules.path}?institutionId=${encodeURIComponent(institutionId)}`,
+  )
 }
 
 export type RoutingRule = {
-  ruleId: string
+  ruleId?: string
+  id?: string
   name?: string
   corridor?: string
   rail?: string
+  provider?: string
   priority?: number
   condition?: string
   action?: string
+  status?: string
+  region?: string
   [key: string]: unknown
 }
 
-export function fetchRoutingRules(): Promise<RoutingRule[]> {
-  return getArray<RoutingRule>(ADMIN_ENDPOINTS.pricingRouting.path)
+/**
+ * Routing view. The backend returns a regional view OBJECT (routes /
+ * corridors inside), not a bare array — the old getArray call silently
+ * turned it into []. Normalise every known container shape to rows.
+ */
+export function normaliseRoutingRows(data: unknown): RoutingRule[] {
+  if (Array.isArray(data)) return data as RoutingRule[]
+  if (typeof data !== 'object' || data === null) return []
+  const obj = data as Record<string, unknown>
+  for (const key of ['routes', 'rules', 'corridors', 'items', 'providers', 'views']) {
+    const value = obj[key]
+    if (Array.isArray(value)) {
+      return value.map((row) =>
+        typeof row === 'object' && row !== null
+          ? (row as RoutingRule)
+          : ({ name: String(row) } as RoutingRule),
+      )
+    }
+  }
+  // A single view object with identifying fields is one row, not zero.
+  if (obj.corridor || obj.region || obj.name || obj.rail || obj.provider) {
+    return [obj as RoutingRule]
+  }
+  return []
+}
+
+export async function fetchRoutingRules(region?: string): Promise<RoutingRule[]> {
+  const query = region ? `?region=${encodeURIComponent(region)}` : ''
+  const data = await get<unknown>(`${ADMIN_ENDPOINTS.pricingRouting.path}${query}`)
+  return normaliseRoutingRows(data)
 }
 
 /* ------------------------------------------- A13/A14 change requests */
@@ -582,39 +633,64 @@ export type ChangeRequestKind = 'fx' | 'fee' | 'routing' | 'policy' | 'limit'
 export type ChangeRequest = {
   id: string
   kind: ChangeRequestKind
+  targetType?: string
   targetId?: string
+  currentValue?: Record<string, unknown> | null
   previousValue?: unknown
   proposedChange: Record<string, unknown>
   reason: string
   effectiveDate?: string
   makerId?: string
   requesterId?: string
+  initiatorId?: string
   approverId?: string | null
-  status: 'pending' | 'approved' | 'rejected' | 'expired'
+  status: string
   createdAt?: string
   decidedAt?: string | null
 }
 
+/** Backend rows use changeRequestId + PENDING; normalise for the page. */
+export function normaliseChangeRequest(row: Record<string, unknown>): ChangeRequest {
+  const status = String(row.status ?? 'pending').toLowerCase()
+  return {
+    ...(row as unknown as ChangeRequest),
+    id: String(row.changeRequestId ?? row.id ?? ''),
+    status,
+    makerId: (row.makerId as string) ?? (row.initiatorId as string) ?? (row.requesterId as string),
+  }
+}
+
 /**
- * E57 — submit a change request (maker). The live rule is UNCHANGED by
- * this call (D-09). Admin must never silently edit a live rule from the
- * browser: `PUT /risk/limits` (E62) and `POST /fees/schedules` (E63) are
- * never called directly in v1.
+ * File a change request (maker). The live rule is UNCHANGED by this
+ * call; a different checker must approve it. The backend requires
+ * targetType and an RFC 3339 effectiveDate — the old form sent
+ * neither, so every filing was rejected. Both are sent here.
+ * Direct live edits (PUT risk limits, POST fee schedules) are never
+ * called from this console.
  */
-export function createChangeRequest(
+export async function createChangeRequest(
   body: {
     kind: ChangeRequestKind
+    targetType: string
     targetId: string
+    currentValue?: Record<string, unknown> | null
     proposedChange: Record<string, unknown>
     reason: string
     effectiveDate?: string
   },
   options: { idempotencyKey?: string; correlationId?: string } = {},
 ): Promise<ChangeRequest> {
-  return post<ChangeRequest>(ADMIN_ENDPOINTS.changeRequests.path, body, {
-    idempotencyKey: options.idempotencyKey,
-    correlationId: options.correlationId,
-  })
+  const effectiveDate = body.effectiveDate
+    ? /^\d{4}-\d{2}-\d{2}$/.test(body.effectiveDate)
+      ? `${body.effectiveDate}T00:00:00Z`
+      : body.effectiveDate
+    : undefined
+  const created = await post<Record<string, unknown>>(
+    ADMIN_ENDPOINTS.changeRequests.path,
+    { ...body, effectiveDate },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  )
+  return normaliseChangeRequest(created)
 }
 
 export type ChangeRequestFilters = {
@@ -622,18 +698,20 @@ export type ChangeRequestFilters = {
   status?: string
 }
 
-export function fetchChangeRequests(
+export async function fetchChangeRequests(
   filters: ChangeRequestFilters,
   pageParams: PageParams = {},
 ): Promise<ListPage<ChangeRequest>> {
-  return getList<ChangeRequest>(
+  const result = await getList<Record<string, unknown>>(
     ADMIN_ENDPOINTS.changeRequests.path,
     buildListQuery(pageParams, filters),
   )
+  return { ...result, items: result.items.map(normaliseChangeRequest) }
 }
 
-export function fetchChangeRequest(id: string): Promise<ChangeRequest> {
-  return get<ChangeRequest>(ADMIN_ENDPOINTS.changeRequestDetail(id).path)
+export async function fetchChangeRequest(id: string): Promise<ChangeRequest> {
+  const row = await get<Record<string, unknown>>(ADMIN_ENDPOINTS.changeRequestDetail(id).path)
+  return normaliseChangeRequest(row)
 }
 
 /* ----------------------------------------------------------------- A14 */
@@ -651,31 +729,49 @@ export type PolicyLimit = {
 }
 
 export type PolicyRule = {
+  /** Backend policy row: id/region/name/status/currentVersion/rules. */
+  id?: string
   policyId?: string
   ruleId?: string
+  region?: string
   name: string
+  status?: string
+  currentVersion?: number
   description?: string
   version?: string
   effectiveFrom?: string
   effectiveAt?: string
+  updatedAt?: string
+  rules?: Record<string, unknown>
   limits?: PolicyLimit[]
 }
 
-export function fetchPolicy(): Promise<PolicyRule[]> {
-  return getArray<PolicyRule>(ADMIN_ENDPOINTS.policy.path)
+/**
+ * Policies for one region. The backend requires ?region= — calling
+ * without it always failed and hung the whole Policy page.
+ */
+export function fetchPolicy(region: string): Promise<PolicyRule[]> {
+  return getArray<PolicyRule>(
+    `${ADMIN_ENDPOINTS.policy.path}?region=${encodeURIComponent(region)}`,
+  )
 }
 
 export type RiskLimit = {
   limitId?: string
   institutionId?: string
   currency?: string
+  /** Backend risk-engine field (minor units). */
+  maxExposure?: number | null
   maxAmountMinor?: number | null
+  updatedAt?: string
   [key: string]: unknown
 }
 
-/** E61 — risk limits (proxy, EXISTS). Read-only in v1. */
-export function fetchRiskLimits(): Promise<RiskLimit[]> {
-  return getArray<RiskLimit>(ADMIN_ENDPOINTS.riskLimits.path)
+/** Risk limits for one institution (institutionId is required upstream). */
+export function fetchRiskLimits(institutionId: string): Promise<RiskLimit[]> {
+  return getArray<RiskLimit>(
+    `${ADMIN_ENDPOINTS.riskLimits.path}?institutionId=${encodeURIComponent(institutionId)}`,
+  )
 }
 
 /* ----------------------------------------------------------------- A15 */

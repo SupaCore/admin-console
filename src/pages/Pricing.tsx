@@ -1,44 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Card, Table } from '@heroui/react'
+import { Alert, Table } from '@heroui/react'
+import { Money, PageHeader, StatusBadge } from '../components/ui'
 import {
-  DataStateView,
-  PageHeader,
-  PaginationControls,
-  SkeletonMetrics,
-  StatusBadge,
-  stateForError,
-  type DataState,
-} from '../components/ui'
-import RefreshBar from '../components/RefreshBar'
-import {
-  fetchChangeRequests,
   fetchFeeSchedules,
   fetchFxQuotes,
+  fetchInstitutions,
   fetchRoutingRules,
-  type ChangeRequest,
-  type FeeSchedule,
   type FxQuote,
-  type PageInfo,
-  type RoutingRule,
 } from '../api'
-import { formatLagosTime } from '../lib/money'
-import ChangeRequestForm from './ChangeRequestForm'
+import { formatLagosTime, percentTextFromBps } from '../lib/money'
+import RuleChangeForm from './RuleChangeForm'
+import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
 
 /**
- * A13 FX, fees & routing (`/pricing`) — Phase A3.
+ * Fees, exchange rates & routing (Wave 2).
  *
- * Read-only: E50 FX rates/quotes (source + timestamp + expiry; a quote
- * past expiry is shown as stale, never as current), E51 fee schedules,
- * E55 routing rules. Changes are request-change only (E57–E59, D-09):
- * the form below submits a change request; the live rule is unchanged
- * until a second approver approves it.
- *
- * Fee/FX disputes: a dispute is a named record linked to a settlement +
- * the quote/fee assessment that produced it, not a free-text note. There
- * is no dispute endpoint in the contract yet — disputes are therefore
- * raised as change requests of kind `fx` / `fee` against the quote or
- * assessment ID, and are listed with the requests below.
+ * Each section loads on its own with a skeleton that always ends
+ * (10s watchdog + plain error with Retry) — one failing call can no
+ * longer hang the whole page. Fees load for the institution picked by
+ * name, because the fee service requires an institution. Changes use
+ * structured plain fields with a checker diff; nothing edits live.
  */
 function isStale(quote: FxQuote): boolean {
   if (!quote.expiresAt) return false
@@ -47,308 +29,213 @@ function isStale(quote: FxQuote): boolean {
 }
 
 export default function Pricing() {
-  const [state, setState] = useState<DataState>({ status: 'loading' })
-  const [fx, setFx] = useState<FxQuote[]>([])
-  const [fees, setFees] = useState<FeeSchedule[]>([])
-  const [routing, setRouting] = useState<RoutingRule[]>([])
-  const [loaded, setLoaded] = useState(false)
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
-  const [fetchMs, setFetchMs] = useState<number | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [institutionId, setInstitutionId] = useState('')
+  const [refreshKey, setRefreshKey] = useState(0)
 
-  const [requests, setRequests] = useState<ChangeRequest[]>([])
-  const [requestsPage, setRequestsPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
-  const [requestsPageNumber, setRequestsPageNumber] = useState(1)
-  const [requestsState, setRequestsState] = useState<DataState | null>(null)
-
-  const load = useCallback(() => {
-    const started = Date.now()
-    setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
-    Promise.all([fetchFxQuotes(), fetchFeeSchedules(), fetchRoutingRules()])
-      .then(([fxRows, feeRows, routingRows]) => {
-        setFx(fxRows)
-        setFees(feeRows)
-        setRouting(routingRows)
-        setLoaded(true)
-        setLoading(false)
-        setLastUpdated(new Date())
-        setFetchMs(Date.now() - started)
-        if (fxRows.length === 0 && feeRows.length === 0 && routingRows.length === 0) {
-          setState({
-            status: 'empty',
-            title: 'No pricing data yet',
-            description:
-              'No FX quotes, fee schedules or routing rules were returned. An empty page means no pricing data is available — it is not a zero rate or a zero fee.',
-          })
-        } else {
-          setState({ status: 'empty', title: '', description: '' })
-        }
-      })
-      .catch((error: unknown) => {
-        setLoading(false)
-        setState(stateForError(error))
-      })
-  }, [])
-
-  const loadRequests = useCallback(() => {
-    setRequestsState({ status: 'loading' })
-    fetchChangeRequests({}, { page: requestsPageNumber, pageSize: 25 })
-      .then((result) => {
-        setRequests(result.items.filter((r) => r.kind === 'fx' || r.kind === 'fee' || r.kind === 'routing'))
-        setRequestsPage(result.page)
-        setRequestsState(null)
-      })
-      .catch((error: unknown) => {
-        setRequestsState(stateForError(error))
-      })
-  }, [requestsPageNumber])
+  const institutions = useSection(() => fetchInstitutions(), [])
+  const fx = useSection(() => fetchFxQuotes(), [refreshKey])
+  const fees = useSection(
+    institutionId ? () => fetchFeeSchedules(institutionId) : null,
+    [institutionId, refreshKey],
+  )
+  const routing = useSection(() => fetchRoutingRules(), [refreshKey])
 
   useEffect(() => {
-    load()
-  }, [load])
+    const first = institutions.data?.[0]
+    if (first && !institutionId) setInstitutionId(first.institutionId ?? first.id)
+  }, [institutions.data, institutionId])
 
-  useEffect(() => {
-    loadRequests()
-  }, [loadRequests])
-
-  const hasData = loaded
+  const institutionName =
+    institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
+    institutionId
 
   return (
     <>
       <PageHeader
-        title="FX, fees & routing"
-        description="FX rates/quotes (read, with source, timestamp and expiry), fee schedules (read), routing rules (read). Changes are request-change only — Admin never silently edits a live rule from the browser."
+        title="Fees, exchange rates & routing"
+        description="See current exchange rates, the fees each institution pays, and how payments are routed. File a change below — a different person checks and approves it before anything changes live."
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {state.status === 'error' ||
-      state.status === 'forbidden' ||
-      state.status === 'not-found' ||
-      state.status === 'unavailable' ||
-      state.status === 'not-configured' ? (
-        <DataStateView state={state} onRetry={load} />
-      ) : !loaded && state.status === 'loading' ? (
-        <SkeletonMetrics count={3} />
-      ) : state.status === 'empty' && !hasData ? (
-        <DataStateView state={state} onRetry={load} />
-      ) : null}
+      <SectionCard
+        title="Exchange rates"
+        description="Rates with their source and expiry. An expired rate is marked stale and must not be used."
+        section={fx}
+        isEmpty={(fx.data ?? []).length === 0}
+        emptyText="No exchange rates were returned. That means no rate is available — it is not a zero rate."
+      >
+        <Table aria-label="Exchange rates">
+          <Table.Content>
+            <Table.Header>
+              <Table.Column isRowHeader>Pair</Table.Column>
+              <Table.Column>Rate</Table.Column>
+              <Table.Column>Source</Table.Column>
+              <Table.Column>Quoted at</Table.Column>
+              <Table.Column>Expires</Table.Column>
+              <Table.Column>Freshness</Table.Column>
+            </Table.Header>
+            <Table.Body>
+              {(fx.data ?? []).map((quote, index) => (
+                <Table.Row key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
+                  <Table.Cell>
+                    {quote.pair ?? `${quote.fromCurrency ?? '—'} → ${quote.toCurrency ?? '—'}`}
+                  </Table.Cell>
+                  <Table.Cell>
+                    <span className="font-mono">{quote.rate ?? 'unavailable'}</span>
+                  </Table.Cell>
+                  <Table.Cell>{quote.source ?? 'unavailable'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(quote.quotedAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(quote.expiresAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>
+                    {isStale(quote) ? (
+                      <StatusBadge status="expired" variant="danger">
+                        expired — stale rate, do not use
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge status="current" variant="success">
+                        current
+                      </StatusBadge>
+                    )}
+                  </Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table>
+      </SectionCard>
 
-      {hasData ? (
-        <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>FX rates &amp; quotes</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              {fx.length === 0 ? (
-                <p className="text-sm text-fg-muted">No FX quotes returned.</p>
-              ) : (
-                <Table aria-label="FX quotes">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Pair</Table.Column>
-                      <Table.Column>Rate</Table.Column>
-                      <Table.Column>Source</Table.Column>
-                      <Table.Column>Quoted at</Table.Column>
-                      <Table.Column>Expires</Table.Column>
-                      <Table.Column>Freshness</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
-                      {fx.map((quote, index) => (
-                        <Table.Row key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
-                          <Table.Cell>
-                            {quote.pair ?? `${quote.fromCurrency ?? '—'} → ${quote.toCurrency ?? '—'}`}
-                          </Table.Cell>
-                          <Table.Cell>
-                            <span className="font-mono">{quote.rate ?? 'unavailable'}</span>
-                          </Table.Cell>
-                          <Table.Cell>{quote.source ?? 'unavailable'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(quote.quotedAt) ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(quote.expiresAt) ?? '—'}</Table.Cell>
-                          <Table.Cell>
-                            {isStale(quote) ? (
-                              <StatusBadge status="expired" variant="danger">
-                                expired — stale rate, do not use
-                              </StatusBadge>
-                            ) : (
-                              <StatusBadge status="current" variant="success">
-                                current
-                              </StatusBadge>
-                            )}
-                          </Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
-              )}
-              <p className="mt-4 text-sm text-fg-muted">
-                Quotes carry a 5-minute TTL by default. A pair with no rate
-                fails the quote — there is no hard-coded fallback rate.
-              </p>
-            </Card.Content>
-          </Card>
+      <SectionCard
+        title="Fees"
+        description="Fees are set per institution. Pick an institution by name to see its fee schedules."
+        section={fees}
+        isEmpty={Boolean(institutionId) && (fees.data ?? []).length === 0}
+        emptyText={`No fee schedules for ${institutionName || 'this institution'} yet. You can file the first one below.`}
+      >
+        <div className="mb-3 max-w-sm">
+          <InstitutionPicker
+            institutions={institutions.data ?? []}
+            value={institutionId}
+            onChange={setInstitutionId}
+          />
+          {institutions.state && !institutions.loading ? (
+            <p className="mt-1 text-xs text-fg-muted">
+              The institution list could not be loaded, so type the reference instead.
+            </p>
+          ) : null}
+        </div>
+        {!institutionId ? (
+          <p className="text-sm text-fg-muted">Pick an institution to see its fees.</p>
+        ) : (fees.data ?? []).length > 0 ? (
+          <Table aria-label="Fee schedules">
+            <Table.Content>
+              <Table.Header>
+                <Table.Column isRowHeader>Fee</Table.Column>
+                <Table.Column>Rate</Table.Column>
+                <Table.Column>Lowest fee</Table.Column>
+                <Table.Column>Highest fee</Table.Column>
+                <Table.Column>Applies to</Table.Column>
+              </Table.Header>
+              <Table.Body>
+                {(fees.data ?? []).map((row) => (
+                  <Table.Row key={row.id ?? row.scheduleId}>
+                    <Table.Cell>
+                      {row.name ?? row.feeType ?? 'Fee'}
+                      <span className="block text-xs text-fg-muted">
+                        {row.currency ?? ''}
+                        {row.id ?? row.scheduleId ? ` · ${row.id ?? row.scheduleId}` : ''}
+                      </span>
+                    </Table.Cell>
+                    <Table.Cell>
+                      {row.rateBps != null ? `${percentTextFromBps(row.rateBps)}%` : '—'}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {row.minFee != null ? (
+                        <Money amountMinor={row.minFee} currency={row.currency ?? 'USD'} />
+                      ) : (
+                        '—'
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {row.capFee ? (
+                        <Money amountMinor={row.capFee} currency={row.currency ?? 'USD'} />
+                      ) : (
+                        'No cap'
+                      )}
+                    </Table.Cell>
+                    <Table.Cell>
+                      {[row.corridor, row.asset].filter(Boolean).join(' · ') || 'Everywhere'}
+                    </Table.Cell>
+                  </Table.Row>
+                ))}
+              </Table.Body>
+            </Table.Content>
+          </Table>
+        ) : null}
+      </SectionCard>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Fee schedules</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              {fees.length === 0 ? (
-                <p className="text-sm text-fg-muted">No fee schedules returned.</p>
-              ) : (
-                <Table aria-label="Fee schedules">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Schedule</Table.Column>
-                      <Table.Column>Name</Table.Column>
-                      <Table.Column>Currency</Table.Column>
-                      <Table.Column>Effective from</Table.Column>
-                      <Table.Column>Effective to</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
-                      {fees.map((row) => (
-                        <Table.Row key={row.scheduleId}>
-                          <Table.Cell>
-                            <span className="font-mono">{row.scheduleId}</span>
-                          </Table.Cell>
-                          <Table.Cell>{row.name ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.currency ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.effectiveFrom) ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.effectiveTo) ?? '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
-              )}
-            </Card.Content>
-          </Card>
+      <SectionCard
+        title="Routing"
+        description="How payments choose a rail or provider, in priority order."
+        section={routing}
+        isEmpty={(routing.data ?? []).length === 0}
+        emptyText="No routing rules were returned. You can file a routing change below; it takes effect only after checker approval."
+      >
+        <Table aria-label="Routing rules">
+          <Table.Content>
+            <Table.Header>
+              <Table.Column isRowHeader>Route</Table.Column>
+              <Table.Column>Corridor</Table.Column>
+              <Table.Column>Rail / provider</Table.Column>
+              <Table.Column>Priority</Table.Column>
+              <Table.Column>When it applies</Table.Column>
+              <Table.Column>What happens</Table.Column>
+            </Table.Header>
+            <Table.Body>
+              {(routing.data ?? []).map((row, index) => (
+                <Table.Row key={row.ruleId ?? row.id ?? row.name ?? index}>
+                  <Table.Cell>{row.name ?? row.corridor ?? 'Route'}</Table.Cell>
+                  <Table.Cell>{row.corridor ?? '—'}</Table.Cell>
+                  <Table.Cell>{row.rail ?? row.provider ?? '—'}</Table.Cell>
+                  <Table.Cell>{row.priority ?? '—'}</Table.Cell>
+                  <Table.Cell>{row.condition ?? 'Always'}</Table.Cell>
+                  <Table.Cell>{row.action ?? '—'}</Table.Cell>
+                </Table.Row>
+              ))}
+            </Table.Body>
+          </Table.Content>
+        </Table>
+      </SectionCard>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Routing rules</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              {routing.length === 0 ? (
-                <p className="text-sm text-fg-muted">No routing rules returned.</p>
-              ) : (
-                <Table aria-label="Routing rules">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Rule</Table.Column>
-                      <Table.Column>Name</Table.Column>
-                      <Table.Column>Corridor</Table.Column>
-                      <Table.Column>Rail</Table.Column>
-                      <Table.Column>Priority</Table.Column>
-                      <Table.Column>Condition</Table.Column>
-                      <Table.Column>Action</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
-                      {routing.map((row) => (
-                        <Table.Row key={row.ruleId}>
-                          <Table.Cell>
-                            <span className="font-mono">{row.ruleId}</span>
-                          </Table.Cell>
-                          <Table.Cell>{row.name ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.corridor ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.rail ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.priority ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.condition ?? '—'}</Table.Cell>
-                          <Table.Cell>{row.action ?? '—'}</Table.Cell>
-                        </Table.Row>
-                      ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
-              )}
-              <p className="mt-4 text-sm text-fg-muted">
-                Routing fails closed naming the missing engine URL when a
-                dependency URL is unset — the BFF surfaces that named failure,
-                not a canned route.
-              </p>
-            </Card.Content>
-          </Card>
+      <RuleChangeForm
+        kinds={['fee', 'routing']}
+        defaultKind="fee"
+        institutions={institutions.data ?? []}
+        institutionId={institutionId}
+        onInstitutionChange={setInstitutionId}
+        fees={fees.data ?? []}
+        routing={routing.data ?? []}
+        onSubmitted={() => setRefreshKey((k) => k + 1)}
+      />
 
-          <ChangeRequestForm kinds={['fx', 'fee', 'routing']} defaultKind="fee" onSubmitted={loadRequests} />
+      <ChangeRequestsCard
+        title="Fee & routing changes waiting for a checker"
+        kinds={['fx', 'fee', 'routing']}
+        refreshKey={refreshKey}
+      />
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>FX / fee / routing change requests</Card.Title>
-            </Card.Header>
-            <Card.Content>
-              {requestsState && requestsState.status !== 'loading' ? (
-                <DataStateView state={requestsState} />
-              ) : requestsState?.status === 'loading' ? (
-                <p className="text-sm text-fg-muted">Loading change requests…</p>
-              ) : requests.length === 0 ? (
-                <p className="text-sm text-fg-muted">No change requests for FX, fees or routing.</p>
-              ) : (
-                <>
-                  <Table aria-label="Change requests">
-                    <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Request</Table.Column>
-                        <Table.Column>Kind</Table.Column>
-                        <Table.Column>Target</Table.Column>
-                        <Table.Column>Proposed change</Table.Column>
-                        <Table.Column>Reason</Table.Column>
-                        <Table.Column>Status</Table.Column>
-                        <Table.Column>Requested</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
-                        {requests.map((row) => (
-                          <Table.Row key={row.id}>
-                            <Table.Cell>
-                              <span className="font-mono">{row.id}</span>
-                            </Table.Cell>
-                            <Table.Cell>{row.kind}</Table.Cell>
-                            <Table.Cell>{row.targetId ?? '—'}</Table.Cell>
-                            <Table.Cell>
-                              <span className="font-mono text-xs">{JSON.stringify(row.proposedChange)}</span>
-                            </Table.Cell>
-                            <Table.Cell>{row.reason}</Table.Cell>
-                            <Table.Cell>
-                              {row.status ? <StatusBadge status={row.status} /> : '—'}
-                            </Table.Cell>
-                            <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                          </Table.Row>
-                        ))}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table>
-                  <PaginationControls
-                    page={requestsPage}
-                    onPageChange={(next) => setRequestsPageNumber(next)}
-                    onPageSizeChange={() => setRequestsPageNumber(1)}
-                  />
-                </>
-              )}
-            </Card.Content>
-          </Card>
-
-          <Alert className="mb-4 max-w-2xl">
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>Fee / FX disputes</Alert.Title>
-              <Alert.Description>
-                A dispute is a named record linked to a settlement and the
-                quote or fee assessment that produced it — not a free-text
-                note. There is no dispute endpoint in the contract yet, so
-                raise a dispute as a change request of kind <span className="font-mono">fx</span> or{' '}
-                <span className="font-mono">fee</span> against the quote or
-                assessment ID, and find the settlement under{' '}
-                <Link className="text-accent underline" to="/settlements">
-                  Settlements
-                </Link>
-                .
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
-        </>
-      ) : null}
+      <Alert className="mb-4 max-w-2xl">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>Fee or exchange-rate dispute?</Alert.Title>
+          <Alert.Description>
+            A dispute must name the settlement and the rate or fee that produced
+            it. Find the settlement under{' '}
+            <Link className="text-accent underline" to="/settlements">
+              Settlements
+            </Link>{' '}
+            first, then file the correction above with that reference in the reason.
+          </Alert.Description>
+        </Alert.Content>
+      </Alert>
     </>
   )
 }
