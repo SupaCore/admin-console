@@ -42,7 +42,7 @@ export function SkeletonChart({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-4',
+        'border-y-2 border-line-strong py-4',
         className,
       )}
       role="status"
@@ -57,7 +57,7 @@ export function SkeletonChart({ className }: { className?: string }) {
 export function SkeletonTable({ rows = 5, cols = 4 }: { rows?: number; cols?: number }) {
   return (
     <div
-      className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated"
+      className="overflow-hidden border-y-2 border-line-strong"
       role="status"
       aria-label="Loading table"
     >

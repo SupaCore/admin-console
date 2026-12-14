@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Button, Input, ListBox, Select } from '@heroui/react'
 import {
   DataStateView,
   PaginationControls,
@@ -7,6 +7,7 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection, LedgerTable,
 } from '../components/ui'
 import {
   fetchChangeRequests,
@@ -104,12 +105,9 @@ export function SectionCard({
   children: ReactNode
 }) {
   return (
-    <Card className="mb-4 border border-line bg-canvas-elevated">
-      <Card.Header>
-        <Card.Title>{title}</Card.Title>
-        {description ? <p className="text-sm text-fg-muted">{description}</p> : null}
-      </Card.Header>
-      <Card.Content>
+    <LedgerSection className="mb-4" title={<>{title}</>}>
+{description ? <p className="text-sm text-fg-muted">{description}</p> : null}
+<div>
         {section.loading ? (
           <SkeletonTable rows={3} cols={4} />
         ) : section.state ? (
@@ -119,8 +117,8 @@ export function SectionCard({
         ) : (
           children
         )}
-      </Card.Content>
-    </Card>
+      </div>
+    </LedgerSection>
   )
 }
 
@@ -278,39 +276,37 @@ export function ChangeRequestsCard({
       isEmpty={requests.length === 0}
       emptyText="No changes have been filed here yet."
     >
-      <Table aria-label={title}>
-        <Table.Content>
-          <Table.Header>
-            <Table.Column isRowHeader>Change</Table.Column>
-            <Table.Column>What will change</Table.Column>
-            <Table.Column>Reason</Table.Column>
-            <Table.Column>Status</Table.Column>
-            <Table.Column>Filed</Table.Column>
-          </Table.Header>
-          <Table.Body>
+      <LedgerTable label={title}>
+          <thead>
+            <th scope="col">Change</th>
+            <th scope="col">What will change</th>
+            <th scope="col">Reason</th>
+            <th scope="col">Status</th>
+            <th scope="col">Filed</th>
+          </thead>
+          <tbody>
             {requests.map((row) => (
-              <Table.Row key={row.id}>
-                <Table.Cell>
+              <tr key={row.id}>
+                <td>
                   {KIND_LABELS[row.kind] ?? row.kind}
                   <span className="block text-xs text-fg-muted">{row.targetId ?? ''}</span>
-                </Table.Cell>
-                <Table.Cell>
+                </td>
+                <td>
                   {plainChangeSummary(row).map((line) => (
                     <span key={line} className="block text-sm">
                       {line}
                     </span>
                   ))}
-                </Table.Cell>
-                <Table.Cell>{row.reason}</Table.Cell>
-                <Table.Cell>
+                </td>
+                <td>{row.reason}</td>
+                <td>
                   <StatusBadge status={row.status} />
-                </Table.Cell>
-                <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-              </Table.Row>
+                </td>
+                <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+              </tr>
             ))}
-          </Table.Body>
-        </Table.Content>
-      </Table>
+          </tbody>
+      </LedgerTable>
       <PaginationControls
         page={page}
         onPageChange={(next) => setPageNumber(next)}

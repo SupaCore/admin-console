@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import {Alert, Button, Card, Input, Table} from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -12,7 +12,14 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
+  SkeletonTable,
 } from '../components/ui'
+import { MoneyInput } from '../components/forms/MoneyInput'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   fetchSettlements,
@@ -216,18 +223,17 @@ export default function Settlements() {
         title="Settlements"
         description="Every settlement, newest first. Search by reference, or filter by status, institution, rail, corridor and date. Amounts and FX/fees are shown exactly as the backend returns them."
         actions={
-          <Button variant="primary" size="sm" onPress={() => setShowInitiate((v) => !v)}>
-            {showInitiate ? 'Close initiate form' : 'Initiate settlement (sandbox)'}
-          </Button>
+          <RoleGate action="mutate">
+            <Button variant="primary" size="sm" onPress={() => setShowInitiate((v) => !v)}>
+              {showInitiate ? 'Close initiate form' : 'Initiate settlement (sandbox)'}
+            </Button>
+          </RoleGate>
         }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {showInitiate ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Initiate settlement — sandbox only</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+        <Modal open={showInitiate} title="Initiate settlement — sandbox only" eyebrow="Sandbox filing" onClose={() => setShowInitiate(false)}>
+<div className="flex flex-col gap-3">
             <Alert>
               <Alert.Indicator />
               <Alert.Content>
@@ -264,9 +270,13 @@ export default function Settlements() {
                   <Input aria-label="Institution ID" value={initForm.institutionId} onChange={(e) => setInitForm({ ...initForm, institutionId: e.target.value })} placeholder="Institution ID" />
                 )}
               </FilterField>
-              <FilterField label={`Amount (${initForm.currency || 'NGN'})`}>
-                <Input aria-label="Amount" value={initForm.amount} onChange={(e) => setInitForm({ ...initForm, amount: e.target.value })} placeholder="e.g. 1250.00" inputMode="decimal" />
-              </FilterField>
+              <MoneyInput
+                label="Amount"
+                ariaLabel="Amount"
+                value={initForm.amount}
+                currency={initForm.currency || 'NGN'}
+                onChange={(amount) => setInitForm({ ...initForm, amount })}
+              />
               <FilterField label="Currency">
                 <Input aria-label="Currency" value={initForm.currency} onChange={(e) => setInitForm({ ...initForm, currency: e.target.value })} />
               </FilterField>
@@ -306,8 +316,8 @@ export default function Settlements() {
               </div>
             )}
             {initState ? <DataStateView state={initState} /> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Modal>
       ) : null}
       {initResult ? <p className="mb-4 text-sm text-fg">{initResult}</p> : null}
 
@@ -339,8 +349,33 @@ export default function Settlements() {
         <FilterField label="Corridor">
           <Input aria-label="Corridor filter" value={filters.corridor ?? ''} onChange={(e) => setFilter('corridor', e.target.value)} />
         </FilterField>
-        <FilterField label="Institution">
-          <Input aria-label="Institution ID filter" placeholder="Institution ID" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
+        <FilterField label="Institution (by name)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Institution filter"
+              selectedKey={filters.institutionId ?? ''}
+              onSelectionChange={(key) => setFilter('institutionId', key == null ? '' : String(key))}
+            >
+              <Select.Trigger>
+                <Select.Value />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  <ListBox.Item key="" id="">
+                    All institutions
+                  </ListBox.Item>
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>
+                      {option.label}
+                    </ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input aria-label="Institution ID filter" placeholder="Institution reference" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
+          )}
         </FilterField>
         <FilterField label="From (date)">
           <Input aria-label="From date filter" type="date" value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} />
@@ -386,47 +421,54 @@ export default function Settlements() {
         </FilterField>
       </FilterBar>
       {loaded ? (
+        <MetricsRow>
+          <MetricCard label="Matching settlements" value={page.totalItems} hint="Across all pages" />
+          <MetricCard label="On this page" value={items.length} />
+          <MetricCard label="Failed on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length} hint="Need action" />
+          <MetricCard label="Completed on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'completed').length} />
+        </MetricsRow>
+      ) : null}
+      {loaded ? (
         <p className="mb-3 text-sm text-fg-muted">
           {page.totalItems} settlement{page.totalItems === 1 ? '' : 's'} match these filters.
         </p>
       ) : null}
 
       {state.status === 'loading' ? (
-        <DataStateView state={state} />
+        <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Settlements">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Reference</Table.Column>
-              <Table.Column>Institution</Table.Column>
-              <Table.Column>Rail</Table.Column>
-              <Table.Column>Corridor</Table.Column>
-              <Table.Column>Amount</Table.Column>
-              <Table.Column>FX / fees</Table.Column>
-              <Table.Column>Status</Table.Column>
-              <Table.Column>Created</Table.Column>
-            </Table.Header>
-            <Table.Body>
+          <div >
+          <LedgerTable label="Settlements">
+            <thead>
+              <th scope="col">Reference</th>
+              <th scope="col">Institution</th>
+              <th scope="col">Rail</th>
+              <th scope="col">Corridor</th>
+              <th scope="col" className="num">Amount</th>
+              <th scope="col">FX / fees</th>
+              <th scope="col">Status</th>
+              <th scope="col">Created</th>
+            </thead>
+            <tbody>
               {items.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
+                <tr key={row.id}>
+                  <td>
                     <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`} title={row.id}>
                       {shortId(row.id)}
                     </Link>
-                  </Table.Cell>
-                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
-                  <Table.Cell>{row.rail}</Table.Cell>
-                  <Table.Cell>{row.corridor}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{institutionName(row.institutionId)}</td>
+                  <td>{row.rail}</td>
+                  <td>{row.corridor}</td>
+                  <td>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.fx ? (
                       <span className="block text-xs">
                         FX {row.fx.fromCurrency}→{row.fx.toCurrency}
@@ -444,16 +486,15 @@ export default function Settlements() {
                     ) : (
                       <span className="block text-xs text-fg-muted">no fees</span>
                     )}
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
-                  </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
-                </Table.Row>
+                  </td>
+                  <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           </div>
           <PaginationControls
             page={page}

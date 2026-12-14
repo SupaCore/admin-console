@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -13,7 +13,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   fetchBreakDetail,
@@ -45,28 +50,26 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
       {entries.length === 0 ? (
         <p className="text-sm text-fg-muted">No fields returned.</p>
       ) : (
-        <Table aria-label={title}>
-          <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>Field</Table.Column>
-              <Table.Column>Value</Table.Column>
-            </Table.Header>
-            <Table.Body>
+        <LedgerTable label={title}>
+            <thead>
+              <th scope="col">Field</th>
+              <th scope="col">Value</th>
+            </thead>
+            <tbody>
               {entries.map(([key, value]) => (
-                <Table.Row key={key}>
-                  <Table.Cell>{key}</Table.Cell>
-                  <Table.Cell>
+                <tr key={key}>
+                  <td>{key}</td>
+                  <td>
                     {typeof value === 'number' && key.toLowerCase().includes('minor') ? (
                       <Money amountMinor={value} currency={(side.currency as string) ?? 'NGN'} />
                     ) : (
                       <span className="font-mono text-xs">{String(value ?? '—')}</span>
                     )}
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-          </Table.Content>
-        </Table>
+            </tbody>
+        </LedgerTable>
       )}
     </div>
   )
@@ -181,6 +184,8 @@ export default function Reconciliation() {
       })
   }
 
+  const [search, setSearch] = useState('')
+  const visibleItems = items.filter((row) => !search.trim() || [row.breakId, row.settlementId, row.railReference, row.batchId, row.status, row.currency].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const hasData = loaded && items.length > 0
 
   return (
@@ -190,7 +195,16 @@ export default function Reconciliation() {
         description="Breaks list: internal ID ↔ rail reference ↔ batch, variance amount, age, status. The detail shows both sides compared — rail report vs ledger/settlement — not a caller-supplied diff."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Breaks matching" value={page.totalItems} />
+        <MetricCard label="Open on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'open').length} />
+        <MetricCard label="Explained on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'explained').length} />
+        <MetricCard label="Oldest on this page" value={items.length ? `${Math.max(...items.map((r) => r.ageDays ?? 0))} days` : '—'} />
+      </MetricsRow>
       <FilterBar>
+        <FilterField label="Search breaks">
+          <Input aria-label="Search breaks" placeholder="Reference, rail or status" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
         <FilterField label="Status">
           <Select
             aria-label="Status filter"
@@ -215,10 +229,10 @@ export default function Reconciliation() {
         <FilterField label="Rail">
           <Input aria-label="Rail filter" value={filters.rail ?? ''} onChange={(e) => setFilter('rail', e.target.value)} />
         </FilterField>
-        <FilterField label="Batch ID">
+        <FilterField label="Batch reference">
           <Input aria-label="Batch ID filter" value={filters.batchId ?? ''} onChange={(e) => setFilter('batchId', e.target.value)} />
         </FilterField>
-        <FilterField label="Settlement ID">
+        <FilterField label="Settlement reference">
           <Input aria-label="Settlement ID filter" value={filters.settlementId ?? ''} onChange={(e) => setFilter('settlementId', e.target.value)} />
         </FilterField>
       </FilterBar>
@@ -237,26 +251,25 @@ export default function Reconciliation() {
 
       {hasData ? (
         <>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-          <Table aria-label="Reconciliation breaks">
-            <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Break ID</Table.Column>
-                <Table.Column>Settlement</Table.Column>
-                <Table.Column>Rail reference</Table.Column>
-                <Table.Column>Batch</Table.Column>
-                <Table.Column>Variance</Table.Column>
-                <Table.Column>Age (days)</Table.Column>
-                <Table.Column>Status</Table.Column>
-                <Table.Column>Detail</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {items.map((row) => (
-                  <Table.Row key={row.breakId}>
-                    <Table.Cell>
+          <div >
+          <LedgerTable label="Reconciliation breaks">
+              <thead>
+                <th scope="col">Break</th>
+                <th scope="col">Settlement</th>
+                <th scope="col">Rail reference</th>
+                <th scope="col">Batch</th>
+                <th scope="col" className="num">Variance</th>
+                <th scope="col">Age (days)</th>
+                <th scope="col">Status</th>
+                <th scope="col">Detail</th>
+              </thead>
+              <tbody>
+                {visibleItems.map((row) => (
+                  <tr key={row.breakId}>
+                    <td>
                       <span className="font-mono">{row.breakId}</span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.settlementId ? (
                         <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
                           {row.settlementId}
@@ -264,30 +277,29 @@ export default function Reconciliation() {
                       ) : (
                         '—'
                       )}
-                    </Table.Cell>
-                    <Table.Cell>{row.railReference ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.batchId ?? '—'}</Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>{row.railReference ?? '—'}</td>
+                    <td>{row.batchId ?? '—'}</td>
+                    <td>
                       {row.varianceMinor === null || row.varianceMinor === undefined ? (
                         <span className="text-fg-muted">unavailable</span>
                       ) : (
                         <Money amountMinor={row.varianceMinor} currency={row.currency ?? 'NGN'} />
                       )}
-                    </Table.Cell>
-                    <Table.Cell>{row.ageDays ?? '—'}</Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>{row.ageDays ?? '—'}</td>
+                    <td>
                       {row.status ? <StatusBadge status={row.status} /> : '—'}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       <Button variant="secondary" size="sm" onPress={() => openDetail(row.breakId)}>
                         Compare sides
                       </Button>
-                    </Table.Cell>
-                  </Table.Row>
+                    </td>
+                  </tr>
                 ))}
-              </Table.Body>
-            </Table.Content>
-          </Table>
+              </tbody>
+          </LedgerTable>
           </div>
           <PaginationControls
             page={page}
@@ -301,15 +313,12 @@ export default function Reconciliation() {
       ) : null}
 
       {selectedId ? (
-        <Card className="mt-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Break {selectedId} — both sides</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-4">
+        <Drawer open title={`Break ${selectedId} — both sides`} eyebrow="Reconciliation break" onClose={() => setSelectedId(null)}>
+<div className="flex flex-col gap-4">
             {detailState ? <DataStateView state={detailState} /> : null}
             {detail ? (
               <>
-                <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4">
                   <SideTable title="Rail side (rail report)" side={detail.railSide} />
                   <SideTable title="Ledger side (ledger / settlement)" side={detail.ledgerSide} />
                 </div>
@@ -326,6 +335,7 @@ export default function Reconciliation() {
                     : ''}
                 </p>
                 {detail.status !== 'resolved' ? (
+                  <RoleGate action="mutate">
                   <div className="flex flex-col gap-3 border-t border-line pt-4">
                     <h3 className="text-sm font-semibold">Resolve this break</h3>
                     <div className="grid gap-3 md:grid-cols-2">
@@ -365,18 +375,19 @@ export default function Reconciliation() {
                       <Alert.Indicator />
                       <Alert.Content>
                         <Alert.Description>
-                          Resolving writes an audit record (E30). It does not edit
+                          Resolving writes an audit record. It does not edit
                           the rail report or the ledger — a real difference is
                           explained here, never overwritten.
                         </Alert.Description>
                       </Alert.Content>
                     </Alert>
                   </div>
+                  </RoleGate>
                 ) : null}
               </>
             ) : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Drawer>
       ) : null}
     </>
   )

@@ -40,7 +40,8 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   })
   it('fetch rail report sends only the rail', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('Fetch rail report')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Fetch a rail report')).toBeInTheDocument())
+    await user.click(screen.getByText('Fetch a rail report'))
     await user.type(screen.getByLabelText('Rail for report fetch'), 'stellar')
     await user.click(screen.getByText('Fetch rail report'))
     await waitFor(() => expect(screen.getByText(/Report fetched from stellar/)).toBeInTheDocument())

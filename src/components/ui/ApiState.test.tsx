@@ -89,7 +89,8 @@ describe('ApiState components', () => {
         backendItem="B-06"
       />,
     )
-    expect(screen.getByText('Unavailable — backend not ready')).toBeInTheDocument()
+    expect(screen.getByText('Unavailable — not ready yet')).toBeInTheDocument()
+    expect(screen.getByText(/Planned — not live/)).toBeInTheDocument()
     expect(screen.getByText(/E04/)).toBeInTheDocument()
     expect(screen.getByText(/B-06/)).toBeInTheDocument()
   })

@@ -36,7 +36,8 @@ describe('Journal detail (A5)', () => {
     expect(screen.getByText('sha256:abc123')).toBeInTheDocument()
     expect(screen.getByText('DEBIT')).toBeInTheDocument()
     expect(screen.getByText('CREDIT')).toBeInTheDocument()
-    expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(2)
+    // Two lines plus the debits/credits summary metrics.
+    expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(4)
     expect(screen.getByRole('link', { name: 'st_1' })).toHaveAttribute('href', '/settlements/st_1')
     // Immutable: no edit affordance anywhere on the page.
     expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument()
@@ -68,7 +69,7 @@ describe('Journal detail (A5)', () => {
   it('shows loading, 404 and 403 states', async () => {
     fetchMock.mockImplementation(() => new Promise(() => {}))
     renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_1')
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading table' })).toBeInTheDocument()
 
     fetchMock.mockResolvedValue(errorResponse('not found', 'journal not found', 404))
     renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_missing')

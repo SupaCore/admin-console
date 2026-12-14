@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -13,6 +13,7 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerTable,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchRails, type GoLiveGate, type RailStatus } from '../api'
@@ -145,6 +146,7 @@ export default function Rails() {
           <MetricCard label="Rails" value={loaded ? rails.length : '—'} />
           <MetricCard label="Rail routes" value={loaded ? rows.length : '—'} />
           <MetricCard label="Live routes" value={loaded ? liveCount : '—'} />
+          <MetricCard label="Down routes" value={loaded ? rows.filter(({ corridor }) => corridor.health === 'down').length : '—'} hint="Need attention" />
         </MetricsRow>
         <CountsChart title="Routes by health" counts={loaded ? healthCounts : null} />
         <CountsChart title="Routes by go-live state" counts={loaded ? gateCounts : null} />
@@ -202,35 +204,34 @@ export default function Rails() {
       {hasData ? (
         <>
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rail routes.</p>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-            <Table aria-label="Rails and corridors">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Rail</Table.Column>
-                  <Table.Column>Corridor</Table.Column>
-                  <Table.Column>Environment</Table.Column>
-                  <Table.Column>Health</Table.Column>
-                  <Table.Column>Responding?</Table.Column>
-                  <Table.Column>Credential</Table.Column>
-                  <Table.Column>Last checked</Table.Column>
-                  <Table.Column>Go-live</Table.Column>
-                </Table.Header>
-                <Table.Body>
+          <div >
+            <LedgerTable label="Rails and corridors">
+                <thead>
+                  <th scope="col">Rail</th>
+                  <th scope="col">Corridor</th>
+                  <th scope="col">Environment</th>
+                  <th scope="col">Health</th>
+                  <th scope="col">Responding?</th>
+                  <th scope="col">Credential</th>
+                  <th scope="col">Last checked</th>
+                  <th scope="col">Go-live</th>
+                </thead>
+                <tbody>
                   {visible.map(({ rail, corridor }) => {
                     const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                     return (
-                      <Table.Row key={`${rail}:${corridor.corridor}`}>
-                        <Table.Cell>
+                      <tr key={`${rail}:${corridor.corridor}`}>
+                        <td>
                           <Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}>
                             <NameCell name={rail} />
                           </Link>
-                        </Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>
                           <Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link>
-                        </Table.Cell>
-                        <Table.Cell>{plainStatus(corridor.environment)}</Table.Cell>
-                        <Table.Cell>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>{plainStatus(corridor.environment)}</td>
+                        <td>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
+                        <td>
                           {corridor.getStatus === 'live'
                             ? 'Yes'
                             : corridor.getStatus === 'stored-only'
@@ -238,25 +239,24 @@ export default function Rails() {
                               : corridor.getStatus === 'unreachable'
                                 ? 'No — unreachable'
                                 : '—'}
-                        </Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>
                           {credential.present ? 'Present' : `Missing: ${credential.missingCredentialName}`}
-                        </Table.Cell>
-                        <Table.Cell>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
+                        <td>
                           <StatusBadge status={corridor.goLiveGate === 'live' ? 'live' : corridor.goLiveGate === 'go-live-gated' ? 'blocked' : 'planned'}>
                             {goLiveLabel(corridor.goLiveGate)}
                           </StatusBadge>
                           {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
                             <span className="block text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
                           ) : null}
-                        </Table.Cell>
-                      </Table.Row>
+                        </td>
+                      </tr>
                     )
                   })}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           </div>
           <p className="mt-4 text-sm text-fg-muted">
             To register a new rail, use{' '}

@@ -279,7 +279,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
   })
 
   it('shows the 403 state', async () => {
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Treasury />, '/treasury')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })

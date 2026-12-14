@@ -125,8 +125,9 @@ describe('Users & RBAC (A17, E80–E83, E87)', () => {
     })
     renderWithRouter(<Users />, '/users')
     await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
-    // Single change events, not per-keystroke typing (see Events.test.tsx).
-    fireEvent.change(screen.getByLabelText('User ID'), { target: { value: 'u_alice' } })
+    // Name-first picker: choose the person by name, never by typing an ID.
+    await user.click(screen.getByLabelText('User ID'))
+    await user.click(await screen.findByRole('option', { name: 'ops_alice' }))
     await user.click(screen.getByLabelText('New role'))
     await user.click(await screen.findByRole('option', { name: 'Settlement Operator' }))
     fireEvent.change(screen.getByLabelText('Role change reason'), { target: { value: 'Promote to ops.' } })

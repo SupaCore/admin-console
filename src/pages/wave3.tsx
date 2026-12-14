@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input } from '@heroui/react'
-import { DataStateView, stateForError, type DataState } from '../components/ui'
+import { Alert, Button, Input } from '@heroui/react'
+import { DataStateView, stateForError, type DataState, LedgerSection } from '../components/ui'
 import { BarChart, type ChartBar } from '../components/charts/BarChart'
 import { ChartCard } from '../components/charts/ChartCard'
 import type { ApprovalRecord } from '../api'
@@ -137,11 +137,8 @@ export function ReasonAction({
   }
 
   return (
-    <Card className="border border-line bg-canvas-elevated">
-      <Card.Header>
-        <Card.Title>{title}</Card.Title>
-      </Card.Header>
-      <Card.Content className="flex flex-col gap-3">
+    <LedgerSection title={<>{title}</>}>
+<div className="flex flex-col gap-3">
         <p className="text-sm text-fg-muted">{description}</p>
         {children}
         <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -188,8 +185,8 @@ export function ReasonAction({
         )}
         {state ? <DataStateView state={state} /> : null}
         {receipt}
-      </Card.Content>
-    </Card>
+      </div>
+    </LedgerSection>
   )
 }
 

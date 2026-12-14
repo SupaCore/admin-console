@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Table } from '@heroui/react'
+import { Input } from '@heroui/react'
 import {
   DataStateView,
   MetricCard,
@@ -10,6 +10,10 @@ import {
   stateForError,
   StatusBadge,
   type DataState,
+  FilterBar,
+  FilterField,
+  LedgerTable,
+  PlannedNote,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchHealth, type HealthData } from '../api'
@@ -30,6 +34,7 @@ export default function Health() {
   const [data, setData] = useState<HealthData | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [search, setSearch] = useState('')
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -92,6 +97,7 @@ export default function Health() {
               value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length}`}
               hint="Dependency-checked readiness"
             />
+            <MetricCard label="Services reported" value={services.length === 0 ? 'unavailable' : services.length} />
             <MetricCard
               label="Services down"
               value={services.length === 0 ? 'unavailable' : down.length}
@@ -122,48 +128,51 @@ export default function Health() {
               }}
             />
           ) : (
-            <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-              <Table aria-label="Per-service health">
-                <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Service</Table.Column>
-                    <Table.Column>Status</Table.Column>
-                    <Table.Column>Last successful check</Table.Column>
-                    <Table.Column>Checked</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
-                    {services.map((row) => {
+            <div>
+              <FilterBar>
+                <FilterField label="Search services by name">
+                  <Input aria-label="Search services" placeholder="Service name or status" value={search} onChange={(e) => setSearch(e.target.value)} />
+                </FilterField>
+              </FilterBar>
+              <LedgerTable label="Per-service health">
+                  <thead>
+                    <th scope="col">Service</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Last successful check</th>
+                    <th scope="col">Checked</th>
+                  </thead>
+                  <tbody>
+                    {services.filter((row) => !search.trim() || [plainServiceName(row.name), row.name, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                       const isUp = (row.status ?? '').toLowerCase() === 'up'
                       return (
-                        <Table.Row key={row.name}>
-                          <Table.Cell>
+                        <tr key={row.name}>
+                          <td>
                             {plainServiceName(row.name)}
                             <span className="block text-xs text-fg-muted">{row.name}</span>
-                          </Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>
                             <StatusBadge status={isUp ? 'up' : 'down'}>
                               {isUp ? 'Up' : 'Down'}
                             </StatusBadge>
-                          </Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>
                             {row.lastSuccessfulCheckAt
                               ? formatLagosTime(row.lastSuccessfulCheckAt)
                               : 'Never seen up since the gateway started'}
-                          </Table.Cell>
-                          <Table.Cell>{formatLagosTime(row.checkedAt) ?? '—'}</Table.Cell>
-                        </Table.Row>
+                          </td>
+                          <td>{formatLagosTime(row.checkedAt) ?? '—'}</td>
+                        </tr>
                       )
                     })}
-                  </Table.Body>
-                </Table.Content>
-              </Table>
+                  </tbody>
+              </LedgerTable>
             </div>
           )}
-          <p className="mt-4 text-sm text-fg-muted">
+          <PlannedNote title="Disaster-recovery drills">
             Failed events and webhook failures are counted on the Events page, not here.
             Disaster-recovery drills are scheduled, not yet proven — this page does not claim
             otherwise.
-          </p>
+          </PlannedNote>
         </>
       ) : null}
     </>

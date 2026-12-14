@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Input, Table } from '@heroui/react'
-import { Money, PageHeader, StatusBadge } from '../components/ui'
+import { Input } from '@heroui/react'
+import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
+import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutions, fetchPolicy, fetchRiskLimits } from '../api'
 import { formatLagosTime } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
@@ -20,6 +21,8 @@ export default function Policy() {
   const [regionInput, setRegionInput] = useState('NG')
   const [institutionId, setInstitutionId] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [search, setSearch] = useState('')
 
   const institutions = useSection(() => fetchInstitutions(), [])
   const policies = useSection(() => fetchPolicy(region), [region, refreshKey])
@@ -43,6 +46,25 @@ export default function Policy() {
         title="Policies & risk limits"
         description="The rules and limits that keep money movement safe, by region and institution. File a change below — a different person checks and approves it before anything changes live."
       />
+      <RefreshBar
+        lastUpdated={lastUpdated}
+        loading={policies.loading || risk.loading}
+        onRefresh={() => {
+          setLastUpdated(new Date())
+          setRefreshKey((k) => k + 1)
+        }}
+      />
+      <MetricsRow>
+        <MetricCard label="Policies" value={policies.data?.length ?? '—'} hint={`Region ${region}`} />
+        <MetricCard label="Risk limits" value={risk.data?.length ?? '—'} hint={institutionName || undefined} />
+        <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
+        <MetricCard label="Active policies" value={policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? '—'} />
+      </MetricsRow>
+      <FilterBar>
+        <FilterField label="Search policies by name">
+          <Input aria-label="Search policies" placeholder="Policy name or description" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </FilterField>
+      </FilterBar>
 
       <SectionCard
         title="Policies"
@@ -65,32 +87,31 @@ export default function Policy() {
           />
         </label>
         {(policies.data ?? []).length > 0 ? (
-          <Table aria-label="Policies">
-            <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Policy</Table.Column>
-                <Table.Column>Status</Table.Column>
-                <Table.Column>Version</Table.Column>
-                <Table.Column>Limits</Table.Column>
-                <Table.Column>Last updated</Table.Column>
-              </Table.Header>
-              <Table.Body>
-                {(policies.data ?? []).map((row) => (
-                  <Table.Row key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
-                    <Table.Cell>
+          <LedgerTable label="Policies">
+              <thead>
+                <th scope="col">Policy</th>
+                <th scope="col">Status</th>
+                <th scope="col">Version</th>
+                <th scope="col">Limits</th>
+                <th scope="col">Last updated</th>
+              </thead>
+              <tbody>
+                {(policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
+                  <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
+                    <td>
                       {row.name}
                       <span className="block text-xs text-fg-muted">
                         {row.region ?? region}
                         {row.description ? ` · ${row.description}` : ''}
                       </span>
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.status ? <StatusBadge status={row.status.toLowerCase()} /> : '—'}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {row.currentVersion != null ? `v${row.currentVersion}` : (row.version ?? '—')}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {(row.limits ?? []).length === 0
                         ? '—'
                         : (row.limits ?? []).map((limit, index) => (
@@ -116,15 +137,14 @@ export default function Policy() {
                               ) : null}
                             </span>
                           ))}
-                    </Table.Cell>
-                    <Table.Cell>
+                    </td>
+                    <td>
                       {formatLagosTime(row.updatedAt ?? row.effectiveFrom ?? row.effectiveAt) ?? '—'}
-                    </Table.Cell>
-                  </Table.Row>
+                    </td>
+                  </tr>
                 ))}
-              </Table.Body>
-            </Table.Content>
-          </Table>
+              </tbody>
+          </LedgerTable>
         ) : null}
       </SectionCard>
 
@@ -150,35 +170,33 @@ export default function Policy() {
         {!institutionId ? (
           <p className="text-sm text-fg-muted">Pick an institution to see its risk limits.</p>
         ) : (risk.data ?? []).length > 0 ? (
-          <Table aria-label="Risk limits">
-            <Table.Content>
-              <Table.Header>
-                <Table.Column isRowHeader>Institution</Table.Column>
-                <Table.Column>Currency</Table.Column>
-                <Table.Column>Highest exposure</Table.Column>
-                <Table.Column>Last updated</Table.Column>
-              </Table.Header>
-              <Table.Body>
+          <LedgerTable label="Risk limits">
+              <thead>
+                <th scope="col">Institution</th>
+                <th scope="col">Currency</th>
+                <th scope="col">Highest exposure</th>
+                <th scope="col">Last updated</th>
+              </thead>
+              <tbody>
                 {(risk.data ?? []).map((row, index) => {
                   const max = row.maxExposure ?? row.maxAmountMinor
                   return (
-                    <Table.Row key={row.limitId ?? `${row.institutionId}-${row.currency}-${index}`}>
-                      <Table.Cell>{institutionName || row.institutionId || '—'}</Table.Cell>
-                      <Table.Cell>{row.currency ?? '—'}</Table.Cell>
-                      <Table.Cell>
+                    <tr key={row.limitId ?? `${row.institutionId}-${row.currency}-${index}`}>
+                      <td>{institutionName || row.institutionId || '—'}</td>
+                      <td>{row.currency ?? '—'}</td>
+                      <td>
                         {max === null || max === undefined ? (
                           <span className="text-fg-muted">unavailable</span>
                         ) : (
                           <Money amountMinor={max} currency={row.currency ?? 'USD'} />
                         )}
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.updatedAt) ?? '—'}</Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{formatLagosTime(row.updatedAt) ?? '—'}</td>
+                    </tr>
                   )
                 })}
-              </Table.Body>
-            </Table.Content>
-          </Table>
+              </tbody>
+          </LedgerTable>
         ) : null}
       </SectionCard>
 

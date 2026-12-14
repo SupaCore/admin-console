@@ -75,7 +75,8 @@ describe('Settlement detail (A3)', () => {
     // Linked journal, rail reference, reconciliation + audit links.
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByText('SWIFT-REF-1')).toBeInTheDocument()
-    expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
+    // Summary metric plus the detail amount.
+    expect(screen.getAllByText('NGN 1,250.00').length).toBeGreaterThanOrEqual(2)
   })
 
   it('renders "not reported" for steps the backend did not return', async () => {

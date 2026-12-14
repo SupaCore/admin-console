@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Card } from '@heroui/react'
+import { Button } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
-import { DataStateView, PageHeader, stateForError, type DataState } from '../components/ui'
+import { DataStateView, LedgerSection, PageHeader, PlannedNote, SkeletonTable, stateForError, type DataState } from '../components/ui'
 import {
   fetchSettings,
   newIdempotencyKey,
@@ -138,20 +138,17 @@ export default function Settings() {
         description="Your own console preferences, saved to your account. Alert routing and on-call contacts live on the Alerts and On-call pages."
       />
       {state.status === 'loading' ? (
-        <DataStateView state={state} />
+        <SkeletonTable cols={2} />
       ) : draft === null ? (
         <DataStateView state={state} onRetry={load} />
       ) : (
-        <Card className="max-w-xl border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Your preferences</Card.Title>
-            <Card.Description>
+        <LedgerSection className="max-w-xl" title={<>Your preferences</>}>
+<p className="mb-3 text-sm text-fg-muted">
               {settings?.persisted
                 ? `Last saved ${formatLagosTime(settings.updatedAt) ?? 'previously'}.`
                 : 'Showing defaults — you have not saved preferences yet.'}
-            </Card.Description>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-4">
+            </p>
+<div className="flex flex-col gap-4">
             <div className="grid gap-3 md:grid-cols-2">
               <Picker
                 label="Theme"
@@ -211,10 +208,14 @@ export default function Settings() {
                 </Button>
               ) : null}
             </div>
+            <PlannedNote title="Density">
+              Density is saved to your account, but console spacing does not change with it
+              yet. Theme, landing section and rows per page apply as saved.
+            </PlannedNote>
             {saveState ? <DataStateView state={saveState} /> : null}
             {saveResult ? <p className="text-sm text-fg">{saveResult}</p> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
       )}
     </>
   )

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Alert, Button, Input, ListBox, Select } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
@@ -9,7 +9,17 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  FilterBar,
+  FilterField,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  PlannedNote,
+  SkeletonTable,
 } from '../components/ui'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   ADMIN_ROLES,
@@ -155,9 +165,10 @@ export default function Users() {
   const [sessions, setSessions] = useState<UserSession[]>([])
   const [sessionState, setSessionState] = useState<DataState | null>(null)
   const [sessionResult, setSessionResult] = useState<string | null>(null)
+  const [sessionsOpen, setSessionsOpen] = useState(false)
 
   const loadSessions = (user: AdminUser, clearResult = true) => {
-    setActiveTab('sessions')
+    setSessionsOpen(true)
     setSessionUser(user)
     setSessionState({ status: 'loading' })
     if (clearResult) setSessionResult(null)
@@ -207,6 +218,16 @@ export default function Users() {
         description="People who are signed in now, their roles, and their sessions. Role changes need a second person to approve. Inviting a new person is not available here yet — accounts are created in the identity service."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <MetricsRow>
+        <MetricCard label="Signed in now" value={page.totalItems} hint="Live sessions only" />
+        <MetricCard label="On this page" value={items.length} />
+        <MetricCard label="With MFA on this page" value={items.filter((u) => u.mfa).length} />
+        <MetricCard label="Live sessions on this page" value={items.reduce((sum, u) => sum + (u.liveSessionCount ?? 0), 0)} />
+      </MetricsRow>
+      <PlannedNote title="Inviting a new person">
+        Invites are not available here yet — accounts are created in the identity service.
+        People with no live session do not appear in this list.
+      </PlannedNote>
       {unavailableNote ? (
         <Alert className="mb-4">
           <Alert.Indicator />
@@ -228,36 +249,31 @@ export default function Users() {
       />
 
       {activeTab === 'matrix' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Who can do what</Card.Title>
-        </Card.Header>
-        <Card.Content>
+      <LedgerSection className="mb-4" title={<>Who can do what</>}>
+<div>
           {matrixState.status === 'loading' ? (
             <DataStateView state={matrixState} />
           ) : matrix && matrix.actions && matrix.actions.length > 0 ? (
-            <Table aria-label="RBAC matrix">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Action</Table.Column>
+            <LedgerTable label="RBAC matrix">
+                <thead>
+                  <th scope="col">Action</th>
                   {(matrix.roles ?? []).map((role) => (
-                    <Table.Column key={role}>{role}</Table.Column>
+                    <th scope="col" key={role}>{role}</th>
                   ))}
-                </Table.Header>
-                <Table.Body>
+                </thead>
+                <tbody>
                   {matrix.actions.map((row) => (
-                    <Table.Row key={row.action}>
-                      <Table.Cell>
+                    <tr key={row.action}>
+                      <td>
                         <span className="font-mono">{row.action}</span>
-                      </Table.Cell>
+                      </td>
                       {(matrix.roles ?? []).map((role) => (
-                        <Table.Cell key={role}>{String(row.roles?.[role] ?? '—')}</Table.Cell>
+                        <td key={role}>{String(row.roles?.[role] ?? '—')}</td>
                       ))}
-                    </Table.Row>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           ) : (
             <DataStateView
               state={{
@@ -266,47 +282,45 @@ export default function Users() {
               }}
             />
           )}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
       ) : null}
 
       {activeTab === 'users' ? (
       <>
       {loading ? (
-        <DataStateView state={{ status: 'loading' }} />
+        <SkeletonTable cols={7} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
       {hasData ? (
         <>
-          <div className="mb-3 max-w-sm">
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Search people
+          <FilterBar>
+            <FilterField label="Search people by name">
               <Input aria-label="Search people" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or role" />
-            </label>
-          </div>
+            </FilterField>
+          </FilterBar>
           {visibleItems.length === 0 ? (
             <p className="mb-4 text-sm text-fg-muted">No one matches that search.</p>
           ) : null}
-          <Table aria-label="Admin users (live sessions)">
-            <Table.Content>
-            <Table.Header>
-              <Table.Column isRowHeader>User</Table.Column>
-              <Table.Column>Roles</Table.Column>
-              <Table.Column>MFA</Table.Column>
-              <Table.Column>Last login</Table.Column>
-              <Table.Column>Last seen</Table.Column>
-              <Table.Column>Live sessions</Table.Column>
-              <Table.Column>Sessions</Table.Column>
-            </Table.Header>
-            <Table.Body>
+          <LedgerTable label="Admin users (live sessions)">
+            <thead>
+              <th scope="col">User</th>
+              <th scope="col">Roles</th>
+              <th scope="col">MFA</th>
+              <th scope="col">Last login</th>
+              <th scope="col">Last seen</th>
+              <th scope="col">Live sessions</th>
+              <th scope="col">Sessions</th>
+            </thead>
+            <tbody>
               {visibleItems.map((row) => (
-                <Table.Row key={row.id}>
-                  <Table.Cell>
+                <tr key={row.id}>
+                  <td>
                     <span className="font-mono">{row.subject ?? row.id}</span>
-                  </Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>
                     {(row.roles ?? []).length === 0 ? '—' : (
                       <span className="flex flex-wrap gap-1">
                         {(row.roles ?? []).map((role) => (
@@ -314,26 +328,27 @@ export default function Users() {
                         ))}
                       </span>
                     )}
-                  </Table.Cell>
-                  <Table.Cell>{row.mfa ? 'yes' : row.mfa === false ? 'no' : 'unavailable'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastLoginAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.lastSeenAt) ?? '—'}</Table.Cell>
-                  <Table.Cell>{row.liveSessionCount ?? '—'}</Table.Cell>
-                  <Table.Cell>
+                  </td>
+                  <td>{row.mfa ? 'yes' : row.mfa === false ? 'no' : 'unavailable'}</td>
+                  <td>{formatLagosTime(row.lastLoginAt) ?? '—'}</td>
+                  <td>{formatLagosTime(row.lastSeenAt) ?? '—'}</td>
+                  <td>{row.liveSessionCount ?? '—'}</td>
+                  <td>
                     <span className="flex gap-2">
                       <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
                         View sessions
                       </Button>
-                      <Button variant="secondary" size="sm" onPress={() => setRoleUserId(row.id)}>
-                        Change role
-                      </Button>
+                      <RoleGate action="mutate">
+                        <Button variant="secondary" size="sm" onPress={() => setRoleUserId(row.id)}>
+                          Change role
+                        </Button>
+                      </RoleGate>
                     </span>
-                  </Table.Cell>
-                </Table.Row>
+                  </td>
+                </tr>
               ))}
-            </Table.Body>
-            </Table.Content>
-          </Table>
+            </tbody>
+          </LedgerTable>
           <PaginationControls
             page={page}
             onPageChange={(next) => setPageNumber(next)}
@@ -345,27 +360,37 @@ export default function Users() {
         </>
       ) : null}
 
-      <Card className="mb-4 mt-6 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Request a role change (dual control)</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <RoleGate action="mutate">
+      <LedgerSection className="mb-4 mt-6" title={<>Request a role change (dual control)</>}>
+<div className="flex flex-col gap-3">
           <Alert>
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Title>Approval required — a different person decides</Alert.Title>
               <Alert.Description>
-                This creates a pending approval (E22, action `role-change`). On approval the grant is
-                recorded and all of the subject&apos;s live sessions are revoked. The Keycloak grant
-                itself must be applied in Keycloak by an operator. A fresh Idempotency-Key is
-                generated for each submission.
+                This files a request waiting for a second admin. On approval the grant is
+                recorded and all of the subject&apos;s live sessions are revoked. The identity-service
+                grant itself must still be applied there by an operator.
               </Alert.Description>
             </Alert.Content>
           </Alert>
           <div className="grid gap-3 md:grid-cols-3">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Person
-              <Input aria-label="User ID" value={roleUserId} onChange={(e) => setRoleUserId(e.target.value)} placeholder="Pick “Change role” above, or paste an ID" />
+              {items.length > 0 ? (
+                <Select aria-label="User ID" selectedKey={roleUserId || null} onSelectionChange={(key) => setRoleUserId(key == null ? '' : String(key))}>
+                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {items.map((u) => (
+                        <ListBox.Item key={u.id} id={u.id}>{u.subject ?? u.id}</ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              ) : (
+                <Input aria-label="User ID" value={roleUserId} onChange={(e) => setRoleUserId(e.target.value)} placeholder="Pick “Change role” above" />
+              )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               New role
@@ -401,8 +426,9 @@ export default function Users() {
           </div>
           {roleState ? <DataStateView state={roleState} /> : null}
           {roleResult ? <p className="text-sm text-fg">{roleResult}</p> : null}
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
+      </RoleGate>
       <p className="mt-4 text-sm text-fg-muted">
         Pending role changes are decided in the{' '}
         <Link className="text-accent underline" to="/approvals">
@@ -415,11 +441,8 @@ export default function Users() {
 
       {activeTab === 'sessions' ? (
       sessionUser ? (
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>Sessions for {sessionUser.subject ?? sessionUser.id}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+        <LedgerSection className="mb-4" title={<>Sessions for {sessionUser.subject ?? sessionUser.id}</>}>
+<div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
               Newest last-seen first. Revoking a session deletes it from the gateway session store,
               so the next gateway call with its cookie fails — revocation takes effect on the next
@@ -428,47 +451,83 @@ export default function Users() {
             {sessionState ? <DataStateView state={sessionState} /> : null}
             {sessionResult ? <p className="text-sm text-fg">{sessionResult}</p> : null}
             {sessions.length > 0 ? (
-              <Table aria-label={`Sessions for ${sessionUser.subject ?? sessionUser.id}`}>
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Session</Table.Column>
-                  <Table.Column>Roles</Table.Column>
-                  <Table.Column>MFA</Table.Column>
-                  <Table.Column>Created</Table.Column>
-                  <Table.Column>Last seen</Table.Column>
-                  <Table.Column>Expires</Table.Column>
-                  <Table.Column>Revoke</Table.Column>
-                </Table.Header>
-                <Table.Body>
+              <LedgerTable label={`Sessions for ${sessionUser.subject ?? sessionUser.id}`}>
+                <thead>
+                  <th scope="col">Session</th>
+                  <th scope="col">Roles</th>
+                  <th scope="col">MFA</th>
+                  <th scope="col">Created</th>
+                  <th scope="col">Last seen</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">Revoke</th>
+                </thead>
+                <tbody>
                   {sessions.map((s) => (
-                    <Table.Row key={s.sessionId}>
-                      <Table.Cell>
+                    <tr key={s.sessionId}>
+                      <td>
                         <span className="font-mono">{s.sessionId}</span>
-                      </Table.Cell>
-                      <Table.Cell>{(s.roles ?? []).join(', ') || '—'}</Table.Cell>
-                      <Table.Cell>{s.mfa ? 'yes' : s.mfa === false ? 'no' : 'unavailable'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(s.createdAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(s.lastSeenAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(s.expiresAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>
-                        <Button variant="secondary" size="sm" onPress={() => revoke(s.sessionId)}>
-                          Revoke
-                        </Button>
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{(s.roles ?? []).join(', ') || '—'}</td>
+                      <td>{s.mfa ? 'yes' : s.mfa === false ? 'no' : 'unavailable'}</td>
+                      <td>{formatLagosTime(s.createdAt) ?? '—'}</td>
+                      <td>{formatLagosTime(s.lastSeenAt) ?? '—'}</td>
+                      <td>{formatLagosTime(s.expiresAt) ?? '—'}</td>
+                      <td>
+                        <RoleGate action="mutate">
+                          <Button variant="secondary" size="sm" onPress={() => revoke(s.sessionId)}>
+                            Revoke
+                          </Button>
+                        </RoleGate>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+                </tbody>
+              </LedgerTable>
             ) : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </LedgerSection>
       ) : (
         <p className="text-sm text-fg-muted">
           Choose a user on the Users tab and select View sessions to inspect or revoke live gateway
           sessions.
         </p>
       )
+      ) : null}
+      {sessionsOpen && sessionUser ? (
+        <Drawer open title={`Sessions for ${sessionUser.subject ?? sessionUser.id}`} eyebrow="Live sessions" onClose={() => setSessionsOpen(false)}>
+          <div className="flex flex-col gap-3">
+            <p className="text-sm text-fg-muted">
+              Newest last-seen first. Revoking a session takes effect on the next gateway
+              call, not at the next login.
+            </p>
+            {sessionState ? <DataStateView state={sessionState} /> : null}
+            {sessionResult ? <p className="text-sm text-fg">{sessionResult}</p> : null}
+            {sessions.length > 0 ? (
+              <LedgerTable label={`Live sessions for ${sessionUser.subject ?? sessionUser.id}`}>
+                <thead>
+                  <th scope="col">Session</th>
+                  <th scope="col">Last seen</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">Revoke</th>
+                </thead>
+                <tbody>
+                  {sessions.map((s) => (
+                    <tr key={s.sessionId}>
+                      <td><span className="font-mono">{s.sessionId}</span></td>
+                      <td>{formatLagosTime(s.lastSeenAt) ?? '—'}</td>
+                      <td>{formatLagosTime(s.expiresAt) ?? '—'}</td>
+                      <td>
+                        <RoleGate action="mutate">
+                          <Button variant="secondary" size="sm" onPress={() => revoke(s.sessionId)}>Revoke</Button>
+                        </RoleGate>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </LedgerTable>
+            ) : null}
+          </div>
+        </Drawer>
       ) : null}
     </>
   )

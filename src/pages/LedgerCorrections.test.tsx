@@ -61,12 +61,12 @@ describe('Ledger corrections & reversals (A6)', () => {
     expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/ledger/corrections?page=1&pageSize=25')
   })
 
-  it('has NO approve button in this phase — approval is Phase A4', async () => {
+  it('has no approve button here — a second admin decides in approvals', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: REQUESTS, page: PAGE }))
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: /approve/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/there is no approve button in this phase/)).toBeInTheDocument()
+    expect(screen.getByText(/waiting for a second admin/)).toBeInTheDocument()
     // And no approve/reject endpoint was ever called.
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/approvals'))).toHaveLength(0)
   })
@@ -90,6 +90,7 @@ describe('Ledger corrections & reversals (A6)', () => {
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
 
+    await user.click(screen.getByRole('button', { name: 'Request a correction' }))
     await user.type(screen.getByRole('textbox', { name: 'Journal ID' }), 'j_9')
     await user.type(screen.getByRole('textbox', { name: 'Correction reason' }), 'Amount posted twice.')
     await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
@@ -115,6 +116,7 @@ describe('Ledger corrections & reversals (A6)', () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: REQUESTS, page: PAGE }))
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Request a correction' }))
     await user.click(screen.getByRole('button', { name: 'Review & confirm' }))
     await user.click(screen.getByRole('button', { name: 'Confirm request' }))
     await waitFor(() =>
@@ -128,6 +130,7 @@ describe('Ledger corrections & reversals (A6)', () => {
       }
       return Promise.resolve(jsonResponse({ data: REQUESTS, page: PAGE }))
     })
+    await user.click(screen.getByRole('button', { name: 'Request a correction' }))
     await user.type(screen.getByRole('textbox', { name: 'Journal ID' }), 'j_missing')
     await user.type(screen.getByRole('textbox', { name: 'Correction reason' }), 'No such journal.')
     await user.click(screen.getByRole('button', { name: 'Confirm request' }))

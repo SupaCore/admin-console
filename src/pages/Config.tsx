@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
@@ -8,6 +8,10 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -169,11 +173,14 @@ export default function Config() {
         <SkeletonMetrics count={2} />
       ) : (
         <>
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Are new settlements paused?</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-2 text-sm">
+          <MetricsRow>
+            <MetricCard label="New settlements" value={pause?.active ? 'Paused' : 'Running'} hint={pause?.active ? (pause.reason ?? 'No reason recorded') : 'No pause active'} />
+            <MetricCard label="Engine check" value={data.enginePause?.verified ? 'Confirmed' : 'Unconfirmed'} hint={data.enginePause?.verified ? undefined : 'Treat state as unconfirmed'} />
+            <MetricCard label="Pause history" value={history.length} />
+            <MetricCard label="Emergency" value={pause?.emergency ? 'Active' : 'No'} />
+          </MetricsRow>
+          <LedgerSection className="mb-4" title={<>Are new settlements paused?</>}>
+<div className="flex flex-col gap-2 text-sm">
               <p>
                 Global pause:{' '}
                 <StatusBadge status={pause?.active ? 'active' : 'inactive'}>
@@ -226,25 +233,21 @@ export default function Config() {
                   'Audit writes',
                 ]).join('; ')}
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
           <RoleGate action="mutate">
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Request a pause of all new settlements</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-3">
+          <LedgerSection className="mb-4" title={<>Request a pause of all new settlements</>}>
+<div className="flex flex-col gap-3">
               <Alert>
                 <Alert.Indicator />
                 <Alert.Content>
                   <Alert.Title>This only files a request</Alert.Title>
                   <Alert.Description>
-                    Nothing is paused by this form. It creates a pending approval (E22, action{' '}
-                    <span className="font-mono">kill-switch</span>
-                    {ksEmergency ? ' / emergency-suspension' : ''}); a different person must approve
-                    it in the approvals queue. While ACTIVE the gateway rejects new settlement
-                    initiations with 503. A fresh Idempotency-Key is generated for each submission.
+                    Nothing is paused by this form. It files a request
+                    {ksEmergency ? ' for an emergency suspension' : ''}; a different person must
+                    approve it in the approvals queue. While the pause is active, new settlement
+                    initiations are refused. Each submission is filed once, never duplicated.
                   </Alert.Description>
                 </Alert.Content>
               </Alert>
@@ -276,16 +279,13 @@ export default function Config() {
               </div>
               {ksState ? <DataStateView state={ksState} /> : null}
               {ksResult ? <p className="text-sm text-fg">{ksResult}</p> : null}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </RoleGate>
 
           <RoleGate action="mutate">
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Request releasing the pause</Card.Title>
-            </Card.Header>
-            <Card.Content className="flex flex-col gap-3">
+          <LedgerSection className="mb-4" title={<>Request releasing the pause</>}>
+<div className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Reason (required)
                 <Input aria-label="Kill-switch release reason" value={relReason} onChange={(e) => setRelReason(e.target.value)} placeholder="Why release the pause?" />
@@ -308,47 +308,42 @@ export default function Config() {
                 </Link>
                 .
               </p>
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
           </RoleGate>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header>
-              <Card.Title>Pause history</Card.Title>
-            </Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Pause history</>}>
+<div>
               {history.length === 0 ? (
                 <p className="text-sm text-fg-muted">No pause history returned.</p>
               ) : (
-                <Table aria-label="Pause history">
-                  <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Action</Table.Column>
-                    <Table.Column>Actor</Table.Column>
-                    <Table.Column>Reason</Table.Column>
-                    <Table.Column>Approval</Table.Column>
-                    <Table.Column>When</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
+                <LedgerTable label="Pause history">
+                  <thead>
+                    <th scope="col">Action</th>
+                    <th scope="col">Actor</th>
+                    <th scope="col">Reason</th>
+                    <th scope="col">Approval</th>
+                    <th scope="col">When</th>
+                  </thead>
+                  <tbody>
                     {history.map((row, index) => (
-                      <Table.Row key={`${row.action}-${row.at ?? index}`}>
-                        <Table.Cell>
+                      <tr key={`${row.action}-${row.at ?? index}`}>
+                        <td>
                           <span className="font-mono">{row.action}</span>
-                        </Table.Cell>
-                        <Table.Cell>{row.actor ?? row.actorId ?? '—'}</Table.Cell>
-                        <Table.Cell>{row.reason ?? '—'}</Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>{row.actor ?? row.actorId ?? '—'}</td>
+                        <td>{row.reason ?? '—'}</td>
+                        <td>
                           <span className="font-mono">{row.approvalId ?? '—'}</span>
-                        </Table.Cell>
-                        <Table.Cell>{formatLagosTime(row.at) ?? '—'}</Table.Cell>
-                      </Table.Row>
+                        </td>
+                        <td>{formatLagosTime(row.at) ?? '—'}</td>
+                      </tr>
                     ))}
-                  </Table.Body>
-                  </Table.Content>
-                </Table>
+                  </tbody>
+                </LedgerTable>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
         </>
       )}
     </>

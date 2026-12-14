@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Input, ListBox, Select, Table } from '@heroui/react'
+import { Button, Input, ListBox, Select } from '@heroui/react'
 import {
   DataStateView,
   PageHeader,
@@ -8,6 +8,15 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  FilterBar,
+  FilterField,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
+  Modal,
+  PlannedNote,
+  SkeletonTable,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -106,6 +115,7 @@ export default function Oncall() {
 
   // Contacts.
   const [contacts, setContacts] = useState<OncallContact[]>([])
+  const [contactSearch, setContactSearch] = useState('')
   const [contactPage, setContactPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [contactPageNumber, setContactPageNumber] = useState(1)
   const [contactPageSize, setContactPageSize] = useState(25)
@@ -380,20 +390,20 @@ export default function Oncall() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      <Alert className="mb-4">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>Pages are recorded, not yet sent</Alert.Title>
-          <Alert.Description>
-            Escalations run on schedule and every attempt is recorded, but pages are not actually
-            sent yet. Nobody is paged until delivery is wired — do not rely on this for live
-            incidents until then.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
+      <PlannedNote title="Pages are recorded, not yet sent">
+        Escalations run on schedule and every attempt is recorded, but pages are not actually
+        sent yet. Nobody is paged until delivery is wired — do not rely on this for live
+        incidents until then.
+      </PlannedNote>
+      <MetricsRow>
+        <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
+        <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} />
+        <MetricCard label="Timer policies" value={policies.length} />
+        <MetricCard label="Escalations waiting" value={escalations.filter((e) => e.status !== 'acknowledged').length} hint="Not yet acknowledged" />
+      </MetricsRow>
 
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Content className="flex flex-wrap items-end gap-3">
+      <LedgerSection className="mb-4">
+        <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
             Institution (blank = all)
             {institutionOptions.length > 0 ? (
@@ -435,8 +445,8 @@ export default function Oncall() {
           >
             Apply institution
           </Button>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
 
       <SectionTabs
         tabs={[
@@ -449,42 +459,44 @@ export default function Oncall() {
       />
 
       {activeTab === 'contacts' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Escalation contacts</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
-          {contactState.status === 'loading' || !contactsLoaded ? (
-            <DataStateView state={contactState} onRetry={loadContacts} />
+      <LedgerSection className="mb-4" title={<>Escalation contacts</>}>
+<div className="flex flex-col gap-3">
+          <FilterBar>
+            <FilterField label="Search contacts by name">
+              <Input aria-label="Search contacts" placeholder="Name, institution, channel or address" value={contactSearch} onChange={(e) => setContactSearch(e.target.value)} />
+            </FilterField>
+          </FilterBar>
+          {contactState.status === 'loading' && !contactsLoaded ? (
+            <SkeletonTable cols={8} />
           ) : contacts.length === 0 ? (
             <DataStateView state={contactState} onRetry={loadContacts} />
           ) : (
             <>
-              <Table aria-label="On-call contacts">
-                <Table.Content>
-                  <Table.Header>
-                    <Table.Column isRowHeader>Contact</Table.Column>
-                    <Table.Column>Institution</Table.Column>
-                    <Table.Column>Severity</Table.Column>
-                    <Table.Column>Role</Table.Column>
-                    <Table.Column>Channel</Table.Column>
-                    <Table.Column>Address</Table.Column>
-                    <Table.Column>Enabled</Table.Column>
-                    <Table.Column>Action</Table.Column>
-                  </Table.Header>
-                  <Table.Body>
-                    {contacts.map((row) => (
-                      <Table.Row key={row.id}>
-                        <Table.Cell>
+              <LedgerTable label="On-call contacts">
+                  <thead>
+                    <th scope="col">Contact</th>
+                    <th scope="col">Institution</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Role</th>
+                    <th scope="col">Channel</th>
+                    <th scope="col">Address</th>
+                    <th scope="col">Enabled</th>
+                    <th scope="col">Action</th>
+                  </thead>
+                  <tbody>
+                    {contacts.filter((row) => !contactSearch.trim() || [row.displayName, institutionName(row.institutionId), row.severity, row.role, row.channel, row.address].filter(Boolean).join(' ').toLowerCase().includes(contactSearch.trim().toLowerCase())).map((row) => (
+                      <tr key={row.id}>
+                        <td>
                           {row.displayName || <span className="font-mono">{row.id}</span>}
-                        </Table.Cell>
-                        <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
-                        <Table.Cell>{row.severity}</Table.Cell>
-                        <Table.Cell>{row.role}</Table.Cell>
-                        <Table.Cell>{row.channel}</Table.Cell>
-                        <Table.Cell>{row.address}</Table.Cell>
-                        <Table.Cell><StatusBadge status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge></Table.Cell>
-                        <Table.Cell>
+                        </td>
+                        <td>{institutionName(row.institutionId)}</td>
+                        <td>{row.severity}</td>
+                        <td>{row.role}</td>
+                        <td>{row.channel}</td>
+                        <td>{row.address}</td>
+                        <td><StatusBadge status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge></td>
+                        <td>
+                          <RoleGate action="mutate">
                           <div className="flex gap-2">
                             <Button variant="secondary" size="sm" onPress={() => startEdit(row)}>
                               Edit
@@ -493,12 +505,12 @@ export default function Oncall() {
                               {row.enabled ? 'Disable' : 'Enable'}
                             </Button>
                           </div>
-                        </Table.Cell>
-                      </Table.Row>
+                          </RoleGate>
+                        </td>
+                      </tr>
                     ))}
-                  </Table.Body>
-                </Table.Content>
-              </Table>
+                  </tbody>
+              </LedgerTable>
               <PaginationControls
                 page={contactPage}
                 onPageChange={setContactPageNumber}
@@ -511,7 +523,8 @@ export default function Oncall() {
           )}
 
           {editTarget ? (
-            <div className="flex flex-col gap-3 border-t border-line pt-3">
+            <Modal open title="Edit contact" eyebrow={institutionName(editTarget.institutionId)} onClose={() => setEditTarget(null)}>
+            <div className="flex flex-col gap-3">
               <p className="text-sm">
                 Edit contact for {institutionName(editTarget.institutionId)} ({editTarget.severity}).
                 Institution and severity stay fixed — to move a contact, create the new one and
@@ -539,6 +552,7 @@ export default function Oncall() {
               </div>
               {editState ? <DataStateView state={editState} /> : null}
             </div>
+            </Modal>
           ) : null}
           {editResult ? <p className="text-sm text-fg">{editResult}</p> : null}
 
@@ -550,13 +564,30 @@ export default function Oncall() {
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Institution ID
-                <Input
-                  aria-label="Contact institution ID"
-                  value={formInstitution}
-                  onChange={(e) => setFormInstitution(e.target.value)}
-                  placeholder={appliedInstitution || 'institution id'}
-                />
+                Institution (by name)
+                {institutionOptions.length > 0 ? (
+                  <Select
+                    aria-label="Contact institution"
+                    selectedKey={formInstitution || null}
+                    onSelectionChange={(key) => setFormInstitution(key == null ? '' : String(key))}
+                  >
+                    <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {institutionOptions.map((option) => (
+                          <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                ) : (
+                  <Input
+                    aria-label="Contact institution ID"
+                    value={formInstitution}
+                    onChange={(e) => setFormInstitution(e.target.value)}
+                    placeholder={appliedInstitution || 'institution reference'}
+                  />
+                )}
               </label>
               <Picker
                 label="Contact severity"
@@ -604,16 +635,13 @@ export default function Oncall() {
             {createResult ? <p className="text-sm text-fg">{createResult}</p> : null}
           </div>
           </RoleGate>
-        </Card.Content>
-      </Card>
+        </div>
+      </LedgerSection>
       ) : null}
 
       {activeTab === 'policies' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</>}>
+<div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             The timers in force: an institution's own policy wins, then the platform policy, then
             the defaults (P1 acknowledge in 5 minutes, escalate at 10; P2 15/30; P3 4 hours, then
@@ -622,31 +650,30 @@ export default function Oncall() {
           {policyState.status === 'loading' || !policiesLoaded ? (
             <DataStateView state={policyState} onRetry={loadPolicies} />
           ) : (
-            <Table aria-label="On-call timer policies">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Severity</Table.Column>
-                  <Table.Column>Acknowledge within</Table.Column>
-                  <Table.Column>Escalate after</Table.Column>
-                  <Table.Column>Source</Table.Column>
-                </Table.Header>
-                <Table.Body>
+            <LedgerTable label="On-call timer policies">
+                <thead>
+                  <th scope="col">Severity</th>
+                  <th scope="col">Acknowledge within</th>
+                  <th scope="col">Escalate after</th>
+                  <th scope="col">Source</th>
+                </thead>
+                <tbody>
                   {policies.map((row) => (
-                    <Table.Row key={row.severity}>
-                      <Table.Cell>{row.severity}</Table.Cell>
-                      <Table.Cell>{formatSeconds(row.ackSeconds)}</Table.Cell>
-                      <Table.Cell>
+                    <tr key={row.severity}>
+                      <td>{row.severity}</td>
+                      <td>{formatSeconds(row.ackSeconds)}</td>
+                      <td>
                         {row.escalationNextBusinessDay
                           ? 'next business day'
                           : formatSeconds(row.escalationSeconds)}
-                      </Table.Cell>
-                      <Table.Cell>{row.source}</Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{row.source}</td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           )}
+          <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <p className="text-sm text-fg-muted">
               Save a policy (admin only) for {appliedInstitution ? institutionName(appliedInstitution) : 'the platform (all institutions)'}.
@@ -693,64 +720,63 @@ export default function Oncall() {
             {policySaveState ? <DataStateView state={policySaveState} /> : null}
             {policyResult ? <p className="text-sm text-fg">{policyResult}</p> : null}
           </div>
-        </Card.Content>
-      </Card>
+          </RoleGate>
+        </div>
+      </LedgerSection>
       ) : null}
 
       {activeTab === 'escalations' ? (
-      <Card className="mb-4 border border-line bg-canvas-elevated">
-        <Card.Header>
-          <Card.Title>Escalations</Card.Title>
-        </Card.Header>
-        <Card.Content className="flex flex-col gap-3">
+      <LedgerSection className="mb-4" title={<>Escalations</>}>
+<div className="flex flex-col gap-3">
           {escalationState.status === 'loading' || !escalationsLoaded ? (
             <DataStateView state={escalationState} onRetry={loadEscalations} />
           ) : escalations.length === 0 ? (
             <DataStateView state={escalationState} onRetry={loadEscalations} />
           ) : (
-            <Table aria-label="On-call escalations">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Alert</Table.Column>
-                  <Table.Column>Severity</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Raised</Table.Column>
-                  <Table.Column>Ack deadline</Table.Column>
-                  <Table.Column>Escalation deadline</Table.Column>
-                  <Table.Column>Action</Table.Column>
-                </Table.Header>
-                <Table.Body>
+            <LedgerTable label="On-call escalations">
+                <thead>
+                  <th scope="col">Alert</th>
+                  <th scope="col">Severity</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Raised</th>
+                  <th scope="col">Ack deadline</th>
+                  <th scope="col">Escalation deadline</th>
+                  <th scope="col">Action</th>
+                </thead>
+                <tbody>
                   {escalations.map((row) => (
-                    <Table.Row key={row.id}>
-                      <Table.Cell>
+                    <tr key={row.id}>
+                      <td>
                         {row.title} <span className="font-mono text-fg-muted">({shortId(row.alertId)})</span>
-                      </Table.Cell>
-                      <Table.Cell>{row.severity}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{row.severity}</td>
+                      <td>
                         <StatusBadge status={row.status === 'acknowledged' ? 'resolved' : row.status === 'ack_overdue' ? 'critical' : 'open'}>
                           {row.status.replace(/_/g, ' ')}
                           {row.ackLate ? ' (late)' : ''}
                         </StatusBadge>
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.raisedAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.ackDeadline) ?? '—'}</Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.escalationDeadline) ?? '—'}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{formatLagosTime(row.raisedAt) ?? '—'}</td>
+                      <td>{formatLagosTime(row.ackDeadline) ?? '—'}</td>
+                      <td>{formatLagosTime(row.escalationDeadline) ?? '—'}</td>
+                      <td>
                         {row.status !== 'acknowledged' ? (
-                          <Button variant="secondary" size="sm" onPress={() => ack(row)}>
-                            Acknowledge
-                          </Button>
+                          <RoleGate action="operate">
+                            <Button variant="secondary" size="sm" onPress={() => ack(row)}>
+                              Acknowledge
+                            </Button>
+                          </RoleGate>
                         ) : (
                           '—'
                         )}
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           )}
           {ackResult ? <p className="text-sm text-fg">{ackResult}</p> : null}
+          <RoleGate action="operate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <p className="text-sm text-fg-muted">
               Raise a test escalation for {appliedInstitution ? institutionName(appliedInstitution) : 'the institution chosen above'} to
@@ -771,8 +797,9 @@ export default function Oncall() {
             {testState ? <DataStateView state={testState} /> : null}
             {testResult ? <p className="text-sm text-fg">{testResult}</p> : null}
           </div>
-        </Card.Content>
-      </Card>
+          </RoleGate>
+        </div>
+      </LedgerSection>
       ) : null}
     </>
   )

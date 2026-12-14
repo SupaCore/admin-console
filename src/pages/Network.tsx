@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -14,6 +14,9 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerTable,
+  Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
@@ -189,7 +192,11 @@ export default function Network() {
             {showCreate ? 'Close register form' : 'Register integration'}
           </Button>
         </div>
-        {showCreate ? <CreateIntegrationForm onDone={load} /> : null}
+        {showCreate ? (
+          <Modal open title="Register integration" eyebrow="Planned catalogue entry" onClose={() => setShowCreate(false)}>
+            <CreateIntegrationForm onDone={load} />
+          </Modal>
+        ) : null}
       </RoleGate>
 
       <FilterBar
@@ -246,38 +253,36 @@ export default function Network() {
           <p className="mb-2 text-sm text-fg-muted">
             Showing {visible.length} of {items.length} on this page{search.trim() ? ` matching “${search.trim()}”` : ''}.
           </p>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-            <Table aria-label="Integrations">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Integration</Table.Column>
-                  <Table.Column>Category</Table.Column>
-                  <Table.Column>Network / rail</Table.Column>
-                  <Table.Column>Environment</Table.Column>
-                  <Table.Column>Health</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Detail</Table.Column>
-                </Table.Header>
-                <Table.Body>
+          <div >
+            <LedgerTable label="Integrations">
+                <thead>
+                  <th scope="col">Integration</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Network / rail</th>
+                  <th scope="col">Environment</th>
+                  <th scope="col">Health</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Detail</th>
+                </thead>
+                <tbody>
                   {visible.map((row) => (
-                    <Table.Row key={row.integrationId}>
-                      <Table.Cell><NameCell name={integrationName(row)} code={row.integrationId} /></Table.Cell>
-                      <Table.Cell>{row.category ? plainStatus(row.category) : '—'}</Table.Cell>
-                      <Table.Cell>{row.networkOrRail ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.environment ? plainStatus(row.environment) : '—'}</Table.Cell>
-                      <Table.Cell>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</Table.Cell>
-                      <Table.Cell>
+                    <tr key={row.integrationId}>
+                      <td><NameCell name={integrationName(row)} code={row.integrationId} /></td>
+                      <td>{row.category ? plainStatus(row.category) : '—'}</td>
+                      <td>{row.networkOrRail ?? '—'}</td>
+                      <td>{row.environment ? plainStatus(row.environment) : '—'}</td>
+                      <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
+                      <td>
                         <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
                         {row.activationStatus === 'planned' ? <span className="block text-xs text-fg-muted">planned — not live</span> : null}
-                      </Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.integrationId)}>View detail</Button>
-                      </Table.Cell>
-                    </Table.Row>
+                      </td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           </div>
           <PaginationControls
             page={page}
@@ -288,15 +293,17 @@ export default function Network() {
       ) : null}
 
       {selectedId ? (
-        <Card className="mt-4 border border-line bg-canvas-elevated">
-          <Card.Header>
-            <Card.Title>{detail ? integrationName(detail) : selectedId}</Card.Title>
-          </Card.Header>
-          <Card.Content className="flex flex-col gap-4">
+        <Drawer
+          open
+          title={detail ? integrationName(detail) : selectedId}
+          eyebrow="Integration detail"
+          onClose={() => setSelectedId(null)}
+        >
+<div className="flex flex-col gap-4">
             {detailState ? <DataStateView state={detailState} onRetry={() => openDetail(selectedId)} /> : null}
             {detail ? (
               <>
-                <dl className="grid gap-3 text-sm md:grid-cols-3">
+                <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Code</dt><dd className="font-mono">{detail.integrationId}</dd></div>
                   <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainStatus(detail.activationStatus)}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Category</dt><dd>{detail.category ? plainStatus(detail.category) : '—'}</dd></div>
@@ -332,24 +339,22 @@ export default function Network() {
                 {capabilities ? (
                   <div>
                     <h3 className="mb-2 text-sm font-semibold">What this connection can do</h3>
-                    <Table aria-label="Integration capabilities">
-                      <Table.Content>
-                        <Table.Header>
-                          <Table.Column isRowHeader>Capability</Table.Column>
-                          <Table.Column>Declared</Table.Column>
-                        </Table.Header>
-                        <Table.Body>
+                    <LedgerTable label="Integration capabilities">
+                        <thead>
+                          <th scope="col">Capability</th>
+                          <th scope="col">Declared</th>
+                        </thead>
+                        <tbody>
                           {Object.entries(capabilities)
                             .filter(([, v]) => typeof v === 'boolean' || typeof v === 'string')
                             .map(([key, value]) => (
-                              <Table.Row key={key}>
-                                <Table.Cell>{plainStatus(key.replace(/([A-Z])/g, ' $1'))}</Table.Cell>
-                                <Table.Cell>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</Table.Cell>
-                              </Table.Row>
+                              <tr key={key}>
+                                <td>{plainStatus(key.replace(/([A-Z])/g, ' $1'))}</td>
+                                <td>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</td>
+                              </tr>
                             ))}
-                        </Table.Body>
-                      </Table.Content>
-                    </Table>
+                        </tbody>
+                    </LedgerTable>
                     <p className="mt-2 text-xs text-fg-muted">
                       Retry and reversal are allowed only where declared here — never guessed.
                     </p>
@@ -357,7 +362,7 @@ export default function Network() {
                 ) : null}
 
                 <RoleGate action="mutate">
-                  <div className="grid gap-4 lg:grid-cols-2">
+                  <div className="flex flex-col gap-4">
                     <EditIntegrationForm detail={detail} onDone={() => { load(); openDetail(detail.integrationId) }} />
                     {detail.activationStatus !== 'active' ? (
                       <ReasonAction
@@ -386,8 +391,8 @@ export default function Network() {
                 </RoleGate>
               </>
             ) : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Drawer>
       ) : null}
     </>
   )

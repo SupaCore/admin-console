@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Alert, Button, Card, Input, Table } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -14,6 +14,10 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  Drawer,
+  LedgerDl,
+  LedgerTable,
+  Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
@@ -62,6 +66,8 @@ export default function ReconciliationRuns() {
   const [fetchPending, setFetchPending] = useState(false)
   const [fetchState, setFetchState] = useState<DataState | null>(null)
   const [fetchResult, setFetchResult] = useState<string | null>(null)
+  const [fetchOpen, setFetchOpen] = useState(false)
+  const [selectedRun, setSelectedRun] = useState<ReconciliationRun | null>(null)
 
   const institutionId = searchParams.get('institutionId') ?? ''
   const status = searchParams.get('status') ?? ''
@@ -198,9 +204,12 @@ export default function ReconciliationRuns() {
       ) : null}
 
       <RoleGate action="mutate">
-        <Card className="mb-4 border border-line bg-canvas-elevated">
-          <Card.Header><Card.Title>Fetch a rail report</Card.Title></Card.Header>
-          <Card.Content className="flex flex-col gap-3">
+        <div className="mb-4">
+          <Button variant="primary" size="sm" onPress={() => setFetchOpen(true)}>Fetch a rail report</Button>
+        </div>
+        {fetchOpen ? (
+        <Modal open title="Fetch a rail report" eyebrow="Reconciliation" onClose={() => setFetchOpen(false)}>
+<div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
               The backend fetches the real report from the rail and compares it. Only the rail
               name is sent — no balances are typed in here.
@@ -216,8 +225,9 @@ export default function ReconciliationRuns() {
             </div>
             {fetchState ? <DataStateView state={fetchState} /> : null}
             {fetchResult ? <p className="text-sm text-fg">{fetchResult}</p> : null}
-          </Card.Content>
-        </Card>
+          </div>
+        </Modal>
+        ) : null}
       </RoleGate>
 
       <FilterBar
@@ -276,39 +286,39 @@ export default function ReconciliationRuns() {
       {hasData ? (
         <>
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} runs on this page.</p>
-          <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
-            <Table aria-label="Reconciliation runs">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Institution</Table.Column>
-                  <Table.Column>Type</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Ledger balance</Table.Column>
-                  <Table.Column>Outside balance</Table.Column>
-                  <Table.Column>Difference</Table.Column>
-                  <Table.Column>Started</Table.Column>
-                  <Table.Column>Reference</Table.Column>
-                </Table.Header>
-                <Table.Body>
+          <div >
+            <LedgerTable label="Reconciliation runs">
+                <thead>
+                  <th scope="col">Institution</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" className="num">Ledger balance</th>
+                  <th scope="col" className="num">Outside balance</th>
+                  <th scope="col" className="num">Difference</th>
+                  <th scope="col">Started</th>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Detail</th>
+                </thead>
+                <tbody>
                   {visible.map((row) => (
-                    <Table.Row key={row.id}>
-                      <Table.Cell>
+                    <tr key={row.id}>
+                      <td>
                         <NameCell name={institutionName(row.institutionId)} code={row.institutionId} />
-                      </Table.Cell>
-                      <Table.Cell>{row.type ? plainStatus(row.type) : '—'}</Table.Cell>
-                      <Table.Cell>{row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : '—'}</Table.Cell>
-                      <Table.Cell>{row.ledgerBalance === undefined ? 'unavailable' : row.ledgerBalance.toLocaleString()}</Table.Cell>
-                      <Table.Cell>{row.externalBalance === undefined ? 'unavailable' : row.externalBalance.toLocaleString()}</Table.Cell>
-                      <Table.Cell>
+                      </td>
+                      <td>{row.type ? plainStatus(row.type) : '—'}</td>
+                      <td>{row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : '—'}</td>
+                      <td>{row.ledgerBalance === undefined ? 'unavailable' : row.ledgerBalance.toLocaleString()}</td>
+                      <td>{row.externalBalance === undefined ? 'unavailable' : row.externalBalance.toLocaleString()}</td>
+                      <td>
                         {row.variance === undefined ? 'unavailable' : row.variance === 0 ? 'None — matched' : row.variance.toLocaleString()}
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.startedAt) ?? '—'}</Table.Cell>
-                      <Table.Cell><span className="font-mono text-xs">{row.runId ?? row.id}</span></Table.Cell>
-                    </Table.Row>
+                      </td>
+                      <td>{formatLagosTime(row.startedAt) ?? '—'}</td>
+                      <td><span className="font-mono text-xs">{row.runId ?? row.id}</span></td>
+                      <td><Button variant="secondary" size="sm" onPress={() => setSelectedRun(row)}>Detail</Button></td>
+                    </tr>
                   ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+                </tbody>
+            </LedgerTable>
           </div>
           <PaginationControls
             page={page}
@@ -316,6 +326,30 @@ export default function ReconciliationRuns() {
             onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }}
           />
         </>
+      ) : null}
+      {selectedRun ? (
+        <Drawer open title={`${institutionName(selectedRun.institutionId)} — run`} eyebrow="Reconciliation run" onClose={() => setSelectedRun(null)}>
+          <LedgerDl
+            rows={[
+              { term: 'Institution', value: institutionName(selectedRun.institutionId) },
+              { term: 'Type', value: selectedRun.type ? plainStatus(selectedRun.type) : '—' },
+              { term: 'Status', value: selectedRun.status ? <StatusBadge status={selectedRun.status}>{plainStatus(selectedRun.status)}</StatusBadge> : '—' },
+              { term: 'Rail', value: selectedRun.rail ?? '—' },
+              { term: 'Ledger balance (as returned)', value: selectedRun.ledgerBalance?.toLocaleString() ?? 'unavailable' },
+              { term: 'Outside balance (as returned)', value: selectedRun.externalBalance?.toLocaleString() ?? 'unavailable' },
+              { term: 'Difference (as returned)', value: selectedRun.variance === undefined ? 'unavailable' : selectedRun.variance === 0 ? 'None — matched' : selectedRun.variance.toLocaleString() },
+              { term: 'Breaks found', value: selectedRun.breaksFound ?? '—' },
+              { term: 'Breaks resolved', value: selectedRun.breaksResolved ?? '—' },
+              { term: 'Started', value: formatLagosTime(selectedRun.startedAt) ?? '—' },
+              { term: 'Completed', value: formatLagosTime(selectedRun.completedAt) ?? '—' },
+              { term: 'Reference', value: <span className="font-mono text-xs">{selectedRun.runId ?? selectedRun.id}</span> },
+            ]}
+          />
+          <p className="mt-3 text-sm text-fg-muted">
+            Balances are shown exactly as returned; the run record states no currency, so no
+            denomination is invented here.
+          </p>
+        </Drawer>
       ) : null}
     </>
   )

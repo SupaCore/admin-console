@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, Card, Table } from '@heroui/react'
+import { Alert } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -10,6 +10,10 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerSection,
+  LedgerTable,
+  MetricCard,
+  MetricsRow,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
@@ -110,118 +114,115 @@ export default function RailDetail() {
             </Alert>
           ) : null}
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header><Card.Title>Corridors on this rail</Card.Title></Card.Header>
-            <Card.Content>
+          <MetricsRow>
+            <MetricCard label="Corridors" value={(detail.corridors ?? []).length} />
+            <MetricCard label="Live corridors" value={(detail.corridors ?? []).filter((c) => c.goLiveGate === 'live').length} />
+            <MetricCard label="Settlements moving" value={detail.inFlightSettlements?.length ?? 0} hint="A pause never cancels these" />
+            <MetricCard label="Paused" value={detail.paused ? 'Yes' : 'No'} />
+          </MetricsRow>
+          <LedgerSection className="mb-4" title={<>Corridors on this rail</>}>
+<div>
               {(detail.corridors ?? []).length ? (
-                <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line">
-                  <Table aria-label="Corridors on this rail">
-                    <Table.Content>
-                      <Table.Header>
-                        <Table.Column isRowHeader>Corridor</Table.Column>
-                        <Table.Column>Environment</Table.Column>
-                        <Table.Column>Health</Table.Column>
-                        <Table.Column>Responding?</Table.Column>
-                        <Table.Column>Credential</Table.Column>
-                        <Table.Column>Last checked</Table.Column>
-                        <Table.Column>Go-live</Table.Column>
-                      </Table.Header>
-                      <Table.Body>
+                <div>
+                  <LedgerTable label="Corridors on this rail">
+                      <thead>
+                        <th scope="col">Corridor</th>
+                        <th scope="col">Environment</th>
+                        <th scope="col">Health</th>
+                        <th scope="col">Responding?</th>
+                        <th scope="col">Credential</th>
+                        <th scope="col">Last checked</th>
+                        <th scope="col">Go-live</th>
+                      </thead>
+                      <tbody>
                         {(detail.corridors ?? []).map((corridor) => {
                           const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                           return (
-                            <Table.Row key={corridor.corridor}>
-                              <Table.Cell><Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link></Table.Cell>
-                              <Table.Cell>{plainStatus(corridor.environment)}</Table.Cell>
-                              <Table.Cell>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</Table.Cell>
-                              <Table.Cell>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Stored status only' : corridor.getStatus === 'unreachable' ? 'No — unreachable' : '—'}</Table.Cell>
-                              <Table.Cell>{credential.present ? 'Present' : `Missing: ${credential.missingCredentialName}`}</Table.Cell>
-                              <Table.Cell>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</Table.Cell>
-                              <Table.Cell>
+                            <tr key={corridor.corridor}>
+                              <td><Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link></td>
+                              <td>{plainStatus(corridor.environment)}</td>
+                              <td>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
+                              <td>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Stored status only' : corridor.getStatus === 'unreachable' ? 'No — unreachable' : '—'}</td>
+                              <td>{credential.present ? 'Present' : `Missing: ${credential.missingCredentialName}`}</td>
+                              <td>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
+                              <td>
                                 {goLiveLabel(corridor.goLiveGate)}
                                 {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
                                   <span className="block text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
                                 ) : null}
-                              </Table.Cell>
-                            </Table.Row>
+                              </td>
+                            </tr>
                           )
                         })}
-                      </Table.Body>
-                    </Table.Content>
-                  </Table>
+                      </tbody>
+                  </LedgerTable>
                 </div>
               ) : (
                 <p className="text-sm text-fg-muted">This rail serves no corridors yet.</p>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header><Card.Title>Settlements still moving on this rail</Card.Title></Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Settlements still moving on this rail</>}>
+<div>
               {detail.inFlightSettlements && detail.inFlightSettlements.length > 0 ? (
-                <Table aria-label="In-flight settlements">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Settlement</Table.Column>
-                      <Table.Column>Status</Table.Column>
-                      <Table.Column>Amount</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="In-flight settlements">
+                    <thead>
+                      <th scope="col">Settlement</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="num">Amount</th>
+                    </thead>
+                    <tbody>
                       {detail.inFlightSettlements.map((s) => (
-                        <Table.Row key={s.id}>
-                          <Table.Cell>
+                        <tr key={s.id}>
+                          <td>
                             <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(s.id)}`}>{s.id}</Link>
-                          </Table.Cell>
-                          <Table.Cell>{s.status ? <StatusBadge status={s.status}>{plainStatus(s.status)}</StatusBadge> : '—'}</Table.Cell>
-                          <Table.Cell>
+                          </td>
+                          <td>{s.status ? <StatusBadge status={s.status}>{plainStatus(s.status)}</StatusBadge> : '—'}</td>
+                          <td>
                             {s.amountMinor === null || s.amountMinor === undefined
                               ? <span className="text-fg-muted">unavailable</span>
                               : <Money amountMinor={s.amountMinor} currency={s.currency ?? 'NGN'} />}
-                          </Table.Cell>
-                        </Table.Row>
+                          </td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               ) : (
                 <p className="text-sm text-fg-muted">
                   None right now. A pause never cancels settlements already moving — when there
                   are any, they are listed here.
                 </p>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
-          <Card className="mb-4 border border-line bg-canvas-elevated">
-            <Card.Header><Card.Title>Pause history</Card.Title></Card.Header>
-            <Card.Content>
+          <LedgerSection className="mb-4" title={<>Pause history</>}>
+<div>
               {detail.pauseHistory && detail.pauseHistory.length > 0 ? (
-                <Table aria-label="Pause history">
-                  <Table.Content>
-                    <Table.Header>
-                      <Table.Column isRowHeader>Action</Table.Column>
-                      <Table.Column>Who</Table.Column>
-                      <Table.Column>Reason</Table.Column>
-                      <Table.Column>When</Table.Column>
-                    </Table.Header>
-                    <Table.Body>
+                <LedgerTable label="Pause history">
+                    <thead>
+                      <th scope="col">Action</th>
+                      <th scope="col">Who</th>
+                      <th scope="col">Reason</th>
+                      <th scope="col">When</th>
+                    </thead>
+                    <tbody>
                       {detail.pauseHistory.map((entry, index) => (
-                        <Table.Row key={`${entry.action}-${entry.createdAt ?? index}`}>
-                          <Table.Cell>{plainStatus(entry.action)}</Table.Cell>
-                          <Table.Cell>{entry.actorId ?? '—'}</Table.Cell>
-                          <Table.Cell>{entry.reason ?? '—'}</Table.Cell>
-                          <Table.Cell>{formatLagosTime(entry.createdAt) ?? '—'}</Table.Cell>
-                        </Table.Row>
+                        <tr key={`${entry.action}-${entry.createdAt ?? index}`}>
+                          <td>{plainStatus(entry.action)}</td>
+                          <td>{entry.actorId ?? '—'}</td>
+                          <td>{entry.reason ?? '—'}</td>
+                          <td>{formatLagosTime(entry.createdAt) ?? '—'}</td>
+                        </tr>
                       ))}
-                    </Table.Body>
-                  </Table.Content>
-                </Table>
+                    </tbody>
+                </LedgerTable>
               ) : (
                 <p className="text-sm text-fg-muted">No pause or resume has been recorded for this rail.</p>
               )}
-            </Card.Content>
-          </Card>
+            </div>
+          </LedgerSection>
 
           <RoleGate action="mutate">
             <div className="grid gap-4 lg:grid-cols-2">
