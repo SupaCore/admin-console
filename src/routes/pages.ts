@@ -21,7 +21,6 @@ export const Ledger = lazy(() => import('../pages/Ledger'))
 export const JournalDetail = lazy(() => import('../pages/JournalDetail'))
 export const LedgerCorrections = lazy(() => import('../pages/LedgerCorrections'))
 export const Settings = lazy(() => import('../pages/Settings'))
-export const DesignSystem = lazy(() => import('../pages/DesignSystem'))
 export const NotFound = lazy(() => import('../pages/NotFound'))
 
 // Phases A1–A4: every A1–A26 route below is a real page. The

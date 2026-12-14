@@ -21,12 +21,13 @@ import {
   HiOutlineServerStack,
   HiOutlineShieldCheck,
   HiOutlineSquares2X2,
-  HiOutlineSwatch,
   HiOutlineUsers,
 } from 'react-icons/hi2'
 
 /**
- * Primary navigation — Admin sections A1–A26.
+ * Primary navigation, grouped for the collapsible sidebar.
+ * Plain-language labels only — no backend or phase jargon, and no
+ * Design System entry (removed in the Wave 1 shell redesign).
  * Detail routes are reached from list pages, not the sidebar.
  */
 export type NavItem = {
@@ -34,7 +35,7 @@ export type NavItem = {
   href: string
   icon: IconType
   end?: boolean
-  section?: string
+  section: string
 }
 
 export const primaryNav: NavItem[] = [
@@ -42,33 +43,43 @@ export const primaryNav: NavItem[] = [
   { label: 'Settlements', href: '/settlements', icon: HiOutlineArrowsRightLeft, section: 'Core' },
   { label: 'Ledger', href: '/ledger', icon: HiOutlineScale, section: 'Core' },
   { label: 'Ledger corrections', href: '/ledger/corrections', icon: HiOutlineDocumentText, section: 'Core' },
-  { label: 'Rails & corridors', href: '/rails', icon: HiOutlineServerStack, section: 'Money movement' },
+  { label: 'Rails', href: '/rails', icon: HiOutlineServerStack, section: 'Money movement' },
+  { label: 'Corridors', href: '/corridors', icon: HiOutlineMap, section: 'Money movement' },
+  { label: 'Network', href: '/network', icon: HiOutlineGlobeAlt, section: 'Money movement' },
   { label: 'Reconciliation', href: '/reconciliation', icon: HiOutlineCircleStack, section: 'Money movement' },
   { label: 'Reconciliation runs', href: '/reconciliation/runs', icon: HiOutlineArrowPath, section: 'Money movement' },
-  { label: 'Treasury & liquidity', href: '/treasury', icon: HiOutlineBanknotes, section: 'Money movement' },
+  { label: 'Treasury', href: '/treasury', icon: HiOutlineBanknotes, section: 'Money movement' },
   { label: 'Reserves', href: '/treasury/reserves', icon: HiOutlineShieldCheck, section: 'Money movement' },
-  { label: 'FX, fees & routing', href: '/pricing', icon: HiOutlineCurrencyDollar, section: 'Pricing & policy' },
+  { label: 'Pricing', href: '/pricing', icon: HiOutlineCurrencyDollar, section: 'Pricing & policy' },
   { label: 'Policy & limits', href: '/policy', icon: HiOutlineClipboardDocumentList, section: 'Pricing & policy' },
-  { label: 'Compliance', href: '/compliance', icon: HiOutlineShieldCheck, section: 'Oversight' },
   { label: 'Institutions', href: '/institutions', icon: HiOutlineBuildingLibrary, section: 'Oversight' },
   { label: 'Assets', href: '/assets', icon: HiOutlineCircleStack, section: 'Oversight' },
-  { label: 'Users & RBAC', href: '/users', icon: HiOutlineUsers, section: 'Oversight' },
+  { label: 'Compliance', href: '/compliance', icon: HiOutlineShieldCheck, section: 'Oversight' },
   { label: 'Approvals', href: '/approvals', icon: HiOutlineCheckCircle, section: 'Oversight' },
-  { label: 'Audit trail', href: '/audit', icon: HiOutlineDocumentText, section: 'Oversight' },
-  { label: 'Alerts & incidents', href: '/alerts', icon: HiOutlineBellAlert, section: 'Oversight' },
-  { label: 'On-call escalation', href: '/oncall', icon: HiOutlinePhoneArrowUpRight, section: 'Oversight' },
-  { label: 'System health', href: '/health', icon: HiOutlineHeart, section: 'Platform' },
-  { label: 'Reports', href: '/reports', icon: HiOutlineDocumentText, section: 'Platform' },
-  { label: 'Config & kill-switch', href: '/config', icon: HiOutlineBolt, section: 'Platform' },
+  { label: 'Alerts', href: '/alerts', icon: HiOutlineBellAlert, section: 'Oversight' },
+  { label: 'On-call', href: '/oncall', icon: HiOutlinePhoneArrowUpRight, section: 'Oversight' },
+  { label: 'Audit log', href: '/audit', icon: HiOutlineDocumentText, section: 'Oversight' },
+  { label: 'Users & roles', href: '/users', icon: HiOutlineUsers, section: 'Platform' },
   { label: 'Keys & certificates', href: '/security/keys', icon: HiOutlineKey, section: 'Platform' },
-  { label: 'Events & outbox', href: '/events', icon: HiOutlineServerStack, section: 'Platform' },
-  { label: 'Network & integrations', href: '/network', icon: HiOutlineGlobeAlt, section: 'Network' },
-  { label: 'Corridor registry', href: '/corridors', icon: HiOutlineMap, section: 'Network' },
-  { label: 'Design system', href: '/_ui', icon: HiOutlineSwatch, section: 'Console' },
+  { label: 'Health', href: '/health', icon: HiOutlineHeart, section: 'Platform' },
+  { label: 'Reports', href: '/reports', icon: HiOutlineDocumentText, section: 'Platform' },
+  { label: 'Events', href: '/events', icon: HiOutlineServerStack, section: 'Platform' },
+  { label: 'Configuration', href: '/config', icon: HiOutlineBolt, section: 'Platform' },
   { label: 'Settings', href: '/settings', icon: HiOutlineCog6Tooth, section: 'Console' },
 ]
 
-/** Header breadcrumb context (detail routes included). Page h1 remains authoritative. */
+/** Nav grouped by section, in sidebar order. */
+export function groupedNav(items: NavItem[]): Array<{ section: string; items: NavItem[] }> {
+  const groups: Array<{ section: string; items: NavItem[] }> = []
+  for (const item of items) {
+    const group = groups.find((g) => g.section === item.section)
+    if (group) group.items.push(item)
+    else groups.push({ section: item.section, items: [item] })
+  }
+  return groups
+}
+
+/** Header context (detail routes included). Page h1 remains authoritative. */
 export const routeTitles: Record<string, string> = {
   '/': 'Overview',
   '/settlements': 'Settlements',
@@ -76,29 +87,28 @@ export const routeTitles: Record<string, string> = {
   '/ledger': 'Ledger',
   '/ledger/journals/:id': 'Journal detail',
   '/ledger/corrections': 'Ledger corrections',
-  '/rails': 'Rails & corridors',
-  '/rails/:rail': 'Rail controls',
+  '/rails': 'Rails',
+  '/rails/:rail': 'Rail detail',
   '/reconciliation': 'Reconciliation',
   '/reconciliation/runs': 'Reconciliation runs',
-  '/treasury': 'Treasury & liquidity',
+  '/treasury': 'Treasury',
   '/treasury/reserves': 'Reserves',
-  '/pricing': 'FX, fees & routing',
+  '/pricing': 'Pricing',
   '/policy': 'Policy & limits',
   '/compliance': 'Compliance',
   '/institutions': 'Institutions',
   '/assets': 'Assets',
-  '/users': 'Users & RBAC',
+  '/users': 'Users & roles',
   '/approvals': 'Approvals',
-  '/audit': 'Audit trail',
-  '/alerts': 'Alerts & incidents',
-  '/oncall': 'On-call escalation',
-  '/health': 'System health',
+  '/audit': 'Audit log',
+  '/alerts': 'Alerts',
+  '/oncall': 'On-call',
+  '/health': 'Health',
   '/reports': 'Reports',
   '/config': 'Configuration',
   '/security/keys': 'Keys & certificates',
-  '/events': 'Events & outbox',
-  '/network': 'Network & integrations',
-  '/corridors': 'Corridor registry',
+  '/events': 'Events',
+  '/network': 'Network',
+  '/corridors': 'Corridors',
   '/settings': 'Settings',
-  '/_ui': 'Design system',
 }

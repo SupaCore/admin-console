@@ -2,7 +2,7 @@
  * Public surface of `src/api/` — the only import path page code uses.
  * Import from `../api`, never from a file inside this directory.
  */
-export { request, requestEnvelope, get, getArray, getList, post, patch, put, del, loginNavigator } from './client'
+export { request, requestEnvelope, get, getArray, getList, post, patch, put, del, loginNavigator, DEFAULT_TIMEOUT_MS } from './client'
 export type { HttpMethod, RequestOptions } from './client'
 export { ApiError, isApiError, errorFromResponse, errorFromFetchFailure } from './errors'
 export type { ApiErrorKind } from './errors'
