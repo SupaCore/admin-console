@@ -236,18 +236,23 @@ export function resolveBreak(
 export type ReconciliationRun = {
   id: string
   runId?: string
+  institutionId?: string
+  type?: string
+  ledgerBalance?: number
+  externalBalance?: number
+  variance?: number
   status?: string
-  rail?: string
-  batchId?: string
-  breaksFound?: number
-  breaksResolved?: number
+  rail?: string | null
+  batchId?: string | null
+  breaksFound?: number | null
+  breaksResolved?: number | null
   startedAt?: string
   completedAt?: string | null
 }
 
 export type RunFilters = {
   status?: string
-  rail?: string
+  institutionId?: string
 }
 
 export function fetchReconciliationRuns(
@@ -261,11 +266,17 @@ export function fetchReconciliationRuns(
 }
 
 /** E36 — network summary (proxy, EXISTS). Shape CONTRACT. */
+/** Real engine shape (cross_institution.go NetworkSummary) — no invented fields. */
 export type ReconNetworkSummary = {
-  openBreaks?: number
-  resolvedBreaks?: number
-  totalRuns?: number
-  lastRunAt?: string | null
+  totalCrossRuns?: number
+  matchedRuns?: number
+  varianceRuns?: number
+  totalComparisons?: number
+  matched?: number
+  mismatched?: number
+  missingFromA?: number
+  missingFromB?: number
+  openVariances?: number
   [key: string]: unknown
 }
 
@@ -498,9 +509,49 @@ export type Attestation = {
   verifiedAt?: string | null
 }
 
-/** E46 — list attestations (proxy, EXISTS). */
-export function fetchAttestations(): Promise<Attestation[]> {
-  return getArray<Attestation>(ADMIN_ENDPOINTS.reserveAttestations.path)
+/** Upstream reserve-engine row as the BFF passes it through. */
+type UpstreamAttestation = {
+  id?: string
+  attestationId?: string
+  assetId?: string
+  reserveAmount?: number
+  issuedAmount?: number
+  reserveMinor?: number | null
+  liabilityMinor?: number | null
+  ratio?: string | number | null
+  attestedBy?: string
+  verifier?: string
+  currency?: string
+  status?: string
+  createdAt?: string
+  verifiedAt?: string | null
+}
+
+export function normaliseAttestation(row: UpstreamAttestation): Attestation {
+  return {
+    attestationId: row.attestationId ?? row.id ?? '',
+    assetId: row.assetId,
+    currency: row.currency,
+    ratio: row.ratio,
+    reserveMinor: row.reserveMinor ?? row.reserveAmount ?? null,
+    liabilityMinor: row.liabilityMinor ?? row.issuedAmount ?? null,
+    verifier: row.verifier ?? row.attestedBy,
+    status: row.status,
+    createdAt: row.createdAt,
+    verifiedAt: row.verifiedAt ?? row.createdAt ?? null,
+  }
+}
+
+/**
+ * E46 — attestations for ONE asset via the BFF. The backend requires
+ * assetId (400 without it): the page must ask for an asset first and
+ * never fire this call empty — that empty call was the hung Reserves page.
+ */
+export function fetchAttestations(assetId: string): Promise<Attestation[]> {
+  const query = buildListQuery({ page: 1, pageSize: 100 }, { assetId })
+  return getList<UpstreamAttestation>(ADMIN_ENDPOINTS.reserveAttestations.path, query).then(
+    (result) => result.items.map(normaliseAttestation),
+  )
 }
 
 export type ReserveRatio = {
@@ -508,8 +559,19 @@ export type ReserveRatio = {
   ratio?: string | number | null
   reserveMinor?: number | null
   liabilityMinor?: number | null
-  currency?: string
+  sufficient?: boolean
+  currency?: string | null
   verifiedAt?: string | null
+}
+
+export type ReserveVerifyResult = {
+  assetId?: string
+  ratio?: number
+  sufficient?: boolean
+  attestationId?: string
+  attestedBy?: string
+  independentSource?: string
+  independentChecked?: boolean
 }
 
 /** E48 — ratio per asset (proxy, EXISTS). */
@@ -517,12 +579,12 @@ export function fetchReserveRatio(assetId: string): Promise<ReserveRatio> {
   return get<ReserveRatio>(ADMIN_ENDPOINTS.reserveRatio(assetId).path)
 }
 
-/** E47 — verify reserves (proxy, EXISTS). Confirm-gated in the page. */
+/** E47 — verify the latest attestation for an asset. assetId is required. */
 export function verifyReserves(
-  body: Record<string, unknown>,
+  body: { assetId: string },
   options: { idempotencyKey?: string; correlationId?: string } = {},
-): Promise<unknown> {
-  return post(ADMIN_ENDPOINTS.reserveVerify.path, body, {
+): Promise<ReserveVerifyResult> {
+  return post<ReserveVerifyResult>(ADMIN_ENDPOINTS.reserveVerify.path, body, {
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
   })
@@ -1036,7 +1098,9 @@ export type AdapterCapabilities = {
 
 export type Integration = {
   integrationId: string
+  name?: string
   category?: string
+  adapterIds?: string[]
   networkOrRail?: string
   type?: string
   supportedAssets?: string[]
@@ -1100,13 +1164,14 @@ export function fetchIntegrationCapabilities(id: string): Promise<AdapterCapabil
 }
 
 export type NetworkSummary = {
-  countsByCategory?: Record<string, number>
-  countsByStatus?: Record<string, number>
-  corridors?: number
-  institutions?: number
+  countsByCategory?: Record<string, number> | null
+  countsByStatus?: Record<string, number> | null
+  corridorsByStatus?: Record<string, number> | null
+  corridors?: number | null
+  institutions?: number | null
   jurisdictions?: string[] | number
   currencies?: string[] | number
-  assets?: string[] | number
+  assets?: string[] | number | null
 }
 
 export function fetchNetworkSummary(): Promise<NetworkSummary> {
@@ -1119,19 +1184,26 @@ export type Corridor = {
   corridorId: string
   originJurisdiction?: string
   destinationJurisdiction?: string
+  baseAsset?: string
+  quoteAsset?: string
+  settlementAsset?: string
+  status?: string
+  environment?: string
+  mode?: string
+  priority?: number
   participatingInstitutions?: string[]
   supportedAssets?: string[]
   supportedCurrencies?: string[]
   sourceRails?: string[]
   destinationRails?: string[]
   settlementMethods?: string[]
-  fxRequirements?: string
+  fxRequirements?: string | string[]
   liquidityProviders?: string[]
   complianceRequirements?: string[]
-  travelRuleRequirements?: string
-  settlementLimits?: Record<string, unknown>
-  operatingHours?: string
-  finalityWindow?: string
+  travelRuleRequirements?: string | string[]
+  settlementLimits?: Array<{ currency?: string; minAmount?: number; maxAmount?: number }> | Record<string, unknown>
+  operatingHours?: string | null
+  finalityWindow?: string | null
   activationStatus: 'planned' | 'active' | 'suspended' | 'deprecated'
 }
 
@@ -1171,4 +1243,128 @@ export type CorridorRailMapping = {
 
 export function fetchCorridorRails(id: string): Promise<CorridorRailMapping[]> {
   return getArray<CorridorRailMapping>(ADMIN_ENDPOINTS.corridorRails(id).path)
+}
+
+/* ------------------------------------------------------- Wave 3 admin */
+
+/** Split a comma/space separated form field into a clean list. */
+export function csvList(value: string): string[] {
+  return value.split(/[\s,]+/).map((v) => v.trim()).filter(Boolean)
+}
+
+export type CorridorCreateBody = {
+  id: string
+  originJurisdiction: string
+  destinationJurisdiction: string
+  baseAsset?: string
+  quoteAsset?: string
+  settlementAsset?: string
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  sourceRails?: string[]
+  destinationRails?: string[]
+  settlementMethods?: string[]
+  participatingInstitutions?: string[]
+  operatingHours?: string
+  finalityWindow?: string
+  reason: string
+}
+
+/**
+ * Create a corridor (E128): dual control — files a pending approval,
+ * nothing is created until a second admin approves. Created corridors
+ * start as planned, never live.
+ */
+export function createCorridor(
+  body: CorridorCreateBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.corridorCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(normaliseApproval)
+}
+
+/** Activate / suspend a corridor (E129/E130): dual control filings. */
+export function fileCorridorLifecycle(
+  id: string,
+  action: 'activate' | 'suspend',
+  body: { reason: string; environment?: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  const endpoint = action === 'activate' ? ADMIN_ENDPOINTS.corridorActivate(id) : ADMIN_ENDPOINTS.corridorSuspend(id)
+  return post<ApprovalRecord>(endpoint.path, body, { idempotencyKey: options.idempotencyKey }).then(normaliseApproval)
+}
+
+export type IntegrationCreateBody = {
+  id: string
+  name: string
+  category: string
+  networkOrRail: string
+  type?: string
+  adapterIds?: string[]
+  environment?: string
+  version?: string
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  supportedJurisdictions?: string[]
+  supportedCorridors?: string[]
+  notes?: string
+}
+
+/** Register an integration (E117): direct create, always starts planned. */
+export function createIntegration(
+  body: IntegrationCreateBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<Integration> {
+  return post<Integration>(ADMIN_ENDPOINTS.integrationCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+export type IntegrationPatchBody = {
+  name?: string
+  category?: string
+  networkOrRail?: string
+  type?: string
+  adapterIds?: string[]
+  version?: string
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  supportedJurisdictions?: string[]
+  supportedCorridors?: string[]
+  complianceRequirements?: string[]
+  notes?: string
+  reason: string
+}
+
+/**
+ * Edit an integration (E118). Material fields (category, network/rail,
+ * type, adapter IDs, compliance requirements) file a dual-control
+ * approval (202); the rest apply at once. The return tells the page
+ * which happened — it must never claim an approval-filed edit is live.
+ */
+export function updateIntegration(
+  id: string,
+  body: IntegrationPatchBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<{ kind: 'applied'; integration: Integration } | { kind: 'approval'; approval: ApprovalRecord }> {
+  return patch<Integration & Partial<ApprovalRecord>>(ADMIN_ENDPOINTS.integrationPatch(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then((result) => {
+    if (result && typeof result === 'object' && 'approvalId' in result && result.approvalId) {
+      return { kind: 'approval' as const, approval: normaliseApproval(result as ApprovalRecord) }
+    }
+    return { kind: 'applied' as const, integration: result as Integration }
+  })
+}
+
+/** Activate / suspend an integration (E119/E120): dual control filings. */
+export function fileIntegrationLifecycle(
+  id: string,
+  action: 'activate' | 'suspend',
+  body: { reason: string; environment?: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  const endpoint = action === 'activate' ? ADMIN_ENDPOINTS.integrationActivate(id) : ADMIN_ENDPOINTS.integrationSuspend(id)
+  return post<ApprovalRecord>(endpoint.path, body, { idempotencyKey: options.idempotencyKey }).then(normaliseApproval)
 }

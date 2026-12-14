@@ -161,15 +161,19 @@ export const ADMIN_ENDPOINTS = {
   approvalDetail: (id: string) => bff(`/approvals/${encodeURIComponent(id)}`, 'E22', 'B-23', 'exists'),
   approvalApprove: (id: string) => bff(`/approvals/${encodeURIComponent(id)}/approve`, 'E22', 'B-23', 'exists'),
   approvalReject: (id: string) => bff(`/approvals/${encodeURIComponent(id)}/reject`, 'E22', 'B-23', 'exists'),
-  integrations: bff('/integrations', 'E115', 'B-46'),
-  corridors: bff('/corridors', 'E126', 'B-47'),
+  integrations: bff('/integrations', 'E115', 'B-46', 'exists'),
+  integrationCreate: bff('/integrations', 'E117', 'B-46', 'exists'),
+  corridors: bff('/corridors', 'E126', 'B-47', 'exists'),
+  corridorCreate: bff('/corridors', 'E128', 'B-47', 'exists'),
   /* --- A2+A3 additions (W2, Phase A2+A3) --- */
   /** E25/E26 — rail pause / resume (MISSING until B-15/B-23). Dual control. */
-  railPause: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/pause`, 'E25', 'B-15/B-23'),
-  railResume: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/resume`, 'E26', 'B-15/B-23'),
+  railPause: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/pause`, 'E25', 'B-15/B-23', 'exists'),
+  railResume: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/resume`, 'E26', 'B-15/B-23', 'exists'),
   /** E27 — corridor pause / resume (MISSING until B-15/B-23). Dual control. */
-  corridorPause: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/pause`, 'E27', 'B-15/B-23'),
-  corridorResume: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/resume`, 'E27', 'B-15/B-23'),
+  corridorPause: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/pause`, 'E27', 'B-15/B-23', 'exists'),
+  corridorResume: (corridor: string) => bff(`/corridors/${encodeURIComponent(corridor)}/resume`, 'E27', 'B-15/B-23', 'exists'),
+  corridorActivate: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/activate`, 'E129', 'B-47', 'exists'),
+  corridorSuspend: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/suspend`, 'E130', 'B-47', 'exists'),
   /** E31 — one reconciliation break (MISSING until B-14). */
   reconciliationBreakDetail: (id: string) =>
     bff(`/reconciliation/breaks/${encodeURIComponent(id)}`, 'E31', 'B-14'),
@@ -182,10 +186,10 @@ export const ADMIN_ENDPOINTS = {
   railReportFetch: proxy('/api/v1/reconciliation/rail-report/fetch', 'E34', 'B-14'),
   /** E36 — network summary (proxy, EXISTS). */
   reconNetworkSummary: proxy('/api/v1/reconciliation/network/summary', 'E36', 'B-14'),
-  /** E46 — attestations (proxy, EXISTS). E48 — ratio per asset (proxy, EXISTS). */
-  reserveAttestations: proxy('/api/v1/reserves/attestations', 'E46', 'B-17'),
+  /** E46 — attestations via BFF; assetId query is required by the backend. */
+  reserveAttestations: bff('/treasury/reserves', 'E46', 'B-17', 'exists'),
   reserveRatio: (assetId: string) =>
-    proxy(`/api/v1/reserves/ratios/${encodeURIComponent(assetId)}`, 'E48', 'B-17'),
+    bff(`/treasury/reserves/ratios/${encodeURIComponent(assetId)}`, 'E48', 'B-17', 'exists'),
   /** E47 — verify reserves (proxy, EXISTS). */
   reserveVerify: proxy('/api/v1/reserves/verify', 'E47', 'B-17'),
   /** E51 — fee schedules (proxy, EXISTS, admin only). Read-only in v1. */
@@ -212,15 +216,18 @@ export const ADMIN_ENDPOINTS = {
   institutionStatus: (id: string) =>
     proxy(`/api/v1/institutions/${encodeURIComponent(id)}/status`, 'E75', 'B-21'),
   /** E116/E121/E122/E124/E125 — Integration Registry reads (MISSING until B-46). */
-  integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46'),
+  integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46', 'exists'),
   integrationHealth: (id: string) =>
     bff(`/integrations/${encodeURIComponent(id)}/health`, 'E121', 'B-46/B-12'),
   integrationCapabilities: (id: string) =>
     bff(`/integrations/${encodeURIComponent(id)}/capabilities`, 'E122', 'B-48'),
-  networkSummary: bff('/network/summary', 'E125', 'B-46'),
+  networkSummary: bff('/network/summary', 'E125', 'B-46', 'exists'),
+  integrationPatch: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E118', 'B-46', 'exists'),
+  integrationActivate: (id: string) => bff(`/integrations/${encodeURIComponent(id)}/activate`, 'E119', 'B-46', 'exists'),
+  integrationSuspend: (id: string) => bff(`/integrations/${encodeURIComponent(id)}/suspend`, 'E120', 'B-46', 'exists'),
   /** E127/E131 — Corridor Registry reads (MISSING until B-47). */
-  corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47'),
-  corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47'),
+  corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47', 'exists'),
+  corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47', 'exists'),
   /* --- Wave 1 operations (assets / institutions create / KYB / onboarding) --- */
   /** Wave 0 BFF asset surface (backend 12eeb175). List/create exist;
    * suspend/resume file a pending independent approval (202, CR-02). */
