@@ -28,6 +28,7 @@ function renderLayout(initialEntry = '/') {
             <Route index element={<div>overview content</div>} />
             <Route path="settlements" element={<div>settlements content</div>} />
             <Route path="ledger" element={<div>ledger content</div>} />
+            <Route path="policy" element={<div>policy content</div>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -44,6 +45,7 @@ describe('DashboardLayout session gate (B-03)', () => {
     // (Same pattern as client.test.ts / session.test.ts.)
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset()
+    window.sessionStorage.clear()
     invalidateSession()
     vi.stubEnv('VITE_API_URL', GATEWAY)
   })
@@ -99,6 +101,26 @@ describe('DashboardLayout session gate (B-03)', () => {
     )
     expect(screen.queryByText('login page')).not.toBeInTheDocument()
     expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+    goSpy.mockRestore()
+  })
+
+  it('stops redirecting and shows the failure when sign-in keeps returning without a session', async () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
+    // Two automatic redirects already happened in this tab (login ->
+    // callback -> still no session, twice). The next 401 must surface
+    // an error with Retry instead of bouncing again — the live
+    // /policy Loading-forever loop.
+    window.sessionStorage.setItem(
+      'supacore-admin-login-redirects',
+      JSON.stringify({ count: 2, firstAt: Date.now() }),
+    )
+    fetchMock.mockResolvedValue(
+      jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401),
+    )
+    renderLayout('/policy')
+    await screen.findByText(/stopped redirecting/i)
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
+    expect(goSpy).not.toHaveBeenCalled()
     goSpy.mockRestore()
   })
 

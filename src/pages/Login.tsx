@@ -1,7 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Alert, Button, Card, Link } from '@heroui/react'
-import { loginNavigator, loginUrl } from '../api'
+import { beginLoginRedirect, clearLoginRedirectGuard, loginNavigator, loginUrl } from '../api'
 
 /**
  * Login (`/login`, B-03 plan §5.2).
@@ -42,10 +42,15 @@ export default function Login() {
   const next = searchParams.get('next') ?? '/'
   const error = friendlyError(searchParams.get('error'))
   const signedOut = searchParams.get('signedOut') === '1'
+  const [loopBlocked, setLoopBlocked] = useState(false)
 
   useEffect(() => {
     if (!error && !signedOut) {
-      loginNavigator.go(loginUrl(next))
+      // Loop guard: repeated automatic redirects without a session
+      // landing stop here with the Sign in button instead of
+      // bouncing through the identity service forever.
+      if (beginLoginRedirect()) loginNavigator.go(loginUrl(next))
+      else setLoopBlocked(true)
     }
   }, [error, signedOut, next])
 
@@ -70,8 +75,22 @@ export default function Login() {
               </Alert.Content>
             </Alert>
           ) : null}
+          {loopBlocked ? (
+            <Alert>
+              <Alert.Indicator />
+              <Alert.Content>
+                <Alert.Title>Sign-in did not stick</Alert.Title>
+                <Alert.Description>
+                  Sign-in keeps returning without a session, so automatic redirect
+                  stopped. Use Sign in to try again.
+                </Alert.Description>
+              </Alert.Content>
+            </Alert>
+          ) : null}
           <Button variant="primary" className="w-full">
-            <Link href={loginUrl(next)}>Sign in</Link>
+            <Link href={loginUrl(next)} onPress={() => clearLoginRedirectGuard()}>
+              Sign in
+            </Link>
           </Button>
           <p className="text-center text-xs text-fg-muted">
             You will be redirected to complete authentication, then returned here.

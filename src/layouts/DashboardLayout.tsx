@@ -6,6 +6,8 @@ import { DataStateView, LoadingPage, stateForError, type DataState } from '../co
 import { routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
 import {
+  beginLoginRedirect,
+  clearLoginRedirectGuard,
   getSession,
   invalidateSession,
   isApiError,
@@ -43,6 +45,9 @@ export default function DashboardLayout() {
     getSession()
       .then((sessionUser) => {
         if (cancelled) return
+        // A working session ends any redirect cycle: the next genuine
+        // expiry gets a fresh automatic redirect.
+        clearLoginRedirectGuard()
         setUser(sessionUser)
       })
       .catch((error: unknown) => {
@@ -53,7 +58,21 @@ export default function DashboardLayout() {
           // identity service (Keycloak via the gateway), no intermediate
           // console sign-in screen. With a session, dashboard renders.
           // The loading state stays up while the browser navigates away.
-          loginNavigator.go(loginUrl(pathname + search))
+          // Loop guard: if the callback keeps returning without a
+          // usable session, stop bouncing and show the failure with a
+          // manual retry instead of Loading forever.
+          if (beginLoginRedirect()) {
+            loginNavigator.go(loginUrl(pathname + search))
+          } else {
+            setSessionError({
+              status: 'unavailable',
+              detail:
+                'Sign-in keeps returning without a session, so we stopped redirecting. ' +
+                'Retry to try signing in again — if it keeps happening, the session ' +
+                'cookie is not sticking or the identity callback is failing.',
+              requestId: error.requestId,
+            })
+          }
           return
         }
         setSessionError(stateForError(error))
@@ -78,7 +97,14 @@ export default function DashboardLayout() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
         <div className="w-full max-w-2xl">
-          <DataStateView state={sessionError} onRetry={() => window.location.reload()} />
+          <DataStateView
+            state={sessionError}
+            onRetry={() => {
+              // A human retry is never blocked by the loop guard.
+              clearLoginRedirectGuard()
+              window.location.reload()
+            }}
+          />
         </div>
       </div>
     )

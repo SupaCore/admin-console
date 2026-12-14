@@ -183,6 +183,7 @@ describe('api client', () => {
     let goSpy: ReturnType<typeof vi.spyOn>
 
     beforeEach(async () => {
+      window.sessionStorage.clear()
       vi.resetModules()
       const client = await import('./client')
       getFresh = client.get
@@ -237,6 +238,28 @@ describe('api client', () => {
       )
       await expect(getFresh('/api/v1/admin/overview')).rejects.toMatchObject({ kind: 'forbidden' })
       expect(goSpy).not.toHaveBeenCalled()
+    })
+
+    it('stops redirecting after repeated 401s across page loads (no auth loop)', async () => {
+      fetchMock.mockImplementation(() =>
+        Promise.resolve(jsonResponse({ code: 'missing claims', message: 'missing claims' }, 401)),
+      )
+      // Each iteration simulates a full page load: fresh module state,
+      // same tab. If the identity callback keeps returning without a
+      // usable session, the console must stop bouncing to login and
+      // surface the 401 instead of sitting on Loading forever.
+      const goCounts: number[] = []
+      for (let load = 0; load < 4; load += 1) {
+        vi.resetModules()
+        const client = await import('./client')
+        const spy = vi.spyOn(client.loginNavigator, 'go').mockImplementation(() => {})
+        await expect(client.get('/api/v1/admin/policy?region=NG')).rejects.toMatchObject({
+          kind: 'unauthorized',
+        })
+        goCounts.push(spy.mock.calls.length)
+        spy.mockRestore()
+      }
+      expect(goCounts).toEqual([1, 1, 0, 0])
     })
   })
 })
