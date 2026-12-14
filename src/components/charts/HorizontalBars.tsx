@@ -1,0 +1,67 @@
+import { Link } from 'react-router-dom'
+import { integerRatioPercent } from '../../lib/ratios'
+import { EmptyInline } from '../ui/EmptyInline'
+import type { ChartBar, ChartTone } from './BarChart'
+
+const TONE_FILL: Record<ChartTone, string> = {
+  accent: 'var(--accent)',
+  success: 'var(--success)',
+  danger: 'var(--danger)',
+  warning: 'var(--warning)',
+  info: 'var(--info)',
+  muted: 'var(--fg-muted)',
+}
+
+/**
+ * Compact horizontal bars for categorical breakdowns (status / rail / corridor).
+ * Same contract rules as BarChart: value for ratio only, valueText for display.
+ */
+export function HorizontalBars({
+  bars,
+  emptyText = 'No data to chart.',
+}: {
+  bars: ChartBar[]
+  emptyText?: string
+}) {
+  if (bars.length === 0) {
+    return <EmptyInline>{emptyText}</EmptyInline>
+  }
+
+  const max = Math.max(...bars.map((bar) => bar.value), 1)
+
+  return (
+    <ul className="flex flex-col gap-2.5">
+      {bars.map((bar) => {
+        const width = integerRatioPercent(bar.value, max)
+        const fill = TONE_FILL[bar.tone ?? 'accent']
+        const row = (
+          <>
+            <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+              <span className="truncate text-fg">{bar.label}</span>
+              <span className="shrink-0 tabular-nums text-fg-muted">{bar.valueText}</span>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-canvas-subtle">
+              <div
+                className="h-full rounded-full"
+                style={{ width: `${width}%`, background: fill }}
+              />
+            </div>
+          </>
+        )
+        return (
+          <li key={`${bar.label}-${bar.valueText}`}>
+            {bar.href ? (
+              <Link to={bar.href} className="block rounded-[var(--radius-control)] hover:opacity-90">
+                {row}
+              </Link>
+            ) : (
+              row
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+export type { ChartBar, ChartTone }
