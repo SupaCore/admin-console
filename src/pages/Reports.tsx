@@ -22,23 +22,27 @@ import {
   type PeriodReport,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { ListBox, Select } from '../components/ui/Select'
 
 /**
- * A21 Reporting & statements (`/reports`) — Phase A4.
+ * Reports & month-end close (`/reports`) — Wave 5.
  *
- * Period reports + month-end close: backend-computed figures ONLY. A source
- * that cannot be read is null + `meta.unavailable` — figures are never
- * invented from a missing source. The treasury leg needs `institutionId`.
- *
- * Month-end close (E101) is dual control + compliance sign-off: it creates
- * a PENDING approval (E22, action `month-end.close`, 202). Sign-off needs
- * founder/CTO (admin) + Compliance Officer — two distinct sign-offs, one
- * user fills only one slot. Missing sign-off blocks formal closure only,
- * not unrelated settlement operations (D-14). Correction-after-close reopen
- * is a documented trailing hook — NOT implemented.
+ * Backend-computed figures only, in plain language: a figure the
+ * backend could not read shows as "unavailable", never "undefined"
+ * and never a fabricated zero. The daily breakdown is a table, not
+ * a dumped object. Month-end close needs two sign-offs (admin +
+ * compliance officer, two different people) in the approvals queue.
  */
+function currentPeriod(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
 export default function Reports() {
-  const [period, setPeriod] = useState('')
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
+  const [period, setPeriod] = useState(currentPeriod())
   const [institutionId, setInstitutionId] = useState('')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [report, setReport] = useState<PeriodReport | null>(null)
@@ -78,7 +82,7 @@ export default function Reports() {
     requestMonthEndClose({ period: closePeriod.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setCloseResult(
-          `Month-end close requested for ${closePeriod.trim()} (approval ${created.approvalId}). Status: ${created.status} — needs founder/CTO (admin) + Compliance Officer sign-off from two different people in the approvals queue. Missing sign-off blocks formal closure only, not unrelated settlement operations.`,
+          `Month-end close requested for ${closePeriod.trim()} (request ${shortId(created.approvalId)}, ${created.status.toLowerCase()}). An admin and a compliance officer must sign off in the approvals queue. Missing sign-off blocks formal closure only, not settlement operations.`,
         )
         setCloseState(null)
         setClosePeriod('')
@@ -124,13 +128,35 @@ export default function Reports() {
     loadMonthEnds()
   }, [loadMonthEnds])
 
-  const figureEntries = report ? Object.entries(report.figures ?? {}) : []
+  const figureEntries = report
+    ? Object.entries(report.figures ?? {}).filter(([key]) => key !== 'daily')
+    : []
+  const daily = report?.figures?.daily ?? []
+
+  const downloadCsv = () => {
+    if (!report) return
+    const lines = ['figure,value']
+    for (const [key, value] of figureEntries) {
+      lines.push(`${plainFigureLabel(key)},${formatFigureValue(value).replace(/,/g, '')}`)
+    }
+    lines.push('', 'date,volumeMinor,completed,failed')
+    for (const day of daily) {
+      lines.push(`${day.date},${day.volume ?? ''},${day.completedCount ?? ''},${day.failedCount ?? ''}`)
+    }
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = `supacore-report-${period || 'period'}.csv`
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
     <>
       <PageHeader
-        title="Reporting & statements"
-        description="Period reports and month-end close: backend-computed figures only, reconciliation sign-off state, export. Figures are never invented from a missing source."
+        title="Reports"
+        description="Period figures checked against the ledger, and month-end close. A figure that cannot be read shows as unavailable — never invented."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
 
@@ -138,8 +164,35 @@ export default function Reports() {
         <FilterField label="Period (YYYY-MM)">
           <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-11" />
         </FilterField>
-        <FilterField label="Institution ID">
-          <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="institution id" />
+        <FilterField label="Institution (optional)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Report institution"
+              selectedKey={institutionId || null}
+              onSelectionChange={(key) => setInstitutionId(key == null ? '' : String(key))}
+            >
+              <Select.Trigger>
+                <Select.Value />
+                <Select.Indicator />
+              </Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>
+                      {option.label}
+                    </ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="Institution ID" />
+          )}
+        </FilterField>
+        <FilterField label=" ">
+          <Button variant="secondary" size="sm" onPress={() => setInstitutionId('')}>
+            All institutions
+          </Button>
         </FilterField>
       </FilterBar>
 
@@ -157,40 +210,83 @@ export default function Reports() {
         <Card className="mb-4 border border-line bg-canvas-elevated">
           <Card.Header>
             <Card.Title>
-              Period report {report.period ?? [report.from, report.to].filter(Boolean).join(' to ') ?? '—'}
+              {period || 'Period'} report
+              {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}
             </Card.Title>
+            <Card.Description>
+              {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
+              {report.figureSource ? `Figures: ${report.figureSource}.` : 'Figure source not stated by the backend.'}
+            </Card.Description>
           </Card.Header>
           <Card.Content className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
               <p className="text-sm text-fg-muted">
-                No figures returned for this period — a source that cannot be read is null, never a
-                fabricated zero. Set a period above, or an institution ID for the treasury leg.
+                No figures returned for this period. A source that cannot be read is unavailable —
+                never a fabricated zero.
               </p>
             ) : (
-              <Table aria-label="Period report figures">
-                <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Figure</Table.Column>
-                  <Table.Column>Value</Table.Column>
-                  <Table.Column>Source</Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {figureEntries.map(([key, value]) => (
-                    <Table.Row key={key}>
-                      <Table.Cell>
-                        <span className="font-mono">{key}</span>
-                      </Table.Cell>
-                      <Table.Cell>{value === null || value === undefined ? 'unavailable' : String(value)}</Table.Cell>
-                      <Table.Cell>{report.figureSources?.[key] ?? 'unavailable'}</Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-                </Table.Content>
-              </Table>
+              <>
+                <Table aria-label="Period report figures">
+                  <Table.Content>
+                  <Table.Header>
+                    <Table.Column isRowHeader>Figure</Table.Column>
+                    <Table.Column>Value</Table.Column>
+                  </Table.Header>
+                  <Table.Body>
+                    {figureEntries.map(([key, value]) => (
+                      <Table.Row key={key}>
+                        <Table.Cell>{plainFigureLabel(key)}</Table.Cell>
+                        <Table.Cell>{formatFigureValue(value)}</Table.Cell>
+                      </Table.Row>
+                    ))}
+                  </Table.Body>
+                  </Table.Content>
+                </Table>
+                <div>
+                  <Button variant="secondary" size="sm" onPress={downloadCsv}>
+                    Download CSV
+                  </Button>
+                </div>
+              </>
+            )}
+            {daily.length > 0 ? (
+              <>
+                <p className="text-sm font-medium">Day by day</p>
+                <Table aria-label="Daily report breakdown">
+                  <Table.Content>
+                  <Table.Header>
+                    <Table.Column isRowHeader>Date</Table.Column>
+                    <Table.Column>Volume (minor units)</Table.Column>
+                    <Table.Column>Completed</Table.Column>
+                    <Table.Column>Failed</Table.Column>
+                  </Table.Header>
+                  <Table.Body>
+                    {daily.map((day) => (
+                      <Table.Row key={day.date}>
+                        <Table.Cell>{day.date}</Table.Cell>
+                        <Table.Cell>{formatFigureValue(day.volume)}</Table.Cell>
+                        <Table.Cell>{formatFigureValue(day.completedCount)}</Table.Cell>
+                        <Table.Cell>{formatFigureValue(day.failedCount)}</Table.Cell>
+                      </Table.Row>
+                    ))}
+                  </Table.Body>
+                  </Table.Content>
+                </Table>
+              </>
+            ) : (
+              <p className="text-sm text-fg-muted">No daily breakdown returned for this period.</p>
             )}
             <p className="text-sm text-fg-muted">
-              Reconciliation: {report.reconciliation ? 'returned (see audit trail for detail)' : 'unavailable'}.
-              Treasury: {report.treasury ? 'returned' : 'unavailable — the treasury leg needs an institution ID'}.
+              Ledger check:{' '}
+              {report.ledgerReconciliation
+                ? 'figures were compared with the ledger (detail in the audit trail).'
+                : 'unavailable for this period.'}{' '}
+              Treasury:{' '}
+              {report.treasuryReports
+                ? 'returned for the chosen institution.'
+                : institutionId
+                  ? 'unavailable.'
+                  : 'choose an institution above to include treasury figures.'}
             </p>
           </Card.Content>
         </Card>
@@ -198,7 +294,7 @@ export default function Reports() {
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Month-end close (dual control + compliance sign-off)</Card.Title>
+          <Card.Title>Month-end close</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <Alert>
@@ -206,11 +302,9 @@ export default function Reports() {
             <Alert.Content>
               <Alert.Title>Two distinct sign-offs required</Alert.Title>
               <Alert.Description>
-                Founder/CTO (admin) + Compliance Officer, two different people — one user fills
-                only one slot. This creates a pending approval (E22, action `month-end.close`).
-                Figures are caller-supplied (prepared by finance) or computed from the analytics
-                daily series + reconciliation summary for the period, with sources named in the
-                record. A fresh Idempotency-Key is generated for each submission.
+                An admin and a compliance officer must both sign off — two different people, one
+                slot each. Your request goes to the approvals queue; nothing closes until both
+                sign-offs arrive.
               </Alert.Description>
             </Alert.Content>
           </Alert>
@@ -230,14 +324,14 @@ export default function Reports() {
             <Link className="text-accent underline" to="/approvals">
               approvals queue
             </Link>
-            . Correction-after-close reopen is a documented trailing hook — not implemented.
+            . A closed month can only be reopened through a correction approval.
           </p>
         </Card.Content>
       </Card>
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Closed periods (E102 — newest first)</Card.Title>
+          <Card.Title>Closed periods</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           {closedState.status === 'loading' || !closedLoaded ? (
@@ -262,11 +356,11 @@ export default function Reports() {
                         <span className="font-mono">{row.period}</span>
                       </Table.Cell>
                       <Table.Cell>
-                        {(row.signatories ?? []).map((s) => `${s.by} (${s.role})`).join(', ') || '—'}
+                        {(row.signatories ?? []).map((s) => `${plainActor(s.by)} (${s.role})`).join(', ') || '—'}
                       </Table.Cell>
                       <Table.Cell>{row.reconciliationSignoff ?? '—'}</Table.Cell>
                       <Table.Cell>
-                        <span className="font-mono">{row.approvalId ?? '—'}</span>
+                        <span className="font-mono">{row.approvalId ? shortId(row.approvalId) : '—'}</span>
                       </Table.Cell>
                       <Table.Cell>{formatLagosTime(row.closedAt) ?? '—'}</Table.Cell>
                     </Table.Row>

@@ -2,40 +2,81 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Settings from './Settings'
-import { installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
+import { ThemeProvider } from '../theme/ThemeProvider'
+import {
+  errorResponse,
+  installFetchMock,
+  jsonResponse,
+  renderWithRouter,
+} from '../test-helpers'
 
-describe('Settings (persisted preferences)', () => {
+const DEFAULTS = {
+  theme: 'system',
+  density: 'comfortable',
+  landingSection: 'overview',
+  defaultPageSize: 25,
+  persisted: false,
+  updatedAt: null,
+}
+
+describe('Settings — persisted preferences (Wave 5)', () => {
   let fetchMock: ReturnType<typeof vi.fn>
+
   beforeEach(() => {
     fetchMock = installFetchMock()
   })
+
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
   })
 
-  it('loads saved preferences and saves changes to the backend', async () => {
+  it('shows defaults honestly until first save, then saves with an Idempotency-Key', async () => {
+    const user = userEvent.setup()
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
-      if (url.includes('/api/v1/admin/settings') && init?.method === 'PUT') {
+      if (url.includes('/admin/settings') && init?.method === 'PUT') {
         return Promise.resolve(
           jsonResponse({
-            data: { theme: 'system', density: 'comfortable', landingSection: 'overview', defaultPageSize: 25, persisted: true },
+            data: { ...DEFAULTS, density: 'compact', persisted: true, updatedAt: '2026-12-14T15:00:00Z' },
           }),
         )
       }
-      return Promise.resolve(
-        jsonResponse({
-          data: { theme: 'system', density: 'comfortable', landingSection: 'overview', defaultPageSize: 25, persisted: false },
-        }),
-      )
+      return Promise.resolve(jsonResponse({ data: DEFAULTS }))
     })
-    const user = userEvent.setup()
-    renderWithRouter(<Settings />, '/settings')
-    await waitFor(() => expect(screen.getByText(/not saved preferences yet/)).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Save preferences' }))
-    await waitFor(() => expect(screen.getByText(/Saved\. These preferences/)).toBeInTheDocument())
-    const put = fetchMock.mock.calls.find(([, i]) => (i as RequestInit).method === 'PUT')
-    expect(put).toBeTruthy()
-    expect(new Headers((put![1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+    renderWithRouter(
+      <ThemeProvider>
+        <Settings />
+      </ThemeProvider>,
+      '/settings',
+    )
+    await waitFor(() =>
+      expect(screen.getByText(/Showing defaults — you have not saved preferences yet/)).toBeInTheDocument(),
+    )
+    await user.click(screen.getByRole('button', { name: /Density/ }))
+    await user.click(await screen.findByRole('option', { name: 'Compact' }))
+    await user.click(screen.getByRole('button', { name: 'Save settings' }))
+    await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeInTheDocument())
+    const puts = fetchMock.mock.calls.filter(
+      ([u, i]) => (u as string).includes('/admin/settings') && (i as RequestInit).method === 'PUT',
+    )
+    expect(puts).toHaveLength(1)
+    expect(new Headers((puts[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+    expect(JSON.parse((puts[0][1] as RequestInit).body as string)).toMatchObject({ density: 'compact' })
+  })
+
+  it('surfaces the backend error when settings cannot be persisted', async () => {
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        errorResponse('settings unavailable', 'Settings storage is not migrated yet (migration 000006).', 503),
+      ),
+    )
+    renderWithRouter(
+      <ThemeProvider>
+        <Settings />
+      </ThemeProvider>,
+      '/settings',
+    )
+    await waitFor(() => expect(screen.getByText(/migration 000006/)).toBeInTheDocument())
+    expect(screen.queryByText(/Settings saved/)).not.toBeInTheDocument()
   })
 })

@@ -8,47 +8,46 @@ import {
   PageHeader,
   PaginationControls,
   SectionTabs,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
+  acknowledgeAlert,
   assignIncident,
   createIncident,
   fetchAlerts,
   fetchIncidents,
   fetchNotifications,
   newIdempotencyKey,
+  resolveAlert,
+  retryNotification,
+  sendManualNotification,
   type AlertItem,
   type IncidentItem,
   type NotificationLogItem,
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { plainActor, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 
 /**
- * A19 Alerts & incidents (`/alerts`) — Phase A4.
+ * Alerts, incidents & notifications (`/alerts`) — Wave 5.
  *
- * Alerts: failed settlements, ledger discrepancies, liquidity shortages,
- * delayed events. E92 (alert list) is MISSING (B-25) — the page calls it
- * and renders the backend's honest 404 until it lands. Each alert links to
- * its settlement/ledger/reconciliation record where the backend returns one.
- *
- * Incidents (E93/E93a/E94, EXISTS): the incident lives in the
- * network-operations service; the BFF adds an assignment overlay
- * (owner/note/assignedBy/assignedAt, audited) and a derived severity (the
- * maximum severity of the incident's related alerts, or null). An alert
- * with no owner and no runbook is noise — assignment is part of the
- * contract, not a UI nicety. Incident runbooks: backend
- * `docs/admin-incident-runbooks.md` (B-31).
- *
- * Notification log (E95a, EXISTS, read-only): who was paged, by what
- * channel, with what severity. Severity → channel → recipients mapping is
- * in backend `docs/admin-alert-delivery.md` (B-31).
+ * Alerts can be acknowledged (someone is on it) and resolved.
+ * Incidents carry an owner — an alert with no owner is noise.
+ * Notifications shows who was actually sent what, lets an operator
+ * send a manual operational/institutional message (recipient
+ * validated, reason recorded, delivery tracked by the backend),
+ * and retry a failed delivery. System categories (settlement,
+ * compliance, …) can never be fabricated by hand.
  */
 type AlertsTab = 'alerts' | 'incidents' | 'notifications'
 
 export default function Alerts() {
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
   const [activeTab, setActiveTab] = useState<AlertsTab>('alerts')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
@@ -98,7 +97,29 @@ export default function Alerts() {
     load()
   }, [load])
 
-  // Incidents (E93) + assign (E94) + create-from-alert (E93a).
+  // Acknowledge / resolve one alert.
+  const [alertBusyId, setAlertBusyId] = useState<string | null>(null)
+  const [alertActionResult, setAlertActionResult] = useState<string | null>(null)
+  const [alertActionState, setAlertActionState] = useState<DataState | null>(null)
+
+  const actOnAlert = (row: AlertItem, action: 'ack' | 'resolve') => {
+    setAlertBusyId(row.id)
+    setAlertActionState(null)
+    const call = action === 'ack' ? acknowledgeAlert : resolveAlert
+    call(row.id, { idempotencyKey: newIdempotencyKey() })
+      .then(() => {
+        setAlertActionResult(
+          action === 'ack'
+            ? `Alert acknowledged — ${row.title ?? shortId(row.id)}. It stays open until resolved.`
+            : `Alert resolved — ${row.title ?? shortId(row.id)}.`,
+        )
+        load()
+      })
+      .catch((error: unknown) => setAlertActionState(stateForError(error)))
+      .finally(() => setAlertBusyId(null))
+  }
+
+  // Incidents + assign + create-from-alert.
   const [incidents, setIncidents] = useState<IncidentItem[]>([])
   const [incidentPage, setIncidentPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [incidentPageNumber, setIncidentPageNumber] = useState(1)
@@ -229,20 +250,91 @@ export default function Alerts() {
     loadNotifications()
   }, [loadNotifications])
 
+  // Manual notification send (confirm-gated) + retry.
+  const [sendForm, setSendForm] = useState({
+    institutionId: '',
+    category: 'operational',
+    channel: 'email',
+    to: '',
+    subject: '',
+    body: '',
+    reason: '',
+  })
+  const [sendConfirm, setSendConfirm] = useState(false)
+  const [sendState, setSendState] = useState<DataState | null>(null)
+  const [sendResult, setSendResult] = useState<string | null>(null)
+  const [sendBusy, setSendBusy] = useState(false)
+  const [retryBusyId, setRetryBusyId] = useState<string | null>(null)
+
+  const validateSend = (): string | null => {
+    if (!sendForm.institutionId.trim()) return 'Choose the institution this message is for.'
+    if (!sendForm.to.trim()) return 'A recipient is required (email, phone, or webhook URL for the channel).'
+    if (!sendForm.subject.trim() || !sendForm.body.trim()) return 'Subject and message are required.'
+    if (!sendForm.reason.trim()) return 'A reason is required — it is recorded with the send.'
+    return null
+  }
+
+  const submitSend = () => {
+    const error = validateSend()
+    if (error) {
+      setSendState({ status: 'error', message: error })
+      return
+    }
+    setSendBusy(true)
+    setSendState({ status: 'loading' })
+    sendManualNotification(
+      {
+        institutionId: sendForm.institutionId.trim(),
+        category: sendForm.category,
+        channel: sendForm.channel,
+        to: sendForm.to.trim(),
+        subject: sendForm.subject.trim(),
+        body: sendForm.body.trim(),
+        reason: sendForm.reason.trim(),
+      },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((result) => {
+        setSendResult(
+          result.replayed
+            ? 'This exact message was already sent — nothing was sent again.'
+            : `Message sent to ${sendForm.to.trim()} by ${sendForm.channel}. Delivery is tracked in the log below.`,
+        )
+        setSendState(null)
+        setSendConfirm(false)
+        setSendForm({ ...sendForm, to: '', subject: '', body: '', reason: '' })
+        loadNotifications()
+      })
+      .catch((error: unknown) => setSendState(stateForError(error)))
+      .finally(() => setSendBusy(false))
+  }
+
+  const retryOne = (row: NotificationLogItem) => {
+    setRetryBusyId(row.id)
+    retryNotification(row.id, { idempotencyKey: newIdempotencyKey() })
+      .then(() => {
+        setSendResult(`Redelivery requested for ${row.subject ?? shortId(row.id)}.`)
+        loadNotifications()
+      })
+      .catch((error: unknown) => setSendState(stateForError(error)))
+      .finally(() => setRetryBusyId(null))
+  }
+
   const hasData = loaded && items.length > 0
 
   const alertLink = (row: AlertItem): string | null => {
-    if (row.settlementId) return `/settlements/${encodeURIComponent(row.settlementId)}`
-    if (row.ledgerJournalId) return `/ledger/journals/${encodeURIComponent(row.ledgerJournalId)}`
-    if (row.reconciliationId) return `/reconciliation`
+    // relatedEntity is the linked record reference the backend recorded.
+    if (row.relatedEntity && /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(row.relatedEntity)) {
+      return `/settlements/${encodeURIComponent(row.relatedEntity)}`
+    }
     return null
   }
 
   return (
     <>
       <PageHeader
-        title="Alerts & incidents"
-        description="Failed settlements, ledger discrepancies, liquidity shortages, delayed events — with an incident log carrying status and owner, and the notification send log."
+        title="Alerts & notifications"
+        description="What needs attention, who owns it, and who was told. Acknowledge an alert when someone is on it; resolve it when it is fixed."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -311,39 +403,80 @@ export default function Alerts() {
 
       {hasData ? (
         <>
+          {alertActionResult ? <p className="mb-3 text-sm text-fg">{alertActionResult}</p> : null}
+          {alertActionState ? <DataStateView state={alertActionState} /> : null}
           <Table aria-label="Alerts">
             <Table.Content>
             <Table.Header>
               <Table.Column isRowHeader>Alert</Table.Column>
               <Table.Column>Severity</Table.Column>
               <Table.Column>Status</Table.Column>
-              <Table.Column>Source</Table.Column>
-              <Table.Column>Message</Table.Column>
-              <Table.Column>Linked record</Table.Column>
-              <Table.Column>Created</Table.Column>
+              <Table.Column>From</Table.Column>
+              <Table.Column>Since</Table.Column>
+              <Table.Column>Action</Table.Column>
             </Table.Header>
             <Table.Body>
               {items.map((row) => {
                 const link = alertLink(row)
+                const status = (row.status ?? 'open').toLowerCase()
                 return (
                   <Table.Row key={row.id}>
                     <Table.Cell>
-                      <span className="font-mono">{row.id}</span>
+                      {row.title ?? 'Alert'}
+                      {row.detail ? (
+                        <span className="block text-xs text-fg-muted">{row.detail}</span>
+                      ) : null}
+                      <span className="block text-xs text-fg-muted">
+                        Ref <span className="font-mono">{shortId(row.id)}</span>
+                        {link ? (
+                          <>
+                            {' · '}
+                            <Link className="text-accent underline" to={link}>
+                              Open linked record
+                            </Link>
+                          </>
+                        ) : null}
+                      </span>
                     </Table.Cell>
-                    <Table.Cell>{row.severity ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.source ?? '—'}</Table.Cell>
-                    <Table.Cell>{row.title ?? row.message ?? '—'}</Table.Cell>
                     <Table.Cell>
-                      {link ? (
-                        <Link className="font-mono text-accent underline" to={link}>
-                          Open record
-                        </Link>
-                      ) : (
-                        '—'
-                      )}
+                      {row.severity ? <StatusBadge status={row.severity} /> : '—'}
                     </Table.Cell>
+                    <Table.Cell>
+                      <StatusBadge status={status} />
+                      {row.acknowledgedAt ? (
+                        <span className="block text-xs text-fg-muted">
+                          Acknowledged {formatLagosTime(row.acknowledgedAt)}
+                        </span>
+                      ) : null}
+                    </Table.Cell>
+                    <Table.Cell>{row.source ? plainServiceName(row.source) : '—'}</Table.Cell>
                     <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
+                    <Table.Cell>
+                      <div className="flex gap-2">
+                        {status === 'open' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            isDisabled={alertBusyId === row.id}
+                            onPress={() => actOnAlert(row, 'ack')}
+                          >
+                            Acknowledge
+                          </Button>
+                        ) : null}
+                        {status !== 'resolved' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            isDisabled={alertBusyId === row.id}
+                            onPress={() => actOnAlert(row, 'resolve')}
+                          >
+                            Resolve
+                          </Button>
+                        ) : (
+                          <span className="text-fg-muted">—</span>
+                        )}
+                      </div>
+                    </Table.Cell>
                   </Table.Row>
                 )
               })}
@@ -367,13 +500,11 @@ export default function Alerts() {
       <>
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Incidents (E93)</Card.Title>
+          <Card.Title>Incidents</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            Severity is derived — the maximum severity of the incident&apos;s related alerts
-            (Critical &gt; Major &gt; Warning &gt; Info), or null when it has no related alerts.
-            Runbooks: backend <span className="font-mono">docs/admin-incident-runbooks.md</span>.
+            Severity follows the worst related alert. Every incident needs a named owner.
           </p>
           <label className="flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
             Status
@@ -424,7 +555,7 @@ export default function Alerts() {
                       <Table.Cell>{row.title ?? '—'}</Table.Cell>
                       <Table.Cell>{row.status ?? '—'}</Table.Cell>
                       <Table.Cell>{row.severity ?? 'unavailable'}</Table.Cell>
-                      <Table.Cell>{row.owner ?? <span className="text-fg-muted">unassigned</span>}</Table.Cell>
+                      <Table.Cell>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">unassigned</span>}</Table.Cell>
                       <Table.Cell>{row.assignedBy ?? '—'}</Table.Cell>
                       <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                       <Table.Cell>
@@ -480,7 +611,7 @@ export default function Alerts() {
 
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Create an incident from an alert (E93a)</Card.Title>
+          <Card.Title>Create an incident from an alert</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <div className="grid gap-3 md:grid-cols-2">
@@ -509,12 +640,199 @@ export default function Alerts() {
       <>
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Notification send log (E95a — read-only)</Card.Title>
+          <Card.Title>Send a message manually</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            Who was paged, by what channel, with what severity. Severity → channel → recipients is
-            documented in backend <span className="font-mono">docs/admin-alert-delivery.md</span>.
+            Operational or institutional messages only — settlement, payment and compliance
+            notifications are system-generated and cannot be sent by hand. The recipient is
+            validated, your reason is recorded, and delivery is tracked in the log below.
+          </p>
+          <div className="grid gap-3 md:grid-cols-2">
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Institution
+              {institutionOptions.length > 0 ? (
+                <Select
+                  aria-label="Message institution"
+                  selectedKey={sendForm.institutionId || null}
+                  onSelectionChange={(key) =>
+                    setSendForm({ ...sendForm, institutionId: key == null ? '' : String(key) })
+                  }
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      {institutionOptions.map((option) => (
+                        <ListBox.Item key={option.id} id={option.id}>
+                          {option.label}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              ) : (
+                <Input
+                  aria-label="Message institution ID"
+                  value={sendForm.institutionId}
+                  onChange={(e) => setSendForm({ ...sendForm, institutionId: e.target.value })}
+                  placeholder="Institution ID"
+                />
+              )}
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Category
+              <Select
+                aria-label="Message category"
+                selectedKey={sendForm.category}
+                onSelectionChange={(key) =>
+                  setSendForm({ ...sendForm, category: key == null ? 'operational' : String(key) })
+                }
+              >
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item key="operational" id="operational">
+                      Operational
+                    </ListBox.Item>
+                    <ListBox.Item key="institutional" id="institutional">
+                      Institutional
+                    </ListBox.Item>
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Channel
+              <Select
+                aria-label="Message channel"
+                selectedKey={sendForm.channel}
+                onSelectionChange={(key) =>
+                  setSendForm({ ...sendForm, channel: key == null ? 'email' : String(key) })
+                }
+              >
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    <ListBox.Item key="email" id="email">
+                      Email
+                    </ListBox.Item>
+                    <ListBox.Item key="sms" id="sms">
+                      SMS
+                    </ListBox.Item>
+                    <ListBox.Item key="webhook" id="webhook">
+                      Webhook
+                    </ListBox.Item>
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Recipient
+              <Input
+                aria-label="Message recipient"
+                value={sendForm.to}
+                onChange={(e) => setSendForm({ ...sendForm, to: e.target.value })}
+                placeholder={
+                  sendForm.channel === 'sms'
+                    ? '+234…'
+                    : sendForm.channel === 'webhook'
+                      ? 'https://…'
+                      : 'name@example.com'
+                }
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Subject
+              <Input
+                aria-label="Message subject"
+                value={sendForm.subject}
+                onChange={(e) => setSendForm({ ...sendForm, subject: e.target.value })}
+                placeholder="What is this about?"
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Reason (recorded)
+              <Input
+                aria-label="Message reason"
+                value={sendForm.reason}
+                onChange={(e) => setSendForm({ ...sendForm, reason: e.target.value })}
+                placeholder="Why are you sending this?"
+              />
+            </label>
+          </div>
+          <label className="flex flex-col gap-1 text-sm text-fg-muted">
+            Message
+            <textarea
+              aria-label="Message body"
+              className="min-h-24 rounded border border-line bg-canvas px-2 py-1 text-sm text-fg"
+              value={sendForm.body}
+              onChange={(e) => setSendForm({ ...sendForm, body: e.target.value })}
+              placeholder="Write the message exactly as the recipient should read it."
+            />
+          </label>
+          {sendConfirm ? (
+            <div className="flex flex-col gap-2">
+              <Alert>
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>Send this message?</Alert.Title>
+                  <Alert.Description>
+                    {sendForm.category} message by {sendForm.channel} to {sendForm.to} for{' '}
+                    {institutionName(sendForm.institutionId)}: “{sendForm.subject}”. This cannot be
+                    unsent.
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+              <div className="flex gap-2">
+                <Button variant="primary" size="sm" isDisabled={sendBusy} onPress={submitSend}>
+                  {sendBusy ? 'Sending…' : 'Confirm send'}
+                </Button>
+                <Button variant="secondary" size="sm" onPress={() => setSendConfirm(false)}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div>
+              <Button
+                variant="primary"
+                size="sm"
+                onPress={() => {
+                  const error = validateSend()
+                  if (error) {
+                    setSendState({ status: 'error', message: error })
+                    return
+                  }
+                  setSendState(null)
+                  setSendConfirm(true)
+                }}
+              >
+                Review &amp; send
+              </Button>
+            </div>
+          )}
+          {sendState ? <DataStateView state={sendState} /> : null}
+          {sendResult ? <p className="text-sm text-fg">{sendResult}</p> : null}
+        </Card.Content>
+      </Card>
+
+      <Card className="mb-4 border border-line bg-canvas-elevated">
+        <Card.Header>
+          <Card.Title>Notification log</Card.Title>
+        </Card.Header>
+        <Card.Content className="flex flex-col gap-3">
+          <p className="text-sm text-fg-muted">
+            Who was actually sent what, by which channel — the real delivery record, never a
+            presumed recipient.
           </p>
           {notificationState.status === 'loading' || !notificationLoaded ? (
             <DataStateView state={notificationState} onRetry={loadNotifications} />
@@ -525,26 +843,44 @@ export default function Alerts() {
               <Table aria-label="Notification send log">
                 <Table.Content>
                 <Table.Header>
-                  <Table.Column isRowHeader>Notification</Table.Column>
-                  <Table.Column>Category</Table.Column>
+                  <Table.Column isRowHeader>Message</Table.Column>
+                  <Table.Column>Institution</Table.Column>
                   <Table.Column>Channel</Table.Column>
-                  <Table.Column>Severity</Table.Column>
                   <Table.Column>Status</Table.Column>
                   <Table.Column>Recipient</Table.Column>
                   <Table.Column>Sent</Table.Column>
+                  <Table.Column>Action</Table.Column>
                 </Table.Header>
                 <Table.Body>
                   {notifications.map((row) => (
                     <Table.Row key={row.id}>
                       <Table.Cell>
-                        <span className="font-mono">{row.id}</span>
+                        {row.subject ?? row.category ?? 'Notification'}
+                        <span className="block text-xs text-fg-muted">
+                          {row.category ?? '—'} · Ref <span className="font-mono">{shortId(row.id)}</span>
+                        </span>
                       </Table.Cell>
-                      <Table.Cell>{row.category ?? '—'}</Table.Cell>
+                      <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
                       <Table.Cell>{row.channel ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.severity ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.status ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.recipient ?? '—'}</Table.Cell>
+                      <Table.Cell>
+                        {row.status ? <StatusBadge status={row.status} /> : '—'}
+                      </Table.Cell>
+                      <Table.Cell>{row.recipient ?? row.to ?? '—'}</Table.Cell>
                       <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
+                      <Table.Cell>
+                        {(row.status ?? '').toLowerCase() === 'failed' ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            isDisabled={retryBusyId === row.id}
+                            onPress={() => retryOne(row)}
+                          >
+                            Retry
+                          </Button>
+                        ) : (
+                          <span className="text-fg-muted">—</span>
+                        )}
+                      </Table.Cell>
                     </Table.Row>
                   ))}
                 </Table.Body>
@@ -567,13 +903,11 @@ export default function Alerts() {
         <Alert.Content>
           <Alert.Title>On-call escalation</Alert.Title>
           <Alert.Description>
-            Per-institution on-call contacts and acknowledgement timers (P1 5m/10m, P2 15m/30m,
-            P3 4h/next business day) are managed on the{' '}
+            Who gets paged for each institution and severity, and how fast, is managed on the{' '}
             <Link className="text-accent underline" to="/oncall">
-              On-call escalation
+              On-call
             </Link>{' '}
-            page. Page delivery is recorded but not yet sent — see the banner there. The log above
-            shows what was actually sent, never a presumed recipient.
+            page.
           </Alert.Description>
         </Alert.Content>
       </Alert>

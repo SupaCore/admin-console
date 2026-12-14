@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Alert, Button, Card } from '@heroui/react'
+import { Alert, Button, Card, Input } from '@heroui/react'
 import {
   DataStateView,
   Money,
@@ -14,29 +14,47 @@ import RefreshBar from '../components/RefreshBar'
 import {
   cancelSettlement,
   fetchSettlement,
+  requestSettlementRetry,
+  requestSettlementReverse,
   newIdempotencyKey,
   COMPOSED_FLOW_STEPS,
   type SettlementDetail as SettlementDetailData,
   type TimelineStep,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { shortId, useInstitutionNames } from './wave5-plain'
 
 /**
- * A3 Settlement detail (`/settlements/:id`) — Phase A1.
+ * Settlement detail (`/settlements/:id`) — Wave 5.
  *
- * Calls E06 `GET /api/v1/admin/settlements/{id}` and renders the full
- * composed flow (ValidateAsset → … → Audit — the contract calls it 13 steps
- * but enumerates 14; the page renders the enumerated list) with per-step status
- * and error, the linked journal, rail reference, and reconciliation + audit
- * links. Steps the backend did not return render as "not reported" — never
- * as done.
+ * Summary, plain-language step timeline (steps the backend did not
+ * return render as "not reported", never as done), linked journal
+ * and references.
  *
- * Actions in this phase: cancel pre-submission only (E10, confirm-gated,
- * one Idempotency-Key per action). Retry (E09) and reverse (E11) are
- * RENDERED as disabled buttons with the reason "requires dual control —
- * Phase A4" and make NO endpoint call.
+ * Actions: cancel is pre-submission only. Retry (failed settlements)
+ * and reverse (completed settlements) file a dual-control approval —
+ * nothing executes until a second, different admin approves in the
+ * approvals queue. The backend also checks the rail declares support
+ * and refuses plainly when it does not.
  */
 const PRE_SUBMISSION_STATUSES = ['pending', 'created', 'draft', 'initiated']
+
+const STEP_LABEL: Record<string, string> = {
+  ValidateAsset: 'Check the asset',
+  PlanRoute: 'Plan the route',
+  AssessRisk: 'Assess risk',
+  ReserveLiquidity: 'Reserve liquidity',
+  FX: 'Currency conversion',
+  Policy: 'Policy checks',
+  Compliance: 'Compliance checks',
+  Fees: 'Fees',
+  'Rail dispatch': 'Send to the rail',
+  Journal: 'Write the ledger journal',
+  Treasury: 'Treasury',
+  Reconciliation: 'Reconciliation',
+  Commit: 'Commit',
+  Audit: 'Audit record',
+}
 
 const STEP_STATUS_LABEL: Record<string, string> = {
   pending: 'Pending',
@@ -52,6 +70,7 @@ function stepFor(timeline: TimelineStep[] | undefined, stepName: string): Timeli
 
 export default function SettlementDetail() {
   const { id } = useParams<{ id: string }>()
+  const institutionName = useInstitutionNames()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [detail, setDetail] = useState<SettlementDetailData | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -110,6 +129,35 @@ export default function SettlementDetail() {
       })
   }
 
+  // Retry / reverse — dual-control filing with a required reason.
+  const [filing, setFiling] = useState<'retry' | 'reverse' | null>(null)
+  const [filingReason, setFilingReason] = useState('')
+  const [filingState, setFilingState] = useState<DataState | null>(null)
+  const [filingResult, setFilingResult] = useState<string | null>(null)
+  const [filingBusy, setFilingBusy] = useState(false)
+
+  const submitFiling = () => {
+    if (!id || !filing) return
+    if (!filingReason.trim()) {
+      setFilingState({ status: 'error', message: `A reason is required to request a ${filing}.` })
+      return
+    }
+    setFilingBusy(true)
+    setFilingState({ status: 'loading' })
+    const call = filing === 'retry' ? requestSettlementRetry : requestSettlementReverse
+    call(id, filingReason.trim(), { idempotencyKey: newIdempotencyKey() })
+      .then((created) => {
+        setFilingResult(
+          `${filing === 'retry' ? 'Retry' : 'Reversal'} requested. A second, different admin must approve it in the approvals queue before anything runs (request ${shortId(created.approvalId)}, ${created.status.toLowerCase()}).`,
+        )
+        setFilingState(null)
+        setFiling(null)
+        setFilingReason('')
+      })
+      .catch((error: unknown) => setFilingState(stateForError(error)))
+      .finally(() => setFilingBusy(false))
+  }
+
   if (!detail) {
     const hardError =
       state.status === 'error' ||
@@ -132,16 +180,19 @@ export default function SettlementDetail() {
     )
   }
 
-  const cancellable = PRE_SUBMISSION_STATUSES.includes((detail.status ?? '').toLowerCase())
+  const status = (detail.status ?? '').toLowerCase()
+  const cancellable = PRE_SUBMISSION_STATUSES.includes(status)
   const cancelDisabledReason = cancellable
     ? null
-    : `Too late to cancel — status is ${detail.status ?? 'unknown'}. Cancel is pre-submission only (E10); the backend returns 422 after submission.`
+    : `Too late to cancel — this settlement is ${detail.status ?? 'unknown'}. Cancel only works before submission.`
+  const retryable = status === 'failed'
+  const reversible = status === 'completed'
 
   return (
     <>
       <PageHeader
-        title={`Settlement ${detail.id}`}
-        description={`${detail.institutionId} · ${detail.rail} · ${detail.corridor}`}
+        title={`Settlement ${shortId(detail.id)}`}
+        description={`${institutionName(detail.institutionId)} · ${detail.rail || 'no rail'} · ${detail.corridor || 'no corridor'}`}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <div className="grid gap-4 lg:grid-cols-2">
@@ -156,9 +207,9 @@ export default function SettlementDetail() {
             <p>
               Status: <StatusBadge status={detail.status} />
             </p>
-            <p>Institution: {detail.institutionId}</p>
-            <p>Rail: {detail.rail}</p>
-            <p>Corridor: {detail.corridor}</p>
+            <p>Institution: {institutionName(detail.institutionId)}</p>
+            <p>Rail: {detail.rail || '—'}</p>
+            <p>Corridor: {detail.corridor || '—'}</p>
             <p>Created: {formatLagosTime(detail.createdAt) ?? '—'}</p>
             <p>Updated: {formatLagosTime(detail.updatedAt) ?? '—'}</p>
             {detail.idempotencyKey ? <p>Idempotency key: <span className="font-mono">{detail.idempotencyKey}</span></p> : null}
@@ -218,7 +269,7 @@ export default function SettlementDetail() {
 
         <Card className="border border-line bg-canvas-elevated">
           <Card.Header>
-            <Card.Title>Composed-flow timeline</Card.Title>
+            <Card.Title>What happened, step by step</Card.Title>
           </Card.Header>
           <Card.Content>
             <ol className="flex flex-col gap-2 text-sm">
@@ -228,7 +279,7 @@ export default function SettlementDetail() {
                   <li key={stepName} className="flex flex-col gap-0.5 border-b border-line pb-2 last:border-0">
                     <span>
                       <span className="font-mono text-fg-muted">{String(index + 1).padStart(2, '0')}. </span>
-                      {stepName} —{' '}
+                      {STEP_LABEL[stepName] ?? stepName} —{' '}
                       <strong>{step ? STEP_STATUS_LABEL[step.status] ?? step.status : 'not reported'}</strong>
                     </span>
                     {step?.error ? (
@@ -256,42 +307,84 @@ export default function SettlementDetail() {
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-2">
-            <span title={cancelDisabledReason ?? 'Cancel this settlement (pre-submission only, E10)'}>
+            <span title={cancelDisabledReason ?? 'Cancel this settlement (before submission only)'}>
               <Button
                 variant="secondary"
                 size="sm"
                 isDisabled={!cancellable}
-                aria-label="Cancel settlement (pre-submission only, E10)"
+                aria-label="Cancel settlement (before submission only)"
                 onPress={() => setCancelConfirm(true)}
               >
                 Cancel settlement
               </Button>
             </span>
-            <span title="Retry requires dual control — Phase A4 (E09). No retry is sent from this page.">
+            <span title={retryable ? 'Request a retry — a second admin must approve' : 'Only a failed settlement can be retried'}>
               <Button
                 variant="secondary"
                 size="sm"
-                isDisabled
-                aria-label="Retry settlement (disabled: requires dual control — Phase A4)"
+                isDisabled={!retryable}
+                aria-label="Retry settlement"
+                onPress={() => setFiling('retry')}
               >
                 Retry settlement
               </Button>
             </span>
-            <span title="Reverse requires dual control — Phase A4 (E11). No reversal is sent from this page.">
+            <span title={reversible ? 'Request a reversal — a second admin must approve' : 'Only a completed settlement can be reversed'}>
               <Button
                 variant="secondary"
                 size="sm"
-                isDisabled
-                aria-label="Reverse settlement (disabled: requires dual control — Phase A4)"
+                isDisabled={!reversible}
+                aria-label="Reverse settlement"
+                onPress={() => setFiling('reverse')}
               >
                 Reverse settlement
               </Button>
             </span>
           </div>
           <p className="text-sm text-fg-muted">
-            Retry and reverse are disabled in this phase: they require dual control — Phase A4 (E09/E11).
-            Cancel is pre-submission only (E10).
+            Retry and reverse need a second person: your request goes to the{' '}
+            <Link className="text-accent-text underline" to="/approvals">
+              approvals queue
+            </Link>{' '}
+            and runs only when a different admin approves it. Cancel only works before submission.
           </p>
+          {filing ? (
+            <div className="flex flex-col gap-2">
+              <Alert>
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Title>
+                    Request {filing === 'retry' ? 'a retry' : 'a reversal'} of this settlement
+                  </Alert.Title>
+                  <Alert.Description>
+                    This files a request for a second admin to approve — nothing{' '}
+                    {filing === 'retry' ? 'retries' : 'reverses'} yet. The rail must support{' '}
+                    {filing === 'retry' ? 'retries' : 'reversals'}; if it does not, the request is
+                    refused with the reason.
+                  </Alert.Description>
+                </Alert.Content>
+              </Alert>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Reason (required)
+                <Input
+                  aria-label={`${filing === 'retry' ? 'Retry' : 'Reverse'} reason`}
+                  value={filingReason}
+                  onChange={(event) => setFilingReason(event.target.value)}
+                  placeholder={filing === 'retry' ? 'Why should this settlement be retried?' : 'Why should this settlement be reversed?'}
+                />
+              </label>
+              <div className="flex gap-2">
+                <Button variant="primary" size="sm" isDisabled={filingBusy} onPress={submitFiling}>
+                  {filingBusy ? 'Filing…' : `Request ${filing}`}
+                </Button>
+                <Button variant="secondary" size="sm" onPress={() => setFiling(null)}>
+                  Back
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          {filingState ? <DataStateView state={filingState} /> : null}
+          {filingResult ? <p className="text-sm text-fg">{filingResult}</p> : null}
           {cancelDisabledReason ? <p className="text-sm text-fg-muted">{cancelDisabledReason}</p> : null}
           {cancelConfirm ? (
             <div className="flex flex-col gap-2">
@@ -300,8 +393,8 @@ export default function SettlementDetail() {
                 <Alert.Content>
                   <Alert.Title>Confirm cancellation</Alert.Title>
                   <Alert.Description>
-                    This cancels settlement <span className="font-mono">{detail.id}</span> before submission
-                    (E10). A fresh Idempotency-Key is generated for each submission.
+                    This cancels settlement <span className="font-mono">{shortId(detail.id)}</span> before
+                    submission.
                   </Alert.Description>
                 </Alert.Content>
               </Alert>

@@ -60,15 +60,15 @@ export const ADMIN_ENDPOINTS = {
   settlements: bff('/settlements', 'E04', 'B-06'),
   settlementDetail: (id: string) => bff(`/settlements/${encodeURIComponent(id)}`, 'E06', 'B-06'),
   /** E10 cancel (pre-submission only). MISSING until B-09/B-23 lands. */
-  settlementCancel: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/cancel`, 'E10', 'B-09/B-23'),
+  settlementCancel: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/cancel`, 'E10', 'B-09/B-23', 'exists'),
   /**
    * E09 retry / E11 reverse — MISSING until B-09/B-23 lands, and DISABLED in
    * the Phase A1 UI with the reason "requires dual control — Phase A4".
    * Page code must never call these in A1; they are listed so the
    * disabled-button reason names the exact contract row.
    */
-  settlementRetry: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/retry`, 'E09', 'B-09/B-23'),
-  settlementReverse: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/reverse`, 'E11', 'B-09/B-23'),
+  settlementRetry: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/retry`, 'E09', 'B-09/B-23', 'exists'),
+  settlementReverse: (id: string) => bff(`/settlements/${encodeURIComponent(id)}/reverse`, 'E11', 'B-09/B-23', 'exists'),
   /**
    * E08 initiate — EXISTS as a proxied route (`POST /api/v1/settlements`,
    * `settlements.create`). Sandbox only in v1. The BFF initiation wrapper
@@ -111,10 +111,13 @@ export const ADMIN_ENDPOINTS = {
     bff(`/users/${encodeURIComponent(id)}/sessions/${encodeURIComponent(sessionId)}/revoke`, 'E83', 'B-27', 'exists'),
   /** E87 RBAC matrix as data — MISSING (B-18/B-27). Never hard-code the matrix in the UI. */
   rbacMatrix: bff('/rbac/matrix', 'E87', 'B-18/B-27'),
-  audit: bff('/audit', 'E88', 'B-24'),
+  audit: bff('/audit', 'E88', 'B-24', 'exists'),
   /** E90 audit export — EXISTS (B-24). Deterministic CSV / regulator JSON. */
   auditExport: bff('/audit/export', 'E90', 'B-24', 'exists'),
-  alerts: bff('/alerts', 'E92', 'B-25'),
+  alerts: bff('/alerts', 'E92', 'B-25', 'exists'),
+  /** Wave 5: alert acknowledge / resolve (NOC lifecycle, admin/operator). */
+  alertAck: (id: string) => bff(`/alerts/${encodeURIComponent(id)}/ack`, 'E92', 'Wave 5', 'exists'),
+  alertResolve: (id: string) => bff(`/alerts/${encodeURIComponent(id)}/resolve`, 'E92', 'Wave 5', 'exists'),
   /** E93 incidents — EXISTS (B-25). E93a create, E94 assign. */
   incidents: bff('/incidents', 'E93', 'B-25', 'exists'),
   incidentDetail: (id: string) => bff(`/incidents/${encodeURIComponent(id)}`, 'E93', 'B-25', 'exists'),
@@ -123,19 +126,30 @@ export const ADMIN_ENDPOINTS = {
   /** E95a notification send log — EXISTS (B-31). Read-only. */
   notifications: bff('/notifications', 'E95a', 'B-31', 'exists'),
   /**
+   * Wave 5 manual send — the only human send path. Admin/operator;
+   * notification-service enforces category, recipient validation,
+   * reason, audit, delivery tracking and duplicate protection.
+   */
+  notificationManualSend: bff('/notifications/manual-send', 'E95', 'Wave 5', 'exists'),
+  notificationRetry: (id: string) =>
+    bff(`/notifications/${encodeURIComponent(id)}/retry`, 'E95', 'Wave 5', 'exists'),
+  /** Wave 0 persisted per-user settings (backend 12eeb175, migration 000006). */
+  settings: bff('/settings', '—', 'Wave 0', 'exists'),
+  /**
    * On-call escalation contacts/policies/escalations (A5 chunk 4,
    * ADR A5 §5.2/§5.3, D-57). No BFF contract row yet — contractId
    * '—'. Backend: notification-service via Admin BFF; writes are
    * admin-only, ack is admin/operator. Status 'unverified' until
    * the backend PR merges and deploys.
    */
-  oncallContacts: bff('/oncall/contacts', '—', 'A5 chunk 4', 'unverified'),
+  oncallContacts: bff('/oncall/contacts', '—', 'A5 chunk 4', 'exists'),
   oncallContact: (id: string) => bff(`/oncall/contacts/${encodeURIComponent(id)}`, '—', 'A5 chunk 4', 'unverified'),
-  oncallPolicies: bff('/oncall/policies', '—', 'A5 chunk 4', 'unverified'),
+  oncallPolicies: bff('/oncall/policies', '—', 'A5 chunk 4', 'exists'),
   oncallPolicy: (severity: string) => bff(`/oncall/policies/${encodeURIComponent(severity)}`, '—', 'A5 chunk 4', 'unverified'),
-  oncallEscalations: bff('/oncall/escalations', '—', 'A5 chunk 4', 'unverified'),
+  oncallEscalations: bff('/oncall/escalations', '—', 'A5 chunk 4', 'exists'),
+  oncallEscalationCreate: bff('/oncall/escalations', '—', 'A5 chunk 4', 'exists'),
   oncallEscalationAck: (id: string) => bff(`/oncall/escalations/${encodeURIComponent(id)}/ack`, '—', 'A5 chunk 4', 'unverified'),
-  health: bff('/health', 'E96', 'B-30/B-36'),
+  health: bff('/health', 'E96', 'B-30/B-36', 'exists'),
   reports: bff('/reports', 'E100', 'B-28', 'exists'),
   /** E101 month-end close — dual control + compliance sign-off, returns 202. */
   monthEndClose: bff('/reports/month-end/close', 'E101', 'B-28', 'exists'),
@@ -149,10 +163,10 @@ export const ADMIN_ENDPOINTS = {
   securityKeys: bff('/security/keys', 'E107', 'B-29', 'exists'),
   /** E108 key rotate-request — dual control, returns 202. Rotation itself is a backend/Vault operation. */
   keyRotate: (id: string) => bff(`/security/keys/${encodeURIComponent(id)}/rotate-request`, 'E108', 'B-29/B-23', 'exists'),
-  eventsOutbox: bff('/events/outbox', 'E111', 'B-30'),
+  eventsOutbox: bff('/events/outbox', 'E111', 'B-30', 'exists'),
   /** E111b outbox replay via Admin — dual control (`outbox.replay`), returns 202. */
   outboxReplay: (id: string) => bff(`/events/outbox/${encodeURIComponent(id)}/replay`, 'E111b', 'B-30', 'exists'),
-  webhookDeliveries: bff('/webhooks/deliveries', 'E112', 'B-30'),
+  webhookDeliveries: bff('/webhooks/deliveries', 'E112', 'B-30', 'exists'),
   /** E114 messaging-gateway state — EXISTS (B-30). Kafka lag has no source: null + unavailable. */
   eventsMessaging: bff('/events', 'E114', 'B-30', 'exists'),
   /** E22 approvals — dual control (B-23). List/get/approve/reject + create (E22b). */

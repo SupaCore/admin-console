@@ -47,7 +47,10 @@ export function stateForError(error: unknown): DataState {
         return {
           status: 'unavailable',
           detail:
-            'The Admin API (api-gateway) could not be reached or reported itself unavailable. The data is unknown — it is not zero.',
+            'The Admin API (api-gateway) could not be reached or reported itself unavailable. The data is unknown — it is not zero.' +
+            (error.message && !/service unavailable/i.test(error.message)
+              ? ` Backend said: ${error.message}`
+              : ''),
           requestId: error.requestId,
         }
       default:

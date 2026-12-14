@@ -14,18 +14,16 @@ import {
 import RefreshBar from '../components/RefreshBar'
 import { fetchHealth, type HealthData } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { plainServiceName } from './wave5-plain'
 
 /**
- * A20 System health (`/health`) — Phase A4.
+ * System health (`/health`) — Wave 5.
  *
- * Per-service health/readiness from dependency-checked `/ready` (not static
- * `/health`), gateway status, outbox dead-letters, Kafka/event failures,
- * webhook delivery failures. A service that is down shows as down with the
- * last successful check time — never "unknown" with no timestamp.
- *
- * Endpoint status: E96 is MISSING (B-30/B-36) — the page calls it and
- * renders the backend's honest 404 until it lands. Admin health must use
- * `/ready`, never `/health` alone (contract E99).
+ * Plain service names, up/down at a glance, and the last successful
+ * check for anything down — never "unknown" with no timestamp.
+ * Readiness is dependency-checked; a service that has never been
+ * seen up says so. Counts the backend does not report here
+ * (dead-letter and webhook totals live on Events) are not invented.
  */
 export default function Health() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -56,21 +54,15 @@ export default function Health() {
   const isError = state.status !== 'loading' && state.status !== 'empty' && data === null
 
   const services = data?.services ?? []
-  const down = services.filter(
-    (s) => s.status && s.status.toLowerCase() !== 'ok' && s.status.toLowerCase() !== 'up',
-  )
-
-  const gatewayStatus = data?.gateway?.status ?? 'unavailable'
-  const gatewayHint =
-    data?.gateway?.lastSuccessfulCheckAt
-      ? `Last check ${formatLagosTime(data.gateway.lastSuccessfulCheckAt)}`
-      : undefined
+  const up = services.filter((s) => (s.status ?? '').toLowerCase() === 'up')
+  const down = services.filter((s) => (s.status ?? '').toLowerCase() !== 'up')
+  const gatewayUp = (data?.gateway?.status ?? '').toLowerCase() === 'ok'
 
   return (
     <>
       <PageHeader
         title="System health"
-        description="Per-service health/readiness from dependency-checked /ready, gateway status, outbox dead-letters, Kafka/event failures, webhook delivery failures. A down service shows its last successful check — never “unknown” with no timestamp."
+        description="Which parts of SupaCore are up right now, checked against their real dependencies — and when a down service was last seen working."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={isLoading} onRefresh={load} />
 
@@ -78,41 +70,47 @@ export default function Health() {
 
       {isLoading ? (
         <>
-          <SkeletonMetrics count={4} />
+          <SkeletonMetrics count={3} />
           <div className="mt-4">
-            <SkeletonTable rows={6} cols={5} />
+            <SkeletonTable rows={6} cols={4} />
           </div>
         </>
       ) : data !== null ? (
         <>
           <MetricsRow className="mb-4">
-            <MetricCard label="Gateway status" value={gatewayStatus} hint={gatewayHint} href="/events" />
             <MetricCard
-              label="Outbox dead-letters"
-              value={data.outboxDeadLetters ?? 'unavailable'}
-              hint="Events that never reached reconciliation"
-              href="/events"
+              label="API gateway"
+              value={gatewayUp ? 'Up' : (data.gateway?.status ?? 'unavailable')}
+              hint={
+                data.gateway?.checkedAt
+                  ? `Checked ${formatLagosTime(data.gateway.checkedAt)}`
+                  : undefined
+              }
             />
             <MetricCard
-              label="Kafka / event failures"
-              value={data.kafkaFailures ?? 'unavailable'}
+              label="Services up"
+              value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length}`}
+              hint="Dependency-checked readiness"
             />
             <MetricCard
-              label="Webhook failures"
-              value={data.webhookFailures ?? 'unavailable'}
-              href="/events"
+              label="Services down"
+              value={services.length === 0 ? 'unavailable' : down.length}
+              hint={down.length > 0 ? 'See the table below' : 'Nothing down in this check'}
+              href="/alerts"
             />
           </MetricsRow>
 
           {down.length > 0 ? (
             <p className="mb-4 text-sm text-fg-muted">
-              <strong className="text-fg">{down.length} service(s) down:</strong>{' '}
-              {down.map((s) => s.service).join(', ')} — last successful checks are in the table
-              below.
+              <strong className="text-fg">
+                {down.length} service{down.length === 1 ? '' : 's'} down:
+              </strong>{' '}
+              {down.map((s) => plainServiceName(s.name)).join(', ')} — last successful checks are
+              in the table below.
             </p>
-          ) : (
-            <p className="mb-4 text-sm text-fg-muted">No service reports down in this check.</p>
-          )}
+          ) : services.length > 0 ? (
+            <p className="mb-4 text-sm text-fg-muted">Every service reports up in this check.</p>
+          ) : null}
 
           {services.length === 0 ? (
             <DataStateView
@@ -120,43 +118,51 @@ export default function Health() {
                 status: 'empty',
                 title: 'No per-service health returned',
                 description:
-                  'The health endpoint returned no service list. Per-service readiness is unknown — it is not “all healthy”.',
+                  'The health check returned no service list. Per-service readiness is unknown — that is not the same as “all healthy”.',
               }}
             />
           ) : (
-            <Table aria-label="Per-service health">
-              <Table.Content>
-                <Table.Header>
-                  <Table.Column isRowHeader>Service</Table.Column>
-                  <Table.Column>Status</Table.Column>
-                  <Table.Column>Last successful check</Table.Column>
-                  <Table.Column>Last checked</Table.Column>
-                  <Table.Column>Detail</Table.Column>
-                </Table.Header>
-                <Table.Body>
-                  {services.map((row) => (
-                    <Table.Row key={row.service}>
-                      <Table.Cell>
-                        <span className="font-mono">{row.service}</span>
-                      </Table.Cell>
-                      <Table.Cell>
-                        <StatusBadge status={row.status ?? 'unknown'} />
-                      </Table.Cell>
-                      <Table.Cell>
-                        {formatLagosTime(row.lastSuccessfulCheckAt) ?? 'unavailable'}
-                      </Table.Cell>
-                      <Table.Cell>{formatLagosTime(row.lastCheckedAt) ?? '—'}</Table.Cell>
-                      <Table.Cell>{row.detail ?? '—'}</Table.Cell>
-                    </Table.Row>
-                  ))}
-                </Table.Body>
-              </Table.Content>
-            </Table>
+            <div className="overflow-hidden rounded-[var(--radius-panel)] border border-line bg-canvas-elevated">
+              <Table aria-label="Per-service health">
+                <Table.Content>
+                  <Table.Header>
+                    <Table.Column isRowHeader>Service</Table.Column>
+                    <Table.Column>Status</Table.Column>
+                    <Table.Column>Last successful check</Table.Column>
+                    <Table.Column>Checked</Table.Column>
+                  </Table.Header>
+                  <Table.Body>
+                    {services.map((row) => {
+                      const isUp = (row.status ?? '').toLowerCase() === 'up'
+                      return (
+                        <Table.Row key={row.name}>
+                          <Table.Cell>
+                            {plainServiceName(row.name)}
+                            <span className="block text-xs text-fg-muted">{row.name}</span>
+                          </Table.Cell>
+                          <Table.Cell>
+                            <StatusBadge status={isUp ? 'up' : 'down'}>
+                              {isUp ? 'Up' : 'Down'}
+                            </StatusBadge>
+                          </Table.Cell>
+                          <Table.Cell>
+                            {row.lastSuccessfulCheckAt
+                              ? formatLagosTime(row.lastSuccessfulCheckAt)
+                              : 'Never seen up since the gateway started'}
+                          </Table.Cell>
+                          <Table.Cell>{formatLagosTime(row.checkedAt) ?? '—'}</Table.Cell>
+                        </Table.Row>
+                      )
+                    })}
+                  </Table.Body>
+                </Table.Content>
+              </Table>
+            </div>
           )}
           <p className="mt-4 text-sm text-fg-muted">
-            Readiness is dependency-checked <span className="font-mono">/ready</span>, never the
-            static <span className="font-mono">/health</span> OK. Disaster-recovery state (drills,
-            restores) is not proven here — DR drills are still scheduled, not proven (RX-004).
+            Failed events and webhook failures are counted on the Events page, not here.
+            Disaster-recovery drills are scheduled, not yet proven — this page does not claim
+            otherwise.
           </p>
         </>
       ) : null}

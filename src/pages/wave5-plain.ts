@@ -1,0 +1,241 @@
+import { useEffect, useMemo, useState } from 'react'
+import { fetchInstitutions } from '../api'
+
+/**
+ * Wave 5 plain-language helpers for the remaining console pages
+ * (Settlements, Ledger, Approvals, Audit, Alerts, On-call,
+ * Health, Reports, Events, Settings, Notifications).
+ *
+ * Founder direction: names first, IDs only as a short secondary
+ * reference, plain language instead of backend terms, and never
+ * render "undefined" / "[object Object]" for a value the backend
+ * did not return — say "unavailable" instead.
+ */
+
+/** Short secondary reference for an ID, e.g. `3ebc7f73…`. */
+export function shortId(id: string | null | undefined): string {
+  if (!id) return '—'
+  return id.length > 12 ? `${id.slice(0, 8)}…` : id
+}
+
+/**
+ * Institution name resolver: loads the institution directory once
+ * and maps IDs to names, falling back to a short ID reference
+ * when the directory cannot be read or has no such institution.
+ * A failed directory read never blocks the page it decorates.
+ */
+export function useInstitutionNames(): (id: string | null | undefined) => string {
+  const [names, setNames] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    let cancelled = false
+    fetchInstitutions()
+      .then((rows) => {
+        if (cancelled) return
+        const map = new Map<string, string>()
+        for (const row of rows) {
+          const name = row.name?.trim()
+          if (!name) continue
+          if (row.id) map.set(row.id, name)
+          if (row.institutionId) map.set(row.institutionId, name)
+        }
+        setNames(map)
+      })
+      .catch(() => {
+        // Names are decoration; the page itself reports its own errors.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return useMemo(
+    () => (id: string | null | undefined) => (id ? (names.get(id) ?? shortId(id)) : '—'),
+    [names],
+  )
+}
+
+/** Institution options for name-first pickers (value stays the ID). */
+export function useInstitutionOptions(): Array<{ id: string; label: string }> {
+  const [options, setOptions] = useState<Array<{ id: string; label: string }>>([])
+  useEffect(() => {
+    let cancelled = false
+    fetchInstitutions()
+      .then((rows) => {
+        if (cancelled) return
+        setOptions(
+          rows
+            .map((row) => {
+              const id = row.institutionId ?? row.id
+              // Name-first means named options only; an unnamed
+              // directory falls back to the ID field beside the picker.
+              if (!id || !row.name?.trim()) return null
+              return { id, label: row.name.trim() }
+            })
+            .filter((row): row is { id: string; label: string } => row !== null)
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        )
+      })
+      .catch(() => {
+        // Picker falls back to the free-text ID field beside it.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+  return options
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  'kill-switch': 'Pause everything (kill switch)',
+  'kill-switch.release': 'Release the global pause',
+  'emergency-suspension': 'Emergency suspension',
+  'role-change': 'Change a user role',
+  'month-end.close': 'Close the month',
+  'month-end.reopen': 'Reopen a closed month',
+  'key.rotate-request': 'Rotate a key or certificate',
+  'change-request.approve': 'Approve a change request',
+  'outbox.replay': 'Replay a failed event',
+  'settlement.retry': 'Retry a settlement',
+  'settlement.reverse': 'Reverse a settlement',
+  'settlement.cancel': 'Cancel a settlement',
+  'ledger-correction.approve': 'Approve a ledger correction',
+  'rail.pause': 'Pause a rail',
+  'rail.resume': 'Resume a rail',
+  'corridor.pause': 'Pause a corridor',
+  'corridor.resume': 'Resume a corridor',
+  'corridor.create': 'Create a corridor',
+  'corridor.activate': 'Activate a corridor',
+  'corridor.suspend': 'Suspend a corridor',
+  'integration.update': 'Update an integration',
+  'integration.activate': 'Activate an integration',
+  'integration.suspend': 'Suspend an integration',
+  'institution.suspend': 'Suspend an institution',
+  'institution.reinstate': 'Reinstate an institution',
+  'institution.emergency-suspend.confirm': 'Confirm an emergency suspension',
+  'institution.create': 'Create an institution',
+  'treasury.fund': 'Fund a treasury account',
+  'treasury.transfer': 'Transfer treasury funds',
+}
+
+/** Plain label for a dual-control / audit action code. */
+export function plainAction(action: string | null | undefined): string {
+  if (!action) return '—'
+  const known = ACTION_LABELS[action]
+  if (known) return known
+  // admin.settings.updated -> "Settings updated";
+  // settlement.initiated -> "Settlement initiated".
+  const parts = action.split('.').filter((part) => part && part !== 'admin')
+  if (parts.length === 0) return action
+  const words = parts.join(' ').replace(/[-_]+/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * Who did it, name first. An email actor shows as a readable name
+ * with the address kept secondary by the caller; a service actor
+ * shows as a plain service name; anything else is a short ID
+ * reference. Never invents a person's name from an opaque ID.
+ */
+export function plainActor(actorId: string | null | undefined): string {
+  if (!actorId) return 'System'
+  const actor = actorId.trim()
+  if (!actor) return 'System'
+  if (actor.includes('@')) {
+    const local = actor.split('@')[0].replace(/[._-]+/g, ' ').trim()
+    if (local) return local.replace(/\b\w/g, (c) => c.toUpperCase())
+    return actor
+  }
+  if (actor.endsWith('-service') || actor.endsWith('-engine') || actor === 'api-gateway') {
+    return plainServiceName(actor)
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(actor)) return shortId(actor)
+  return actor
+}
+
+const SERVICE_LABELS: Record<string, string> = {
+  'api-gateway': 'API gateway',
+  'settlement-engine': 'Settlements',
+  'ledger-engine': 'Ledger',
+  'treasury-engine': 'Treasury',
+  'compliance-engine': 'Compliance',
+  'identity-service': 'Identity',
+  'notification-service': 'Notifications',
+  'network-operations-service': 'Network operations',
+  'reconciliation-engine': 'Reconciliation',
+  'analytics-service': 'Analytics',
+  'audit-service': 'Audit trail',
+  'asset-registry': 'Assets',
+  'asset-issuance': 'Asset issuance',
+  'corridor-registry': 'Corridors',
+  'integration-registry': 'Integrations',
+  'regional-registry-service': 'Regional registry',
+  'certification-engine': 'Onboarding certification',
+  'fee-engine': 'Fees',
+  'fx-engine': 'FX quotes',
+  'governance-service': 'Governance',
+  'liquidity-engine': 'Liquidity',
+  'messaging-gateway': 'Cross-border messaging',
+  'onchain-monitoring-service': 'On-chain monitoring',
+  'policy-engine': 'Policies',
+  'reserve-engine': 'Reserves',
+  'risk-engine': 'Risk limits',
+  'routing-engine': 'Routing',
+  'webhook-delivery-service': 'Webhook delivery',
+  'federation-service': 'Federation',
+  'disaster-recovery-service': 'Disaster recovery',
+}
+
+/** Plain display name for a backend service identifier. */
+export function plainServiceName(service: string | null | undefined): string {
+  if (!service) return 'Unknown service'
+  const known = SERVICE_LABELS[service]
+  if (known) return known
+  const words = service.replace(/[-_]+/g, ' ').trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Unknown service'
+}
+
+const FIGURE_LABELS: Record<string, string> = {
+  totalVolume: 'Total settled volume (minor units)',
+  settlements: 'Settlements',
+  succeeded: 'Succeeded',
+  failed: 'Failed',
+  days: 'Days with activity',
+  completedCount: 'Completed',
+  failedCount: 'Failed',
+  volume: 'Volume (minor units)',
+}
+
+/** Plain label for a report figure key. */
+export function plainFigureLabel(key: string): string {
+  const known = FIGURE_LABELS[key]
+  if (known) return known
+  const words = key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key
+}
+
+/**
+ * Render one backend figure value. Numbers are grouped; a missing
+ * value is "unavailable" (never "undefined", never a fake zero);
+ * a structured value is summarised by its size, never dumped as
+ * "[object Object]".
+ */
+export function formatFigureValue(value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'unavailable'
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value.toLocaleString('en-GB') : 'unavailable'
+  }
+  if (typeof value === 'string') return value
+  if (typeof value === 'boolean') return value ? 'yes' : 'no'
+  if (Array.isArray(value)) {
+    return value.length === 0 ? 'none' : `${value.length} entr${value.length === 1 ? 'y' : 'ies'}`
+  }
+  return 'see detail below'
+}
+
+/** Plain label for an event type code, e.g. settlement.completed. */
+export function plainEventType(eventType: string | null | undefined): string {
+  if (!eventType) return 'Event'
+  return plainAction(eventType.replace(/\.v\d+$/, ''))
+}

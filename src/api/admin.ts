@@ -9,7 +9,7 @@
  * can render "unavailable" instead of a fake zero.
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
-import { get, getList, post } from './client'
+import { get, getList, post, put } from './client'
 import { errorFromResponse } from './errors'
 import { newRequestId } from './ids'
 import { buildListQuery } from './pagination'
@@ -723,14 +723,17 @@ export async function downloadAuditExport(
 export type AlertItem = {
   id: string
   severity?: string
-  status?: string
-  source?: string
+  category?: string
   title?: string
-  message?: string
-  settlementId?: string | null
-  ledgerJournalId?: string | null
-  reconciliationId?: string | null
+  detail?: string
+  source?: string
+  relatedEntity?: string
+  status?: string
+  suppressed?: boolean
+  acknowledgedAt?: string | null
+  resolvedAt?: string | null
   createdAt?: string
+  updatedAt?: string
 }
 
 export type AlertFilters = {
@@ -803,11 +806,15 @@ export type NotificationLogItem = {
   id: string
   institutionId?: string | null
   category?: string
+  eventType?: string
   channel?: string
   status?: string
   severity?: string
   recipient?: string
+  to?: string
+  subject?: string
   createdAt?: string
+  updatedAt?: string
 }
 
 export type NotificationFilters = {
@@ -831,20 +838,19 @@ export function fetchNotifications(
 /* ------------------------------------------------------------------ E96 */
 
 export type HealthService = {
-  service: string
+  /** Backend field is `name` (the service identifier). */
+  name: string
   status: string
+  httpStatus?: number
+  checkedAt?: string | null
   /** Last successful dependency-checked `/ready` — a down service shows this, never "unknown" without a timestamp. */
   lastSuccessfulCheckAt?: string | null
-  lastCheckedAt?: string | null
-  detail?: string | null
 }
 
 export type HealthData = {
   services?: HealthService[]
-  gateway?: { status?: string; lastSuccessfulCheckAt?: string | null }
-  outboxDeadLetters?: number
-  kafkaFailures?: number | null
-  webhookFailures?: number | null
+  gateway?: { status?: string; service?: string; checkedAt?: string | null }
+  notes?: string[]
 }
 
 /**
@@ -860,16 +866,33 @@ export function fetchHealth(): Promise<HealthData> {
 
 /* ------------------------------------------------------- E100–E102 ------ */
 
+export type ReportDay = {
+  date: string
+  volume?: number
+  completedCount?: number
+  failedCount?: number
+}
+
 export type PeriodReport = {
   period?: string
   from?: string
   to?: string
   institutionId?: string | null
-  figures?: Record<string, number | string | null>
-  /** Which backend sources each figure came from — named, never invented. */
-  figureSources?: Record<string, string>
-  reconciliation?: Record<string, unknown>
-  treasury?: Record<string, unknown> | null
+  figures?: {
+    totalVolume?: number
+    days?: number
+    settlements?: number
+    succeeded?: number
+    failed?: number
+    daily?: ReportDay[] | null
+    [key: string]: unknown
+  } | null
+  /** Where the figures came from — named by the backend, never invented. */
+  figureSource?: string
+  ledgerReconciliation?: Record<string, unknown> | null
+  reconciliation?: Record<string, unknown> | null
+  treasuryReports?: unknown
+  monthEndClose?: MonthEndClose | null
 }
 
 export type ReportFilters = {
@@ -951,23 +974,10 @@ export type PauseState = {
   }
   /** Contract E104 blast radius text: what the pause stops and does NOT stop. */
   blastRadius?: { stops?: string[]; doesNotStop?: string[] }
-  /** Backend sends an object, not a list — treating it as a list crashed Config. */
-  whoCanAct?: { killSwitch?: string; release?: string; emergency?: string } | string[]
-  enginePause?: {
-    verified?: boolean
-    active?: boolean
-    reason?: string
-    approvalId?: string
-    makerId?: string
-    approverId?: string
-    activatedAt?: string
-    error?: string
-  }
+  whoCanAct?: string[]
   history?: Array<{
     action: string
-    actor?: string
     actorId?: string
-    approver?: string
     reason?: string | null
     at?: string
     approvalId?: string | null
@@ -1067,12 +1077,14 @@ export function requestKeyRotation(
 export type OutboxItem = {
   id: string
   eventId?: string
+  eventType?: string
+  aggregateId?: string
   settlementId?: string | null
-  journalId?: string | null
-  reason?: string | null
+  status?: string
   attempts?: number
-  lastAttemptAt?: string | null
+  lastError?: string
   createdAt?: string
+  deadLetteredAt?: string | null
 }
 
 /**
@@ -1106,12 +1118,14 @@ export function requestOutboxReplay(
 export type WebhookDelivery = {
   id: string
   subscriptionId?: string
-  event?: string
+  eventId?: string
+  eventType?: string
   status?: string
-  attempts?: number
-  lastAttemptAt?: string | null
+  responseCode?: number
+  attemptCount?: number
   nextRetryAt?: string | null
-  error?: string | null
+  errorMessage?: string
+  createdAt?: string
 }
 
 /**
@@ -1131,11 +1145,30 @@ export function fetchWebhookDeliveries(
 
 /* ----------------------------------------------------------------- E114 */
 
+export type KafkaLagPartition = {
+  group?: string
+  topic?: string
+  partition?: number
+  lagMessages?: number | null
+  unknown?: boolean
+}
+
 export type MessagingState = {
-  adapters?: Array<{ id: string; status?: string; lastCheckedAt?: string | null }>
-  federationDelivery?: { status?: string; lagSeconds?: number | null; lastCheckedAt?: string | null }
-  /** Kafka consumer lag has NO backend source anywhere: null + `meta.unavailable`, never a fabricated zero. */
-  kafkaLag?: number | null
+  adapters?: Array<Record<string, unknown>> | null
+  adapterHealth?: unknown
+  federationDelivery?: Record<string, unknown> | null
+  /**
+   * Messages waiting per consumer group/topic/partition (Prometheus
+   * gauges). Null when Prometheus cannot be read — never a fake zero.
+   */
+  kafkaLag?: {
+    partitions?: KafkaLagPartition[] | null
+    totals?: {
+      lagMessages?: number | null
+      unknownPartitions?: number
+      pollFailures?: number
+    }
+  } | null
 }
 
 /**
@@ -1144,4 +1177,124 @@ export type MessagingState = {
  */
 export function fetchEventsMessaging(): Promise<MessagingState> {
   return get<MessagingState>(ADMIN_ENDPOINTS.eventsMessaging.path)
+}
+
+/* ---------------------------------------------------------- Wave 5 ----- */
+
+/**
+ * E09 retry / E11 reverse — dual-control filing. Returns 202 with the
+ * PENDING approval; nothing executes until a second, different admin
+ * approves in the approvals queue. Retry is FAILED-only, reverse
+ * COMPLETED-only, and the rail must declare support (422 otherwise).
+ */
+export function requestSettlementRetry(
+  id: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.settlementRetry(id).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  ).then(normaliseApproval)
+}
+
+export function requestSettlementReverse(
+  id: string,
+  reason: string,
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(
+    ADMIN_ENDPOINTS.settlementReverse(id).path,
+    { reason },
+    { idempotencyKey: options.idempotencyKey, correlationId: options.correlationId },
+  ).then(normaliseApproval)
+}
+
+/** Alert acknowledge / resolve (NOC lifecycle, admin/operator). */
+export function acknowledgeAlert(
+  id: string,
+  options: { idempotencyKey?: string } = {},
+): Promise<AlertItem> {
+  return post<AlertItem>(ADMIN_ENDPOINTS.alertAck(id).path, {}, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+export function resolveAlert(
+  id: string,
+  options: { idempotencyKey?: string } = {},
+): Promise<AlertItem> {
+  return post<AlertItem>(ADMIN_ENDPOINTS.alertResolve(id).path, {}, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+export type ManualNotificationInput = {
+  institutionId: string
+  /** operational | institutional only — system categories cannot be fabricated. */
+  category: string
+  channel: string
+  to: string
+  subject: string
+  body: string
+  /** Required audit reason, recorded by the backend. */
+  reason: string
+}
+
+export type ManualNotificationResult = {
+  notification?: NotificationLogItem
+  origin?: string
+  actor?: string
+  reason?: string
+  /** True when this exact send already happened under the same key. */
+  replayed?: boolean
+}
+
+/**
+ * Manual notification send — the only human send path (admin/operator).
+ * The backend validates the recipient, records the reason, tracks
+ * delivery and dedupes on the Idempotency-Key.
+ */
+export function sendManualNotification(
+  body: ManualNotificationInput,
+  options: { idempotencyKey?: string } = {},
+): Promise<ManualNotificationResult> {
+  return post<ManualNotificationResult>(ADMIN_ENDPOINTS.notificationManualSend.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+/** Manual redelivery of one logged notification (admin/operator). */
+export function retryNotification(
+  id: string,
+  options: { idempotencyKey?: string } = {},
+): Promise<NotificationLogItem> {
+  return post<NotificationLogItem>(ADMIN_ENDPOINTS.notificationRetry(id).path, {}, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+export type UserSettings = {
+  theme: 'light' | 'dark' | 'system'
+  density: 'comfortable' | 'compact'
+  landingSection: string
+  defaultPageSize: number
+  /** False until the user has saved once (defaults are shown). */
+  persisted: boolean
+  updatedAt?: string
+}
+
+/** Persisted per-user settings (Wave 0 backend, migration 000006). */
+export function fetchSettings(): Promise<UserSettings> {
+  return get<UserSettings>(ADMIN_ENDPOINTS.settings.path)
+}
+
+export function saveSettings(
+  body: Partial<Pick<UserSettings, 'theme' | 'density' | 'landingSection' | 'defaultPageSize'>>,
+  options: { idempotencyKey?: string } = {},
+): Promise<UserSettings> {
+  return put<UserSettings>(ADMIN_ENDPOINTS.settings.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
 }

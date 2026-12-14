@@ -22,23 +22,23 @@ import {
   type SettlementFilters,
   type SettlementSummary,
 } from '../api'
-import { formatLagosTime } from '../lib/money'
+import { formatLagosTime, minorDigitsFor } from '../lib/money'
+import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import type { PageInfo } from '../api'
 
 /**
- * A2 Settlements list (`/settlements`) — Phase A1.
+ * Settlements list (`/settlements`) — Wave 5.
  *
- * Calls E04 `GET /api/v1/admin/settlements` with filters (status, rail,
- * corridor, institution, date, idempotency key `q`), pagination (pageSize
- * 25 default, max 100) and sorting. FX/fee breakdowns render exactly as the
- * backend returns them — the frontend never calculates FX, fees or totals.
- * Filters live in the URL so Overview links (`/settlements?status=failed`)
- * land on the filtered list.
+ * Name-first table (institution name, short reference), URL-synced
+ * filters (search, status, institution, rail, corridor, date range)
+ * with clear-all and a result count. FX/fee breakdowns render exactly
+ * as the backend returns them — the frontend never calculates FX,
+ * fees or totals. Overview links (`/settlements?status=failed`) land
+ * on the filtered list.
  *
- * Initiate (sandbox only, E08) lives here as a confirm-gated form: the
- * operator fills the form, reviews the exact values, then confirms. A fresh
- * `Idempotency-Key` is generated for each submission, so two distinct
- * submissions never share a key.
+ * Initiate (sandbox only) is confirm-gated; the amount is entered in
+ * major units (10.50) and converted to minor units behind the scenes
+ * using the currency's decimal places (JPY 0, USD 2, KWD 3).
  */
 const STATUS_OPTIONS = ['', 'pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
 const SORT_OPTIONS = [
@@ -72,6 +72,8 @@ export default function Settlements() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
   const filters = useMemo(() => filtersFromParams(searchParams), [searchParams])
   const setFilter = useCallback(
     (key: string, value: string) => {
@@ -116,7 +118,7 @@ export default function Settlements() {
 
   // Initiate form (sandbox only, E08) — confirm-gated, a fresh idempotency key per submission.
   const [showInitiate, setShowInitiate] = useState(false)
-  const [initForm, setInitForm] = useState({ institutionId: '', amountMinor: '', currency: 'NGN', assetClass: 'fiat', assetId: '', fromAccountId: '', toAccountId: '' })
+  const [initForm, setInitForm] = useState({ institutionId: '', amount: '', currency: 'NGN', assetClass: 'fiat', assetId: '', fromAccountId: '', toAccountId: '' })
   const [initConfirm, setInitConfirm] = useState(false)
   const [initState, setInitState] = useState<DataState | null>(null)
   const [initResult, setInitResult] = useState<string | null>(null)
@@ -127,10 +129,22 @@ export default function Settlements() {
   // backend needs the institution UUID (walkthrough Step 10). The UUID
   // check runs here, before anything is sent — and before the confirm
   // panel opens, so the error surfaces at Review, not only at Confirm.
+  // Major units in, minor units out: "10.50" NGN -> 1050, "500" JPY
+  // -> 500, "1.234" KWD -> 1234. Null when the text is not a valid
+  // amount for the currency's decimal places.
+  const amountMinor = (): number | null => {
+    const text = initForm.amount.trim()
+    if (!/^\d+(\.\d+)?$/.test(text)) return null
+    const digits = minorDigitsFor(initForm.currency || 'NGN')
+    const [major, minor = ''] = text.split('.')
+    if (minor.length > digits) return null
+    const value = Number(major) * 10 ** digits + Number(minor.padEnd(digits, '0') || '0')
+    return Number.isSafeInteger(value) && value > 0 ? value : null
+  }
+
   const validateInitiate = (): string | null => {
-    const amountMinor = Number(initForm.amountMinor)
-    if (!initForm.institutionId || !Number.isInteger(amountMinor) || amountMinor <= 0 || !initForm.currency) {
-      return 'Institution, a positive whole minor-unit amount, and a currency are required.'
+    if (!initForm.institutionId || amountMinor() === null || !initForm.currency) {
+      return `Institution, a positive amount (in ${initForm.currency || 'NGN'}, e.g. 1,250.00 without the comma), and a currency are required.`
     }
     if (!isUuid(initForm.institutionId)) {
       return 'Institution ID must be a valid UUID — an institution name such as "harness" is not an institution ID. Copy the UUID from the Institutions page.'
@@ -157,7 +171,7 @@ export default function Settlements() {
   }
 
   const submitInitiate = () => {
-    const amountMinor = Number(initForm.amountMinor)
+    const minor = amountMinor() ?? 0
     const error = validateInitiate()
     if (error) {
       setInitState({ status: 'error', message: error })
@@ -170,7 +184,7 @@ export default function Settlements() {
         // Wire field is `amount`: the settlement service reads only JSON
         // field `amount` (store.go:20). `amountMinor` here is the form's
         // local name for the same minor-unit integer — see GAP-1.
-        amount: amountMinor,
+        amount: minor,
         currency: initForm.currency,
         assetClass: initForm.assetClass,
         assetId: initForm.assetId || undefined,
@@ -200,7 +214,7 @@ export default function Settlements() {
     <>
       <PageHeader
         title="Settlements"
-        description="Filterable list: status, rail, corridor, institution, date, idempotency key. Amounts are exact minor units; FX/fee breakdowns are shown exactly as the backend returns them."
+        description="Every settlement, newest first. Search by reference, or filter by status, institution, rail, corridor and date. Amounts and FX/fees are shown exactly as the backend returns them."
         actions={
           <Button variant="primary" size="sm" onPress={() => setShowInitiate((v) => !v)}>
             {showInitiate ? 'Close initiate form' : 'Initiate settlement (sandbox)'}
@@ -219,18 +233,39 @@ export default function Settlements() {
               <Alert.Content>
                 <Alert.Title>Sandbox only</Alert.Title>
                 <Alert.Description>
-                  This submits through E08 (`POST /api/v1/settlements`) against the sandbox. No
-                  production money moves through Admin in v1. A fresh Idempotency-Key is generated
-                  for each submission, so two distinct submissions never share a key.
+                  Sandbox only — no production money moves through Admin. You will review the exact
+                  values before anything is submitted.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
             <div className="grid gap-3 md:grid-cols-2">
-              <FilterField label="Institution ID">
-                <Input aria-label="Institution ID" value={initForm.institutionId} onChange={(e) => setInitForm({ ...initForm, institutionId: e.target.value })} placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+              <FilterField label="Institution">
+                {institutionOptions.length > 0 ? (
+                  <Select
+                    aria-label="Institution"
+                    selectedKey={initForm.institutionId || null}
+                    onSelectionChange={(key) => setInitForm({ ...initForm, institutionId: key == null ? '' : String(key) })}
+                  >
+                    <Select.Trigger>
+                      <Select.Value />
+                      <Select.Indicator />
+                    </Select.Trigger>
+                    <Select.Popover>
+                      <ListBox>
+                        {institutionOptions.map((option) => (
+                          <ListBox.Item key={option.id} id={option.id}>
+                            {option.label}
+                          </ListBox.Item>
+                        ))}
+                      </ListBox>
+                    </Select.Popover>
+                  </Select>
+                ) : (
+                  <Input aria-label="Institution ID" value={initForm.institutionId} onChange={(e) => setInitForm({ ...initForm, institutionId: e.target.value })} placeholder="Institution ID" />
+                )}
               </FilterField>
-              <FilterField label="Amount (minor units, whole number)">
-                <Input aria-label="Amount (minor units, whole number)" value={initForm.amountMinor} onChange={(e) => setInitForm({ ...initForm, amountMinor: e.target.value })} placeholder="e.g. 125000 (= NGN 1,250.00)" />
+              <FilterField label={`Amount (${initForm.currency || 'NGN'})`}>
+                <Input aria-label="Amount" value={initForm.amount} onChange={(e) => setInitForm({ ...initForm, amount: e.target.value })} placeholder="e.g. 1250.00" inputMode="decimal" />
               </FilterField>
               <FilterField label="Currency">
                 <Input aria-label="Currency" value={initForm.currency} onChange={(e) => setInitForm({ ...initForm, currency: e.target.value })} />
@@ -252,7 +287,7 @@ export default function Settlements() {
               <div className="flex flex-col gap-2">
                 <p className="text-sm">
                   Confirm sandbox initiation: <span className="font-mono">{initForm.institutionId}</span> —{' '}
-                  <Money amountMinor={Number(initForm.amountMinor)} currency={initForm.currency || 'NGN'} /> —{' '}
+                  <Money amountMinor={amountMinor() ?? 0} currency={initForm.currency || 'NGN'} /> —{' '}
                   {initForm.assetClass}
                   {initForm.assetId ? ` (${initForm.assetId})` : ''}.
                 </p>
@@ -304,16 +339,16 @@ export default function Settlements() {
         <FilterField label="Corridor">
           <Input aria-label="Corridor filter" value={filters.corridor ?? ''} onChange={(e) => setFilter('corridor', e.target.value)} />
         </FilterField>
-        <FilterField label="Institution ID">
-          <Input aria-label="Institution ID filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
+        <FilterField label="Institution">
+          <Input aria-label="Institution ID filter" placeholder="Institution ID" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
         </FilterField>
         <FilterField label="From (date)">
-          <Input aria-label="From date filter" value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} placeholder="2026-11-01" />
+          <Input aria-label="From date filter" type="date" value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} />
         </FilterField>
         <FilterField label="To (date)">
-          <Input aria-label="To date filter" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} placeholder="2026-11-27" />
+          <Input aria-label="To date filter" type="date" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
         </FilterField>
-        <FilterField label="Idempotency key / ID (q)">
+        <FilterField label="Search reference or ID">
           <Input aria-label="Idempotency key or ID filter" value={filters.q ?? ''} onChange={(e) => setFilter('q', e.target.value)} />
         </FilterField>
         <FilterField label="Sort">
@@ -337,7 +372,24 @@ export default function Settlements() {
             </Select.Popover>
           </Select>
         </FilterField>
+        <FilterField label=" ">
+          <Button
+            variant="secondary"
+            size="sm"
+            onPress={() => {
+              setSearchParams(new URLSearchParams())
+              setPageNumber(1)
+            }}
+          >
+            Clear filters
+          </Button>
+        </FilterField>
       </FilterBar>
+      {loaded ? (
+        <p className="mb-3 text-sm text-fg-muted">
+          {page.totalItems} settlement{page.totalItems === 1 ? '' : 's'} match these filters.
+        </p>
+      ) : null}
 
       {state.status === 'loading' ? (
         <DataStateView state={state} />
@@ -351,24 +403,24 @@ export default function Settlements() {
           <Table aria-label="Settlements">
             <Table.Content>
             <Table.Header>
-              <Table.Column isRowHeader>ID</Table.Column>
+              <Table.Column isRowHeader>Reference</Table.Column>
               <Table.Column>Institution</Table.Column>
               <Table.Column>Rail</Table.Column>
               <Table.Column>Corridor</Table.Column>
               <Table.Column>Amount</Table.Column>
               <Table.Column>FX / fees</Table.Column>
               <Table.Column>Status</Table.Column>
-              <Table.Column>Updated</Table.Column>
+              <Table.Column>Created</Table.Column>
             </Table.Header>
             <Table.Body>
               {items.map((row) => (
                 <Table.Row key={row.id}>
                   <Table.Cell>
-                    <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`}>
-                      {row.id}
+                    <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`} title={row.id}>
+                      {shortId(row.id)}
                     </Link>
                   </Table.Cell>
-                  <Table.Cell>{row.institutionId}</Table.Cell>
+                  <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
                   <Table.Cell>{row.rail}</Table.Cell>
                   <Table.Cell>{row.corridor}</Table.Cell>
                   <Table.Cell>
@@ -396,7 +448,7 @@ export default function Settlements() {
                   <Table.Cell>
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
                   </Table.Cell>
-                  <Table.Cell>{formatLagosTime(row.updatedAt) ?? '—'}</Table.Cell>
+                  <Table.Cell>{formatLagosTime(row.createdAt) ?? '—'}</Table.Cell>
                 </Table.Row>
               ))}
             </Table.Body>

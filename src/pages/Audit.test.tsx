@@ -58,25 +58,25 @@ describe('Audit trail (A18, E88/E90)', () => {
   })
 
   it('lists records with actor, role, action, target, result and request id', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: ROWS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Audit />, '/audit')
-    await waitFor(() => expect(screen.getByText('rec_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('super_carol')).toBeInTheDocument())
     expect(screen.getByText('super_carol')).toBeInTheDocument()
-    expect(screen.getByText('settlement.initiated')).toBeInTheDocument()
+    expect(screen.getByText('Settlement initiated')).toBeInTheDocument()
     // Denied attempts appear as denied attempts.
     expect(screen.getByText('denied')).toBeInTheDocument()
-    expect(screen.getByText('req_2')).toBeInTheDocument()
+    expect(screen.getByText('st_1')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
 
   it('shows the empty state when no records match', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     renderWithRouter(<Audit />, '/audit')
     await waitFor(() => expect(screen.getByText('No audit records')).toBeInTheDocument())
   })
 
   it('shows Not found while E88 is missing (404 "not implemented")', async () => {
-    fetchMock.mockResolvedValue(errorResponse('not implemented', 'not implemented', 404))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('not implemented', 'not implemented', 404)))
     renderWithRouter(<Audit />, '/audit')
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
   })
@@ -96,7 +96,7 @@ describe('Audit trail (A18, E88/E90)', () => {
       return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
     })
     renderWithRouter(<Audit />, '/audit')
-    await waitFor(() => expect(screen.getByText('rec_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('super_carol')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Download export' }))
     await waitFor(() => expect(screen.getByText(/Export downloaded/)).toBeInTheDocument())
     const exportCalls = fetchMock.mock.calls.filter(([u]) => (u as string).includes('/audit/export'))
@@ -116,7 +116,7 @@ describe('Audit trail (A18, E88/E90)', () => {
       return Promise.resolve(jsonResponse({ data: ROWS, page: PAGE }))
     })
     renderWithRouter(<Audit />, '/audit')
-    await waitFor(() => expect(screen.getByText('rec_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('super_carol')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Download export' }))
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })

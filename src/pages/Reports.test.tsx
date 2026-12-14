@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Reports from './Reports'
 import {
@@ -12,27 +12,33 @@ import {
 const PAGE = { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 }
 
 const REPORT = {
-  period: '2026-11',
+  period: '2026-11-01/2026-11-30',
+  from: '2026-11-01',
+  to: '2026-11-30',
   institutionId: null,
   figures: {
-    settlementsCount: 42,
-    settledValueMinor: 125000000,
-    openBreaks: 3,
+    totalVolume: '1250000.00',
+    days: 30,
+    settlements: 42,
+    succeeded: 40,
+    failed: 2,
+    daily: [
+      { date: '2026-11-01', volume: '100.00', completedCount: 3, failedCount: 0 },
+    ],
   },
-  figureSources: {
-    settlementsCount: 'analytics daily series',
-    settledValueMinor: 'treasury reports',
-    openBreaks: 'reconciliation network summary',
-  },
+  figureSource: 'settlement analytics',
+  ledgerReconciliation: { status: 'matched' },
+  analytics: null,
   reconciliation: { openBreaks: 3 },
-  treasury: null,
+  treasuryReports: null,
+  monthEndClose: null,
+  correctionAfterClose: null,
 }
 
 const CLOSED = [
   {
     period: '2026-10',
     figures: {},
-    figureSources: {},
     reconciliationSignoff: 'signed',
     signatories: [
       { by: 'super_carol', role: 'admin', at: '2026-11-02T09:00:00Z' },
@@ -89,15 +95,15 @@ describe('Reporting & statements (A21, E100–E102)', () => {
   it('renders backend-computed figures with their named sources', async () => {
     mockAll()
     renderWithRouter(<Reports />, '/reports')
-    await waitFor(() => expect(screen.getByText('Period report 2026-11')).toBeInTheDocument())
-    expect(screen.getByText('settlementsCount')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/report — all institutions/)).toBeInTheDocument())
+    expect(screen.getByText('Settlements')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
-    expect(screen.getByText('analytics daily series')).toBeInTheDocument()
-    expect(screen.getByText('treasury reports')).toBeInTheDocument()
-    expect(screen.getByText('reconciliation network summary')).toBeInTheDocument()
+    expect(screen.getByText(/Figures: settlement analytics/)).toBeInTheDocument()
+    expect(screen.queryByText('undefined')).not.toBeInTheDocument()
+    expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
     // Closed periods list, newest first, with both signatories.
     expect(screen.getByText('2026-10')).toBeInTheDocument()
-    expect(screen.getByText('super_carol (admin), comp_dan (compliance)')).toBeInTheDocument()
+    expect(screen.getByText(/super_carol \(admin\), comp_dan \(compliance\)/)).toBeInTheDocument()
     expect(screen.getByText('ap_me_1')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
@@ -115,13 +121,13 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Reports />, '/reports')
-    await waitFor(() => expect(screen.getByText('Period report 2026-11')).toBeInTheDocument())
-    await user.type(screen.getByLabelText('Month-end close period'), '2026-11')
+    await waitFor(() => expect(screen.getByText(/report — all institutions/)).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Month-end close period'), { target: { value: '2026-11' } })
     await user.click(screen.getByRole('button', { name: 'Request month-end close' }))
     await waitFor(() =>
-      expect(screen.getByText(/Month-end close requested for 2026-11 \(approval ap_me_2\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Month-end close requested for 2026-11 \(request ap_me_2, pending\)/)).toBeInTheDocument(),
     )
-    expect(screen.getByText(/founder\/CTO \(admin\) \+ Compliance Officer sign-off/)).toBeInTheDocument()
+    expect(screen.getByText(/An admin and a compliance officer must sign off/)).toBeInTheDocument()
     const closeCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/month-end/close') && (i as RequestInit).method === 'POST')
     expect(closeCalls).toHaveLength(1)
     expect(new Headers((closeCalls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()

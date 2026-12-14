@@ -18,10 +18,13 @@ const ALERTS = [
     status: 'open',
     source: 'settlement-engine',
     title: 'Settlement st_9 failed at Rail dispatch.',
-    message: 'Rail dispatch failed.',
-    settlementId: 'st_9',
-    ledgerJournalId: null,
-    reconciliationId: null,
+    category: 'settlement',
+    detail: 'Rail dispatch failed.',
+    relatedEntity: '99999999-9999-4999-8999-999999999999',
+    suppressed: false,
+    acknowledgedAt: null,
+    resolvedAt: null,
+    updatedAt: '2026-12-04T08:00:00Z',
     createdAt: '2026-12-04T08:00:00Z',
   },
 ]
@@ -45,6 +48,7 @@ const NOTIFICATIONS = [
     id: 'nt_1',
     institutionId: 'inst_1',
     category: 'settlement-failure',
+    subject: 'Settlement failed',
     channel: 'email',
     status: 'delivered',
     severity: 'Critical',
@@ -76,21 +80,22 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
       if (url.includes('/notifications')) {
         return Promise.resolve(jsonResponse({ data: NOTIFICATIONS, page: PAGE }))
       }
-      return Promise.resolve(alertsResponse)
+      if (url.includes('/institutions')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      return Promise.resolve(alertsResponse.clone())
     })
   }
 
   it('lists alerts with severity, status and a link to the settlement record', async () => {
     mockAll(jsonResponse({ data: ALERTS, page: PAGE }))
     renderWithRouter(<Alerts />, '/alerts')
-    await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
-    expect(screen.getAllByText('Critical').length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: 'Open record' })).toHaveAttribute('href', '/settlements/st_9')
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
+    expect(screen.getAllByText('critical').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'Open linked record' })).toHaveAttribute('href', '/settlements/99999999-9999-4999-8999-999999999999')
     const user = userEvent.setup()
     await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
-    await waitFor(() => expect(screen.getByText('nt_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlement failed')).toBeInTheDocument())
     expect(screen.getByText('ops@supacore.example')).toBeInTheDocument()
   })
 
@@ -107,7 +112,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     const user = userEvent.setup()
     mockAll(jsonResponse({ data: ALERTS, page: PAGE }))
     renderWithRouter(<Alerts />, '/alerts')
-    await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Assign' }))
@@ -137,7 +142,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
       return Promise.resolve(jsonResponse({ data: ALERTS, page: PAGE }))
     })
     renderWithRouter(<Alerts />, '/alerts')
-    await waitFor(() => expect(screen.getByText('al_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: /^Incidents/ }))
     // Single change events, not per-keystroke typing (see Events.test.tsx).
     fireEvent.change(screen.getByLabelText('Incident title'), { target: { value: 'Stuck settlement.' } })
@@ -146,5 +151,63 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     await waitFor(() =>
       expect(screen.getByText(/Incident inc_2 created from alert al_1/)).toBeInTheDocument(),
     )
+  })
+
+  it('acknowledges an open alert through the BFF with an Idempotency-Key', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/alerts/al_1/ack') && init?.method === 'POST') {
+        return Promise.resolve(jsonResponse({ data: { id: 'al_1', status: 'acknowledged' } }))
+      }
+      if (url.includes('/institutions')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      if (url.includes('/incidents')) return Promise.resolve(jsonResponse({ data: INCIDENTS, page: PAGE }))
+      if (url.includes('/notifications')) return Promise.resolve(jsonResponse({ data: NOTIFICATIONS, page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: ALERTS, page: PAGE }))
+    })
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Acknowledge' }))
+    await waitFor(() => expect(screen.getByText(/Alert acknowledged/)).toBeInTheDocument())
+    const calls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/ack') && (i as RequestInit).method === 'POST')
+    expect(calls).toHaveLength(1)
+    expect(new Headers((calls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+  })
+
+  it('manual send is review-gated, reason-required and idempotent', async () => {
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/notifications/manual-send') && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({ data: { notification: { id: 'nt_2' }, origin: 'manual', replayed: false } }, 201),
+        )
+      }
+      if (url.includes('/institutions')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      if (url.includes('/incidents')) return Promise.resolve(jsonResponse({ data: INCIDENTS, page: PAGE }))
+      if (url.includes('/notifications')) return Promise.resolve(jsonResponse({ data: NOTIFICATIONS, page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: ALERTS, page: PAGE }))
+    })
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
+    await waitFor(() => expect(screen.getByText('Send a message manually')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Message institution ID'), { target: { value: 'inst_1' } })
+    fireEvent.change(screen.getByLabelText('Message recipient'), { target: { value: 'ops@supacore.example' } })
+    fireEvent.change(screen.getByLabelText('Message subject'), { target: { value: 'Planned maintenance' } })
+    fireEvent.change(screen.getByLabelText('Message body'), { target: { value: 'Tonight 22:00 WAT.' } })
+    fireEvent.change(screen.getByLabelText('Message reason'), { target: { value: 'Operator notice.' } })
+    await user.click(screen.getByRole('button', { name: /Review & send/ }))
+    await waitFor(() => expect(screen.getByText('Send this message?')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Confirm send' }))
+    await waitFor(() => expect(screen.getByText(/Message sent/)).toBeInTheDocument())
+    const calls = fetchMock.mock.calls.filter(
+      ([u, i]) => (u as string).includes('/manual-send') && (i as RequestInit).method === 'POST',
+    )
+    expect(calls).toHaveLength(1)
+    expect(new Headers((calls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+    expect(JSON.parse((calls[0][1] as RequestInit).body as string)).toMatchObject({
+      institutionId: 'inst_1',
+      category: 'operational',
+      reason: 'Operator notice.',
+    })
   })
 })

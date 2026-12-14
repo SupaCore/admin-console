@@ -5,6 +5,7 @@ import {
   PageHeader,
   PaginationControls,
   SectionTabs,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -17,6 +18,7 @@ import {
   fetchOncallPolicies,
   newIdempotencyKey,
   putOncallPolicy,
+  raiseOncallEscalation,
   updateOncallContact,
   type OncallChannel,
   type OncallContact,
@@ -28,25 +30,21 @@ import {
 } from '../api'
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
+import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 
 /**
- * On-call escalation (`/oncall`) — A5 chunk 4 (ADR A5
- * §5.2/§5.3, D-2026-12-07-57).
+ * On-call (`/oncall`) — Wave 5.
  *
- * Contacts are per institution + severity + role, administratively
- * managed (admin-only writes; the backend enforces it, this page
- * renders the honest 403). There is no global recipient: an
- * institution with no contacts escalates to nobody, recorded as
- * `no_recipients` in the backend delivery history.
+ * Who gets paged for each institution and severity, how fast they
+ * must acknowledge, and what is currently escalating. Contacts can
+ * be added, edited and disabled; a test escalation can be raised
+ * to prove the chain. There is no global recipient: an institution
+ * with no contacts escalates to nobody, and the backend records
+ * that honestly.
  *
- * Timers shown are the backend's effective policies (institution
- * override → global → D-57 default: P1 ack 5m/escalate 10m,
- * P2 15m/30m, P3 4h/next business day Mon–Fri 09:00 UTC).
- *
- * Delivery honesty: the backend records page attempts through a
- * deliverer seam (`logged`); the notification send path is not
- * wired yet, so nobody is actually paged until that lands. The
- * banner below says so — do not remove it until delivery is real.
+ * Delivery honesty: page attempts are recorded (`logged`) until
+ * the notification send path is wired for paging — the banner
+ * below stays until delivery is real.
  */
 
 const SEVERITIES: OncallSeverity[] = ['P1', 'P2', 'P3']
@@ -100,6 +98,8 @@ function Picker({
 type OncallTab = 'contacts' | 'policies' | 'escalations'
 
 export default function Oncall() {
+  const institutionName = useInstitutionNames()
+  const institutionOptions = useInstitutionOptions()
   const [activeTab, setActiveTab] = useState<OncallTab>('contacts')
   const [institutionId, setInstitutionId] = useState('')
   const [appliedInstitution, setAppliedInstitution] = useState('')
@@ -196,6 +196,79 @@ export default function Oncall() {
     updateOncallContact(contact.id, { enabled: !contact.enabled }, { idempotencyKey: newIdempotencyKey() })
       .then(() => loadContacts())
       .catch((error: unknown) => setContactState(stateForError(error)))
+  }
+
+  // Edit one contact (name, address, channel, role).
+  const [editTarget, setEditTarget] = useState<OncallContact | null>(null)
+  const [editForm, setEditForm] = useState({ displayName: '', address: '', channel: 'email' as OncallChannel, role: 'primary' as OncallRole })
+  const [editState, setEditState] = useState<DataState | null>(null)
+  const [editResult, setEditResult] = useState<string | null>(null)
+
+  const startEdit = (contact: OncallContact) => {
+    setEditTarget(contact)
+    setEditForm({
+      displayName: contact.displayName ?? '',
+      address: contact.address,
+      channel: contact.channel,
+      role: contact.role,
+    })
+    setEditState(null)
+  }
+
+  const submitEdit = () => {
+    if (!editTarget) return
+    if (!editForm.address.trim()) {
+      setEditState({ status: 'error', message: 'An address is required.' })
+      return
+    }
+    setEditState({ status: 'loading' })
+    updateOncallContact(
+      editTarget.id,
+      {
+        displayName: editForm.displayName.trim() || undefined,
+        address: editForm.address.trim(),
+        channel: editForm.channel,
+        role: editForm.role,
+      },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((saved) => {
+        setEditResult(`Contact updated: ${saved.displayName || saved.address} (${saved.severity} ${saved.role}).`)
+        setEditState(null)
+        setEditTarget(null)
+        loadContacts()
+      })
+      .catch((error: unknown) => setEditState(stateForError(error)))
+  }
+
+  // Test escalation raise.
+  const [testSeverity, setTestSeverity] = useState<OncallSeverity>('P3')
+  const [testTitle, setTestTitle] = useState('Test page — please acknowledge')
+  const [testState, setTestState] = useState<DataState | null>(null)
+  const [testResult, setTestResult] = useState<string | null>(null)
+
+  const submitTest = () => {
+    if (!appliedInstitution) {
+      setTestState({ status: 'error', message: 'Choose an institution above first — a test page needs a real contact chain.' })
+      return
+    }
+    if (!testTitle.trim()) {
+      setTestState({ status: 'error', message: 'A title is required.' })
+      return
+    }
+    setTestState({ status: 'loading' })
+    raiseOncallEscalation(
+      { institutionId: appliedInstitution, severity: testSeverity, title: testTitle.trim() },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((raised) => {
+        setTestResult(
+          `Test escalation raised for ${institutionName(appliedInstitution)} (${raised.severity}, ${raised.status.replace(/_/g, ' ')}). Acknowledge it below to close the loop. Pages are recorded, not yet sent.`,
+        )
+        setTestState(null)
+        loadEscalations()
+      })
+      .catch((error: unknown) => setTestState(stateForError(error)))
   }
 
   // Policies.
@@ -302,8 +375,8 @@ export default function Oncall() {
   return (
     <>
       <PageHeader
-        title="On-call escalation"
-        description="Per-institution escalation contacts and acknowledgement timers (P1 5m/10m, P2 15m/30m, P3 4h/next business day). Contacts are administratively managed — there is no global recipient."
+        title="On-call"
+        description="Who gets paged for each institution, how fast they must acknowledge, and what is escalating now."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
@@ -312,9 +385,9 @@ export default function Oncall() {
         <Alert.Content>
           <Alert.Title>Pages are recorded, not yet sent</Alert.Title>
           <Alert.Description>
-            The escalation engine runs on schedule and every attempt is in the delivery history, but
-            delivery is behind a seam (`logged`) until the notification send path is wired. Nobody
-            is paged yet — do not rely on this for live incidents until that lands.
+            Escalations run on schedule and every attempt is recorded, but pages are not actually
+            sent yet. Nobody is paged until delivery is wired — do not rely on this for live
+            incidents until then.
           </Alert.Description>
         </Alert.Content>
       </Alert>
@@ -322,13 +395,35 @@ export default function Oncall() {
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Content className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
-            Institution ID (blank = all / platform policy)
-            <Input
-              aria-label="Institution ID filter"
-              value={institutionId}
-              onChange={(e) => setInstitutionId(e.target.value)}
-              placeholder="institution id"
-            />
+            Institution (blank = all)
+            {institutionOptions.length > 0 ? (
+              <Select
+                aria-label="Institution filter"
+                selectedKey={institutionId || null}
+                onSelectionChange={(key) => setInstitutionId(key == null ? '' : String(key))}
+              >
+                <Select.Trigger>
+                  <Select.Value />
+                  <Select.Indicator />
+                </Select.Trigger>
+                <Select.Popover>
+                  <ListBox>
+                    {institutionOptions.map((option) => (
+                      <ListBox.Item key={option.id} id={option.id}>
+                        {option.label}
+                      </ListBox.Item>
+                    ))}
+                  </ListBox>
+                </Select.Popover>
+              </Select>
+            ) : (
+              <Input
+                aria-label="Institution ID filter"
+                value={institutionId}
+                onChange={(e) => setInstitutionId(e.target.value)}
+                placeholder="Institution ID"
+              />
+            )}
           </label>
           <Button
             variant="primary"
@@ -383,18 +478,21 @@ export default function Oncall() {
                         <Table.Cell>
                           {row.displayName || <span className="font-mono">{row.id}</span>}
                         </Table.Cell>
-                        <Table.Cell>
-                          <span className="font-mono">{row.institutionId}</span>
-                        </Table.Cell>
+                        <Table.Cell>{institutionName(row.institutionId)}</Table.Cell>
                         <Table.Cell>{row.severity}</Table.Cell>
                         <Table.Cell>{row.role}</Table.Cell>
                         <Table.Cell>{row.channel}</Table.Cell>
                         <Table.Cell>{row.address}</Table.Cell>
-                        <Table.Cell>{row.enabled ? 'enabled' : 'disabled'}</Table.Cell>
+                        <Table.Cell><StatusBadge status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge></Table.Cell>
                         <Table.Cell>
-                          <Button variant="secondary" size="sm" onPress={() => toggleContact(row)}>
-                            {row.enabled ? 'Disable' : 'Enable'}
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button variant="secondary" size="sm" onPress={() => startEdit(row)}>
+                              Edit
+                            </Button>
+                            <Button variant="secondary" size="sm" onPress={() => toggleContact(row)}>
+                              {row.enabled ? 'Disable' : 'Enable'}
+                            </Button>
+                          </div>
                         </Table.Cell>
                       </Table.Row>
                     ))}
@@ -411,6 +509,38 @@ export default function Oncall() {
               />
             </>
           )}
+
+          {editTarget ? (
+            <div className="flex flex-col gap-3 border-t border-line pt-3">
+              <p className="text-sm">
+                Edit contact for {institutionName(editTarget.institutionId)} ({editTarget.severity}).
+                Institution and severity stay fixed — to move a contact, create the new one and
+                disable the old.
+              </p>
+              <div className="grid gap-3 md:grid-cols-4">
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                  Display name
+                  <Input aria-label="Edit contact display name" value={editForm.displayName} onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })} />
+                </label>
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                  Address
+                  <Input aria-label="Edit contact address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} />
+                </label>
+                <Picker label="Edit contact channel" value={editForm.channel} options={CHANNELS} onChange={(v) => setEditForm({ ...editForm, channel: v as OncallChannel })} />
+                <Picker label="Edit contact role" value={editForm.role} options={ROLES} onChange={(v) => setEditForm({ ...editForm, role: v as OncallRole })} />
+              </div>
+              <div className="flex gap-2">
+                <Button variant="primary" size="sm" onPress={submitEdit}>
+                  Save contact
+                </Button>
+                <Button variant="secondary" size="sm" onPress={() => setEditTarget(null)}>
+                  Cancel
+                </Button>
+              </div>
+              {editState ? <DataStateView state={editState} /> : null}
+            </div>
+          ) : null}
+          {editResult ? <p className="text-sm text-fg">{editResult}</p> : null}
 
           <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
@@ -481,13 +611,13 @@ export default function Oncall() {
       {activeTab === 'policies' ? (
       <Card className="mb-4 border border-line bg-canvas-elevated">
         <Card.Header>
-          <Card.Title>Timer policies{appliedInstitution ? ` — ${appliedInstitution}` : ' — platform'}</Card.Title>
+          <Card.Title>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</Card.Title>
         </Card.Header>
         <Card.Content className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            Effective timers: institution override, else platform policy, else the D-57 defaults.
-            Business days are Monday–Friday UTC (09:00 UTC, no holiday calendar). These are
-            operational targets, not contractual SLAs.
+            The timers in force: an institution's own policy wins, then the platform policy, then
+            the defaults (P1 acknowledge in 5 minutes, escalate at 10; P2 15/30; P3 4 hours, then
+            next business day). Operational targets, not contractual SLAs.
           </p>
           {policyState.status === 'loading' || !policiesLoaded ? (
             <DataStateView state={policyState} onRetry={loadPolicies} />
@@ -519,7 +649,7 @@ export default function Oncall() {
           )}
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <p className="text-sm text-fg-muted">
-              Save a policy (admin only) for {appliedInstitution || 'the platform (all institutions)'}.
+              Save a policy (admin only) for {appliedInstitution ? institutionName(appliedInstitution) : 'the platform (all institutions)'}.
             </p>
             <div className="grid gap-3 md:grid-cols-4">
               <Picker
@@ -593,12 +723,14 @@ export default function Oncall() {
                   {escalations.map((row) => (
                     <Table.Row key={row.id}>
                       <Table.Cell>
-                        {row.title} <span className="font-mono text-fg-muted">({row.alertId})</span>
+                        {row.title} <span className="font-mono text-fg-muted">({shortId(row.alertId)})</span>
                       </Table.Cell>
                       <Table.Cell>{row.severity}</Table.Cell>
                       <Table.Cell>
-                        {row.status}
-                        {row.ackLate ? ' (late)' : ''}
+                        <StatusBadge status={row.status === 'acknowledged' ? 'resolved' : row.status === 'ack_overdue' ? 'critical' : 'open'}>
+                          {row.status.replace(/_/g, ' ')}
+                          {row.ackLate ? ' (late)' : ''}
+                        </StatusBadge>
                       </Table.Cell>
                       <Table.Cell>{formatLagosTime(row.raisedAt) ?? '—'}</Table.Cell>
                       <Table.Cell>{formatLagosTime(row.ackDeadline) ?? '—'}</Table.Cell>
@@ -619,6 +751,26 @@ export default function Oncall() {
             </Table>
           )}
           {ackResult ? <p className="text-sm text-fg">{ackResult}</p> : null}
+          <div className="flex flex-col gap-3 border-t border-line pt-3">
+            <p className="text-sm text-fg-muted">
+              Raise a test escalation for {appliedInstitution ? institutionName(appliedInstitution) : 'the institution chosen above'} to
+              prove the contact chain. Pages are recorded, not yet sent.
+            </p>
+            <div className="grid gap-3 md:grid-cols-3">
+              <Picker label="Test severity" value={testSeverity} options={SEVERITIES} onChange={(v) => setTestSeverity(v as OncallSeverity)} />
+              <label className="flex flex-col gap-1 text-sm text-fg-muted md:col-span-2">
+                Title
+                <Input aria-label="Test escalation title" value={testTitle} onChange={(e) => setTestTitle(e.target.value)} />
+              </label>
+            </div>
+            <div>
+              <Button variant="primary" size="sm" onPress={submitTest}>
+                Raise test escalation
+              </Button>
+            </div>
+            {testState ? <DataStateView state={testState} /> : null}
+            {testResult ? <p className="text-sm text-fg">{testResult}</p> : null}
+          </div>
         </Card.Content>
       </Card>
       ) : null}

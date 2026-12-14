@@ -1,43 +1,39 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button, Card } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
+import { DataStateView, PageHeader, stateForError, type DataState } from '../components/ui'
 import {
-  DataStateView,
-  ListBox,
-  PageHeader,
-  Select,
-  SkeletonMetrics,
-  stateForError,
-  type DataState,
-} from '../components/ui'
-import { fetchSettings, newIdempotencyKey, saveSettings, type UserSettings } from '../api'
+  fetchSettings,
+  newIdempotencyKey,
+  saveSettings,
+  type UserSettings,
+} from '../api'
+import { useTheme, type ThemeMode } from '../theme/ThemeProvider'
+import { formatLagosTime } from '../lib/money'
 
 /**
- * Your console preferences, saved on the backend for your account only
- * (Wave 0 settings surface). If saving fails, the page says so plainly
- * — preferences never silently appear saved.
+ * Settings (`/settings`) — Wave 5.
+ *
+ * Your own console preferences, persisted on the backend
+ * (per-user settings, Wave 0): theme, density, landing section
+ * and default page size. Nothing is stored only in this browser —
+ * saving writes through the gateway, and a save that cannot be
+ * persisted says so plainly instead of pretending.
  */
-const THEMES = [
-  ['system', 'Match my device'],
-  ['light', 'Light'],
-  ['dark', 'Dark'],
-] as const
-const DENSITIES = [
-  ['comfortable', 'Comfortable'],
-  ['compact', 'Compact'],
-] as const
-const LANDING = [
-  ['overview', 'Overview'],
-  ['settlements', 'Settlements'],
-  ['institutions', 'Institutions'],
-  ['compliance', 'Compliance'],
-  ['treasury', 'Treasury'],
-  ['approvals', 'Approvals'],
-  ['network', 'Network'],
-  ['corridors', 'Corridors'],
-  ['audit', 'Audit log'],
-  ['settings', 'Settings'],
-] as const
-const PAGE_SIZES = [10, 25, 50, 100] as const
+
+const LANDING_SECTIONS = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'settlements', label: 'Settlements' },
+  { value: 'payments', label: 'Payments' },
+  { value: 'institutions', label: 'Institutions' },
+  { value: 'compliance', label: 'Compliance' },
+  { value: 'treasury', label: 'Treasury' },
+  { value: 'approvals', label: 'Approvals' },
+  { value: 'network', label: 'Network' },
+  { value: 'corridors', label: 'Corridors' },
+  { value: 'audit', label: 'Audit trail' },
+  { value: 'settings', label: 'Settings' },
+]
 
 function Picker({
   label,
@@ -47,7 +43,7 @@ function Picker({
 }: {
   label: string
   value: string
-  options: ReadonlyArray<readonly [string, string]>
+  options: Array<{ value: string; label: string }>
   onChange: (value: string) => void
 }) {
   return (
@@ -64,9 +60,9 @@ function Picker({
         </Select.Trigger>
         <Select.Popover>
           <ListBox>
-            {options.map(([id, text]) => (
-              <ListBox.Item key={id} id={id}>
-                {text}
+            {options.map((option) => (
+              <ListBox.Item key={option.value} id={option.value}>
+                {option.label}
               </ListBox.Item>
             ))}
           </ListBox>
@@ -77,81 +73,146 @@ function Picker({
 }
 
 export default function Settings() {
-  const [settings, setSettings] = useState<UserSettings | null>(null)
+  const { setMode } = useTheme()
   const [state, setState] = useState<DataState>({ status: 'loading' })
+  const [settings, setSettings] = useState<UserSettings | null>(null)
+  const [draft, setDraft] = useState<UserSettings | null>(null)
+  const [saveState, setSaveState] = useState<DataState | null>(null)
+  const [saveResult, setSaveResult] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState<string | null>(null)
 
   const load = useCallback(() => {
     setState({ status: 'loading' })
     fetchSettings()
-      .then((result) => {
-        setSettings(result)
+      .then((loaded) => {
+        setSettings(loaded)
+        setDraft(loaded)
         setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => setState(stateForError(error)))
   }, [])
+
   useEffect(() => {
     load()
   }, [load])
 
+  const dirty =
+    draft !== null &&
+    settings !== null &&
+    (draft.theme !== settings.theme ||
+      draft.density !== settings.density ||
+      draft.landingSection !== settings.landingSection ||
+      draft.defaultPageSize !== settings.defaultPageSize)
+
   const save = () => {
-    if (!settings) return
+    if (!draft) return
     setSaving(true)
-    setSaved(null)
+    setSaveState({ status: 'loading' })
+    setSaveResult(null)
     saveSettings(
       {
-        theme: settings.theme,
-        density: settings.density,
-        landingSection: settings.landingSection,
-        defaultPageSize: settings.defaultPageSize,
+        theme: draft.theme,
+        density: draft.density,
+        landingSection: draft.landingSection,
+        defaultPageSize: draft.defaultPageSize,
       },
       { idempotencyKey: newIdempotencyKey() },
     )
-      .then((result) => {
-        setSettings(result)
-        setSaved('Saved. These preferences now follow your account.')
+      .then((saved) => {
+        setSettings(saved)
+        setDraft(saved)
+        setMode(saved.theme as ThemeMode)
+        setSaveState(null)
+        setSaveResult(
+          `Settings saved${saved.updatedAt ? ` at ${formatLagosTime(saved.updatedAt)}` : ''}. They follow your account, not this browser.`,
+        )
       })
-      .catch((error: unknown) => setState(stateForError(error)))
+      .catch((error: unknown) => setSaveState(stateForError(error)))
       .finally(() => setSaving(false))
   }
 
   return (
     <>
-      <PageHeader title="Settings" description="Your own console preferences. They are saved to your account, not just this browser." />
-      {state.status === 'loading' && settings === null ? (
-        <SkeletonMetrics count={1} />
-      ) : settings === null ? (
+      <PageHeader
+        title="Settings"
+        description="Your own console preferences, saved to your account. Alert routing and on-call contacts live on the Alerts and On-call pages."
+      />
+      {state.status === 'loading' ? (
+        <DataStateView state={state} />
+      ) : draft === null ? (
         <DataStateView state={state} onRetry={load} />
       ) : (
         <Card className="max-w-xl border border-line bg-canvas-elevated">
           <Card.Header>
-            <Card.Title>Preferences</Card.Title>
+            <Card.Title>Your preferences</Card.Title>
             <Card.Description>
-              {settings.persisted
-                ? 'Loaded from your saved preferences.'
-                : 'You have not saved preferences yet — these are the defaults.'}
+              {settings?.persisted
+                ? `Last saved ${formatLagosTime(settings.updatedAt) ?? 'previously'}.`
+                : 'Showing defaults — you have not saved preferences yet.'}
             </Card.Description>
           </Card.Header>
           <Card.Content className="flex flex-col gap-4">
-            <Picker label="Theme" value={settings.theme} options={THEMES} onChange={(v) => setSettings({ ...settings, theme: v })} />
-            <Picker label="Spacing" value={settings.density} options={DENSITIES} onChange={(v) => setSettings({ ...settings, density: v })} />
-            <Picker label="Start page" value={settings.landingSection} options={LANDING} onChange={(v) => setSettings({ ...settings, landingSection: v })} />
-            <Picker
-              label="Rows per page"
-              value={String(settings.defaultPageSize)}
-              options={PAGE_SIZES.map((n) => [String(n), String(n)] as const)}
-              onChange={(v) => setSettings({ ...settings, defaultPageSize: Number(v) })}
-            />
-            <div>
-              <Button variant="primary" size="sm" onPress={save} isDisabled={saving}>
-                {saving ? 'Saving…' : 'Save preferences'}
-              </Button>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Picker
+                label="Theme"
+                value={draft.theme}
+                options={[
+                  { value: 'system', label: 'Match my device' },
+                  { value: 'light', label: 'Light' },
+                  { value: 'dark', label: 'Dark' },
+                ]}
+                onChange={(value) => {
+                  const theme = value as UserSettings['theme']
+                  setDraft({ ...draft, theme })
+                  setMode(theme as ThemeMode)
+                }}
+              />
+              <Picker
+                label="Density"
+                value={draft.density}
+                options={[
+                  { value: 'comfortable', label: 'Comfortable' },
+                  { value: 'compact', label: 'Compact' },
+                ]}
+                onChange={(value) =>
+                  setDraft({ ...draft, density: value as UserSettings['density'] })
+                }
+              />
+              <Picker
+                label="Open the console on"
+                value={draft.landingSection}
+                options={LANDING_SECTIONS}
+                onChange={(value) => setDraft({ ...draft, landingSection: value })}
+              />
+              <Picker
+                label="Rows per page"
+                value={String(draft.defaultPageSize)}
+                options={[10, 25, 50, 100].map((size) => ({
+                  value: String(size),
+                  label: String(size),
+                }))}
+                onChange={(value) => setDraft({ ...draft, defaultPageSize: Number(value) })}
+              />
             </div>
-            {state.status === 'error' || state.status === 'unavailable' ? (
-              <DataStateView state={state} onRetry={load} />
-            ) : null}
-            {saved ? <p className="text-sm text-fg">{saved}</p> : null}
+            <div className="flex gap-2">
+              <Button variant="primary" size="sm" isDisabled={!dirty || saving} onPress={save}>
+                {saving ? 'Saving…' : 'Save settings'}
+              </Button>
+              {dirty && settings ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onPress={() => {
+                    setDraft(settings)
+                    setMode(settings.theme as ThemeMode)
+                  }}
+                >
+                  Discard changes
+                </Button>
+              ) : null}
+            </div>
+            {saveState ? <DataStateView state={saveState} /> : null}
+            {saveResult ? <p className="text-sm text-fg">{saveResult}</p> : null}
           </Card.Content>
         </Card>
       )}
