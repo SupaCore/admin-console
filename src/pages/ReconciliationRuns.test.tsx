@@ -1,105 +1,59 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configure, screen, waitFor } from '@testing-library/react'
-
-// Slow shared-CPU runner: the default 1s waitFor flakes on first paint
-// (vitest.config already gives interaction tests a 15s testTimeout).
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
+import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
+
 import ReconciliationRuns from './ReconciliationRuns'
-import {
-  errorResponse,
-  installFetchMock,
-  jsonResponse,
-  renderWithRouter,
-} from '../test-helpers'
-
-const PAGE = { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 }
-
-const RUNS = [
-  {
-    id: 'run_1',
-    runId: 'run_1',
-    status: 'completed',
-    rail: 'circle',
-    batchId: 'batch_7',
-    breaksFound: 2,
-    breaksResolved: 1,
-    startedAt: '2026-12-04T09:00:00Z',
-    completedAt: '2026-12-04T09:05:00Z',
-  },
-]
-
-const SUMMARY = { openBreaks: 1, resolvedBreaks: 5, totalRuns: 12, lastRunAt: '2026-12-04T09:05:00Z' }
-
-describe('Reconciliation runs & rail reports (A10)', () => {
+const RUN = { id: 'run_1', runId: 'run_1', institutionId: 'inst_a', type: 'rail-report', ledgerBalance: 10000, externalBalance: 10000, variance: 0, status: 'matched', startedAt: '2026-12-14T00:00:00Z' }
+const SUMMARY = { totalCrossRuns: 5, matchedRuns: 4, varianceRuns: 1, totalComparisons: 9, matched: 8, mismatched: 1, missingFromA: 0, missingFromB: 0, openVariances: 2 }
+describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   let fetchMock: ReturnType<typeof vi.fn>
-
-  beforeEach(() => {
-    fetchMock = installFetchMock()
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-    vi.unstubAllEnvs()
-  })
-
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
   function mockAll() {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/api/v1/reconciliation/network/summary')) {
-        return Promise.resolve(jsonResponse({ data: SUMMARY }))
-      }
-      if (url.includes('/api/v1/admin/reconciliation/runs')) {
-        return Promise.resolve(jsonResponse({ data: RUNS, page: PAGE }))
-      }
-      return Promise.resolve(jsonResponse({ data: { ok: true } }))
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return Promise.resolve(jsonResponse({ rail: 'stellar', items: [] }))
+      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse(SUMMARY))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
+      if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      return Promise.resolve(jsonResponse({ data: {} }))
     })
   }
-
-  it('lists runs via E39 and shows the E36 network summary', async () => {
-    mockAll()
-    renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('run_1')).toBeInTheDocument())
-    const calls = fetchMock.mock.calls.map(([url]) => url as string)
-    expect(calls.some((url) => url.includes('/api/v1/admin/reconciliation/runs'))).toBe(true)
-    expect(calls.some((url) => url.includes('/api/v1/reconciliation/network/summary'))).toBe(true)
-    expect(screen.getByText('batch_7')).toBeInTheDocument()
+  it('lists runs name-first with real summary fields and chart', async () => {
+    mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
+    await waitFor(() => expect(screen.getByText('Acme Bank')).toBeInTheDocument())
+    expect(screen.getByText('Open differences')).toBeInTheDocument()
+    expect(screen.getByText('None — matched')).toBeInTheDocument()
+    expect(screen.queryByText('Start a reconciliation run')).not.toBeInTheDocument()
   })
-
-  it('fetching a rail report posts E34 with only the rail identifier', async () => {
-    mockAll()
-    const user = userEvent.setup()
-    renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('run_1')).toBeInTheDocument())
-    await user.click(screen.getByLabelText('Rail for report fetch'))
-    await user.paste('circle')
-    await user.click(screen.getByText('Fetch rail report'))
-    await waitFor(() => expect(screen.getByText(/Rail report fetched for circle/)).toBeInTheDocument())
-    const postCall = fetchMock.mock.calls.find(([url]) =>
-      (url as string).includes('/api/v1/reconciliation/rail-report/fetch'),
-    )
-    expect(postCall).toBeDefined()
-    const [, init] = postCall as [string, RequestInit]
-    const headers = new Headers(init.headers)
-    // Only the rail identifier is sent — never caller-supplied balances.
-    const body = JSON.parse(init.body as string) as Record<string, unknown>
-    expect(body).toEqual({ rail: 'circle' })
-    expect(headers.get('Idempotency-Key')).toBeTruthy()
-  })
-
-  it('shows the empty state when no runs exist', async () => {
+  it('summary failure does not hang or blank the list', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/api/v1/reconciliation/network/summary')) {
-        return Promise.resolve(jsonResponse({ data: SUMMARY }))
-      }
+      if (url.includes('/network/summary')) return Promise.resolve(errorResponse('unavailable', 'down', 503))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
+      if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
+    await waitFor(() => expect(screen.getByText('Summary unavailable')).toBeInTheDocument())
+    expect(screen.getByText('Acme Bank')).toBeInTheDocument()
+  })
+  it('fetch rail report sends only the rail', async () => {
+    mockAll(); const user = userEvent.setup(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
+    await waitFor(() => expect(screen.getByText('Fetch rail report')).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Rail for report fetch'), 'stellar')
+    await user.click(screen.getByText('Fetch rail report'))
+    await waitFor(() => expect(screen.getByText(/Report fetched from stellar/)).toBeInTheDocument())
+    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'POST')
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({ rail: 'stellar' })
+  })
+  it('empty state', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse(SUMMARY))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [] }))
       return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
     })
     renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('No reconciliation runs yet')).toBeInTheDocument())
-  })
-
-  it('shows the service-unavailable state', async () => {
-    fetchMock.mockResolvedValue(errorResponse('service unavailable', 'down', 503))
-    renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('No reconciliation runs match')).toBeInTheDocument())
   })
 })

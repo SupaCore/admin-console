@@ -1,0 +1,217 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { Alert, Button, Card, Input } from '@heroui/react'
+import { DataStateView, stateForError, type DataState } from '../components/ui'
+import { BarChart, type ChartBar } from '../components/charts/BarChart'
+import { ChartCard } from '../components/charts/ChartCard'
+import type { ApprovalRecord } from '../api'
+import { plainStatus } from './wave3-helpers'
+
+/**
+ * Wave 3 shared pieces for Corridors / Rails / Network / Reserves / Runs.
+ * Plain language, names first, every privileged action reason + confirm,
+ * pending state on submit, and an honest receipt: a dual-control filing
+ * is "waiting for a second admin", never shown as done.
+ */
+
+/** Name first, code as a small secondary reference. */
+export function NameCell({ name, code }: { name: string; code?: string }) {
+  return (
+    <span>
+      <span className="font-medium">{name}</span>
+      {code && code !== name ? (
+        <span className="block font-mono text-xs text-fg-muted">{code}</span>
+      ) : null}
+    </span>
+  )
+}
+
+/** Bar chart from a status/count map — real counts only, sorted desc. */
+export function CountsChart({
+  title,
+  description,
+  counts,
+  hrefFor,
+}: {
+  title: string
+  description?: string
+  counts?: Record<string, number> | null
+  hrefFor?: (key: string) => string | undefined
+}) {
+  const entries = counts ? Object.entries(counts).filter(([, v]) => typeof v === 'number') : []
+  const bars: ChartBar[] = entries
+    .sort((a, b) => b[1] - a[1])
+    .map(([key, value]) => ({
+      label: plainStatus(key),
+      value,
+      valueText: String(value),
+      href: hrefFor?.(key),
+      tone:
+        key === 'active' || key === 'live' || key === 'up'
+          ? 'success'
+          : key === 'suspended' || key === 'planned'
+            ? 'warning'
+            : key === 'down' || key === 'failed' || key === 'deprecated'
+              ? 'danger'
+              : 'accent',
+    }))
+  return (
+    <ChartCard title={title} description={description}>
+      {bars.length ? (
+        <BarChart title={title} bars={bars} />
+      ) : (
+        <p className="text-sm text-fg-muted">No counts returned yet — nothing to chart.</p>
+      )}
+    </ChartCard>
+  )
+}
+
+/** Honest receipt for a dual-control filing. */
+export function ApprovalReceipt({
+  approval,
+  what,
+}: {
+  approval: ApprovalRecord
+  what: string
+}) {
+  return (
+    <Alert>
+      <Alert.Indicator />
+      <Alert.Content>
+        <Alert.Title>Filed — waiting for a second admin</Alert.Title>
+        <Alert.Description>
+          {what} has not happened yet. Request{' '}
+          <span className="font-mono">{approval.approvalId}</span> is{' '}
+          {plainStatus(approval.status)}; a different admin must approve it in{' '}
+          <Link className="text-accent underline" to="/approvals">
+            Approvals
+          </Link>{' '}
+          before anything changes.
+        </Alert.Description>
+      </Alert.Content>
+    </Alert>
+  )
+}
+
+/**
+ * Reason + confirm panel for one privileged action. Submit is disabled
+ * while pending; errors keep the form filled and say what happened.
+ */
+export function ReasonAction({
+  title,
+  description,
+  buttonLabel,
+  confirmLabel,
+  onSubmit,
+  children,
+}: {
+  title: string
+  description: string
+  buttonLabel: string
+  confirmLabel: string
+  /** Resolve with the receipt to show; throw to show the error. */
+  onSubmit: (reason: string) => Promise<ReactNode>
+  children?: ReactNode
+}) {
+  const [reason, setReason] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [state, setState] = useState<DataState | null>(null)
+  const [receipt, setReceipt] = useState<ReactNode>(null)
+
+  const submit = () => {
+    if (!reason.trim()) {
+      setState({ status: 'error', message: 'Give a reason — it is written to the audit trail.' })
+      return
+    }
+    setPending(true)
+    setState(null)
+    onSubmit(reason.trim())
+      .then((node) => {
+        setReceipt(node)
+        setConfirming(false)
+        setReason('')
+      })
+      .catch((error: unknown) => setState(stateForError(error)))
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <Card className="border border-line bg-canvas-elevated">
+      <Card.Header>
+        <Card.Title>{title}</Card.Title>
+      </Card.Header>
+      <Card.Content className="flex flex-col gap-3">
+        <p className="text-sm text-fg-muted">{description}</p>
+        {children}
+        <label className="flex flex-col gap-1 text-sm text-fg-muted">
+          Reason (written to the audit trail)
+          <Input
+            aria-label={`${title} reason`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Why is this being done?"
+          />
+        </label>
+        {confirming ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-sm">
+              Confirm: {confirmLabel} — “{reason}”
+            </p>
+            <div className="flex gap-2">
+              <Button variant="primary" size="sm" isDisabled={pending} onPress={submit}>
+                {pending ? 'Filing…' : 'Confirm'}
+              </Button>
+              <Button variant="secondary" size="sm" isDisabled={pending} onPress={() => setConfirming(false)}>
+                Back
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div>
+            <Button
+              variant="primary"
+              size="sm"
+              isDisabled={pending}
+              onPress={() => {
+                if (!reason.trim()) {
+                  setState({ status: 'error', message: 'Give a reason — it is written to the audit trail.' })
+                  return
+                }
+                setState(null)
+                setConfirming(true)
+              }}
+            >
+              {buttonLabel}
+            </Button>
+          </div>
+        )}
+        {state ? <DataStateView state={state} /> : null}
+        {receipt}
+      </Card.Content>
+    </Card>
+  )
+}
+
+/** Labelled text field for the create/edit forms. */
+export function FormField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  hint,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  placeholder?: string
+  hint?: string
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm text-fg-muted">
+      {label}
+      <Input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+      {hint ? <span className="text-xs">{hint}</span> : null}
+    </label>
+  )
+}
