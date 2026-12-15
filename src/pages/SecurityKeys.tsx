@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Alert, Button, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -59,7 +58,6 @@ export default function SecurityKeys() {
   const [loaded, setLoaded] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
-  const [unavailableNote, setUnavailableNote] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState('')
   const [severityFilter, setSeverityFilter] = useState('')
   const [kindFilter, setKindFilter] = useState('')
@@ -84,7 +82,6 @@ export default function SecurityKeys() {
         setLoading(false)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
-        setUnavailableNote(result.meta?.unavailable?.join('; ') ?? null)
         if (result.items.length === 0) {
           setState({
             status: 'empty',
@@ -160,15 +157,6 @@ export default function SecurityKeys() {
         <MetricCard label="Critical or expired" value={items.filter((k) => ['critical', 'expired'].includes((k.severity ?? '').toLowerCase())).length} hint="On this page" />
         <MetricCard label="Revoked on this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
       </MetricsRow>
-      {unavailableNote ? (
-        <Alert className="mb-4">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Backend note — no source for some legs</Alert.Title>
-            <Alert.Description>{unavailableNote}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
 
       <FilterBar>
         <FilterField label="Status">
@@ -324,14 +312,7 @@ export default function SecurityKeys() {
               setPageNumber(1)
             }}
           />
-          <p className="mt-4 text-sm text-fg-muted">
-            Creating or revoking a key is not available here yet — there is no backend key store
-            to create one in, and this page will not invent one. Rotation requests are decided in the{' '}
-            <Link className="text-accent underline" to="/approvals">
-              approvals queue
-            </Link>{' '}
-            by a different person than the maker.
-          </p>
+
         </>
       ) : null}
     </>

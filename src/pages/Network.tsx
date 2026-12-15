@@ -114,7 +114,7 @@ export default function Network() {
           setState({
             status: 'empty',
             title: 'No integrations match',
-            description: 'No integrations match these filters. A planned integration shows as planned — never as live.',
+            description: 'No integrations match these filters.',
           })
         }
       })
@@ -169,7 +169,7 @@ export default function Network() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Planned (not live)" value={summary?.countsByStatus?.planned ?? 'unavailable'} />
+          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} />
           <MetricCard label="Active" value={summary?.countsByStatus?.active ?? 'unavailable'} />
           <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} />
           <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} />
@@ -192,7 +192,7 @@ export default function Network() {
           </Button>
         </div>
         {showCreate ? (
-          <Modal open title="Register integration" eyebrow="Planned catalogue entry" onClose={() => setShowCreate(false)}>
+          <Modal open title="Register integration" eyebrow="Network & integrations" onClose={() => setShowCreate(false)}>
             <CreateIntegrationForm onDone={load} />
           </Modal>
         ) : null}
@@ -275,7 +275,6 @@ export default function Network() {
                       <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                       <td>
                         <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
-                        {row.activationStatus === 'planned' ? <span className="block text-xs text-fg-muted">planned — not live</span> : null}
                       </td>
                       <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.integrationId)}>View detail</Button>
@@ -411,9 +410,9 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
     <div className="mb-4">
       <ReasonAction
         title="Register integration"
-        description="Creates a planned catalogue entry only. It connects to nothing, holds no credential, and cannot move money until it is separately activated by a second admin."
+        description="Creates a catalogue entry only. Activation is a separate dual-control filing."
         buttonLabel="Review & register"
-        confirmLabel={`register ${form.name || form.id || '(name needed)'} as planned`}
+        confirmLabel={`register ${form.name || form.id || '(name needed)'}`}
         onSubmit={async () => {
           if (!form.id.trim() || !form.name.trim() || !form.category.trim() || !form.networkOrRail.trim()) {
             throw new Error('Code, name, category and network/rail are required.')
@@ -439,9 +438,9 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
             <Alert>
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>Registered as planned</Alert.Title>
+                <Alert.Title>Registered</Alert.Title>
                 <Alert.Description>
-                  {integrationName(created)} is in the catalogue as planned — not live, not connected.
+                  {integrationName(created)} is in the catalogue.
                 </Alert.Description>
               </Alert.Content>
             </Alert>

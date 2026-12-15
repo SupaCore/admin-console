@@ -19,7 +19,8 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
   }
   it('does not fetch until an asset is chosen (no hung spinner)', async () => {
     mockAll(); renderWithRouter(<Reserves />, '/treasury/reserves')
-    expect(screen.getByText('No asset chosen yet')).toBeInTheDocument()
+    expect(screen.queryByText('No asset chosen yet')).not.toBeInTheDocument()
+    expect(screen.getByText('Show reserves')).toBeInTheDocument()
     // Only the asset directory (for the name picker) may load; no
     // reserves/attestation fetch runs until an asset is chosen.
     const urls = fetchMock.mock.calls.map(([u]) => String(u))

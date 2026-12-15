@@ -913,19 +913,7 @@ export default function Alerts() {
           )}
         </div>
       </LedgerSection>
-      <Alert>
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>On-call escalation</Alert.Title>
-          <Alert.Description>
-            Who gets paged for each institution and severity, and how fast, is managed on the{' '}
-            <Link className="text-accent underline" to="/oncall">
-              On-call
-            </Link>{' '}
-            page.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
+
       </>
       ) : null}
     </>

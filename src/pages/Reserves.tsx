@@ -202,16 +202,6 @@ export default function Reserves() {
           </div>
       </div>
 
-      {!assetId && !state ? (
-        <Alert className="mb-4 max-w-2xl">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>No asset chosen yet</Alert.Title>
-            <Alert.Description>Enter an asset code above to see its attestations and ratio.</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
-
       {assetId ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
           <MetricsRow className="lg:col-span-2">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import { RoleGate } from '../auth/session-context'
 import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
@@ -298,18 +298,6 @@ export default function Compliance() {
           )}
         </FilterField>
       </FilterBar>
-      <Alert className="mb-4 max-w-2xl">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>What you can and cannot do here</Alert.Title>
-          <Alert.Description>
-            You can approve an institution&apos;s identity check (KYB) and decide compliance
-            approvals below. You cannot clear a screening result, edit the sanctions list, or
-            release a hold from this console — those stay with the compliance process, so nobody
-            can quietly clear their own block. The backend refuses them here too.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
 
       {state.status === 'error' ||
       state.status === 'forbidden' ||
