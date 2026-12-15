@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import RefreshBar from '../components/RefreshBar'
-import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   Money,
@@ -47,6 +47,7 @@ function majorAmountError(value: string, currency: string): string | null {
   return parsed.ok ? null : parsed.error
 }
 import { RoleGate } from '../auth/session-context'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 
 /**
  * A11 Treasury & liquidity (`/treasury`) — D-57 PR-B treasury UI.
@@ -136,7 +137,7 @@ function balanceCheck(
   )
   if (!match || match.availableMinor === null || match.availableMinor === undefined) {
     return {
-      text: 'Balance unavailable for this institution/asset/account in the treasury data returned — this filing is not balance-validated here; the backend checks at execution.',
+      text: 'Balance unavailable for this institution/asset/account in the treasury data returned — this filing is not balance-validated here; it is checked again at execution.',
       exceeds: false,
     }
   }
@@ -160,7 +161,8 @@ type TreasuryTab = 'balances' | 'actions' | 'limits' | 'filings'
 
 export default function Treasury() {
   const [searchParams, setSearchParams] = useSearchParams()
-  const scopeInstitutionId = searchParams.get('institutionId') ?? ''
+  const sessionInstitutionId = useSessionInstitutionId()
+  const scopeInstitutionId = searchParams.get('institutionId') ?? sessionInstitutionId ?? ''
   const [activeTab, setActiveTab] = useState<TreasuryTab>('balances')
 
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -451,7 +453,7 @@ export default function Treasury() {
         before anything moves. Filing alone moves nothing.
       </p>
       <p className="text-sm">
-        Limits: the backend checks this institution&apos;s limits when you file and records
+        Limits: this institution&apos;s limits are checked when you file and records
         exactly what applied. If no limits are set up, the filing says so plainly — a second
         person must still approve.
       </p>
@@ -481,7 +483,7 @@ export default function Treasury() {
               ? intent.policyConfigured
                 ? `This institution's limits were checked${intent.escalated ? ' and this amount needs two approvers, not one' : ''} — see the filing detail.`
                 : 'No limits were set up for this institution when this was filed, so no limit check ran — a second person must still approve. Set limits in the gateway configuration before filing more.'
-              : 'The backend returned no persisted intent on this record — investigate before approval.'}
+              : 'No persisted intent was returned on this record — investigate before approval.'}
           </Alert.Description>
         </Alert.Content>
       </Alert>
@@ -503,29 +505,6 @@ export default function Treasury() {
           loadHolds()
         }}
       />
-      <Alert className="mb-4 max-w-3xl">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>Dual control — filing moves nothing</Alert.Title>
-          <Alert.Description>
-            Fund and transfer here are treasury movements, distinct from ledger corrections or
-            adjustments (those live under{' '}
-            <Link className="text-accent underline" to="/ledger/corrections">
-              ledger corrections
-            </Link>
-            ). A filing persists the explicit intent (institution, operator, purpose, asset,
-            amount, source, destination, policy snapshot) and waits for a checker. Audit history:{' '}
-            <Link className="text-accent underline" to="/audit?action=treasury.fund">
-              treasury.fund
-            </Link>{' '}
-            ·{' '}
-            <Link className="text-accent underline" to="/audit?action=treasury.transfer">
-              treasury.transfer
-            </Link>
-            .
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
 
       <LedgerSection className="mb-4">
         <div className="grid gap-3 md:grid-cols-2">
@@ -570,7 +549,7 @@ export default function Treasury() {
           <p className="self-end text-sm text-fg-muted">
             {scopeInstitutionId
               ? `Showing ${institutionName(scopeInstitutionId)} only.`
-              : 'No institution scope set: the backend uses the institution on your session, or answers 400 naming the requirement — it never guesses one.'}
+              : 'No institution scope set.'}
             {hiddenRows > 0
               ? ` ${hiddenRows} returned row(s) for another institution were hidden by the scope.`
               : ''}
@@ -586,6 +565,13 @@ export default function Treasury() {
           <MetricCard label="Active holds" value={holds.filter((h) => (h.status ?? '').toUpperCase() === 'ACTIVE').length} />
           <MetricCard label="Filings waiting" value={visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length} hint="Second person decides" />
         </MetricsRow>
+      ) : null}
+      {hasData ? (
+        <div className="mb-4 grid gap-4 lg:grid-cols-3">
+          <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => r.currency || 'unknown'} centreLabel="accounts" />
+          <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="filings" />
+          <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'linked' : 'unlinked — investigate'} centreLabel="movements" />
+        </div>
       ) : null}
       {state.status !== 'loading' && !hasData ? (
         <DataStateView state={state} onRetry={load} />
@@ -614,20 +600,21 @@ export default function Treasury() {
               <div className="mb-3 max-w-sm">
                 <Field label="Search balances" value={balanceSearch} onChange={setBalanceSearch} placeholder="Account, institution or currency" />
               </div>
+              <ExportShareBar filename="treasury-balances.csv" headers={['account','institution','currency','available (minor)','reserved (minor)']} rows={positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((r) => [r.accountId ?? '', institutionName(r.institutionId), r.currency, r.availableMinor ?? '', r.reservedMinor ?? ''])} />
               {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
                 <p className="text-sm text-fg-muted">No balances match.</p>
               ) : (
                 <LedgerTable label="Prefunded balances">
                     <thead>
-<tr>
-                      <th scope="col">Account</th>
+                      <tr>
+                        <th scope="col">Account</th>
                       <th scope="col">Institution</th>
                       <th scope="col">Currency</th>
                       <th scope="col">Available</th>
                       <th scope="col">Reserved</th>
                       <th scope="col">Credit line</th>
-                    </tr>
-</thead>
+                      </tr>
+                    </thead>
                     <tbody>
                       {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
                         <tr key={row.accountId ?? `${row.currency}-${index}`}>
@@ -690,7 +677,7 @@ export default function Treasury() {
                     → destination{' '}
                     <span className="font-mono">{fund.account.trim() || 'not supplied'}</span>,
                     jurisdiction {fund.jurisdiction.trim() || 'not supplied'}, purpose “
-                    {fund.reason.trim()}”, operator recorded by the backend as the maker, status{' '}
+                    {fund.reason.trim()}”, operator recorded as the maker, status{' '}
                     <span className="font-mono">PENDING_APPROVAL</span>.
                   </p>
                   {fundBalance ? <p className="text-sm">{fundBalance.text}</p> : null}
@@ -740,7 +727,7 @@ export default function Treasury() {
                     <span className="font-mono">{transfer.fromAccount.trim()}</span> → destination{' '}
                     <span className="font-mono">{transfer.toAccount.trim()}</span>, jurisdiction{' '}
                     {transfer.jurisdiction.trim() || 'not supplied'}, purpose “
-                    {transfer.reason.trim()}”, operator recorded by the backend as the maker, status{' '}
+                    {transfer.reason.trim()}”, operator recorded as the maker, status{' '}
                     <span className="font-mono">PENDING_APPROVAL</span>.
                   </p>
                   {transferBalance ? <p className="text-sm">{transferBalance.text}</p> : null}
@@ -772,30 +759,10 @@ export default function Treasury() {
           {activeTab === 'limits' ? (
           <>
           <LedgerSection className="mb-4" title={<>Money limits</>}>
-<div className="flex flex-col gap-2 text-sm">
-              <p>
-                Each institution has its own limits: the most that can move in one go, the most
-                over a period, and the amount at which two approvers are needed instead of one.
-                The backend checks them when money is filed and again before it moves. A filing
-                over a hard limit is refused; it is never quietly allowed.
-              </p>
-              <p className="text-fg-muted">
-                Limits are set in the gateway configuration for each institution — there is no
-                screen to change them here, and this page will not pretend otherwise. The limits
-                that applied to a filing are recorded on it: open a filing and choose
-                “View intent” to see the exact caps in normal amounts. If no limits were set up
-                for an institution, the filing says so plainly and still needs approval.
-              </p>
-            </div>
+            <p className="text-sm text-fg-muted">Limits applied to each filing are recorded on it — open a filing and choose “View intent”.</p>
           </LedgerSection>
           <LedgerSection className="mb-4" title={<>Holds on money</>}>
 <div className="flex flex-col gap-3">
-              <p className="text-sm text-fg-muted">
-                A hold reserves money so it cannot be spent. Holds are shown here so you can see
-                what is reserved and why. Placing, releasing or capturing a hold is not done from
-                this console — that stays with the ledger/compliance process, so nobody can
-                quietly release their own block.
-              </p>
               <div className="flex flex-wrap gap-2">
                 {['ACTIVE', 'RELEASED', 'CAPTURED', 'EXPIRED', ''].map((status) => (
                   <Button key={status || 'all'} variant={holdStatus === status ? 'primary' : 'secondary'} size="sm" onPress={() => setHoldStatus(status)}>
@@ -808,16 +775,16 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Holds">
                     <thead>
-<tr>
-                      <th scope="col">Reason</th>
+                      <tr>
+                        <th scope="col">Reason</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Account</th>
                       <th scope="col">Status</th>
                       <th scope="col">Placed by</th>
                       <th scope="col">Placed</th>
                       <th scope="col">Expires</th>
-                    </tr>
-</thead>
+                      </tr>
+                    </thead>
                     <tbody>
                       {holds.map((row) => (
                         <tr key={row.id ?? row.holdId}>
@@ -848,8 +815,8 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Treasury filings">
                     <thead>
-<tr>
-                      <th scope="col">Approval</th>
+                      <tr>
+                        <th scope="col">Approval</th>
                       <th scope="col">Action</th>
                       <th scope="col">Institution</th>
                       <th scope="col">Amount</th>
@@ -857,8 +824,8 @@ export default function Treasury() {
                       <th scope="col">Threshold policy</th>
                       <th scope="col">Status</th>
                       <th scope="col">Intent</th>
-                    </tr>
-</thead>
+                      </tr>
+                    </thead>
                     <tbody>
                       {visibleApprovals.map((row) => {
                         const intent = treasuryIntentOf(row)
@@ -931,15 +898,15 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Funding movements">
                     <thead>
-<tr>
-                      <th scope="col">Movement</th>
+                      <tr>
+                        <th scope="col">Movement</th>
                       <th scope="col">Type</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Ledger journal</th>
                       <th scope="col">Status</th>
                       <th scope="col">When</th>
-                    </tr>
-</thead>
+                      </tr>
+                    </thead>
                     <tbody>
                       {movements.map((row) => (
                         <tr key={row.movementId}>
@@ -970,20 +937,13 @@ export default function Treasury() {
                     </tbody>
                 </LedgerTable>
               )}
-              <p className="mt-4 text-sm text-fg-muted">
-                A movement with no journal link is flagged “unlinked — investigate” and is never
-                shown as funded: prefunding that never moved in the ledger is a discrepancy, not a
-                balance.
-              </p>
             </div>
           </LedgerSection>
 
           <LedgerSection className="mb-4" title={<>Reconciliation visibility</>}>
 <div>
               <p className="text-sm">
-                Of the {movements.length} movement(s) returned above, {linkedMovements} link to a
-                ledger journal and {movements.length - linkedMovements} are unlinked. Unlinked
-                movements need investigation before they can be treated as funded.
+                {linkedMovements} of {movements.length} movements link to a ledger journal; {movements.length - linkedMovements} are unlinked.
               </p>
               <p className="mt-2 text-sm">
                 <Link className="text-accent underline" to="/reconciliation">
@@ -1006,11 +966,11 @@ export default function Treasury() {
               {data.exposure && Object.keys(data.exposure).length > 0 ? (
                 <LedgerTable label="Treasury exposure">
                     <thead>
-<tr>
-                      <th scope="col">Field</th>
+                      <tr>
+                        <th scope="col">Field</th>
                       <th scope="col">Value</th>
-                    </tr>
-</thead>
+                      </tr>
+                    </thead>
                     <tbody>
                       {Object.entries(data.exposure).map(([key, value]) => (
                         <tr key={key}>
@@ -1096,7 +1056,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
       {intent === null ? (
         <p className="text-sm">
           No persisted intent on this record (filed before D-57, or the payload is unavailable).
-          The backend refuses to execute a treasury movement without a matching intent — do not
+          A treasury movement without a matching intent will not execute — do not
           approve until this is understood.
         </p>
       ) : (

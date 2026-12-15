@@ -22,6 +22,7 @@ import {
 import RefreshBar from '../components/RefreshBar'
 import { fetchLedgerAccounts, fetchLedgerBalance, type LedgerAccount, type PageInfo } from '../api'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { BreakdownDonut, CopyLinkButton, ExportShareBar } from './waveC'
 
 /**
  * Ledger — accounts & balances (`/ledger`) — Wave 5.
@@ -135,6 +136,7 @@ export default function Ledger() {
     <>
       <PageHeader
         title="Ledger"
+        actions={<span className="flex flex-wrap gap-2"><Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation">Breaks</Link><Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link><Link className="text-sm font-semibold text-accent-text underline" to="/ledger/corrections">Corrections</Link></span>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
@@ -216,19 +218,24 @@ export default function Ledger() {
 
       {hasData ? (
         <>
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <BreakdownDonut title="Accounts shown by currency" rows={visibleItems} labelOf={(r) => r.currency || 'unknown'} centreLabel="shown" />
+            <BreakdownDonut title="Accounts shown by type" rows={visibleItems} labelOf={(r) => (r.type || 'unknown').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+          </div>
+          <ExportShareBar filename="ledger-accounts.csv" headers={['account','institution','currency','type','available (minor)','status']} rows={visibleItems.map((r) => [r.accountId, institutionName(r.institutionId), r.currency, r.type, r.availableMinor ?? '', r.status ?? ''])} />
           <div >
           <LedgerTable label="Ledger accounts">
             <thead>
-<tr>
-              <th scope="col">Account</th>
+              <tr>
+                <th scope="col">Account</th>
               <th scope="col">Institution</th>
               <th scope="col">Currency</th>
               <th scope="col">Type</th>
               <th scope="col" className="num">Available balance</th>
               <th scope="col">Detail</th>
               <th scope="col">Status</th>
-            </tr>
-</thead>
+              </tr>
+            </thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.accountId}>
@@ -273,11 +280,10 @@ export default function Ledger() {
               }}
             />
           )}
-          <p className="mt-4 text-sm text-fg-muted">
-            <Link className="text-accent-text underline" to="/ledger/corrections">
-              Corrections &amp; reversals
-            </Link>{' '}
-            — journals are immutable; a wrong journal is fixed by a controlled correction request, never by editing.
+          <p className="mt-4 flex flex-wrap gap-4 text-sm">
+            <Link className="font-semibold text-accent-text underline" to="/reconciliation">Reconciliation breaks</Link>
+            <Link className="font-semibold text-accent-text underline" to="/reconciliation/runs">Reconciliation runs</Link>
+            <Link className="font-semibold text-accent-text underline" to="/ledger/corrections">Corrections &amp; reversals</Link>
           </p>
         </>
       ) : null}
@@ -288,6 +294,11 @@ export default function Ledger() {
         onClose={() => setSelectedAccount(null)}
       >
         {selectedAccount ? (
+          <>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <CopyLinkButton label="Copy account link" />
+            <Link className="text-sm font-semibold text-accent-text underline" to={`/ledger?accountId=${encodeURIComponent(selectedAccount.accountId)}`}>Open shareable view</Link>
+          </div>
           <LedgerDl
             rows={[
               { term: 'Institution', value: institutionName(selectedAccount.institutionId) },
@@ -306,6 +317,7 @@ export default function Ledger() {
               { term: 'Reference', value: <span className="font-mono text-xs">{selectedAccount.accountId}</span> },
             ]}
           />
+          </>
         ) : null}
       </Drawer>
     </>

@@ -131,7 +131,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock)
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
     await waitFor(() => expect(screen.getByText('mv_2')).toBeInTheDocument())
-    expect(screen.getByText('unlinked — investigate')).toBeInTheDocument()
+    expect(screen.getAllByText('unlinked — investigate').length).toBeGreaterThan(0)
     // Reconciliation visibility counts the unlinked movement.
     expect(screen.getByText(/1 are unlinked/)).toBeInTheDocument()
   })

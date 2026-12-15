@@ -23,6 +23,7 @@ import {
 } from '../api'
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 
 /**
  * A22 Configuration & kill-switch (`/config`) — Phase A4.
@@ -243,10 +244,7 @@ export default function Config() {
                 <Alert.Content>
                   <Alert.Title>This only files a request</Alert.Title>
                   <Alert.Description>
-                    Nothing is paused by this form. It files a request
-                    {ksEmergency ? ' for an emergency suspension' : ''}; a different person must
-                    approve it in the approvals queue. While the pause is active, new settlement
-                    initiations are refused. Each submission is filed once, never duplicated.
+                    Nothing is paused by this form — a different person must approve the request.
                   </Alert.Description>
                 </Alert.Content>
               </Alert>
@@ -311,6 +309,11 @@ export default function Config() {
           </LedgerSection>
           </RoleGate>
 
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => r.action} centreLabel="events" />
+            <BreakdownDonut title="Pause history by actor" rows={history} labelOf={(r) => r.actor ?? r.actorId ?? 'unknown'} centreLabel="events" />
+          </div>
+          <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [r.action, r.actor ?? r.actorId ?? '', r.reason ?? '', r.approvalId ?? '', r.at ?? ''])} />
           <LedgerSection className="mb-4" title={<>Pause history</>}>
 <div>
               {history.length === 0 ? (
@@ -318,14 +321,14 @@ export default function Config() {
               ) : (
                 <LedgerTable label="Pause history">
                   <thead>
-<tr>
-                    <th scope="col">Action</th>
+                    <tr>
+                      <th scope="col">Action</th>
                     <th scope="col">Actor</th>
                     <th scope="col">Reason</th>
                     <th scope="col">Approval</th>
                     <th scope="col">When</th>
-                  </tr>
-</thead>
+                    </tr>
+                  </thead>
                   <tbody>
                     {history.map((row, index) => (
                       <tr key={`${row.action}-${row.at ?? index}`}>

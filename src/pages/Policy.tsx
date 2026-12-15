@@ -5,8 +5,9 @@ import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutions, fetchPolicy, fetchRiskLimits } from '../api'
 import { formatLagosTime } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
-import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
+import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
 
 /**
  * Policies & risk limits (Wave 2).
@@ -35,6 +36,9 @@ export default function Policy() {
   const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
     if (!institutionId) {
+      // Session institution only — never default to the first directory
+      // row (live: a TEST institution while the session was another).
+      // No matching session institution: picker stays unselected.
       const fallback = sessionInstitutionDefault(institutions.data, sessionInstitutionId)
       if (fallback) setInstitutionId(fallback)
     }
@@ -44,6 +48,7 @@ export default function Policy() {
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
     institutionId
 
+  const visiblePolicies = (policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   return (
     <>
       <PageHeader
@@ -69,6 +74,11 @@ export default function Policy() {
         </FilterField>
       </FilterBar>
 
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+        <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="limits" />
+      </div>
+      <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [r.name, r.status ?? '', r.region ?? region, r.currentVersion ?? r.version ?? ''])} />
       <SectionCard
         title="Policies"
         section={policies}
@@ -92,7 +102,7 @@ export default function Policy() {
           <LedgerTable label="Policies">
               <thead>
                 <tr>
-                <th scope="col">Policy</th>
+                  <th scope="col">Policy</th>
                 <th scope="col">Status</th>
                 <th scope="col">Version</th>
                 <th scope="col">Limits</th>
@@ -100,7 +110,7 @@ export default function Policy() {
                 </tr>
               </thead>
               <tbody>
-                {(policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
+                {visiblePolicies.map((row) => (
                   <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
                     <td>
                       {row.name}
@@ -176,7 +186,7 @@ export default function Policy() {
           <LedgerTable label="Risk limits">
               <thead>
                 <tr>
-                <th scope="col">Institution</th>
+                  <th scope="col">Institution</th>
                 <th scope="col">Currency</th>
                 <th scope="col">Highest exposure</th>
                 <th scope="col">Last updated</th>
@@ -206,6 +216,8 @@ export default function Policy() {
       </SectionCard>
 
       <RuleChangeForm
+        presentation="modal"
+        triggerLabel="File a policy or limit change"
         kinds={['policy', 'limit']}
         defaultKind="policy"
         institutions={institutions.data ?? []}

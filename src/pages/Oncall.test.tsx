@@ -92,7 +92,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     expect(screen.getByText('10m')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Escalations' }))
     await waitFor(() => expect(screen.getByText(/Settlement backlog/)).toBeInTheDocument())
-    expect(screen.getByText('escalated')).toBeInTheDocument()
+    expect(screen.getAllByText('escalated').length).toBeGreaterThan(0)
   })
 
   it('creates a contact with an idempotency key', async () => {

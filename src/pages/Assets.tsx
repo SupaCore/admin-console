@@ -14,10 +14,12 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
+  Modal,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import { MoneyInput, NamePicker, PendingToast, SelectField, TextField, usePendingToast } from '../components/forms'
 import RefreshBar from '../components/RefreshBar'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 import {
   assetDecimals,
   createAsset,
@@ -90,6 +92,7 @@ export default function Assets() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [busy, setBusy] = useState(false)
   const [selectedAsset, setSelectedAsset] = useState<AssetRecord | null>(null)
+  const [openPanel, setOpenPanel] = useState<'create' | 'filing' | 'lifecycle' | null>(null)
 
   // Create form
   const [name, setName] = useState('')
@@ -220,6 +223,7 @@ export default function Assets() {
     )
       .then((created) => {
         showSuccess(`Asset ${created.name} (${created.symbol}) created.`)
+        setOpenPanel(null)
         setName('')
         setSymbol('')
         setMaxSupplyMajor('')
@@ -310,6 +314,15 @@ export default function Assets() {
     <>
       <PageHeader
         title="Assets"
+        actions={
+          <RoleGate action="mutate">
+            <span className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onPress={() => setOpenPanel('filing')}>Mint / redeem</Button>
+              <Button variant="secondary" size="sm" onPress={() => setOpenPanel('lifecycle')}>Suspend / resume</Button>
+              <Button variant="primary" size="sm" onPress={() => setOpenPanel('create')}>New asset</Button>
+            </span>
+          </RoleGate>
+        }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <PendingToast toast={toast} onDismiss={dismiss} />
@@ -347,22 +360,32 @@ export default function Assets() {
               ]}
             />
           </FilterBar>
+          <div className="mb-4 grid gap-4 lg:grid-cols-3">
+            <BreakdownDonut title="Assets shown by status" rows={filtered} labelOf={(a) => (a.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+            <BreakdownDonut title="Assets shown by issuer" rows={filtered} labelOf={(a) => institutionName(a.issuerId)} centreLabel="shown" />
+            <BreakdownDonut title="Assets shown by denomination" rows={filtered} labelOf={(a) => `${assetDecimals(a)} decimals`} centreLabel="shown" />
+          </div>
+          <ExportShareBar
+            filename="assets.csv"
+            headers={['name','code','issuer','decimals','supply cap','status','reference']}
+            rows={filtered.map((a) => [a.name, a.symbol, institutionName(a.issuerId), assetDecimals(a), formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? '', a.status ?? '', a.id])}
+          />
           <p className="mb-2 text-sm text-fg-muted">
             {filtered.length} of {assets.length} assets
           </p>
           <div >
             <LedgerTable label="Assets">
                 <thead>
-<tr>
-                  <th scope="col">Asset</th>
+                  <tr>
+                    <th scope="col">Asset</th>
                   <th scope="col">Code</th>
                   <th scope="col">Issuer</th>
                   <th scope="col">Denomination</th>
                   <th scope="col">Supply cap</th>
                   <th scope="col">Status</th>
                   <th scope="col">Detail</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {filtered.map((asset) => (
                     <tr key={asset.id}>
@@ -394,7 +417,7 @@ export default function Assets() {
       ) : null}
 
       <RoleGate action="mutate">
-      <LedgerSection className="mt-4" title={<>Create asset</>}>
+      <Modal open={openPanel === 'create'} title="Create asset" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
           <div className="grid gap-3 md:grid-cols-2">
             <TextField label="Asset name" value={name} onChange={setName} placeholder="e.g. Test Dollar" />
@@ -435,17 +458,13 @@ export default function Assets() {
             </Button>
           </div>
         </div>
-      </LedgerSection>
+      </Modal>
 
       </RoleGate>
       <RoleGate action="mutate">
-      <LedgerSection className="mt-4" title={<>Mint / redeem filing</>}>
+      <Modal open={openPanel === 'filing'} title="Mint / redeem filing" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">
-            Amounts are entered in normal units and converted using the asset denomination.
-            Staff cannot mint or redeem directly — the issuer executes in the Issuer Portal,
-            and a staff filing is refused rather than silently accepted.
-          </p>
+          <p className="text-sm text-fg-muted">Staff cannot mint or redeem directly — the issuer executes in the Issuer Portal.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <SelectField
               label="Filing type"
@@ -473,7 +492,7 @@ export default function Assets() {
             </Button>
           </div>
         </div>
-      </LedgerSection>
+      </Modal>
 
       </RoleGate>
       <LedgerSection className="mt-4" title={<>Pending asset approvals</>}>
@@ -530,11 +549,9 @@ export default function Assets() {
       </LedgerSection>
 
       <RoleGate action="mutate">
-      <LedgerSection className="mt-4" title={<>Suspend / resume asset</>}>
+      <Modal open={openPanel === 'lifecycle'} title="Suspend / resume asset" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">
-            Filing only: a second approver must decide before the asset status changes.
-          </p>
+          <p className="text-sm text-fg-muted">A second approver must decide before the status changes.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <NamePicker
               label="Asset to suspend or resume"
@@ -558,7 +575,7 @@ export default function Assets() {
             </Button>
           </div>
         </div>
-      </LedgerSection>
+      </Modal>
       </RoleGate>
       <Drawer
         open={selectedAsset !== null}

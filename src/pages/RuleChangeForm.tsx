@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, Input, ListBox, Select } from '@heroui/react'
-import { DataStateView, DiffView, type DataState, LedgerSection } from '../components/ui'
+import { DataStateView, DiffView, type DataState, LedgerSection, Modal } from '../components/ui'
 import { MoneyInput } from '../components/forms/MoneyInput'
 import { RoleGate } from '../auth/session-context'
 import {
@@ -60,6 +60,9 @@ type Props = {
   policies?: PolicyRule[]
   riskLimits?: RiskLimit[]
   onSubmitted: () => void
+  /** Wave C: Policy/Fees file changes in a multi-step modal (Details → Review). */
+  presentation?: 'section' | 'modal'
+  triggerLabel?: string
 }
 
 function Field({
@@ -127,6 +130,7 @@ export default function RuleChangeForm(props: Props) {
   const [formState, setFormState] = useState<DataState | null>(null)
   const [result, setResult] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
 
   // Shared / fee fields
   const [currency, setCurrency] = useState('USD')
@@ -434,14 +438,7 @@ export default function RuleChangeForm(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, targetOptions.length])
 
-  return (
-    <RoleGate action="mutate">
-    <LedgerSection className="mb-4" title={<>File a rule change</>}>
-<p className="text-sm text-fg-muted">
-          Fill the plain fields, review exactly what will change, then send it to a
-          checker. You cannot approve your own change, and nothing changes live
-          until a different person approves it.
-        </p>
+  const form = (
 <div className="flex flex-col gap-3">
         <div className="grid gap-3 md:grid-cols-2">
           {props.kinds.length > 1 ? (
@@ -686,7 +683,34 @@ export default function RuleChangeForm(props: Props) {
         {formState ? <DataStateView state={formState} /> : null}
         {result ? <p className="text-sm text-fg">{result}</p> : null}
       </div>
-    </LedgerSection>
+  )
+  if (props.presentation === 'modal') {
+    return (
+      <RoleGate action="mutate">
+        <div className="mb-4">
+          <Button variant="primary" size="sm" onPress={() => setModalOpen(true)}>
+            {props.triggerLabel ?? 'File a change'}
+          </Button>
+          {result && !modalOpen ? <p className="mt-2 text-sm text-fg">{result}</p> : null}
+        </div>
+        <Modal
+          open={modalOpen}
+          title="File a rule change"
+          eyebrow={KIND_TITLES[kind]}
+          steps={['Details', 'Review']}
+          step={reviewing ? 2 : 1}
+          onClose={() => setModalOpen(false)}
+        >
+          {form}
+        </Modal>
+      </RoleGate>
+    )
+  }
+  return (
+    <RoleGate action="mutate">
+      <LedgerSection className="mb-4" title={<>File a rule change</>}>
+        {form}
+      </LedgerSection>
     </RoleGate>
   )
 }
