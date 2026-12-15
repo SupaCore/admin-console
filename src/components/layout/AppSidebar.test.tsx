@@ -5,7 +5,7 @@ import { AppSidebar } from './AppSidebar'
 import { renderWithRouter } from '../../test-helpers'
 import { beforeEach, vi } from 'vitest'
 
-describe('AppSidebar (settlement-ledger rail)', () => {
+describe('AppSidebar (Wave A calm sidebar)', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',

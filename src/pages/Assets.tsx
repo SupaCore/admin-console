@@ -14,7 +14,6 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
-  PlannedNote,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import { MoneyInput, NamePicker, PendingToast, SelectField, TextField, usePendingToast } from '../components/forms'
@@ -311,7 +310,6 @@ export default function Assets() {
     <>
       <PageHeader
         title="Assets"
-        description="Registered assets by name. Create an asset, file a mint or redeem, or file a suspend/resume for a second approver."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <PendingToast toast={toast} onDismiss={dismiss} />
@@ -355,6 +353,7 @@ export default function Assets() {
           <div >
             <LedgerTable label="Assets">
                 <thead>
+<tr>
                   <th scope="col">Asset</th>
                   <th scope="col">Code</th>
                   <th scope="col">Issuer</th>
@@ -362,7 +361,8 @@ export default function Assets() {
                   <th scope="col">Supply cap</th>
                   <th scope="col">Status</th>
                   <th scope="col">Detail</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {filtered.map((asset) => (
                     <tr key={asset.id}>
@@ -560,10 +560,6 @@ export default function Assets() {
         </div>
       </LedgerSection>
       </RoleGate>
-      <PlannedNote title="Deregistering an asset">
-        There is no deregistration filing in the console yet. Suspend/resume above is the
-        live route; nothing here deregisters an asset.
-      </PlannedNote>
       <Drawer
         open={selectedAsset !== null}
         title={selectedAsset ? `${selectedAsset.name} (${selectedAsset.symbol})` : 'Asset'}

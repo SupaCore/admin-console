@@ -51,7 +51,7 @@ export default function JournalDetail() {
   if (!journal) {
     return (
       <>
-        <PageHeader title="Journal detail" description={`Journal ${id ?? ''}`} />
+        <PageHeader title="Journal detail" />
         <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
         {state.status === 'loading' ? <SkeletonTable cols={3} /> : <DataStateView state={state} onRetry={load} />}
       </>
@@ -65,7 +65,7 @@ export default function JournalDetail() {
 
   return (
     <>
-      <PageHeader title={`Journal ${journal.journalId}`} description="Immutable ledger record — it cannot be edited. Corrections are filed separately." />
+      <PageHeader title={`Journal ${journal.journalId}`} />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
         <MetricCard label="Lines" value={lines.length} />
@@ -127,10 +127,12 @@ export default function JournalDetail() {
               <div>
               <LedgerTable label="Journal lines">
                 <thead>
+<tr>
                   <th scope="col">Account</th>
                   <th scope="col">Side</th>
                   <th scope="col" className="num">Amount</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {(journal.lines ?? []).map((line, index) => (
                     <tr key={`${line.accountId}-${line.side}-${index}`}>

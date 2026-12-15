@@ -180,7 +180,6 @@ export default function Approvals() {
     <>
       <PageHeader
         title="Approvals"
-        description="Requests waiting for a second person. Nothing privileged runs until someone other than the maker approves it."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 

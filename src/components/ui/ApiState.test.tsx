@@ -2,7 +2,6 @@ import type { ComponentType } from 'react'
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import {
-  BackendNotReadyCard,
   DataStateView,
   ForbiddenState,
   ServiceUnavailableState,
@@ -80,63 +79,48 @@ describe('ApiState components', () => {
     expect(screen.getByText('Access denied')).toBeInTheDocument()
   })
 
-  it('renders the backend-not-ready card with its contract row and backend item', () => {
-    render(
-      <BackendNotReadyCard
-        title="Settlements"
-        description="Filterable list."
-        contractId="E04"
-        backendItem="B-06"
-      />,
-    )
-    expect(screen.getByText('Unavailable — not ready yet')).toBeInTheDocument()
-    expect(screen.getByText(/Planned — not live/)).toBeInTheDocument()
-    expect(screen.getByText(/E04/)).toBeInTheDocument()
-    expect(screen.getByText(/B-06/)).toBeInTheDocument()
-  })
 
-  it('renders the settlements stub page with its contract row', () => {
+  it('renders the settlements stub as an honest empty state, no roadmap copy', () => {
     render(<BackendNotReady section="settlements" />)
     expect(screen.getByText('Settlements')).toBeInTheDocument()
-    expect(screen.getByText(/E04/)).toBeInTheDocument()
-    expect(screen.getByText(/rather than a fabricated figure/)).toBeInTheDocument()
+    expect(screen.getByText('No data available')).toBeInTheDocument()
+    expect(screen.queryByText(/Planned|backend not ready|E04/)).not.toBeInTheDocument()
   })
 
-  it('renders every A2–A26 stub page with its contract row', () => {
-    // Every wrapper export in BackendNotReady must render its section's
-    // title and contract row — this is what proves no route ships a blank
-    // page or a fake figure.
-    const wrappers: Array<[string, ComponentType, string]> = [
-      ['Settlements', SettlementsUnavailable, 'E04'],
-      ['Settlement detail', SettlementDetailUnavailable, 'E06'],
-      ['Ledger — accounts & balances', LedgerUnavailable, 'E13'],
-      ['Journal detail', JournalDetailUnavailable, 'E17'],
-      ['Ledger — corrections & reversals', LedgerCorrectionsUnavailable, 'E21'],
-      ['Rails & corridors', RailsUnavailable, 'E23'],
-      ['Rail / corridor controls', RailDetailUnavailable, 'E24'],
-      ['Reconciliation — breaks', ReconciliationUnavailable, 'E29'],
-      ['Reconciliation — runs & rail reports', ReconciliationRunsUnavailable, 'E39'],
-      ['Treasury & liquidity', TreasuryUnavailable, 'E45'],
-      ['Reserves & attestations', ReservesUnavailable, 'E49'],
-      ['FX, fees & routing', PricingUnavailable, 'E50'],
-      ['Policy & limits', PolicyUnavailable, 'E60'],
-      ['Compliance oversight', ComplianceUnavailable, 'E64'],
-      ['Institutions & onboarding', InstitutionsUnavailable, 'E76'],
-      ['Users & RBAC', UsersUnavailable, 'E80'],
-      ['Audit trail', AuditUnavailable, 'E88'],
-      ['Alerts & incidents', AlertsUnavailable, 'E92'],
-      ['System health', HealthUnavailable, 'E96'],
-      ['Reporting & statements', ReportsUnavailable, 'E100'],
-      ['Configuration & kill-switch', ConfigUnavailable, 'E103'],
-      ['Keys & certificates', SecurityKeysUnavailable, 'E107'],
-      ['Events, outbox & messaging', EventsUnavailable, 'E111'],
-      ['Network & Integration Management', NetworkUnavailable, 'E115'],
-      ['Corridor Registry', CorridorsUnavailable, 'E126'],
+  it('renders every stub page as title + honest empty state', () => {
+    // Every wrapper export must render its title and the empty state —
+    // no blank page, no fake figure, no roadmap copy.
+    const wrappers: Array<[string, ComponentType]> = [
+      ['Settlements', SettlementsUnavailable],
+      ['Settlement detail', SettlementDetailUnavailable],
+      ['Ledger — accounts & balances', LedgerUnavailable],
+      ['Journal detail', JournalDetailUnavailable],
+      ['Ledger — corrections & reversals', LedgerCorrectionsUnavailable],
+      ['Rails & corridors', RailsUnavailable],
+      ['Rail / corridor controls', RailDetailUnavailable],
+      ['Reconciliation — breaks', ReconciliationUnavailable],
+      ['Reconciliation — runs & rail reports', ReconciliationRunsUnavailable],
+      ['Treasury & liquidity', TreasuryUnavailable],
+      ['Reserves & attestations', ReservesUnavailable],
+      ['FX, fees & routing', PricingUnavailable],
+      ['Policy & limits', PolicyUnavailable],
+      ['Compliance oversight', ComplianceUnavailable],
+      ['Institutions & onboarding', InstitutionsUnavailable],
+      ['Users & RBAC', UsersUnavailable],
+      ['Audit trail', AuditUnavailable],
+      ['Alerts & incidents', AlertsUnavailable],
+      ['System health', HealthUnavailable],
+      ['Reporting & statements', ReportsUnavailable],
+      ['Configuration & kill-switch', ConfigUnavailable],
+      ['Keys & certificates', SecurityKeysUnavailable],
+      ['Events, outbox & messaging', EventsUnavailable],
+      ['Network & Integration Management', NetworkUnavailable],
+      ['Corridor Registry', CorridorsUnavailable],
     ]
-    for (const [title, Page, contractId] of wrappers) {
+    for (const [title, Page] of wrappers) {
       const { unmount } = render(<Page />)
       expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
-      expect(screen.getByText(new RegExp(contractId))).toBeInTheDocument()
+      expect(screen.getByText('No data available')).toBeInTheDocument()
       unmount()
     }
   })

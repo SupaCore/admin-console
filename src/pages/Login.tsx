@@ -57,13 +57,14 @@ export default function Login() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
       <Card className="w-full max-w-sm border border-line bg-canvas-elevated shadow-sm">
-        <Card.Header className="border-b border-line pb-4 text-center">
-          <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">SupaCore</p>
-          <Card.Title className="mt-1 text-lg">Admin Console</Card.Title>
-          <Card.Description className="mt-2 text-pretty">
-            You will be signed in through SupaCore&apos;s staging identity service. This portal never
-            collects your password.
-          </Card.Description>
+        <Card.Header className="border-b border-line pb-4">
+          <div className="flex items-center justify-center gap-2.5">
+            <img src="/brand/mark.png" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-contain" />
+            <span className="text-left">
+              <span className="block text-[15px] font-semibold leading-tight text-fg">SupaCore</span>
+              <span className="block text-xs leading-tight text-fg-muted">Admin Console</span>
+            </span>
+          </div>
         </Card.Header>
         <Card.Content className="flex flex-col gap-4 pt-4">
           {error ? (
@@ -92,9 +93,6 @@ export default function Login() {
               Sign in
             </Link>
           </Button>
-          <p className="text-center text-xs text-fg-muted">
-            You will be redirected to complete authentication, then returned here.
-          </p>
         </Card.Content>
       </Card>
     </div>

@@ -15,7 +15,6 @@ import {
   MetricCard,
   MetricsRow,
   Modal,
-  PlannedNote,
   SkeletonTable,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
@@ -386,15 +385,10 @@ export default function Oncall() {
     <>
       <PageHeader
         title="On-call"
-        description="Who gets paged for each institution, how fast they must acknowledge, and what is escalating now."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      <PlannedNote title="Pages are recorded, not yet sent">
-        Escalations run on schedule and every attempt is recorded, but pages are not actually
-        sent yet. Nobody is paged until delivery is wired — do not rely on this for live
-        incidents until then.
-      </PlannedNote>
+      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Delivery not configured — escalations are recorded only; nobody is paged.</p>
       <MetricsRow>
         <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
         <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} />
@@ -474,6 +468,7 @@ export default function Oncall() {
             <>
               <LedgerTable label="On-call contacts">
                   <thead>
+<tr>
                     <th scope="col">Contact</th>
                     <th scope="col">Institution</th>
                     <th scope="col">Severity</th>
@@ -482,7 +477,8 @@ export default function Oncall() {
                     <th scope="col">Address</th>
                     <th scope="col">Enabled</th>
                     <th scope="col">Action</th>
-                  </thead>
+                  </tr>
+</thead>
                   <tbody>
                     {contacts.filter((row) => !contactSearch.trim() || [row.displayName, institutionName(row.institutionId), row.severity, row.role, row.channel, row.address].filter(Boolean).join(' ').toLowerCase().includes(contactSearch.trim().toLowerCase())).map((row) => (
                       <tr key={row.id}>
@@ -652,11 +648,13 @@ export default function Oncall() {
           ) : (
             <LedgerTable label="On-call timer policies">
                 <thead>
+<tr>
                   <th scope="col">Severity</th>
                   <th scope="col">Acknowledge within</th>
                   <th scope="col">Escalate after</th>
                   <th scope="col">Source</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {policies.map((row) => (
                     <tr key={row.severity}>
@@ -735,6 +733,7 @@ export default function Oncall() {
           ) : (
             <LedgerTable label="On-call escalations">
                 <thead>
+<tr>
                   <th scope="col">Alert</th>
                   <th scope="col">Severity</th>
                   <th scope="col">Status</th>
@@ -742,7 +741,8 @@ export default function Oncall() {
                   <th scope="col">Ack deadline</th>
                   <th scope="col">Escalation deadline</th>
                   <th scope="col">Action</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {escalations.map((row) => (
                     <tr key={row.id}>

@@ -16,7 +16,6 @@ import {
   MetricCard,
   MetricsRow,
   Modal,
-  PlannedNote,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
@@ -153,7 +152,6 @@ export default function SecurityKeys() {
     <>
       <PageHeader
         title="Keys & certificates"
-        description="Certificates and keys, when they expire, and rotation requests. Secret values are never shown. Warnings start 30 days before expiry, then 14, then 7."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
@@ -171,12 +169,6 @@ export default function SecurityKeys() {
           </Alert.Content>
         </Alert>
       ) : null}
-      <PlannedNote title="Some key sources are not available yet">
-        Trust anchors and webhook secret health are real sources. mTLS, MLE and OAuth legs
-        have no source yet and are shown as unavailable — never as a presumed status. No
-        secret value is ever returned or shown. Creating or revoking a key is also not
-        available here yet; rotation is a request a second person approves.
-      </PlannedNote>
 
       <FilterBar>
         <FilterField label="Status">
@@ -275,6 +267,7 @@ export default function SecurityKeys() {
           <div >
           <LedgerTable label="Keys and certificates">
             <thead>
+<tr>
               <th scope="col">Key / certificate</th>
               <th scope="col">Kind</th>
               <th scope="col">Status</th>
@@ -283,7 +276,8 @@ export default function SecurityKeys() {
               <th scope="col">Last rotated</th>
               <th scope="col">Rotation state</th>
               <th scope="col">Rotate</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>

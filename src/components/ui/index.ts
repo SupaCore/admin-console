@@ -14,7 +14,6 @@ export {
   NotFoundState,
   ServiceUnavailableState,
   NotConfiguredState,
-  BackendNotReadyCard,
 } from './ApiState'
 export { stateForError } from './dataState'
 export type { DataState } from './dataState'
@@ -35,5 +34,5 @@ export { EmptyInline } from './EmptyInline'
 export { Drawer, LedgerDl, drawerButtonClass } from './Drawer'
 export { Modal } from './Modal'
 export { LedgerTable } from './LedgerTable'
-export { LedgerSection, PlannedNote } from './LedgerSection'
+export { LedgerSection } from './LedgerSection'
 export { DiffView } from './DiffView'

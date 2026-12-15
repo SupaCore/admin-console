@@ -11,20 +11,23 @@ export type MetricCardProps = {
 }
 
 /**
- * Ledger summary-band stat: divided by hairlines, not a card.
- * Serif display numeral, micro label, plain hint.
+ * Stripe-Today money hierarchy: quiet label, large tabular value,
+ * one-line context. Panel card, whole card links when href is set.
  */
 export function MetricCard({ label, value, hint, href, className }: MetricCardProps) {
   const body = (
     <>
-      <p className="text-[11px] font-bold uppercase tracking-[0.13em] text-fg-muted">{label}</p>
-      <div className="mt-1 font-serif text-[31px] leading-[1.15] text-fg">{value}</div>
-      {hint ? <div className="mt-0.5 text-xs text-fg-muted">{hint}</div> : null}
+      <p className="truncate text-[13px] font-medium text-fg-muted">{label}</p>
+      <div className="mt-1 truncate text-[28px] font-semibold leading-tight tracking-[-0.01em] text-fg">
+        {value}
+      </div>
+      {hint ? <div className="mt-1 truncate text-xs text-fg-muted">{hint}</div> : null}
     </>
   )
   const shellClass = cn(
-    'border-l border-line px-4 py-3.5 first:border-l-0 first:pl-0.5 transition-colors',
-    href && 'hover:bg-canvas-elevated focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
+    'block rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
+    href &&
+      'hover:border-line-strong hover:bg-canvas-subtle/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,
   )
   if (href) return <Link to={href} className={shellClass}>{body}</Link>
@@ -33,7 +36,7 @@ export function MetricCard({ label, value, hint, href, className }: MetricCardPr
 
 export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-2 border-b border-line-strong lg:grid-cols-4', className)}>
+    <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>
       {children}
     </div>
   )

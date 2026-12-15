@@ -137,7 +137,6 @@ export default function Audit() {
     <>
       <PageHeader
         title="Audit trail"
-        description="Who did what, and whether it was allowed. This record cannot be edited or deleted — denied attempts are recorded too."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {loaded ? (
@@ -241,6 +240,7 @@ export default function Audit() {
           <div >
           <LedgerTable label="Audit trail">
             <thead>
+<tr>
               <th scope="col">Who</th>
               <th scope="col">What</th>
               <th scope="col">Institution</th>
@@ -248,7 +248,8 @@ export default function Audit() {
               <th scope="col">Result</th>
               <th scope="col">When</th>
               <th scope="col">Detail</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {items.map((row) => (
                 <tr key={row.recordId}>

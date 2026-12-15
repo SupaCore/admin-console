@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
 import { Button } from '@heroui/react'
-import { LedgerSection, PlannedNote } from './LedgerSection'
+import { LedgerSection } from './LedgerSection'
 import { LoadingPage } from './LoadingPage'
-import { PageHeader } from './PageHeader'
 import type { DataState } from './dataState'
 
 /**
@@ -10,7 +9,7 @@ import type { DataState } from './dataState'
  * contract §2.4, ProdGrade spec §3 bar 9). The state type and the
  * error-to-state mapping live in `./dataState` (this file exports components
  * only). A 403 shows a plain message and no data — never a partial list.
- * A missing backend shows "unavailable — backend not ready", never a
+ * A missing backend shows an honest unavailable state, never a
  * fabricated number.
  */
 
@@ -64,12 +63,7 @@ export function ForbiddenState({ message }: { message?: string }) {
   return (
     <StateCard title="Access denied">
       <p className="text-sm text-fg-muted">
-        {message ?? 'Admin Console requires the admin role.'} No data is shown for a
-        request the backend rejected — not a partial list, not a blank screen.
-      </p>
-      <p className="text-sm text-fg-muted">
-        The denied attempt is written to the audit trail. If you believe
-        your role should allow this, ask a Super Admin to check your role assignment.
+        {message ?? 'Admin Console requires the admin role.'}
       </p>
     </StateCard>
   )
@@ -105,44 +99,7 @@ export function NotConfiguredState({ message }: { message: string }) {
   return (
     <StateCard title="Admin API not configured">
       <p className="text-sm text-fg-muted">{message}</p>
-      <p className="text-sm text-fg-muted">
-        This console has no configured connection to SupaCore yet. There is no fallback
-        and no demo data — a page with no configured connection shows this state.
-      </p>
     </StateCard>
-  )
-}
-
-/**
- * The honest placeholder every A1–A26 page renders until its backend
- * endpoint exists: what the page will show, which contract row it needs,
- * and which backend item delivers it. Never a fake number, never a fake
- * row, never "0" for a source that could not be read.
- */
-export function BackendNotReadyCard({
-  title,
-  description,
-  contractId,
-  backendItem,
-}: {
-  title: string
-  description: string
-  contractId: string
-  backendItem: string
-}) {
-  return (
-    <>
-      <PageHeader title={title} description={description} />
-      <div className="max-w-2xl">
-        <PlannedNote title="Unavailable — not ready yet">
-          This page has no data source yet, so nothing is shown rather than a fabricated
-          figure. It will appear here when the service behind it is ready.
-          <span className="mt-1 block font-mono text-xs">
-            Reference {contractId} · {backendItem}
-          </span>
-        </PlannedNote>
-      </div>
-    </>
   )
 }
 

@@ -17,7 +17,6 @@ import {
   Drawer,
   LedgerTable,
   Modal,
-  PlannedNote,
 } from '../components/ui'
 import { useInstitutionOptions } from './wave5-plain'
 import RefreshBar from '../components/RefreshBar'
@@ -166,7 +165,6 @@ export default function Corridors() {
     <>
       <PageHeader
         title="Corridors"
-        description="Routes money can travel: where from, where to, which currencies and rails. A planned corridor is not live and moves no money."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -177,7 +175,7 @@ export default function Corridors() {
           <MetricCard label="Planned (not live)" value={loaded ? plannedCount : '—'} />
           <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} />
         </MetricsRow>
-        <CountsChart title="Corridors by status" description="This page only" counts={loaded ? statusCounts : null} />
+        <CountsChart title="Corridors by status" counts={loaded ? statusCounts : null} />
       </div>
 
       <RoleGate action="mutate">
@@ -287,6 +285,7 @@ export default function Corridors() {
           <div >
             <LedgerTable label="Corridors">
                 <thead>
+<tr>
                   <th scope="col">Corridor</th>
                   <th scope="col">Route</th>
                   <th scope="col">Currencies</th>
@@ -294,7 +293,8 @@ export default function Corridors() {
                   <th scope="col">Rails</th>
                   <th scope="col">Status</th>
                   <th scope="col">Detail</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.corridorId}>
@@ -369,11 +369,13 @@ export default function Corridors() {
                     <h3 className="mb-2 text-sm font-semibold">Rails serving this corridor</h3>
                     <LedgerTable label="Rails serving this corridor">
                         <thead>
+<tr>
                           <th scope="col">Rail</th>
                           <th scope="col">Status</th>
                           <th scope="col">Health</th>
                           <th scope="col">Corridors served</th>
-                        </thead>
+                        </tr>
+</thead>
                         <tbody>
                           {rails.map((row) => (
                             <tr key={row.rail}>
@@ -390,11 +392,6 @@ export default function Corridors() {
                   <p className="text-sm text-fg-muted">No rails are mapped to this corridor yet.</p>
                 )}
 
-                <PlannedNote title="Editing corridor fields">
-                  Editing a corridor’s route, currencies or limits is not available yet,
-                  so this page does not offer a form that would go nowhere. Create, activate,
-                  suspend, pause and resume below are real and dual-controlled.
-                </PlannedNote>
 
                 <RoleGate action="mutate">
                   <div className="flex flex-col gap-4">

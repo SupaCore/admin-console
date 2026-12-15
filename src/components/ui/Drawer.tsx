@@ -62,7 +62,7 @@ export function Drawer({
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-fg-muted">{eyebrow}</p>
           ) : null}
           <div className="flex items-start justify-between gap-3">
-            <h2 className="font-serif text-[22px] font-semibold leading-tight text-fg">{title}</h2>
+            <h2 className="text-[20px] tracking-[-0.01em] font-semibold leading-tight text-fg">{title}</h2>
             <button
               type="button"
               onClick={onClose}

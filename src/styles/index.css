@@ -3,10 +3,7 @@
 @import './tokens.css';
 
 /* Strict class-only dark variant: the app theme is driven by the `.dark`
-   class on <html> (ThemeProvider). HeroUI's default `dark` variant falls
-   back to `prefers-color-scheme: dark`, which would apply dark utilities
-   on a light page when the OS is dark. This later definition wins and
-   closes that hole. */
+   class on <html> (ThemeProvider). */
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -22,7 +19,7 @@
 
   body {
     @apply m-0 min-h-screen bg-canvas font-sans text-fg;
-    font-size: 13.5px;
+    font-size: 14px;
     line-height: 1.45;
     font-variant-numeric: tabular-nums;
   }
@@ -46,29 +43,63 @@
     }
   }
 }
-@layer components {
-  /* Sticky table headers under the sticky top bar (Wave 1 shell).
-     Long lists keep their column labels while the page scrolls. */
-  main table thead th {
-    position: sticky;
-    top: 3.5rem;
-    z-index: 10;
-    background: var(--canvas-elevated);
-  }
-}
 
 @layer components {
-  /* Ledger tables: hairlines, dense rows, uppercase micro-headers. */
-  .ledger-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  .ledger-table th {
-    text-align: left; font-size: 11px; letter-spacing: 0.11em;
-    text-transform: uppercase; color: var(--fg-muted); font-weight: 600;
-    padding: 8px 10px; border-bottom: 2px solid var(--fg); white-space: nowrap;
+  /* Linear-dense tables inside their own scroll region (LedgerTable /
+     .table-scroll). The header sticks to the TOP OF THAT REGION
+     (top: 0) — never offset by the app-header height, which pushed
+     it over the first data row when the ancestor was overflow-x
+     only. Opaque background + z-index above rows + a bottom rule
+     keep the first row fully visible beneath it. */
+  .table-scroll {
+    overflow: auto;
+    max-height: min(72vh, 56rem);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-panel);
+    background: var(--canvas-elevated);
+    overscroll-behavior: contain;
   }
-  .ledger-table td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  .ledger-table tbody tr:hover { background: var(--canvas-elevated); }
-  .ledger-table .num { text-align: right; font-family: var(--font-mono); }
+  .ledger-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 13.5px;
+  }
+  .ledger-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--canvas-subtle);
+    text-align: left;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--fg-muted);
+    font-weight: 600;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line-strong);
+    white-space: nowrap;
+  }
+  .ledger-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--line);
+    vertical-align: middle;
+    background: var(--canvas-elevated);
+  }
+  .ledger-table tbody tr:last-child td { border-bottom: 0; }
+  .ledger-table tbody tr:hover td { background: var(--canvas-subtle); }
+  .ledger-table tbody tr:focus-within td { background: var(--canvas-subtle); }
+  .ledger-table td:first-child { font-weight: 500; }
+  .ledger-table .num { text-align: right; font-variant-numeric: tabular-nums; }
   th.num { text-align: right; }
+  /* Any raw table a page renders outside LedgerTable gets the same
+     non-overlapping header treatment. */
+  main table:not(.ledger-table) thead th {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--canvas-subtle);
+  }
   @keyframes ledger-slide-in { from { transform: translateX(24px); opacity: 0.4; } to { transform: none; opacity: 1; } }
   @keyframes ledger-fade-in { from { opacity: 0; } to { opacity: 1; } }
   .ledger-drawer { animation: ledger-slide-in 180ms ease-out; }
@@ -76,13 +107,11 @@
 }
 
 @layer components {
-  /* Waves 3+ anatomy for the HeroUI controls that remain inside the
-     ledger sections: square corners, hairlines, dense 13.5px, purple
-     as flat ink. Token-driven, so light and dark share the anatomy.
-     Scoped to main so the ink rail and login keep their own styling. */
+  /* HeroUI controls in the Wave A anatomy: 6px controls, hairlines,
+     flat SupaCore purple primary. Token-driven for light/dark. */
   main .button {
     border-radius: var(--radius-control);
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     box-shadow: none;
   }
@@ -103,25 +132,33 @@
     border: 1px solid var(--line-strong);
     background: var(--canvas-elevated);
     color: var(--fg);
-    font-size: 13.5px;
+    font-size: 14px;
     box-shadow: none;
   }
   main .input::placeholder { color: var(--fg-muted); }
   main .alert {
     border-radius: var(--radius-panel);
-    border: 1px solid var(--line-strong);
-    border-left: 2px solid var(--accent);
-    background: var(--canvas-subtle);
+    border: 1px solid var(--line);
+    background: var(--canvas-elevated);
     color: var(--fg);
     box-shadow: none;
   }
-  main .alert__title { font-weight: 700; color: var(--fg); }
+  main .alert__title { font-weight: 600; color: var(--fg); }
   main .alert__description { color: var(--fg-muted); }
-  /* Ledger tables: numeric cells right-aligned mono via .num, row
-     actions stay quiet until hover/focus, first column name-first. */
-  .ledger-table td:first-child { font-weight: 500; }
-  .ledger-table tbody tr:focus-within { background: var(--canvas-subtle); }
-  /* Section rhythm: consecutive ledger sections separate by rule,
-     not by card gaps. */
-  main section + section { margin-top: 1.75rem; }
+}
+
+@layer components {
+  /* Static boot shell (index.html) — styled by the same stylesheet
+     Vite links in <head>, so it paints before the JS bundle runs.
+     If CSS itself fails, the markup text still shows: never blank. */
+  .boot-shell { min-height: 100vh; background: var(--canvas); color: var(--fg); font-family: var(--font-sans); }
+  .boot-top { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px; background: var(--canvas-elevated); border-bottom: 1px solid var(--line); font-size: 15px; }
+  .boot-top img { width: 28px; height: 28px; object-fit: contain; }
+  .boot-env { font-size: 11px; font-weight: 650; color: var(--accent-text); border: 1px solid var(--accent-soft); background: var(--accent-soft); border-radius: 999px; padding: 3px 8px; }
+  .boot-body { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 56px); }
+  .boot-side { background: var(--sidebar); border-right: 1px solid var(--line); }
+  .boot-main { padding: 28px 32px; }
+  .boot-title { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 12px; }
+  .boot-loading { color: var(--fg-muted); font-size: 14px; margin: 0; }
+  @media (max-width: 767px) { .boot-body { grid-template-columns: 1fr; } .boot-side { display: none; } .boot-main { padding: 20px 16px; } }
 }

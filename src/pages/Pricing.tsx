@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Alert } from '@heroui/react'
-import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, PlannedNote, StatusBadge, LedgerTable } from '../components/ui'
+import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { Input } from '@heroui/react'
 import {
@@ -57,7 +57,6 @@ export default function Pricing() {
     <>
       <PageHeader
         title="Fees, exchange rates & routing"
-        description="See current exchange rates, the fees each institution pays, and how payments are routed. File a change below — a different person checks and approves it before anything changes live."
       />
       <RefreshBar
         lastUpdated={lastUpdated}
@@ -81,20 +80,21 @@ export default function Pricing() {
 
       <SectionCard
         title="Exchange rates"
-        description="Rates with their source and expiry. An expired rate is marked stale and must not be used."
         section={fx}
         isEmpty={(fx.data ?? []).length === 0}
         emptyText="No exchange rates were returned. That means no rate is available — it is not a zero rate."
       >
         <LedgerTable label="Exchange rates">
             <thead>
+<tr>
               <th scope="col">Pair</th>
               <th scope="col">Rate</th>
               <th scope="col">Source</th>
               <th scope="col">Quoted at</th>
               <th scope="col">Expires</th>
               <th scope="col">Freshness</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {(fx.data ?? []).map((quote, index) => (
                 <tr key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
@@ -126,7 +126,6 @@ export default function Pricing() {
 
       <SectionCard
         title="Fees"
-        description="Fees are set per institution. Pick an institution by name to see its fee schedules."
         section={fees}
         isEmpty={Boolean(institutionId) && (fees.data ?? []).length === 0}
         emptyText={`No fee schedules for ${institutionName || 'this institution'} yet. You can file the first one below.`}
@@ -148,12 +147,14 @@ export default function Pricing() {
         ) : (fees.data ?? []).length > 0 ? (
           <LedgerTable label="Fee schedules">
               <thead>
+<tr>
                 <th scope="col">Fee</th>
                 <th scope="col">Rate</th>
                 <th scope="col">Lowest fee</th>
                 <th scope="col">Highest fee</th>
                 <th scope="col">Applies to</th>
-              </thead>
+              </tr>
+</thead>
               <tbody>
                 {(fees.data ?? []).filter((row) => !search.trim() || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                   <tr key={row.id ?? row.scheduleId}>
@@ -193,20 +194,21 @@ export default function Pricing() {
 
       <SectionCard
         title="Routing"
-        description="How payments choose a rail or provider, in priority order."
         section={routing}
         isEmpty={(routing.data ?? []).length === 0}
         emptyText="No routing rules were returned. You can file a routing change below; it takes effect only after checker approval."
       >
         <LedgerTable label="Routing rules">
             <thead>
+<tr>
               <th scope="col">Route</th>
               <th scope="col">Corridor</th>
               <th scope="col">Rail / provider</th>
               <th scope="col">Priority</th>
               <th scope="col">When it applies</th>
               <th scope="col">What happens</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {(routing.data ?? []).filter((row) => !search.trim() || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row, index) => (
                 <tr key={row.ruleId ?? row.id ?? row.name ?? index}>
@@ -222,10 +224,6 @@ export default function Pricing() {
         </LedgerTable>
       </SectionCard>
 
-      <PlannedNote title="Direct routing-rule editing">
-        Routing changes are filed below for a checker; there is no direct create/edit/delete
-        of a live routing rule in the console, and nothing here edits one in place.
-      </PlannedNote>
       <RuleChangeForm
         kinds={['fee', 'routing']}
         defaultKind="fee"

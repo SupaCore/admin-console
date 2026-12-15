@@ -30,3 +30,20 @@ export function getApiBaseUrl(): string {
   }
   return url.replace(/\/+$/, '')
 }
+
+/**
+ * Environment pill label for the header. `VITE_ENVIRONMENT_LABEL`
+ * (build-time, no secret) wins; otherwise derive from the host so a
+ * local or staging deployment never presents as production.
+ * Deployments on a production-looking host that are not production
+ * MUST set VITE_ENVIRONMENT_LABEL at build time.
+ */
+export function environmentLabel(): string {
+  const override = (import.meta.env.VITE_ENVIRONMENT_LABEL as string | undefined)?.trim()
+  if (override) return override
+  const host = typeof window !== 'undefined' ? window.location.hostname : ''
+  const api = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+  if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return 'Local'
+  if (host.includes('staging') || api.includes('staging')) return 'Staging'
+  return 'Production'
+}

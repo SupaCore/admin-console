@@ -172,7 +172,7 @@ export default function SettlementDetail() {
       state.status === 'not-configured'
     return (
       <>
-        <PageHeader title="Settlement detail" description={`Settlement ${id ?? ''}`} />
+        <PageHeader title="Settlement detail" />
         <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
         {hardError ? (
           <DataStateView state={state} onRetry={load} />
@@ -197,7 +197,6 @@ export default function SettlementDetail() {
     <>
       <PageHeader
         title={`Settlement ${shortId(detail.id)}`}
-        description={`${institutionName(detail.institutionId)} · ${detail.rail || 'no rail'} · ${detail.corridor || 'no corridor'}`}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>

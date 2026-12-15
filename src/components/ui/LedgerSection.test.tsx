@@ -4,31 +4,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { SessionProvider, RoleGate } from '../../auth/session-context'
 import { sessionUserWithRoles } from '../../test-helpers'
 import { Drawer } from './Drawer'
-import { LedgerSection, PlannedNote } from './LedgerSection'
+import { LedgerSection } from './LedgerSection'
 import { Modal } from './Modal'
 
-describe('ledger anatomy primitives (waves 3+)', () => {
-  it('renders a ruled section with a serif heading, not a card', () => {
+describe('panel anatomy primitives (Wave A)', () => {
+  it('renders a panel section with title only — no descriptive subtitle', () => {
     render(
       <LedgerSection title="Balances" eyebrow="Treasury" description="As returned.">
         <p>Rows</p>
       </LedgerSection>,
     )
     expect(screen.getByRole('heading', { name: 'Balances' })).toBeInTheDocument()
-    expect(screen.getByText('Treasury')).toBeInTheDocument()
+    expect(screen.queryByText('Treasury')).not.toBeInTheDocument()
+    expect(screen.queryByText('As returned.')).not.toBeInTheDocument()
     expect(screen.getByText('Rows')).toBeInTheDocument()
   })
 
-  it('labels planned surfaces honestly and offers no working control', () => {
-    render(
-      <PlannedNote title="Inviting a new person">
-        Invites are not available here yet.
-      </PlannedNote>,
-    )
-    expect(screen.getByText(/Planned — not live/)).toBeInTheDocument()
-    expect(screen.getByText('Inviting a new person')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
-  })
 
   it('drawer closes on Escape and modal closes from its close control', async () => {
     const user = userEvent.setup()

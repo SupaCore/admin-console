@@ -61,7 +61,7 @@ describe('DashboardLayout session gate (B-03)', () => {
     await screen.findByText('overview content')
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
     expect(screen.getByTestId('session-user')).toHaveTextContent('admin')
-    expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /profile — ada admin/i })).toBeInTheDocument()
     // Session probe + the rail's pause-state read (settlement-ledger shell).
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
     expect(

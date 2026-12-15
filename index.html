@@ -18,7 +18,24 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Static shell: visible before the app bundle loads, replaced on mount. Never blank. -->
+      <div class="boot-shell" role="status" aria-label="Loading SupaCore Admin Console">
+        <div class="boot-top">
+          <img src="/brand/mark.png" alt="" width="28" height="28" />
+          <strong>SupaCore</strong>
+          <span class="boot-env">Admin Console</span>
+        </div>
+        <div class="boot-body">
+          <div class="boot-side" aria-hidden="true"></div>
+          <div class="boot-main">
+            <p class="boot-title">Today</p>
+            <p class="boot-loading">Loading…</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <noscript><p style="padding:24px;font-family:system-ui">SupaCore Admin Console needs JavaScript enabled.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

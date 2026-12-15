@@ -221,7 +221,6 @@ export default function Settlements() {
     <>
       <PageHeader
         title="Settlements"
-        description="Every settlement, newest first. Search by reference, or filter by status, institution, rail, corridor and date. Amounts and FX/fees are shown exactly as the backend returns them."
         actions={
           <RoleGate action="mutate">
             <Button variant="primary" size="sm" onPress={() => setShowInitiate((v) => !v)}>
@@ -445,6 +444,7 @@ export default function Settlements() {
           <div >
           <LedgerTable label="Settlements">
             <thead>
+<tr>
               <th scope="col">Reference</th>
               <th scope="col">Institution</th>
               <th scope="col">Rail</th>
@@ -453,7 +453,8 @@ export default function Settlements() {
               <th scope="col">FX / fees</th>
               <th scope="col">Status</th>
               <th scope="col">Created</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {items.map((row) => (
                 <tr key={row.id}>

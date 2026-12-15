@@ -65,7 +65,7 @@ export function Modal({
           {eyebrow ? (
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-fg-muted">{eyebrow}</p>
           ) : null}
-          <h2 className="font-serif text-[22px] font-semibold leading-tight text-fg">{title}</h2>
+          <h2 className="text-[20px] tracking-[-0.01em] font-semibold leading-tight text-fg">{title}</h2>
         </div>
         <div className="px-6 py-4">
           {steps && steps.length > 0 ? (

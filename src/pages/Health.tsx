@@ -13,7 +13,6 @@ import {
   FilterBar,
   FilterField,
   LedgerTable,
-  PlannedNote,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchHealth, type HealthData } from '../api'
@@ -67,7 +66,6 @@ export default function Health() {
     <>
       <PageHeader
         title="System health"
-        description="Which parts of SupaCore are up right now, checked against their real dependencies — and when a down service was last seen working."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={isLoading} onRefresh={load} />
 
@@ -136,11 +134,13 @@ export default function Health() {
               </FilterBar>
               <LedgerTable label="Per-service health">
                   <thead>
+<tr>
                     <th scope="col">Service</th>
                     <th scope="col">Status</th>
                     <th scope="col">Last successful check</th>
                     <th scope="col">Checked</th>
-                  </thead>
+                  </tr>
+</thead>
                   <tbody>
                     {services.filter((row) => !search.trim() || [plainServiceName(row.name), row.name, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                       const isUp = (row.status ?? '').toLowerCase() === 'up'
@@ -168,11 +168,6 @@ export default function Health() {
               </LedgerTable>
             </div>
           )}
-          <PlannedNote title="Disaster-recovery drills">
-            Failed events and webhook failures are counted on the Events page, not here.
-            Disaster-recovery drills are scheduled, not yet proven — this page does not claim
-            otherwise.
-          </PlannedNote>
         </>
       ) : null}
     </>
