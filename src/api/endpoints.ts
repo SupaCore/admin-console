@@ -83,6 +83,13 @@ export const ADMIN_ENDPOINTS = {
    */
   settlementCreate: proxy('/api/v1/settlements', 'E08', 'B-09/B-23'),
   ledgerAccounts: bff('/ledger/accounts', 'E13', 'B-07', 'exists'),
+  /**
+   * Ledger account create — gateway proxy route. The Admin BFF session
+   * is injected by the gateway for this exact POST (session-inject
+   * allowlist), so the browser sends only the session cookie, CSRF
+   * token and Idempotency-Key; it never holds a bearer token.
+   */
+  ledgerAccountCreate: proxy('/api/v1/ledgers/accounts', '—', 'Ledger account form'),
   /** E14 single-balance — EXISTS proxy; fallback ONLY for a specific account. */
   ledgerBalance: (accountId: string) =>
     proxy(`/api/v1/ledgers/${encodeURIComponent(accountId)}/balances`, 'E14', 'B-07'),

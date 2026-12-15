@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
@@ -18,10 +18,27 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
+  Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { fetchLedgerAccounts, fetchLedgerBalance, type LedgerAccount, type PageInfo } from '../api'
-import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { MoneyInput, NamePicker, PendingToast, SelectField, usePendingToast } from '../components/forms'
+import { RoleGate } from '../auth/session-context'
+import {
+  assetDecimals,
+  createLedgerAccount,
+  fetchAssets,
+  fetchInstitutions,
+  fetchLedgerAccounts,
+  fetchLedgerBalance,
+  isApiError,
+  newIdempotencyKey,
+  type AssetRecord,
+  type InstitutionSummary,
+  type LedgerAccount,
+  type PageInfo,
+} from '../api'
+import { sessionInstitutionDefault, shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
 import { BreakdownDonut, CopyLinkButton, ExportShareBar } from './waveC'
 
 /**
@@ -34,6 +51,22 @@ import { BreakdownDonut, CopyLinkButton, ExportShareBar } from './waveC'
  * so — never a zero row. Journals are immutable; corrections go
  * through the controlled correction request.
  */
+const ACCOUNT_TYPES = [
+  { value: 'TEST operating', label: 'TEST operating' },
+  { value: 'operating', label: 'Operating' },
+  { value: 'SETTLEMENT', label: 'Settlement' },
+  { value: 'FUNDING', label: 'Funding' },
+  { value: 'TREASURY', label: 'Treasury' },
+  { value: 'RESERVE', label: 'Reserve' },
+  { value: 'CUSTODY', label: 'Custody' },
+  { value: 'FX_CLEARING', label: 'FX clearing' },
+]
+
+function createErrorMessage(error: unknown): string {
+  if (isApiError(error)) return error.message || 'Account creation failed. Nothing was created.'
+  return 'Account creation failed. Nothing was created.'
+}
+
 export default function Ledger() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -53,6 +86,24 @@ export default function Ledger() {
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
+
+  const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
+  const sessionInstitutionId = useSessionInstitutionId()
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createInstitutions, setCreateInstitutions] = useState<InstitutionSummary[]>([])
+  const [createAssets, setCreateAssets] = useState<AssetRecord[]>([])
+  const [createReferenceLoading, setCreateReferenceLoading] = useState(false)
+  const [createReferenceError, setCreateReferenceError] = useState('')
+  const [createInstitutionId, setCreateInstitutionId] = useState('')
+  const [createAssetId, setCreateAssetId] = useState('')
+  const [createType, setCreateType] = useState('TEST operating')
+  const [initialBalanceMajor, setInitialBalanceMajor] = useState('0')
+  const [createBusy, setCreateBusy] = useState(false)
+  const [createError, setCreateError] = useState('')
+  const [createdAccount, setCreatedAccount] = useState<LedgerAccount | null>(null)
+  const [readbackNote, setReadbackNote] = useState('')
+  const [createOutcomeUnknown, setCreateOutcomeUnknown] = useState(false)
+  const createAttemptRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null)
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -122,6 +173,234 @@ export default function Ledger() {
     setSearchParams(next)
   }
 
+
+  const createInstitutionOptions = useMemo(
+    () =>
+      createInstitutions
+        .map((row) => {
+          const id = row.institutionId ?? row.id
+          if (!id || !row.name?.trim()) return null
+          return {
+            id,
+            label: row.name.trim(),
+            detail: row.status ? `Status: ${row.status}` : undefined,
+          }
+        })
+        .filter((row): row is { id: string; label: string; detail: string | undefined } => row !== null)
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [createInstitutions],
+  )
+
+  const selectedCreateInstitution = createInstitutions.find(
+    (row) => (row.institutionId ?? row.id) === createInstitutionId,
+  )
+  const createCurrencyAssets = useMemo(
+    () =>
+      createAssets
+        .filter((asset) => {
+          if ((asset.status ?? '').toUpperCase() === 'SUSPENDED') return false
+          if (!createInstitutionId) return true
+          // Institution-issued assets (TESTUSD/TESTZERO) belong to their
+          // issuer; system/fiat assets with no issuer are available to all.
+          return !asset.issuerId || asset.issuerId === createInstitutionId
+        })
+        .sort((a, b) => a.symbol.localeCompare(b.symbol)),
+    [createAssets, createInstitutionId],
+  )
+  const selectedCreateAsset = createCurrencyAssets.find((asset) => asset.id === createAssetId)
+  const createCurrencyOptions = createCurrencyAssets.map((asset) => ({
+    id: asset.id,
+    label: `${asset.name} (${asset.symbol})`,
+    detail: `${assetDecimals(asset)} decimals${asset.status ? ` · ${asset.status}` : ''}`,
+  }))
+
+  const loadCreateReference = useCallback(() => {
+    setCreateReferenceLoading(true)
+    setCreateReferenceError('')
+    Promise.allSettled([fetchInstitutions(), fetchAssets()])
+      .then(([institutionsResult, assetsResult]) => {
+        if (institutionsResult.status === 'fulfilled') {
+          setCreateInstitutions(institutionsResult.value)
+          setCreateInstitutionId((current) =>
+            current || sessionInstitutionDefault(institutionsResult.value, sessionInstitutionId),
+          )
+        }
+        if (assetsResult.status === 'fulfilled') setCreateAssets(assetsResult.value)
+        if (institutionsResult.status === 'rejected' || assetsResult.status === 'rejected') {
+          const reason =
+            institutionsResult.status === 'rejected'
+              ? institutionsResult.reason
+              : assetsResult.status === 'rejected'
+                ? assetsResult.reason
+                : null
+          setCreateReferenceError(
+            isApiError(reason)
+              ? reason.message
+              : 'Institutions or currencies could not be loaded. Retry before creating an account.',
+          )
+        }
+      })
+      .finally(() => setCreateReferenceLoading(false))
+  }, [sessionInstitutionId])
+
+  const openCreate = () => {
+    setCreateOpen(true)
+    setCreateError('')
+    setCreatedAccount(null)
+    setReadbackNote('')
+    setCreateOutcomeUnknown(false)
+    if (createInstitutions.length === 0 || createAssets.length === 0) loadCreateReference()
+  }
+
+  const resetCreateForAnother = () => {
+    setCreatedAccount(null)
+    setReadbackNote('')
+    setCreateError('')
+    setCreateOutcomeUnknown(false)
+    setCreateAssetId('')
+    setInitialBalanceMajor('0')
+    createAttemptRef.current = null
+  }
+
+  const checkCreateOutcome = async () => {
+    if (!createInstitutionId || !selectedCreateAsset || createBusy) return
+    setCreateBusy(true)
+    setCreateError('')
+    try {
+      const result = await fetchLedgerAccounts(
+        { institutionId: createInstitutionId, currency: selectedCreateAsset.symbol },
+        { page: 1, pageSize: 50 },
+      )
+      const existing = result.items.find(
+        (row) => row.type === createType && row.currency === selectedCreateAsset.symbol,
+      )
+      if (existing) {
+        setCreatedAccount(existing)
+        setReadbackNote('Found by readback after the create outcome was unknown — no second create was sent.')
+        setCreateOutcomeUnknown(false)
+        createAttemptRef.current = null
+        showSuccess(
+          `${selectedCreateAsset.symbol} account found for ${selectedCreateInstitution?.name ?? 'institution'} — no duplicate was created.`,
+        )
+        load()
+      } else {
+        setCreateOutcomeUnknown(false)
+        setCreateError(
+          'No matching account was found in the ledger list, so it is safe to try creating again.',
+        )
+      }
+    } catch (error) {
+      setCreateError(
+        `Readback is still unavailable (${createErrorMessage(error)}). Do not create again yet — check the account list first.`,
+      )
+    } finally {
+      setCreateBusy(false)
+    }
+  }
+
+  const submitCreate = async () => {
+    if (createBusy) return
+    setCreateError('')
+    if (!createInstitutionId) {
+      setCreateError('Pick an institution by name before creating the account.')
+      return
+    }
+    if (!selectedCreateAsset) {
+      setCreateError('Pick a currency by name before creating the account.')
+      return
+    }
+    if (!createType) {
+      setCreateError('Pick an account type before creating the account.')
+      return
+    }
+    const decimals = assetDecimals(selectedCreateAsset)
+    const parsed = parseMajorToMinor(initialBalanceMajor, decimals, { allowZero: true })
+    if (!parsed.ok) {
+      setCreateError(`Initial balance: ${parsed.error}`)
+      return
+    }
+    const initialBalance = minorToWireNumber(parsed.minor)
+    if (initialBalance === null) {
+      setCreateError('Initial balance is too large to send exactly. Lower it and try again.')
+      return
+    }
+    if (initialBalance !== 0) {
+      setCreateError(
+        'Opening balance must be 0. Registration never creates money — create the account at zero, then fund it with a journal from an already-funded account.',
+      )
+      return
+    }
+
+    const body = {
+      institutionId: createInstitutionId,
+      currency: selectedCreateAsset.symbol,
+      type: createType,
+      initialBalance,
+    }
+    const fingerprint = JSON.stringify(body)
+    if (createAttemptRef.current?.fingerprint !== fingerprint) {
+      createAttemptRef.current = { fingerprint, idempotencyKey: newIdempotencyKey() }
+    }
+    const institutionLabel = selectedCreateInstitution?.name ?? 'institution'
+    setCreateBusy(true)
+    showPending(`Creating ${body.currency} account for ${institutionLabel}…`)
+    try {
+      const created = await createLedgerAccount(body, {
+        idempotencyKey: createAttemptRef.current.idempotencyKey,
+      })
+      let readback: LedgerAccount | null = null
+      let note = ''
+      try {
+        const result = await fetchLedgerAccounts(
+          { institutionId: body.institutionId, currency: body.currency },
+          { page: 1, pageSize: 50 },
+        )
+        readback =
+          result.items.find((row) => created.accountId && row.accountId === created.accountId) ??
+          result.items.find((row) => row.type === body.type && row.currency === body.currency) ??
+          null
+        note = readback
+          ? 'Read back from the ledger account list.'
+          : 'Created, but the account was not found in the first readback page yet. Refresh the list to verify.'
+      } catch {
+        note = 'Created, but readback is unavailable right now. Refresh the list to verify.'
+      }
+      const verified = readback ?? created
+      setCreatedAccount(verified)
+      setReadbackNote(note)
+      createAttemptRef.current = null
+      showSuccess(
+        `${body.currency} account created for ${institutionLabel} with a zero balance.`,
+      )
+      const next = new URLSearchParams(searchParams)
+      next.set('institutionId', body.institutionId)
+      next.set('currency', body.currency)
+      next.delete('accountId')
+      setSearch('')
+      setPageNumber(1)
+      setSearchParams(next)
+      load()
+    } catch (error) {
+      const unknownOutcome = isApiError(error) && (error.status === 0 || error.status >= 500)
+      if (unknownOutcome) {
+        // Account creation is not replay-protected by the ledger, so a
+        // network/5xx outcome may still have created the account. Block a
+        // blind retry until a readback proves no matching account exists.
+        setCreateOutcomeUnknown(true)
+        const message =
+          'The create outcome is unknown — the account may already exist. Check the account list before creating again so no duplicate is made.'
+        setCreateError(message)
+        showError(message)
+      } else {
+        const message = createErrorMessage(error)
+        setCreateError(message)
+        showError(message)
+      }
+    } finally {
+      setCreateBusy(false)
+    }
+  }
+
   const visibleItems = items.filter((row) => {
     const needle = search.trim().toLowerCase()
     if (!needle) return true
@@ -136,9 +415,21 @@ export default function Ledger() {
     <>
       <PageHeader
         title="Ledger"
-        actions={<span className="flex flex-wrap gap-2"><Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation">Breaks</Link><Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link><Link className="text-sm font-semibold text-accent-text underline" to="/ledger/corrections">Corrections</Link></span>}
+        actions={
+          <span className="flex flex-wrap items-center gap-3">
+            <Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation">Breaks</Link>
+            <Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link>
+            <Link className="text-sm font-semibold text-accent-text underline" to="/ledger/corrections">Corrections</Link>
+            <RoleGate action="mutate">
+              <Button variant="primary" size="sm" onPress={openCreate}>
+                Create account
+              </Button>
+            </RoleGate>
+          </span>
+        }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <PendingToast toast={toast} onDismiss={dismiss} />
       <FilterBar>
         <FilterField label="Search accounts">
           <Input aria-label="Search accounts" placeholder="Institution, currency or type" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -287,6 +578,193 @@ export default function Ledger() {
           </p>
         </>
       ) : null}
+      <RoleGate action="mutate">
+        <Modal
+          open={createOpen}
+          title="Create ledger account"
+          eyebrow="Ledger"
+          onClose={() => {
+            if (!createBusy) setCreateOpen(false)
+          }}
+          footer={
+            createdAccount ? (
+              <>
+                <Button variant="secondary" size="sm" onPress={resetCreateForAnother}>
+                  Create another
+                </Button>
+                <Button variant="primary" size="sm" onPress={() => setCreateOpen(false)}>
+                  Done
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  isDisabled={createBusy}
+                  onPress={() => setCreateOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  isDisabled={createBusy || createReferenceLoading || createOutcomeUnknown}
+                  onPress={() => void submitCreate()}
+                >
+                  {createBusy ? 'Creating…' : 'Create account'}
+                </Button>
+              </>
+            )
+          }
+        >
+          {createdAccount ? (
+            <div className="flex flex-col gap-3" role="status">
+              <p className="text-sm font-semibold text-fg">Account created and read back.</p>
+              <LedgerDl
+                rows={[
+                  {
+                    term: 'Institution',
+                    value: selectedCreateInstitution?.name ?? institutionName(createdAccount.institutionId),
+                  },
+                  { term: 'Currency', value: createdAccount.currency },
+                  { term: 'Type', value: createdAccount.type.replace(/[-_]+/g, ' ') },
+                  {
+                    term: 'Available balance',
+                    value:
+                      createdAccount.availableMinor === null ||
+                      createdAccount.availableMinor === undefined ? (
+                        'unavailable'
+                      ) : (
+                        <Money
+                          amountMinor={createdAccount.availableMinor}
+                          currency={createdAccount.currency}
+                        />
+                      ),
+                  },
+                  {
+                    term: 'Status',
+                    value: createdAccount.status ? (
+                      <StatusBadge status={createdAccount.status} />
+                    ) : (
+                      '—'
+                    ),
+                  },
+                  {
+                    term: 'Reference',
+                    value: (
+                      <span className="font-mono text-xs">
+                        {createdAccount.accountId || 'unavailable'}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+              {readbackNote ? <p className="text-sm text-fg-muted">{readbackNote}</p> : null}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              <p className="text-sm text-fg-muted">
+                Pick the institution and currency by name. New accounts open at zero; fund them
+                afterwards with a journal.
+              </p>
+              {createReferenceLoading ? (
+                <p className="text-sm text-fg-muted" role="status">
+                  Loading institutions and currencies…
+                </p>
+              ) : null}
+              {createReferenceError ? (
+                <div className="flex flex-col items-start gap-2" role="alert">
+                  <p className="text-sm text-danger-text">{createReferenceError}</p>
+                  <Button variant="secondary" size="sm" onPress={loadCreateReference}>
+                    Retry loading options
+                  </Button>
+                </div>
+              ) : null}
+              <div className="grid gap-3 md:grid-cols-2">
+                <NamePicker
+                  label="Institution"
+                  options={createInstitutionOptions}
+                  value={createInstitutionId}
+                  onChange={(id) => {
+                    setCreateInstitutionId(id)
+                    setCreateAssetId('')
+                    setCreateError('')
+                  }}
+                  disabled={createBusy || createReferenceLoading}
+                  placeholder="Search institution by name"
+                />
+                <NamePicker
+                  label="Currency / asset"
+                  options={createCurrencyOptions}
+                  value={createAssetId}
+                  onChange={(id) => {
+                    setCreateAssetId(id)
+                    setCreateError('')
+                  }}
+                  disabled={createBusy || createReferenceLoading || !createInstitutionId}
+                  placeholder={
+                    createInstitutionId
+                      ? 'Search currency by name or code'
+                      : 'Pick an institution first'
+                  }
+                  emptyText="No currency is available for this institution."
+                />
+                <SelectField
+                  label="Account type"
+                  value={createType}
+                  onChange={(value) => {
+                    setCreateType(value)
+                    setCreateError('')
+                  }}
+                  options={ACCOUNT_TYPES}
+                  disabled={createBusy}
+                />
+                <MoneyInput
+                  label="Initial balance"
+                  value={initialBalanceMajor}
+                  onChange={(value) => {
+                    setInitialBalanceMajor(value)
+                    setCreateError('')
+                  }}
+                  currency={selectedCreateAsset?.symbol ?? 'USD'}
+                  decimals={selectedCreateAsset ? assetDecimals(selectedCreateAsset) : 2}
+                  disabled={createBusy || !selectedCreateAsset}
+                  allowZero
+                />
+              </div>
+              {selectedCreateAsset && assetDecimals(selectedCreateAsset) === 0 ? (
+                <p className="text-xs text-fg-muted">
+                  {selectedCreateAsset.symbol} is a zero-decimal currency — whole amounts only, no
+                  fractions.
+                </p>
+              ) : null}
+              {createBusy ? (
+                <p className="text-sm text-fg-muted" role="status">
+                  Creating the account — waiting for the ledger to answer…
+                </p>
+              ) : null}
+              {createError ? (
+                <div className="flex flex-col items-start gap-2">
+                  <p className="text-sm text-danger-text" role="alert">
+                    {createError}
+                  </p>
+                  {createOutcomeUnknown ? (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      isDisabled={createBusy}
+                      onPress={() => void checkCreateOutcome()}
+                    >
+                      {createBusy ? 'Checking…' : 'Check account list'}
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )}
+        </Modal>
+      </RoleGate>
       <Drawer
         open={selectedAccount !== null}
         title={selectedAccount ? `${institutionName(selectedAccount.institutionId)} · ${selectedAccount.currency}` : 'Account'}

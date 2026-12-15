@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import Ledger from './Ledger'
 import {
   errorResponse,
@@ -89,4 +90,220 @@ describe('Ledger accounts & balances (A4)', () => {
     renderWithRouter(<Ledger />, '/ledger')
     await waitFor(() => expect(screen.getByText('Service unavailable')).toBeInTheDocument())
   })
+  const CREATE_INSTITUTIONS = [
+    { id: 'inst_a', name: 'TEST Institution — Sandbox Issuer (TEST)', status: 'PENDING_KYB' },
+    { id: 'inst_b', name: 'TEST Institution B — Sandbox (TEST)', status: 'PENDING_KYB' },
+  ]
+  const CREATE_ASSETS = [
+    {
+      id: 'asset_testusd',
+      symbol: 'TESTUSD',
+      name: 'TEST USD',
+      issuerId: 'inst_a',
+      status: 'REGISTERED',
+      representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTUSD', decimals: 2 }],
+    },
+    {
+      id: 'asset_testzero',
+      symbol: 'TESTZERO',
+      name: 'TEST ZERO',
+      issuerId: 'inst_a',
+      status: 'REGISTERED',
+      representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTZERO', decimals: 0 }],
+    },
+  ]
+
+  function mockCreateAccount(options: { failFirstPost?: boolean; unknownFirstPost?: boolean } = {}) {
+    let created: Record<string, unknown> | null = null
+    let postCount = 0
+    document.cookie = 'XSRF-TOKEN=test-csrf-token'
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/ledgers/accounts') && init?.method === 'POST') {
+        postCount += 1
+        if (options.failFirstPost && postCount === 1) {
+          return Promise.resolve(
+            errorResponse('insufficient role', 'Admin role required for this institution', 403),
+          )
+        }
+        const body = JSON.parse(init.body as string) as Record<string, unknown>
+        created = {
+          accountId: `acct_${String(body.currency).toLowerCase()}`,
+          institutionId: body.institutionId,
+          currency: body.currency,
+          type: body.type,
+          availableMinor: 0,
+          status: 'active',
+        }
+        if (options.unknownFirstPost && postCount === 1) {
+          return Promise.reject(new TypeError('network down after create'))
+        }
+        return Promise.resolve(
+          jsonResponse(
+            {
+              id: created.accountId,
+              institutionId: body.institutionId,
+              currency: body.currency,
+              type: body.type,
+              available: 0,
+            },
+            201,
+          ),
+        )
+      }
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(jsonResponse({ data: CREATE_INSTITUTIONS }))
+      }
+      if (url.includes('/api/v1/admin/assets')) {
+        return Promise.resolve(jsonResponse({ data: CREATE_ASSETS }))
+      }
+      if (url.includes('/api/v1/admin/ledger/accounts')) {
+        const rows = created ? [created] : ACCOUNTS
+        return Promise.resolve(
+          jsonResponse({
+            data: rows,
+            page: { page: 1, pageSize: 25, totalItems: rows.length, totalPages: 1 },
+          }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+  }
+
+  async function openCreateAndPick(user: ReturnType<typeof userEvent.setup>, assetName: RegExp) {
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(screen.getByLabelText('Institution')).toBeInTheDocument())
+    await user.click(screen.getByLabelText('Institution'))
+    await user.click(
+      screen.getByRole('button', { name: /TEST Institution — Sandbox Issuer/ }),
+    )
+    await user.click(screen.getByLabelText('Currency / asset'))
+    await user.click(screen.getByRole('button', { name: assetName }))
+  }
+
+  it('creates a TESTUSD zero-balance account by name with CSRF, idempotency and readback', async () => {
+    mockCreateAccount()
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+
+    await openCreateAndPick(user, /TEST USD \(TESTUSD\)/)
+    expect(screen.getByLabelText('Account type')).toHaveValue('TEST operating')
+    expect(screen.getByLabelText('Initial balance in TESTUSD')).toHaveValue('0')
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+
+    await waitFor(() =>
+      expect(screen.getByText('Account created and read back.')).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/TESTUSD account created/)).toBeInTheDocument()
+    expect(screen.getAllByText('acct_testusd').length).toBeGreaterThan(0)
+    const postCall = fetchMock.mock.calls.find(
+      ([url, init]) =>
+        (url as string).includes('/api/v1/ledgers/accounts') && init?.method === 'POST',
+    ) as [string, RequestInit]
+    expect(JSON.parse(postCall[1].body as string)).toEqual({
+      institutionId: 'inst_a',
+      currency: 'TESTUSD',
+      type: 'TEST operating',
+      initialBalance: 0,
+    })
+    const headers = new Headers(postCall[1].headers)
+    expect(headers.get('X-CSRF-Token')).toBe('test-csrf-token')
+    expect(headers.get('Idempotency-Key')).toBeTruthy()
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) =>
+          (url as string).includes('/api/v1/admin/ledger/accounts') &&
+          (url as string).includes('institutionId=inst_a') &&
+          (url as string).includes('currency=TESTUSD'),
+      ),
+    ).toBe(true)
+  })
+
+  it('rejects TESTZERO fractions and non-zero opening balances without sending a POST', async () => {
+    mockCreateAccount()
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+
+    await openCreateAndPick(user, /TEST ZERO \(TESTZERO\)/)
+    fireEvent.change(screen.getByLabelText('Initial balance in TESTZERO'), {
+      target: { value: '0.5' },
+    })
+    expect(screen.getAllByText(/no minor unit/).length).toBeGreaterThan(0)
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+    await waitFor(() => expect(screen.getByText(/Initial balance:/)).toBeInTheDocument())
+
+    fireEvent.change(screen.getByLabelText('Initial balance in TESTZERO'), {
+      target: { value: '25' },
+    })
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+    await waitFor(() =>
+      expect(screen.getByText(/Opening balance must be 0/)).toBeInTheDocument(),
+    )
+    expect(
+      fetchMock.mock.calls.some(
+        ([url, init]) =>
+          (url as string).includes('/api/v1/ledgers/accounts') && init?.method === 'POST',
+      ),
+    ).toBe(false)
+  })
+
+  it('shows a create error, keeps the picks, and reuses the idempotency key on retry', async () => {
+    mockCreateAccount({ failFirstPost: true })
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+
+    await openCreateAndPick(user, /TEST ZERO \(TESTZERO\)/)
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+    await waitFor(() =>
+      expect(
+        screen.getAllByText('Admin role required for this institution').length,
+      ).toBeGreaterThan(0),
+    )
+    expect(screen.getByLabelText('Institution')).toHaveValue(
+      'TEST Institution — Sandbox Issuer (TEST)',
+    )
+    expect(screen.getByLabelText('Currency / asset')).toHaveValue('TEST ZERO (TESTZERO)')
+
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+    await waitFor(() =>
+      expect(screen.getByText('Account created and read back.')).toBeInTheDocument(),
+    )
+    const postCalls = fetchMock.mock.calls.filter(
+      ([url, init]) =>
+        (url as string).includes('/api/v1/ledgers/accounts') && init?.method === 'POST',
+    ) as Array<[string, RequestInit]>
+    expect(postCalls).toHaveLength(2)
+    expect(new Headers(postCalls[0][1].headers).get('Idempotency-Key')).toBe(
+      new Headers(postCalls[1][1].headers).get('Idempotency-Key'),
+    )
+  })
+
+  it('blocks a blind retry after an unknown create outcome and finds the account by readback', async () => {
+    mockCreateAccount({ unknownFirstPost: true })
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+
+    await openCreateAndPick(user, /TESTUSD \(TESTUSD\)|TEST USD \(TESTUSD\)/)
+    await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
+    await waitFor(() =>
+      expect(screen.getAllByText(/create outcome is unknown/).length).toBeGreaterThan(0),
+    )
+    expect(screen.getAllByRole('button', { name: 'Create account' }).at(-1)).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Check account list' }))
+    await waitFor(() =>
+      expect(screen.getByText('Account created and read back.')).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/no second create was sent/)).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.filter(
+        ([url, init]) =>
+          (url as string).includes('/api/v1/ledgers/accounts') && init?.method === 'POST',
+      ),
+    ).toHaveLength(1)
+  })
+
 })

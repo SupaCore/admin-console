@@ -17,6 +17,7 @@ export function MoneyInput({
   decimals,
   disabled,
   ariaLabel,
+  allowZero = false,
 }: {
   label: string
   value: string
@@ -28,9 +29,11 @@ export function MoneyInput({
   disabled?: boolean
   /** Override the accessible name (default "<label> in <currency>"). */
   ariaLabel?: string
+  /** Opening-balance fields may legitimately be exactly zero. */
+  allowZero?: boolean
 }) {
   const resolvedDecimals = decimals ?? decimalsFor(currency)
-  const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals)
+  const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals, { allowZero })
   const preview =
     parsed?.ok === true
       ? `${formatMinorWithDecimals(parsed.minor, currency, resolvedDecimals)} — files as ${Number(parsed.minor).toLocaleString('en-US')} minor units; you never type minor units.`
