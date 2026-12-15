@@ -153,6 +153,7 @@
      If CSS itself fails, the markup text still shows: never blank. */
   .boot-shell { min-height: 100vh; background: var(--canvas); color: var(--fg); font-family: var(--font-sans); }
   .boot-top { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px; background: var(--canvas-elevated); border-bottom: 1px solid var(--line); font-size: 15px; }
+  .boot-logo { width: 32px; height: 32px; background: #ffffff; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
   .boot-top img { width: 28px; height: 28px; object-fit: contain; }
   .boot-env { font-size: 11px; font-weight: 650; color: var(--accent-text); border: 1px solid var(--accent-soft); background: var(--accent-soft); border-radius: 999px; padding: 3px 8px; }
   .boot-body { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 56px); }
