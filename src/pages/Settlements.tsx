@@ -32,6 +32,7 @@ import {
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import type { PageInfo } from '../api'
+import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
 
 /**
  * Settlements list (`/settlements`) — Wave 5.
@@ -92,13 +93,20 @@ export default function Settlements() {
     [searchParams, setSearchParams],
   )
 
+  const latest = useLatestRequest()
   const load = useCallback(() => {
+    const requestId = latest.begin()
     const started = Date.now()
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
+    // Root fix (Wave C): filtering/refreshing used to blank the table
+    // (setLoaded(false)) and every keystroke raced the previous fetch,
+    // so a slow earlier response — or its error — overwrote newer data
+    // and the page showed a loading/error state for a query the operator
+    // had already replaced. Keep shown rows, guard by request sequence.
+    setState((prev) => (prev.status === 'empty' && prev.title ? prev : { status: 'loading' }))
     fetchSettlements(filters, { page: pageNumber, pageSize, sort })
       .then((result) => {
+        if (!latest.isLatest(requestId)) return
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
@@ -114,13 +122,17 @@ export default function Settlements() {
         }
       })
       .catch((error: unknown) => {
+        if (!latest.isLatest(requestId)) return
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [filters, pageNumber, pageSize, sort])
+  }, [filters, pageNumber, pageSize, sort, latest])
 
   useEffect(() => {
-    load()
+    // Text filters update the URL per keystroke; debounce the fetch so
+    // typing a rail/corridor/reference is one request, not one per letter.
+    const timer = window.setTimeout(load, 250)
+    return () => window.clearTimeout(timer)
   }, [load])
 
   // Initiate form (sandbox only, E08) — confirm-gated, a fresh idempotency key per submission.
@@ -424,7 +436,7 @@ export default function Settlements() {
           <MetricCard label="Matching settlements" value={page.totalItems} hint="Across all pages" />
           <MetricCard label="On this page" value={items.length} />
           <MetricCard label="Failed on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length} hint="Need action" />
-          <MetricCard label="Completed on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'completed').length} />
+          <MetricCard label="Completed on this page" value={items.filter((r) => ['completed','confirmed'].includes((r.status ?? '').toLowerCase())).length} />
         </MetricsRow>
       ) : null}
       {loaded ? (
@@ -433,7 +445,16 @@ export default function Settlements() {
         </p>
       ) : null}
 
-      {state.status === 'loading' ? (
+      {hasData ? (
+        <div className="mb-4 grid gap-4 lg:grid-cols-2">
+          <BreakdownDonut title="Settlements shown by status" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+          <BreakdownDonut title="Settlements shown by rail" rows={items} labelOf={(r) => r.rail || 'no rail'} centreLabel="shown" />
+        </div>
+      ) : null}
+      {hasData && state.status !== 'loading' && state.status !== 'empty' ? (
+        <div className="mb-3"><DataStateView state={state} onRetry={load} /></div>
+      ) : null}
+      {state.status === 'loading' && !hasData ? (
         <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
@@ -441,11 +462,12 @@ export default function Settlements() {
 
       {hasData ? (
         <>
+          <ExportShareBar filename="settlements.csv" headers={['reference','institution','rail','corridor','amount (minor)','currency','status','created']} rows={items.map((r) => [r.id, institutionName(r.institutionId), r.rail, r.corridor, r.amountMinor, r.currency, r.status, r.createdAt ?? ''])} />
           <div >
           <LedgerTable label="Settlements">
             <thead>
-<tr>
-              <th scope="col">Reference</th>
+              <tr>
+                <th scope="col">Reference</th>
               <th scope="col">Institution</th>
               <th scope="col">Rail</th>
               <th scope="col">Corridor</th>
@@ -453,8 +475,8 @@ export default function Settlements() {
               <th scope="col">FX / fees</th>
               <th scope="col">Status</th>
               <th scope="col">Created</th>
-            </tr>
-</thead>
+              </tr>
+            </thead>
             <tbody>
               {items.map((row) => (
                 <tr key={row.id}>

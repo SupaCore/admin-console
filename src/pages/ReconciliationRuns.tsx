@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
@@ -33,7 +33,9 @@ import {
   type ReconNetworkSummary,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { CountsChart, NameCell } from './wave3'
+import { NameCell } from './wave3'
+import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { useSessionInstitutionId } from './wave5-plain'
 import { plainStatus } from './wave3-helpers'
 
 /**
@@ -69,7 +71,8 @@ export default function ReconciliationRuns() {
   const [fetchOpen, setFetchOpen] = useState(false)
   const [selectedRun, setSelectedRun] = useState<ReconciliationRun | null>(null)
 
-  const institutionId = searchParams.get('institutionId') ?? ''
+  const sessionInstitutionId = useSessionInstitutionId()
+  const institutionId = searchParams.get('institutionId') ?? sessionInstitutionId ?? ''
   const status = searchParams.get('status') ?? ''
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -88,11 +91,11 @@ export default function ReconciliationRuns() {
     [institutions],
   )
 
+  const latest = useLatestRequest()
   const load = useCallback(() => {
+    const requestId = latest.begin()
     const started = Date.now()
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
     Promise.allSettled([
       fetchReconciliationRuns(
         { institutionId: institutionId || undefined, status: status || undefined },
@@ -101,6 +104,7 @@ export default function ReconciliationRuns() {
       fetchReconNetworkSummary(),
       fetchInstitutions().catch(() => [] as InstitutionSummary[]),
     ]).then(([runs, summaryResult, institutionResult]) => {
+      if (!latest.isLatest(requestId)) return
       setLoading(false)
       setLastUpdated(new Date())
       setFetchMs(Date.now() - started)
@@ -132,7 +136,7 @@ export default function ReconciliationRuns() {
         setState(stateForError(runs.reason))
       }
     })
-  }, [institutionId, status, pageNumber, pageSize])
+  }, [institutionId, status, pageNumber, pageSize, latest])
 
   useEffect(() => {
     load()
@@ -164,14 +168,6 @@ export default function ReconciliationRuns() {
     )
   }, [items, search, institutionName])
 
-  const statusCounts = useMemo(() => {
-    const counts: Record<string, number> = {}
-    for (const row of items) {
-      const key = plainStatus(row.status)
-      counts[key] = (counts[key] ?? 0) + 1
-    }
-    return counts
-  }, [items])
 
   const hasData = loaded && items.length > 0
 
@@ -179,6 +175,7 @@ export default function ReconciliationRuns() {
     <>
       <PageHeader
         title="Reconciliation runs"
+        actions={<Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation">Breaks</Link>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -198,7 +195,7 @@ export default function ReconciliationRuns() {
             <MetricCard label="Matched runs" value={summary.matchedRuns ?? 'unavailable'} />
             <MetricCard label="Runs with differences" value={summary.varianceRuns ?? 'unavailable'} />
           </MetricsRow>
-          <CountsChart title="Runs on this page by status" counts={hasData ? statusCounts : null} />
+          <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
         </div>
       ) : null}
 
@@ -209,10 +206,6 @@ export default function ReconciliationRuns() {
         {fetchOpen ? (
         <Modal open title="Fetch a rail report" eyebrow="Reconciliation" onClose={() => setFetchOpen(false)}>
 <div className="flex flex-col gap-3">
-            <p className="text-sm text-fg-muted">
-              The backend fetches the real report from the rail and compares it. Only the rail
-              name is sent — no balances are typed in here.
-            </p>
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Rail
@@ -242,13 +235,15 @@ export default function ReconciliationRuns() {
         <FilterField label="Institution">
           <Select
             aria-label="Institution filter"
-            selectedKey={institutionId}
+            selectedKey={institutionId || null}
             onSelectionChange={(key) => setParam('institutionId', key == null ? '' : String(key))}
           >
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                <ListBox.Item key="" id="">All institutions</ListBox.Item>
+                {institutionId && !institutions.some((i) => (i.institutionId ?? i.id) === institutionId) ? (
+                  <ListBox.Item key={institutionId} id={institutionId}>{institutionName(institutionId)}</ListBox.Item>
+                ) : null}
                 {institutions.map((inst) => {
                   const id = inst.institutionId ?? inst.id
                   return (
@@ -284,12 +279,13 @@ export default function ReconciliationRuns() {
 
       {hasData ? (
         <>
+          <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} runs on this page.</p>
           <div >
             <LedgerTable label="Reconciliation runs">
                 <thead>
-<tr>
-                  <th scope="col">Institution</th>
+                  <tr>
+                    <th scope="col">Institution</th>
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
                   <th scope="col" className="num">Ledger balance</th>
@@ -298,8 +294,8 @@ export default function ReconciliationRuns() {
                   <th scope="col">Started</th>
                   <th scope="col">Reference</th>
                   <th scope="col">Detail</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.id}>

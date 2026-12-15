@@ -1,4 +1,4 @@
-# SupaCore Admin Console — Design Guide (Waves A+B)
+# SupaCore Admin Console — Design Guide (Waves A+B+C)
 
 Exact references. No drifting to other styles (no serif/paper/ledger
 theme, no ink rail, no gradients).
@@ -71,6 +71,27 @@ theme, no ink rail, no gradients).
   every permission.
 - Never blank: the static boot shell in `index.html` and the
   session-check shell frame paint before content loads.
+
+## Feature rules (Wave C)
+
+- Assets, Reserves, Settlements, Ledger, Reconciliation, Treasury,
+  Fees & routing, Policy, On-call and Configuration follow the same
+  anatomy: title + actions, KPI cards, a real chart of the rows
+  currently shown (search/filter moves the chart), filter bar,
+  `LedgerTable`, and export/share of exactly the visible rows
+  (CSV + copy/share link). Missing data is no chart, never an
+  invented series.
+- Create/file actions open modals; Policy and Fees & routing file
+  changes in a multi-step modal (Details → Review) with the
+  institution picker defaulting to the session institution.
+- Loading never blanks data already on screen: refresh/filter keeps
+  shown rows, a slow earlier response never overwrites a newer one
+  (latest-request guard), and text filters debounce their fetch.
+- Reconciliation breaks are per institution: the picker defaults to
+  the session institution and no breaks call is made without one.
+- Displayed money is exactly what the service returned — never
+  recomputed, never totalled across currencies, missing =
+  "unavailable", zero = zero.
 
 ## Tables
 

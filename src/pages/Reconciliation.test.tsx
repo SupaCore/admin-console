@@ -10,7 +10,6 @@ import {
   errorResponse,
   installFetchMock,
   jsonResponse,
-  lastFetchCall,
   renderWithRouter,
 } from '../test-helpers'
 
@@ -49,10 +48,11 @@ describe('Reconciliation breaks (A9)', () => {
   })
 
   it('lists breaks via E29 with internal ID, rail ref, batch and variance', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: BREAKS, page: PAGE }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: BREAKS, page: PAGE })))
     renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('brk_1')).toBeInTheDocument())
-    expect(lastFetchCall(fetchMock).url).toContain('/api/v1/admin/reconciliation/breaks?page=1&pageSize=25')
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/admin/reconciliation/breaks') && String(url).includes('institutionId=11111111-1111-4111-8111-111111111111'))).toBe(true)
+    expect(screen.getByLabelText(/Institution/)).toBeInTheDocument()
     expect(screen.getByText('rail_ref_9')).toBeInTheDocument()
     expect(screen.getByText('batch_7')).toBeInTheDocument()
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
@@ -99,12 +99,12 @@ describe('Reconciliation breaks (A9)', () => {
   })
 
   it('shows the empty and 403 states', async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     const { unmount } = renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('No reconciliation breaks match')).toBeInTheDocument())
     unmount()
 
-    fetchMock.mockResolvedValue(errorResponse('insufficient role', 'Admin Console requires the admin role', 403))
+    fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })

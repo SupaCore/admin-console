@@ -31,7 +31,9 @@ import {
   type ReserveVerifyResult,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { CountsChart } from './wave3'
+import { BreakdownDonut, ExportShareBar } from './waveC'
+import { AreaChart } from '../components/charts/AreaChart'
+import { ChartCard } from '../components/charts/ChartCard'
 import { plainStatus } from './wave3-helpers'
 
 /**
@@ -157,9 +159,7 @@ export default function Reserves() {
 
   return (
     <>
-      <PageHeader
-        title="Reserves"
-      />
+      <PageHeader title="Reserves" />
       <RefreshBar
         lastUpdated={lastUpdated}
         fetchMs={fetchMs}
@@ -167,19 +167,14 @@ export default function Reserves() {
         onRefresh={() => assetId && load(assetId)}
       />
 
-      <LedgerSection className="mb-4" title={<>Choose an asset</>}>
-<div className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Reserves are recorded per asset, so pick one first. Nothing loads — and nothing
-            spins — until you do.
-          </p>
-          <FilterBar className="mb-0 border-0 bg-transparent p-0">
+      <div>
+          <FilterBar>
             <FilterField label="Asset (by name)">
               {assetOptions.length > 0 ? (
                 <Select
                   aria-label="Asset"
                   selectedKey={assetInput || null}
-                  onSelectionChange={(key) => setAssetInput(key == null ? '' : String(key))}
+                  onSelectionChange={(key) => { const value = key == null ? '' : String(key); setAssetInput(value); if (value) load(value) }}
                 >
                   <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                   <Select.Popover>
@@ -200,13 +195,12 @@ export default function Reserves() {
               )}
             </FilterField>
           </FilterBar>
-          <div>
+          <div className="mb-4">
             <Button variant="primary" size="sm" isDisabled={loading} onPress={() => load(assetInput)}>
               {loading ? 'Loading…' : 'Show reserves'}
             </Button>
           </div>
-        </div>
-      </LedgerSection>
+      </div>
 
       {!assetId && !state ? (
         <Alert className="mb-4 max-w-2xl">
@@ -229,7 +223,7 @@ export default function Reserves() {
             <MetricCard label="Attestations" value={items.length} />
             <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} />
           </MetricsRow>
-          <CountsChart title="Attestations by verifier" counts={items.length ? verifierCounts : null} />
+          <BreakdownDonut title="Attestations shown by verifier" rows={visible} labelOf={(r) => r.verifier ?? 'unknown verifier'} centreLabel="shown" />
         </div>
       ) : null}
 
@@ -267,11 +261,6 @@ export default function Reserves() {
       <RoleGate action="mutate">
         <LedgerSection className="mb-4" title={<>Verify reserves</>}>
 <div className="flex flex-col gap-3">
-            <p className="text-sm text-fg-muted">
-              Re-checks the latest attestation for the chosen asset: its signature, and the
-              independent source where one is configured. Creating a new attestation is a
-              signed, dual-controlled claim and is not offered here.
-            </p>
             {verifyConfirm ? (
               <Modal open title="Confirm verification" eyebrow="Reserve evidence" onClose={() => setVerifyConfirm(false)}>
               <div className="flex flex-col gap-2">
@@ -334,12 +323,23 @@ export default function Reserves() {
               <Input aria-label="Search attestations" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Verifier, status or reference" />
             </FilterField>
           </FilterBar>
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+            <ChartCard title="Reserve ratio over time">
+              <AreaChart
+                valueLabel="Reserve ratio"
+                emptyText="No ratio history in the attestations shown."
+                data={visible.filter((r) => r.ratio !== null && r.ratio !== undefined).map((r) => ({ label: formatLagosTime(r.verifiedAt ?? r.createdAt) ?? r.attestationId, value: Number(r.ratio), valueText: `${Number(r.ratio).toFixed(4)}×` }))}
+              />
+            </ChartCard>
+            <BreakdownDonut title="Attestations shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
+          </div>
+          <ExportShareBar filename={`reserves-${assetId}.csv`} headers={['asset','ratio','reserves held (minor)','issued (minor)','currency','verifier','status','recorded','reference']} rows={visible.map((r) => [r.assetId ?? assetId, r.ratio ?? '', r.reserveMinor ?? '', r.liabilityMinor ?? '', r.currency ?? '', r.verifier ?? '', r.status ?? '', r.verifiedAt ?? r.createdAt ?? '', r.attestationId])} />
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} attestations.</p>
           <div >
             <LedgerTable label="Reserve attestations">
                 <thead>
-<tr>
-                  <th scope="col">Asset</th>
+                  <tr>
+                    <th scope="col">Asset</th>
                   <th scope="col">Ratio</th>
                   <th scope="col">Reserves held</th>
                   <th scope="col">Issued</th>
@@ -347,8 +347,8 @@ export default function Reserves() {
                   <th scope="col">Status</th>
                   <th scope="col">Recorded</th>
                   <th scope="col">Reference</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.attestationId}>

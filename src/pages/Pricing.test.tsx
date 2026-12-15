@@ -64,6 +64,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'File a fee or routing change' }))
     await user.click(screen.getByLabelText('Fee rate percent'))
     await user.paste('0.25')
     await user.clear(screen.getByLabelText('Currency'))

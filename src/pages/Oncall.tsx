@@ -39,6 +39,7 @@ import {
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 
 /**
  * On-call (`/oncall`) — Wave 5.
@@ -381,6 +382,7 @@ export default function Oncall() {
     loadEscalations()
   }
 
+  const visibleContacts = contacts.filter((row) => !contactSearch.trim() || [row.displayName, institutionName(row.institutionId), row.severity, row.role, row.channel, row.address].filter(Boolean).join(' ').toLowerCase().includes(contactSearch.trim().toLowerCase()))
   return (
     <>
       <PageHeader
@@ -396,6 +398,11 @@ export default function Oncall() {
         <MetricCard label="Escalations waiting" value={escalations.filter((e) => e.status !== 'acknowledged').length} hint="Not yet acknowledged" />
       </MetricsRow>
 
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" />
+        <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => c.channel} centreLabel="shown" />
+        <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => e.status} centreLabel="escalations" />
+      </div>
       <LedgerSection className="mb-4">
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
@@ -466,10 +473,11 @@ export default function Oncall() {
             <DataStateView state={contactState} onRetry={loadContacts} />
           ) : (
             <>
+              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? c.id, institutionName(c.institutionId), c.severity, c.role, c.channel, c.address, c.enabled ? 'yes' : 'no'])} />
               <LedgerTable label="On-call contacts">
                   <thead>
-<tr>
-                    <th scope="col">Contact</th>
+                    <tr>
+                      <th scope="col">Contact</th>
                     <th scope="col">Institution</th>
                     <th scope="col">Severity</th>
                     <th scope="col">Role</th>
@@ -477,10 +485,10 @@ export default function Oncall() {
                     <th scope="col">Address</th>
                     <th scope="col">Enabled</th>
                     <th scope="col">Action</th>
-                  </tr>
-</thead>
+                    </tr>
+                  </thead>
                   <tbody>
-                    {contacts.filter((row) => !contactSearch.trim() || [row.displayName, institutionName(row.institutionId), row.severity, row.role, row.channel, row.address].filter(Boolean).join(' ').toLowerCase().includes(contactSearch.trim().toLowerCase())).map((row) => (
+                    {visibleContacts.map((row) => (
                       <tr key={row.id}>
                         <td>
                           {row.displayName || <span className="font-mono">{row.id}</span>}
@@ -648,13 +656,13 @@ export default function Oncall() {
           ) : (
             <LedgerTable label="On-call timer policies">
                 <thead>
-<tr>
-                  <th scope="col">Severity</th>
+                  <tr>
+                    <th scope="col">Severity</th>
                   <th scope="col">Acknowledge within</th>
                   <th scope="col">Escalate after</th>
                   <th scope="col">Source</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {policies.map((row) => (
                     <tr key={row.severity}>
@@ -733,16 +741,16 @@ export default function Oncall() {
           ) : (
             <LedgerTable label="On-call escalations">
                 <thead>
-<tr>
-                  <th scope="col">Alert</th>
+                  <tr>
+                    <th scope="col">Alert</th>
                   <th scope="col">Severity</th>
                   <th scope="col">Status</th>
                   <th scope="col">Raised</th>
                   <th scope="col">Ack deadline</th>
                   <th scope="col">Escalation deadline</th>
                   <th scope="col">Action</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {escalations.map((row) => (
                     <tr key={row.id}>
@@ -780,7 +788,7 @@ export default function Oncall() {
           <div className="flex flex-col gap-3 border-t border-line pt-3">
             <p className="text-sm text-fg-muted">
               Raise a test escalation for {appliedInstitution ? institutionName(appliedInstitution) : 'the institution chosen above'} to
-              prove the contact chain. Pages are recorded, not yet sent.
+              prove the contact chain.
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               <Picker label="Test severity" value={testSeverity} options={SEVERITIES} onChange={(v) => setTestSeverity(v as OncallSeverity)} />

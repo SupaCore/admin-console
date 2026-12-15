@@ -1,6 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Alert } from '@heroui/react'
 import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { Input } from '@heroui/react'
@@ -13,8 +11,9 @@ import {
 } from '../api'
 import { formatLagosTime, percentTextFromBps } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
-import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+import { BreakdownDonut, ExportShareBar } from './waveC'
 import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
+import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
 
 /**
  * Fees, exchange rates & routing (Wave 2).
@@ -48,6 +47,9 @@ export default function Pricing() {
   const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
     if (!institutionId) {
+      // Session institution only — never default to the first directory
+      // row (live: a TEST institution while the session was another).
+      // No matching session institution: picker stays unselected.
       const fallback = sessionInstitutionDefault(institutions.data, sessionInstitutionId)
       if (fallback) setInstitutionId(fallback)
     }
@@ -57,6 +59,10 @@ export default function Pricing() {
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
     institutionId
 
+  const needle = search.trim().toLowerCase()
+  const visibleFx = (fx.data ?? []).filter((q) => !needle || [q.pair, q.fromCurrency, q.toCurrency, q.source].filter(Boolean).join(' ').toLowerCase().includes(needle))
+  const visibleFees = (fees.data ?? []).filter((row) => !needle || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(needle))
+  const visibleRouting = (routing.data ?? []).filter((row) => !needle || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(needle))
   return (
     <>
       <PageHeader
@@ -82,6 +88,12 @@ export default function Pricing() {
         </FilterField>
       </FilterBar>
 
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => isStale(q) ? 'expired' : 'current'} centreLabel="shown" />
+        <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" />
+        <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'unknown'} centreLabel="shown" />
+      </div>
+      <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
       <SectionCard
         title="Exchange rates"
         section={fx}
@@ -91,7 +103,7 @@ export default function Pricing() {
         <LedgerTable label="Exchange rates">
             <thead>
               <tr>
-              <th scope="col">Pair</th>
+                <th scope="col">Pair</th>
               <th scope="col">Rate</th>
               <th scope="col">Source</th>
               <th scope="col">Quoted at</th>
@@ -100,7 +112,7 @@ export default function Pricing() {
               </tr>
             </thead>
             <tbody>
-              {(fx.data ?? []).map((quote, index) => (
+              {visibleFx.map((quote, index) => (
                 <tr key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
                   <td>
                     {quote.pair ?? `${quote.fromCurrency ?? '—'} → ${quote.toCurrency ?? '—'}`}
@@ -152,7 +164,7 @@ export default function Pricing() {
           <LedgerTable label="Fee schedules">
               <thead>
                 <tr>
-                <th scope="col">Fee</th>
+                  <th scope="col">Fee</th>
                 <th scope="col">Rate</th>
                 <th scope="col">Lowest fee</th>
                 <th scope="col">Highest fee</th>
@@ -160,7 +172,7 @@ export default function Pricing() {
                 </tr>
               </thead>
               <tbody>
-                {(fees.data ?? []).filter((row) => !search.trim() || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
+                {visibleFees.map((row) => (
                   <tr key={row.id ?? row.scheduleId}>
                     <td>
                       {row.name ?? row.feeType ?? 'Fee'}
@@ -205,7 +217,7 @@ export default function Pricing() {
         <LedgerTable label="Routing rules">
             <thead>
               <tr>
-              <th scope="col">Route</th>
+                <th scope="col">Route</th>
               <th scope="col">Corridor</th>
               <th scope="col">Rail / provider</th>
               <th scope="col">Priority</th>
@@ -214,7 +226,7 @@ export default function Pricing() {
               </tr>
             </thead>
             <tbody>
-              {(routing.data ?? []).filter((row) => !search.trim() || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row, index) => (
+              {visibleRouting.map((row, index) => (
                 <tr key={row.ruleId ?? row.id ?? row.name ?? index}>
                   <td>{row.name ?? row.corridor ?? 'Route'}</td>
                   <td>{row.corridor ?? '—'}</td>
@@ -229,6 +241,8 @@ export default function Pricing() {
       </SectionCard>
 
       <RuleChangeForm
+        presentation="modal"
+        triggerLabel="File a fee or routing change"
         kinds={['fee', 'routing']}
         defaultKind="fee"
         institutions={institutions.data ?? []}
@@ -245,20 +259,6 @@ export default function Pricing() {
         refreshKey={refreshKey}
       />
 
-      <Alert className="mb-4 max-w-2xl">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>Fee or exchange-rate dispute?</Alert.Title>
-          <Alert.Description>
-            A dispute must name the settlement and the rate or fee that produced
-            it. Find the settlement under{' '}
-            <Link className="text-accent underline" to="/settlements">
-              Settlements
-            </Link>{' '}
-            first, then file the correction above with that reference in the reason.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
     </>
   )
 }

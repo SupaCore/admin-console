@@ -193,6 +193,8 @@ export type ReconciliationBreak = {
 }
 
 export type BreakFilters = {
+  /** Required live: breaks are per institution; omitting it errors. */
+  institutionId?: string
   status?: string
   rail?: string
   batchId?: string

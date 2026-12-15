@@ -29,6 +29,8 @@ import {
   type ReconciliationBreak,
   type ReconciliationBreakDetail,
 } from '../api'
+import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 
 /**
  * A9 Reconciliation — breaks (`/reconciliation`) — Phase A2.
@@ -52,11 +54,11 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
       ) : (
         <LedgerTable label={title}>
             <thead>
-<tr>
-              <th scope="col">Field</th>
+              <tr>
+                <th scope="col">Field</th>
               <th scope="col">Value</th>
-            </tr>
-</thead>
+              </tr>
+            </thead>
             <tbody>
               {entries.map(([key, value]) => (
                 <tr key={key}>
@@ -97,14 +99,19 @@ export default function Reconciliation() {
   const [resolveState, setResolveState] = useState<DataState | null>(null)
   const [resolveResult, setResolveResult] = useState<string | null>(null)
 
+  const sessionInstitutionId = useSessionInstitutionId()
+  const institutionOptions = useInstitutionOptions()
+  const institutionName = useInstitutionNames()
+  const institutionId = searchParams.get('institutionId') ?? sessionInstitutionId ?? ''
   const filters = useMemo(
     () => ({
+      institutionId: institutionId || undefined,
       status: searchParams.get('status') ?? undefined,
       rail: searchParams.get('rail') ?? undefined,
       batchId: searchParams.get('batchId') ?? undefined,
       settlementId: searchParams.get('settlementId') ?? undefined,
     }),
-    [searchParams],
+    [searchParams, institutionId],
   )
   const setFilter = useCallback(
     (key: string, value: string) => {
@@ -116,13 +123,22 @@ export default function Reconciliation() {
     [searchParams, setSearchParams],
   )
 
+  const latest = useLatestRequest()
   const load = useCallback(() => {
+    const requestId = latest.begin()
     const started = Date.now()
+    if (!institutionId) {
+      // institutionId is required live — never call without it.
+      setLoading(false)
+      setLoaded(false)
+      setItems([])
+      setState({ status: 'empty', title: 'Choose an institution', description: 'Reconciliation breaks are per institution. Pick one above to see its breaks.' })
+      return
+    }
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
     fetchBreaks(filters, { page: pageNumber, pageSize })
       .then((result) => {
+        if (!latest.isLatest(requestId)) return
         setItems(result.items)
         setPage(result.page)
         setLoaded(true)
@@ -139,10 +155,11 @@ export default function Reconciliation() {
         }
       })
       .catch((error: unknown) => {
+        if (!latest.isLatest(requestId)) return
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [filters, pageNumber, pageSize])
+  }, [filters, pageNumber, pageSize, latest, institutionId])
 
   useEffect(() => {
     load()
@@ -194,6 +211,7 @@ export default function Reconciliation() {
     <>
       <PageHeader
         title="Reconciliation — breaks"
+        actions={<Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
@@ -203,6 +221,29 @@ export default function Reconciliation() {
         <MetricCard label="Oldest on this page" value={items.length ? `${Math.max(...items.map((r) => r.ageDays ?? 0))} days` : '—'} />
       </MetricsRow>
       <FilterBar>
+        <FilterField label="Institution (by name)">
+          {institutionOptions.length > 0 ? (
+            <Select
+              aria-label="Institution filter"
+              selectedKey={institutionId || null}
+              onSelectionChange={(key) => { setFilter('institutionId', key == null ? '' : String(key)); setPageNumber(1) }}
+            >
+              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Popover>
+                <ListBox>
+                  {institutionId && !institutionOptions.some((o) => o.id === institutionId) ? (
+                    <ListBox.Item key={institutionId} id={institutionId}>{institutionName(institutionId)}</ListBox.Item>
+                  ) : null}
+                  {institutionOptions.map((option) => (
+                    <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                  ))}
+                </ListBox>
+              </Select.Popover>
+            </Select>
+          ) : (
+            <Input aria-label="Institution ID filter" placeholder="Institution reference" value={institutionId} onChange={(e) => setFilter('institutionId', e.target.value)} />
+          )}
+        </FilterField>
         <FilterField label="Search breaks">
           <Input aria-label="Search breaks" placeholder="Reference, rail or status" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
@@ -244,7 +285,7 @@ export default function Reconciliation() {
       state.status === 'unavailable' ||
       state.status === 'not-configured' ? (
         <DataStateView state={state} onRetry={load} />
-      ) : !loaded && state.status === 'loading' ? (
+      ) : !hasData && state.status === 'loading' ? (
         <SkeletonTable cols={8} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
@@ -252,11 +293,17 @@ export default function Reconciliation() {
 
       {hasData ? (
         <>
+          <div className="mb-4 grid gap-4 lg:grid-cols-3">
+            <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+            <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" />
+            <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => (r.ageDays ?? 0) === 0 ? 'today' : (r.ageDays ?? 0) <= 7 ? '1–7 days' : (r.ageDays ?? 0) <= 30 ? '8–30 days' : 'over 30 days'} centreLabel="shown" />
+          </div>
+          <ExportShareBar filename="reconciliation-breaks.csv" headers={['break','settlement','rail reference','batch','variance (minor)','currency','age days','status']} rows={visibleItems.map((r) => [r.breakId, r.settlementId ?? '', r.railReference ?? '', r.batchId ?? '', r.varianceMinor ?? '', r.currency ?? '', r.ageDays ?? '', r.status ?? ''])} />
           <div >
           <LedgerTable label="Reconciliation breaks">
               <thead>
-<tr>
-                <th scope="col">Break</th>
+                <tr>
+                  <th scope="col">Break</th>
                 <th scope="col">Settlement</th>
                 <th scope="col">Rail reference</th>
                 <th scope="col">Batch</th>
@@ -264,8 +311,8 @@ export default function Reconciliation() {
                 <th scope="col">Age (days)</th>
                 <th scope="col">Status</th>
                 <th scope="col">Detail</th>
-              </tr>
-</thead>
+                </tr>
+              </thead>
               <tbody>
                 {visibleItems.map((row) => (
                   <tr key={row.breakId}>

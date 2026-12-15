@@ -4,6 +4,8 @@ import { DataStateView, MetricCard, MetricsRow, Money, PageHeader, SkeletonTable
 import RefreshBar from '../components/RefreshBar'
 import { fetchJournal, type JournalDetail as JournalDetailData } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { BreakdownDonut, CopyLinkButton, ExportCsvButton } from './waveC'
+import { Button } from '@heroui/react'
 
 /**
  * A5 Journal detail (`/ledger/journals/:id`) — Phase A1.
@@ -29,7 +31,6 @@ export default function JournalDetail() {
     const started = Date.now()
     setLoading(true)
     setState({ status: 'loading' })
-    setJournal(null)
     fetchJournal(id)
       .then((data) => {
         setJournal(data)
@@ -51,7 +52,7 @@ export default function JournalDetail() {
   if (!journal) {
     return (
       <>
-        <PageHeader title="Journal detail" />
+        <PageHeader title="Journal detail" breadcrumbs={[{ label: 'Ledger', href: '/ledger' }, { label: id ?? 'Journal' }]} />
         <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
         {state.status === 'loading' ? <SkeletonTable cols={3} /> : <DataStateView state={state} onRetry={load} />}
       </>
@@ -65,7 +66,25 @@ export default function JournalDetail() {
 
   return (
     <>
-      <PageHeader title={`Journal ${journal.journalId}`} />
+      <PageHeader
+        title={`Journal ${journal.journalId}`}
+        breadcrumbs={[{ label: 'Ledger', href: '/ledger' }, { label: 'Journal' }]}
+        actions={
+          <span className="flex flex-wrap items-center gap-2">
+            <ExportCsvButton filename={`journal-${journal.journalId}.csv`} headers={['journal','account','side','amount (minor)','currency','hash','settlement','created']} rows={lines.map((l) => [journal.journalId, l.accountId, l.side, l.amountMinor, l.currency, journal.hash ?? '', journal.settlementId ?? '', journal.createdAt ?? ''])} label="Export CSV" />
+            <Button variant="secondary" size="sm" onPress={() => {
+              const blob = new Blob([JSON.stringify(journal, null, 2)], { type: 'application/json' })
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `journal-${journal.journalId}.json`
+              a.click()
+              window.setTimeout(() => URL.revokeObjectURL(url), 0)
+            }}>Export JSON</Button>
+            <CopyLinkButton />
+          </span>
+        }
+      />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
         <MetricCard label="Lines" value={lines.length} />
@@ -73,6 +92,10 @@ export default function JournalDetail() {
         <MetricCard label="Credits" value={<Money amountMinor={creditMinor} currency={lineCurrency} />} />
         <MetricCard label="Balanced" value={lines.length === 0 ? '—' : debitMinor === creditMinor ? 'Yes' : 'No'} hint={lines.length && debitMinor !== creditMinor ? 'Debits and credits differ' : undefined} />
       </MetricsRow>
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <BreakdownDonut title="Lines by side" rows={lines} labelOf={(l) => l.side.toLowerCase()} centreLabel="lines" />
+        <BreakdownDonut title="Lines by currency" rows={lines} labelOf={(l) => l.currency} centreLabel="lines" />
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <LedgerSection title={<>Record</>}>
 <div className="flex flex-col gap-1 text-sm">
@@ -110,12 +133,10 @@ export default function JournalDetail() {
                 '—'
               )}
             </p>
-            <p className="mt-2 text-fg-muted">
-              Journals are immutable. If this journal is wrong, request a correction at{' '}
-              <Link className="text-accent-text underline" to="/ledger/corrections">
-                Corrections &amp; reversals
-              </Link>
-              .
+            <p className="mt-2">
+              <Link className="font-semibold text-accent-text underline" to="/ledger/corrections">Request a correction</Link>
+              {' · '}
+              <Link className="font-semibold text-accent-text underline" to="/reconciliation">Reconciliation breaks</Link>
             </p>
           </div>
         </LedgerSection>
@@ -127,12 +148,12 @@ export default function JournalDetail() {
               <div>
               <LedgerTable label="Journal lines">
                 <thead>
-<tr>
-                  <th scope="col">Account</th>
+                  <tr>
+                    <th scope="col">Account</th>
                   <th scope="col">Side</th>
                   <th scope="col" className="num">Amount</th>
-                </tr>
-</thead>
+                  </tr>
+                </thead>
                 <tbody>
                   {(journal.lines ?? []).map((line, index) => (
                     <tr key={`${line.accountId}-${line.side}-${index}`}>
