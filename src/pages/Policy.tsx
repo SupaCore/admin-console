@@ -6,6 +6,7 @@ import { fetchInstitutions, fetchPolicy, fetchRiskLimits } from '../api'
 import { formatLagosTime } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
 import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
 
 /**
  * Policies & risk limits (Wave 2).
@@ -31,10 +32,13 @@ export default function Policy() {
     [institutionId, refreshKey],
   )
 
+  const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
-    const first = institutions.data?.[0]
-    if (first && !institutionId) setInstitutionId(first.institutionId ?? first.id)
-  }, [institutions.data, institutionId])
+    if (!institutionId) {
+      const fallback = sessionInstitutionDefault(institutions.data, sessionInstitutionId)
+      if (fallback) setInstitutionId(fallback)
+    }
+  }, [institutions.data, institutionId, sessionInstitutionId])
 
   const institutionName =
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
@@ -87,14 +91,14 @@ export default function Policy() {
         {(policies.data ?? []).length > 0 ? (
           <LedgerTable label="Policies">
               <thead>
-<tr>
+                <tr>
                 <th scope="col">Policy</th>
                 <th scope="col">Status</th>
                 <th scope="col">Version</th>
                 <th scope="col">Limits</th>
                 <th scope="col">Last updated</th>
-              </tr>
-</thead>
+                </tr>
+              </thead>
               <tbody>
                 {(policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                   <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
@@ -171,13 +175,13 @@ export default function Policy() {
         ) : (risk.data ?? []).length > 0 ? (
           <LedgerTable label="Risk limits">
               <thead>
-<tr>
+                <tr>
                 <th scope="col">Institution</th>
                 <th scope="col">Currency</th>
                 <th scope="col">Highest exposure</th>
                 <th scope="col">Last updated</th>
-              </tr>
-</thead>
+                </tr>
+              </thead>
               <tbody>
                 {(risk.data ?? []).map((row, index) => {
                   const max = row.maxExposure ?? row.maxAmountMinor

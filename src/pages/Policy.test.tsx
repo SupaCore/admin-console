@@ -3,7 +3,7 @@ import { act, configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import Policy from './Policy'
-import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
+import { errorResponse, installFetchMock, jsonResponse, renderWithRouter, TEST_SESSION_USER } from '../test-helpers'
 
 const PAGE = { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 }
 const INSTITUTIONS = [{ id: 'inst_a', name: 'Acme Bank' }]
@@ -54,7 +54,7 @@ describe('Policies & risk limits (Wave 2)', () => {
 
   it('loads policies by region and risk limits by institution name', async () => {
     mockPolicy()
-    renderWithRouter(<Policy />, '/policy')
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Settlement limits').length).toBeGreaterThan(0))
     expect(screen.getByText('v3')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByText('NGN 500,000.00').length).toBeGreaterThan(0))
@@ -68,7 +68,7 @@ describe('Policies & risk limits (Wave 2)', () => {
       if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(errorResponse('unavailable', 'risk down', 503))
       return base(url, init)
     })
-    renderWithRouter(<Policy />, '/policy')
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Settlement limits').length).toBeGreaterThan(0))
     await waitFor(() => expect(screen.getAllByText(/Retry/).length).toBeGreaterThan(0))
   })
@@ -76,7 +76,7 @@ describe('Policies & risk limits (Wave 2)', () => {
   it('files a structured policy change in major units with a checker diff, never a live edit', async () => {
     mockPolicy()
     const user = userEvent.setup()
-    renderWithRouter(<Policy />, '/policy')
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Settlement limits').length).toBeGreaterThan(0))
     await user.clear(screen.getByLabelText('Currency'))
     await user.click(screen.getByLabelText('Currency'))
@@ -101,7 +101,7 @@ describe('Policies & risk limits (Wave 2)', () => {
 
   it('shows access denied per section instead of a stuck skeleton', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
-    renderWithRouter(<Policy />, '/policy')
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Access denied').length).toBeGreaterThan(0))
   })
 
@@ -114,7 +114,7 @@ describe('Policies & risk limits (Wave 2)', () => {
         if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(jsonResponse({ data: RISK_LIMITS }))
         return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
       })
-      renderWithRouter(<Policy />, '/policy')
+      renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
       await act(async () => { vi.advanceTimersByTime(10_001) })
       expect(screen.getAllByText(/took too long/i).length).toBeGreaterThan(0)
       expect(screen.getAllByText(/Retry/).length).toBeGreaterThan(0)

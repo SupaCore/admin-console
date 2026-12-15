@@ -14,6 +14,7 @@ import {
 import { formatLagosTime, percentTextFromBps } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
 import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
 
 /**
  * Fees, exchange rates & routing (Wave 2).
@@ -44,10 +45,13 @@ export default function Pricing() {
   )
   const routing = useSection(() => fetchRoutingRules(), [refreshKey])
 
+  const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
-    const first = institutions.data?.[0]
-    if (first && !institutionId) setInstitutionId(first.institutionId ?? first.id)
-  }, [institutions.data, institutionId])
+    if (!institutionId) {
+      const fallback = sessionInstitutionDefault(institutions.data, sessionInstitutionId)
+      if (fallback) setInstitutionId(fallback)
+    }
+  }, [institutions.data, institutionId, sessionInstitutionId])
 
   const institutionName =
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
@@ -86,15 +90,15 @@ export default function Pricing() {
       >
         <LedgerTable label="Exchange rates">
             <thead>
-<tr>
+              <tr>
               <th scope="col">Pair</th>
               <th scope="col">Rate</th>
               <th scope="col">Source</th>
               <th scope="col">Quoted at</th>
               <th scope="col">Expires</th>
               <th scope="col">Freshness</th>
-            </tr>
-</thead>
+              </tr>
+            </thead>
             <tbody>
               {(fx.data ?? []).map((quote, index) => (
                 <tr key={quote.pair ?? `${quote.fromCurrency}-${quote.toCurrency}-${index}`}>
@@ -147,14 +151,14 @@ export default function Pricing() {
         ) : (fees.data ?? []).length > 0 ? (
           <LedgerTable label="Fee schedules">
               <thead>
-<tr>
+                <tr>
                 <th scope="col">Fee</th>
                 <th scope="col">Rate</th>
                 <th scope="col">Lowest fee</th>
                 <th scope="col">Highest fee</th>
                 <th scope="col">Applies to</th>
-              </tr>
-</thead>
+                </tr>
+              </thead>
               <tbody>
                 {(fees.data ?? []).filter((row) => !search.trim() || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                   <tr key={row.id ?? row.scheduleId}>
@@ -200,15 +204,15 @@ export default function Pricing() {
       >
         <LedgerTable label="Routing rules">
             <thead>
-<tr>
+              <tr>
               <th scope="col">Route</th>
               <th scope="col">Corridor</th>
               <th scope="col">Rail / provider</th>
               <th scope="col">Priority</th>
               <th scope="col">When it applies</th>
               <th scope="col">What happens</th>
-            </tr>
-</thead>
+              </tr>
+            </thead>
             <tbody>
               {(routing.data ?? []).filter((row) => !search.trim() || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row, index) => (
                 <tr key={row.ruleId ?? row.id ?? row.name ?? index}>

@@ -433,6 +433,7 @@ export const APPROVAL_ACTIONS = [
   'integration.activate',
   'integration.suspend',
   'institution.suspend',
+  'institution.reinstate',
   'institution.create',
   'treasury.fund',
   'treasury.transfer',

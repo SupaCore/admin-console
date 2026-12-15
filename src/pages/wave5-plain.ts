@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchInstitutions } from '../api'
+import { useSessionUser } from '../auth/session-context'
 
 /**
  * Wave 5 plain-language helpers for the remaining console pages
@@ -238,4 +239,24 @@ export function formatFigureValue(value: unknown): string {
 export function plainEventType(eventType: string | null | undefined): string {
   if (!eventType) return 'Event'
   return plainAction(eventType.replace(/\.v\d+$/, ''))
+}
+
+/**
+ * Default institution for pickers: the session institution, never the
+ * first directory row (which on staging is a TEST institution and
+ * mismatched the signed-in session). Returns '' when the session has
+ * no institution or it is not in the directory — the picker then
+ * stays unselected instead of silently picking another institution.
+ */
+export function sessionInstitutionDefault(
+  rows: Array<{ id?: string | null; institutionId?: string | null }> | null | undefined,
+  sessionInstitutionId: string | null | undefined,
+): string {
+  if (!sessionInstitutionId || !rows) return ''
+  const match = rows.find((r) => (r.institutionId ?? r.id) === sessionInstitutionId)
+  return match ? sessionInstitutionId : ''
+}
+
+export function useSessionInstitutionId(): string | null {
+  return useSessionUser()?.institutionId ?? null
 }

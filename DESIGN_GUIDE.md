@@ -1,4 +1,4 @@
-# SupaCore Admin Console — Design Guide (Wave A)
+# SupaCore Admin Console — Design Guide (Waves A+B)
 
 Exact references. No drifting to other styles (no serif/paper/ledger
 theme, no ink rail, no gradients).
@@ -36,7 +36,7 @@ theme, no ink rail, no gradients).
 - No descriptive page/section text. Title, filters, actions, data.
   `PageHeader`/`LedgerSection`/`ChartCard` accept `description` for
   call-site compatibility and do not render it — do not add new
-  descriptive copy in Waves B/C; remove the prop when touching a page.
+  descriptive copy in later waves; remove the prop when touching a page.
 - No "Backend not ready" or "Planned" cards. Honest empty/error/
   unavailable states only. A capability that does not exist gets no
   fake control; a safety-critical status (e.g. pages recorded, not
@@ -46,6 +46,31 @@ theme, no ink rail, no gradients).
 - Names first; IDs are secondary references. Search by name, ID is
   one filter. Major-unit currency input, minor units behind the scenes.
 - No Design System menu, no backend/phase jargon in the UI.
+
+## Feature rules (Wave B)
+
+- Detail is a dedicated page, not a drawer: institution
+  (`/institutions/:id`), KYB/KYC submission (`/kyb/:institutionId`)
+  and approval (`/approvals/:id`) each have their own page, reached
+  by name from lists and ⌘K search.
+- Reactive filters: typing filters instantly, no Search button,
+  no reload, no stuck spinners (skeleton, then content, empty
+  or error with Retry).
+- Institution pickers default to the session institution, never
+  the first directory row; with no matching session institution
+  the picker stays unselected.
+- Money is entered in major units and converted to minor units
+  behind the scenes from the currency exponent (USD 2, JPY/KRW
+  0, KWD/BHD 3). Never hardcode ×100, never ask for minor units.
+- Status is a pill with a label, never colour alone. Numbers
+  tabular, money right-aligned in tables.
+- Forms are modals with grouped fields; privileged saves file
+  for a second person and say so in the result, not in a card.
+  Maker ≠ checker, no self-approval.
+- Frontend role gating is usability only; the backend enforces
+  every permission.
+- Never blank: the static boot shell in `index.html` and the
+  session-check shell frame paint before content loads.
 
 ## Tables
 
