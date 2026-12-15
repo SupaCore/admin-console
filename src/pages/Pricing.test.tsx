@@ -43,6 +43,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     expect(screen.getByText('0.1%')).toBeInTheDocument()
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
     expect(screen.getByText('NG-USD primary')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument())
     expect(screen.getByText('expired — stale rate, do not use')).toBeInTheDocument()
   })
 

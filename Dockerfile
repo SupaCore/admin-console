@@ -1,7 +1,8 @@
 # SupaCore Admin Console — multi-stage, non-root, no secrets.
 #
 # Build:  docker build --build-arg VITE_API_URL=<gateway-url> \
-#           [--build-arg VITE_TELEMETRY_ENABLED=true] -t admin-console:<tag> .
+#           [--build-arg VITE_TELEMETRY_ENABLED=true] \
+#           [--build-arg VITE_ENVIRONMENT_LABEL=Staging] -t admin-console:<tag> .
 #         (VITE_API_URL is required: the build fails without it, by design —
 #         the console talks only to the api-gateway and must never ship
 #         without an API URL. VITE_TELEMETRY_ENABLED is optional: only the
@@ -27,7 +28,9 @@ RUN corepack enable && pnpm install --frozen-lockfile
 COPY . .
 ARG VITE_API_URL
 ARG VITE_TELEMETRY_ENABLED
+ARG VITE_ENVIRONMENT_LABEL
 ENV VITE_TELEMETRY_ENABLED=$VITE_TELEMETRY_ENABLED
+ENV VITE_ENVIRONMENT_LABEL=$VITE_ENVIRONMENT_LABEL
 RUN test -n "$VITE_API_URL" || (echo "VITE_API_URL build arg is required" >&2 && exit 1)
 RUN pnpm build
 

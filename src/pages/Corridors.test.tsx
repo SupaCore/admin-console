@@ -34,6 +34,7 @@ describe('Corridors (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText('NG → US · NGN / USD')).toBeInTheDocument())
     expect(screen.getByText('NG-US')).toBeInTheDocument()
     expect(screen.getByText('planned — not live')).toBeInTheDocument()
+    expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
     expect(screen.getAllByText('Corridors by status')[0]).toBeInTheDocument()
   })

@@ -35,6 +35,12 @@ describe('AppSidebar (Wave A calm sidebar)', () => {
     expect(nav.getByRole('link', { name: /approvals/i })).toBeInTheDocument()
   })
 
+  it('highlights only Reserves on the reserves route, not Treasury too', () => {
+    renderWithRouter(<AppSidebar roles={['admin']} />, '/treasury/reserves')
+    expect(screen.getByRole('link', { name: /^reserves$/i })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: /^treasury$/i })).not.toHaveAttribute('aria-current')
+  })
+
   it('hides screens outside the session role', () => {
     renderWithRouter(<AppSidebar roles={['compliance']} />)
     expect(screen.getByRole('link', { name: /compliance/i })).toBeInTheDocument()

@@ -78,7 +78,7 @@ export function Modal({
                     aria-current={current ? 'step' : undefined}
                     className={
                       'flex-1 border-l border-line px-3 py-1.5 text-xs font-semibold first:border-l-0 ' +
-                      (current ? 'bg-rail text-white' : 'text-fg-muted')
+                      (current ? 'bg-accent text-white' : 'bg-canvas-elevated text-fg-muted')
                     }
                   >
                     {index + 1}. {label}
