@@ -276,6 +276,51 @@ export function fetchLedgerAccounts(
   )
 }
 
+export type CreateLedgerAccountBody = {
+  institutionId: string
+  currency: string
+  type: string
+  /** Minor units. The ledger rejects any non-zero opening balance. */
+  initialBalance: number
+}
+
+type LedgerAccountCreateResponse = {
+  id?: string
+  accountId?: string
+  institutionId?: string
+  currency?: string
+  type?: string
+  availableMinor?: number | null
+  available?: number | null
+  balance?: number | null
+  status?: string
+}
+
+/**
+ * Create a ledger account through the gateway proxy route.
+ *
+ * The shared client sends the server-managed session cookie, the
+ * `X-CSRF-Token` header from the XSRF cookie, and the caller's
+ * Idempotency-Key. The ledger response names the new account `id`
+ * while Admin BFF list rows name it `accountId`; normalise here so
+ * page code and readback use one shape.
+ */
+export function createLedgerAccount(
+  body: CreateLedgerAccountBody,
+  options: { idempotencyKey: string },
+): Promise<LedgerAccount> {
+  return post<LedgerAccountCreateResponse>(ADMIN_ENDPOINTS.ledgerAccountCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then((created) => ({
+    accountId: created.accountId ?? created.id ?? '',
+    institutionId: created.institutionId ?? body.institutionId,
+    currency: created.currency ?? body.currency,
+    type: created.type ?? body.type,
+    availableMinor: created.availableMinor ?? created.available ?? created.balance ?? null,
+    status: created.status,
+  }))
+}
+
 /**
  * E14 single-balance fallback, ONLY where a specific account is requested
  * (`?accountId=` on /ledger). Returns the balance shape exactly as the
