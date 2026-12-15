@@ -18,7 +18,6 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
-  PlannedNote,
   SkeletonTable,
 } from '../components/ui'
 import {
@@ -493,7 +492,6 @@ export default function Treasury() {
     <>
       <PageHeader
         title="Treasury & liquidity"
-        description="Balances, funding movements, limits and holds. Adding or moving money needs a second person to approve — filing alone moves nothing."
       />
       <RefreshBar
         lastUpdated={lastUpdated}
@@ -621,13 +619,15 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Prefunded balances">
                     <thead>
+<tr>
                       <th scope="col">Account</th>
                       <th scope="col">Institution</th>
                       <th scope="col">Currency</th>
                       <th scope="col">Available</th>
                       <th scope="col">Reserved</th>
                       <th scope="col">Credit line</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
                         <tr key={row.accountId ?? `${row.currency}-${index}`}>
@@ -786,10 +786,6 @@ export default function Treasury() {
                 “View intent” to see the exact caps in normal amounts. If no limits were set up
                 for an institution, the filing says so plainly and still needs approval.
               </p>
-              <PlannedNote title="Changing money limits in the console">
-                Thresholds are configurable per institution in gateway configuration today.
-                There is no console editor yet, so no limit field here pretends to save.
-              </PlannedNote>
             </div>
           </LedgerSection>
           <LedgerSection className="mb-4" title={<>Holds on money</>}>
@@ -812,6 +808,7 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Holds">
                     <thead>
+<tr>
                       <th scope="col">Reason</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Account</th>
@@ -819,7 +816,8 @@ export default function Treasury() {
                       <th scope="col">Placed by</th>
                       <th scope="col">Placed</th>
                       <th scope="col">Expires</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {holds.map((row) => (
                         <tr key={row.id ?? row.holdId}>
@@ -850,6 +848,7 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Treasury filings">
                     <thead>
+<tr>
                       <th scope="col">Approval</th>
                       <th scope="col">Action</th>
                       <th scope="col">Institution</th>
@@ -858,7 +857,8 @@ export default function Treasury() {
                       <th scope="col">Threshold policy</th>
                       <th scope="col">Status</th>
                       <th scope="col">Intent</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {visibleApprovals.map((row) => {
                         const intent = treasuryIntentOf(row)
@@ -931,13 +931,15 @@ export default function Treasury() {
               ) : (
                 <LedgerTable label="Funding movements">
                     <thead>
+<tr>
                       <th scope="col">Movement</th>
                       <th scope="col">Type</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Ledger journal</th>
                       <th scope="col">Status</th>
                       <th scope="col">When</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {movements.map((row) => (
                         <tr key={row.movementId}>
@@ -1004,9 +1006,11 @@ export default function Treasury() {
               {data.exposure && Object.keys(data.exposure).length > 0 ? (
                 <LedgerTable label="Treasury exposure">
                     <thead>
+<tr>
                       <th scope="col">Field</th>
                       <th scope="col">Value</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {Object.entries(data.exposure).map(([key, value]) => (
                         <tr key={key}>

@@ -44,7 +44,6 @@ export default function Policy() {
     <>
       <PageHeader
         title="Policies & risk limits"
-        description="The rules and limits that keep money movement safe, by region and institution. File a change below — a different person checks and approves it before anything changes live."
       />
       <RefreshBar
         lastUpdated={lastUpdated}
@@ -68,7 +67,6 @@ export default function Policy() {
 
       <SectionCard
         title="Policies"
-        description="Policies are set per region."
         section={policies}
         isEmpty={(policies.data ?? []).length === 0}
         emptyText={`No policies for region ${region} yet. That does not mean there are no limits — it means none were returned for this region.`}
@@ -89,12 +87,14 @@ export default function Policy() {
         {(policies.data ?? []).length > 0 ? (
           <LedgerTable label="Policies">
               <thead>
+<tr>
                 <th scope="col">Policy</th>
                 <th scope="col">Status</th>
                 <th scope="col">Version</th>
                 <th scope="col">Limits</th>
                 <th scope="col">Last updated</th>
-              </thead>
+              </tr>
+</thead>
               <tbody>
                 {(policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                   <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
@@ -150,7 +150,6 @@ export default function Policy() {
 
       <SectionCard
         title="Risk limits"
-        description="The most each institution may have at risk at once, per currency."
         section={risk}
         isEmpty={Boolean(institutionId) && (risk.data ?? []).length === 0}
         emptyText={`No risk limit set for ${institutionName || 'this institution'} yet. File one below.`}
@@ -172,11 +171,13 @@ export default function Policy() {
         ) : (risk.data ?? []).length > 0 ? (
           <LedgerTable label="Risk limits">
               <thead>
+<tr>
                 <th scope="col">Institution</th>
                 <th scope="col">Currency</th>
                 <th scope="col">Highest exposure</th>
                 <th scope="col">Last updated</th>
-              </thead>
+              </tr>
+</thead>
               <tbody>
                 {(risk.data ?? []).map((row, index) => {
                   const max = row.maxExposure ?? row.maxAmountMinor

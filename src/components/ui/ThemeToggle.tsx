@@ -1,4 +1,5 @@
 import { Button, Label } from '@heroui/react'
+import { HiOutlineMoon, HiOutlineSun } from 'react-icons/hi2'
 import { ListBox, Select } from './Select'
 import { useTheme, type ThemeMode } from '../../theme/ThemeProvider'
 
@@ -6,9 +7,21 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
   const { mode, setMode, toggle, resolved } = useTheme()
 
   if (compact) {
+    const next = resolved === 'dark' ? 'light' : 'dark'
     return (
-      <Button variant="ghost" size="sm" onPress={toggle} aria-label={`Switch to ${resolved === 'dark' ? 'light' : 'dark'} theme`}>
-        {resolved === 'dark' ? 'Light' : 'Dark'}
+      <Button
+        variant="ghost"
+        size="sm"
+        isIconOnly
+        onPress={toggle}
+        aria-label={`Switch to ${next} theme`}
+        className="h-8 w-8 min-w-8 rounded-md text-fg-muted hover:bg-canvas-subtle hover:text-fg"
+      >
+        {resolved === 'dark' ? (
+          <HiOutlineSun className="h-[18px] w-[18px]" aria-hidden />
+        ) : (
+          <HiOutlineMoon className="h-[18px] w-[18px]" aria-hidden />
+        )}
       </Button>
     )
   }

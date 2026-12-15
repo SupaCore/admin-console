@@ -29,7 +29,6 @@ export function NameCell({ name, code }: { name: string; code?: string }) {
 /** Bar chart from a status/count map — real counts only, sorted desc. */
 export function CountsChart({
   title,
-  description,
   counts,
   hrefFor,
 }: {
@@ -56,7 +55,7 @@ export function CountsChart({
               : 'accent',
     }))
   return (
-    <ChartCard title={title} description={description}>
+    <ChartCard title={title}>
       {bars.length ? (
         <BarChart title={title} bars={bars} />
       ) : (

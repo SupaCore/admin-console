@@ -1,9 +1,9 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AppHeader } from '../components/layout/AppHeader'
 import { AppSidebar } from '../components/layout/AppSidebar'
 import { DataStateView, LoadingPage, stateForError, type DataState } from '../components/ui'
-import { routeTitles } from '../config/navigation'
+import { groupedNav, primaryNav, routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
 import {
   beginLoginRedirect,
@@ -26,6 +26,50 @@ function titleForPathname(pathname: string): string {
   if (pathname.startsWith('/ledger/journals/')) return routeTitles['/ledger/journals/:id']
   if (pathname.startsWith('/rails/')) return routeTitles['/rails/:rail']
   return 'Dashboard'
+}
+
+/**
+ * Vercel-style top tabs: the active sidebar section's pages as an
+ * underline tab row under the header. Single-page sections get no
+ * tab row. Role filtering matches the sidebar (usability only).
+ */
+function SectionTopTabs({ pathname, roles }: { pathname: string; roles?: string[] }) {
+  const visible = primaryNav.filter((item) => canAccessRoute(roles, item.href))
+  const active = visible.find(
+    (item) =>
+      item.href === pathname || (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
+  )
+  if (!active) return null
+  const group = groupedNav(visible).find((g) => g.section === active.section)
+  if (!group || group.items.length < 2) return null
+  return (
+    <div className="shrink-0 overflow-x-auto border-b border-line bg-canvas-elevated px-4 md:px-8">
+      <nav aria-label={`${active.section} pages`} className="mx-auto flex w-full max-w-[1280px] gap-1">
+        {group.items.map((item) => (
+          <NavLink
+            key={item.href}
+            to={item.href}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(
+                'relative shrink-0 px-3 py-2.5 text-sm transition-colors',
+                isActive ? 'font-medium text-fg' : 'text-fg-muted hover:text-fg',
+              )
+            }
+          >
+            {({ isActive }) => (
+              <>
+                {item.label}
+                {isActive ? (
+                  <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" aria-hidden />
+                ) : null}
+              </>
+            )}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  )
 }
 
 /**
@@ -145,8 +189,9 @@ export default function DashboardLayout() {
           user={user}
           onSignOut={handleSignOut}
         />
-        <main id="console-main" className={cn('min-w-0 flex-1 px-4 py-5 md:px-[26px]')}>
-          <div className="mx-auto w-full max-w-[1460px]">
+        <SectionTopTabs pathname={pathname} roles={user.roles} />
+        <main id="console-main" className={cn('min-w-0 flex-1 px-4 py-6 md:px-8')}>
+          <div className="mx-auto w-full max-w-[1280px]">
             <SessionProvider user={user}>
               {canAccessRoute(user.roles, pathname) ? (
                 <TelemetryErrorBoundary key={pathname}>

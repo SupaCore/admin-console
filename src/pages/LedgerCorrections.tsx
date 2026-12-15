@@ -134,7 +134,6 @@ export default function LedgerCorrections() {
     <>
       <PageHeader
         title="Ledger — corrections & reversals"
-        description="Controlled reversal/correction requests with the original journal, reason, maker, approver and compensating journal. No direct edit of a journal, ever."
         actions={
           <RoleGate action="mutate">
             <Button variant="primary" size="sm" onPress={() => setShowForm(true)}>
@@ -245,6 +244,7 @@ export default function LedgerCorrections() {
           <div >
           <LedgerTable label="Correction and reversal requests">
             <thead>
+<tr>
               <th scope="col">Request</th>
               <th scope="col">Original journal</th>
               <th scope="col">Reason</th>
@@ -253,7 +253,8 @@ export default function LedgerCorrections() {
               <th scope="col">Compensating journal</th>
               <th scope="col">Status</th>
               <th scope="col">Created</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>

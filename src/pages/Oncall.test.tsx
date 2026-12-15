@@ -85,7 +85,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
     await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
-    expect(screen.getByText('Pages are recorded, not yet sent')).toBeInTheDocument()
+    expect(screen.getByText(/Delivery not configured — escalations are recorded only/)).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     expect(screen.getByText('5m')).toBeInTheDocument()

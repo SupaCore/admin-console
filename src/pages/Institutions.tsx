@@ -192,7 +192,6 @@ export default function Institutions() {
       <PageHeader
         title="Institutions"
         breadcrumbs={[{ label: 'Institutions' }, { label: 'Directory' }]}
-        description="Who is on the platform, and whether they are verified. An institution with expired KYB shows as expired with the expiry date."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 

@@ -19,7 +19,6 @@ import {
   type DataState,
   LedgerSection,
   LedgerTable,
-  PlannedNote,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -269,7 +268,6 @@ export default function Compliance() {
     <>
       <PageHeader
         title="Compliance"
-        description="Screening results, sanctions matches, holds, identity checks (KYB) and decisions waiting for you."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
@@ -312,11 +310,6 @@ export default function Compliance() {
           </Alert.Description>
         </Alert.Content>
       </Alert>
-      <PlannedNote title="Compliance casework">
-        Clearing a screening, reviewing KYB documents and releasing holds belong to the
-        Compliance Console, which is planned — not built. This page shows the evidence and
-        the decisions the backend already allows here; it does not fake case actions.
-      </PlannedNote>
 
       {state.status === 'error' ||
       state.status === 'forbidden' ||
@@ -372,11 +365,13 @@ export default function Compliance() {
               ) : (
                 <LedgerTable label="Compliance approvals waiting">
                     <thead>
+<tr>
                       <th scope="col">What</th>
                       <th scope="col">Asked by</th>
                       <th scope="col">When</th>
                       <th scope="col">Decision</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {compApprovals.map((row) => (
                         <tr key={row.id}>
@@ -487,13 +482,15 @@ export default function Compliance() {
                 <>
                   <LedgerTable label="Compliance holds">
                       <thead>
+<tr>
                         <th scope="col">Reason</th>
                         <th scope="col">Amount</th>
                         <th scope="col">Account</th>
                         <th scope="col">Placed by</th>
                         <th scope="col">Placed</th>
                         <th scope="col">Status</th>
-                      </thead>
+                      </tr>
+</thead>
                       <tbody>
                         {holds.map((row) => (
                           <tr key={row.id ?? row.holdId}>
@@ -542,6 +539,7 @@ export default function Compliance() {
                 <>
                   <LedgerTable label="Screening results">
                       <thead>
+<tr>
                         <th scope="col">Screening</th>
                         <th scope="col">Institution</th>
                         <th scope="col">Reason</th>
@@ -551,7 +549,8 @@ export default function Compliance() {
                         <th scope="col">Sanctions warning</th>
                         <th scope="col">Vendor</th>
                         <th scope="col">Screened at</th>
-                      </thead>
+                      </tr>
+</thead>
                       <tbody>
                         {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
                           <tr key={row.id}>
@@ -598,6 +597,7 @@ export default function Compliance() {
                 <>
                   <LedgerTable label="Travel Rule records">
                       <thead>
+<tr>
                         <th scope="col">Exchange</th>
                         <th scope="col">Originator</th>
                         <th scope="col">Beneficiary</th>
@@ -607,7 +607,8 @@ export default function Compliance() {
                         <th scope="col">Protocol</th>
                         <th scope="col">Status</th>
                         <th scope="col">Created at</th>
-                      </thead>
+                      </tr>
+</thead>
                       <tbody>
                         {travelRule.map((row) => (
                           <tr key={row.id}>

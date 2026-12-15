@@ -331,7 +331,7 @@ export default function Overview() {
   if (state.status === 'forbidden' && !overview) {
     return (
       <>
-        <PageHeader title="Overview" description="Did money move, where is it stuck, and who did what?" />
+        <PageHeader title="Today" />
         <DataStateView state={state} onRetry={load} />
       </>
     )
@@ -402,8 +402,7 @@ export default function Overview() {
   return (
     <>
       <PageHeader
-        title="Overview"
-        description="Did money move, where is it stuck, and who did what?"
+        title="Today"
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
@@ -463,12 +462,14 @@ export default function Overview() {
         <ChartCard
           className="col-span-12 xl:col-span-8"
           title="Settlement volume"
-          description={
-            seriesUnavailable
-              ? 'Daily series unavailable'
-              : settledToday != null
-                ? `Today (UTC): ${settledToday.toLocaleString('en-US')}`
-                : 'Daily volume as reported'
+          actions={
+            seriesUnavailable ? (
+              <span className="text-sm text-fg-muted">Daily series unavailable</span>
+            ) : settledToday != null ? (
+              <span className="text-sm text-fg-muted">
+                Today <span className="font-semibold text-fg">{settledToday.toLocaleString('en-US')}</span>
+              </span>
+            ) : undefined
           }
           loading={loading}
         >
@@ -481,7 +482,6 @@ export default function Overview() {
         <ChartCard
           className="col-span-12 xl:col-span-4"
           title="By status"
-          description="Counts link to filtered lists"
           loading={loading}
         >
           {byStatus ? (
@@ -551,7 +551,7 @@ export default function Overview() {
           {(recent.data ?? []).length === 0 ? (
             <Empty>No settlements yet.</Empty>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-scroll">
               <table className="ledger-table">
                 <thead>
                   <tr>
@@ -584,7 +584,7 @@ export default function Overview() {
             <ol className="border-t border-line">
               {(approvals.data?.items ?? []).map((row: ApprovalRecord, index: number) => (
                 <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
-                  <span aria-hidden className="w-7 shrink-0 font-serif text-[17px] text-fg-muted">
+                  <span aria-hidden className="w-7 shrink-0 text-[15px] font-medium text-fg-muted">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -609,7 +609,6 @@ export default function Overview() {
         <ChartCard
           className="col-span-12 xl:col-span-6"
           title="Failed settlements"
-          description="Needs action — open one to see the plain reason"
           actions={<ViewAll href="/settlements?status=failed" />}
           loading={failedList.loading}
           error={failedList.error}
@@ -618,7 +617,7 @@ export default function Overview() {
           {(failedList.data ?? []).length === 0 ? (
             <Empty>No failed settlements. </Empty>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-scroll">
               <table className="ledger-table">
                 <tbody>{(failedList.data ?? []).map(settlementRow)}</tbody>
               </table>
@@ -671,7 +670,6 @@ export default function Overview() {
         <ChartCard
           className="col-span-12 xl:col-span-6"
           title="Liquidity"
-          description="Available by currency — reserved shown separately"
           actions={<ViewAll href="/treasury" label="Treasury" />}
           loading={liquidity.loading}
           error={liquidity.error}
@@ -767,7 +765,7 @@ export default function Overview() {
           {(audit.data ?? []).length === 0 ? (
             <Empty>No audit activity returned.</Empty>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="table-scroll">
               <table className="ledger-table">
                 <thead>
                   <tr>

@@ -342,7 +342,6 @@ export default function Alerts() {
     <>
       <PageHeader
         title="Alerts & notifications"
-        description="What needs attention, who owns it, and who was told. Acknowledge an alert when someone is on it; resolve it when it is fixed."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -424,13 +423,15 @@ export default function Alerts() {
           {alertActionState ? <DataStateView state={alertActionState} /> : null}
           <LedgerTable label="Alerts">
             <thead>
+<tr>
               <th scope="col">Alert</th>
               <th scope="col">Severity</th>
               <th scope="col">Status</th>
               <th scope="col">From</th>
               <th scope="col">Since</th>
               <th scope="col">Action</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {items.filter((row) => !search.trim() || [row.title, row.detail, row.source ? plainServiceName(row.source) : '', row.severity, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                 const link = alertLink(row)
@@ -550,6 +551,7 @@ export default function Alerts() {
             <>
               <LedgerTable label="Incidents">
                 <thead>
+<tr>
                   <th scope="col">Incident</th>
                   <th scope="col">Status</th>
                   <th scope="col">Severity</th>
@@ -557,7 +559,8 @@ export default function Alerts() {
                   <th scope="col">Assigned by</th>
                   <th scope="col">Created</th>
                   <th scope="col">Assign</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {incidents.map((row) => (
                     <tr key={row.id}>
@@ -852,6 +855,7 @@ export default function Alerts() {
             <>
               <LedgerTable label="Notification send log">
                 <thead>
+<tr>
                   <th scope="col">Message</th>
                   <th scope="col">Institution</th>
                   <th scope="col">Channel</th>
@@ -859,7 +863,8 @@ export default function Alerts() {
                   <th scope="col">Recipient</th>
                   <th scope="col">Sent</th>
                   <th scope="col">Action</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {notifications.map((row) => (
                     <tr key={row.id}>

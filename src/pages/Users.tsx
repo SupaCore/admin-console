@@ -16,7 +16,6 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
-  PlannedNote,
   SkeletonTable,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
@@ -215,7 +214,6 @@ export default function Users() {
     <>
       <PageHeader
         title="Users & roles"
-        description="People who are signed in now, their roles, and their sessions. Role changes need a second person to approve. Inviting a new person is not available here yet — accounts are created in the identity service."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
@@ -224,10 +222,6 @@ export default function Users() {
         <MetricCard label="With MFA on this page" value={items.filter((u) => u.mfa).length} />
         <MetricCard label="Live sessions on this page" value={items.reduce((sum, u) => sum + (u.liveSessionCount ?? 0), 0)} />
       </MetricsRow>
-      <PlannedNote title="Inviting a new person">
-        Invites are not available here yet — accounts are created in the identity service.
-        People with no live session do not appear in this list.
-      </PlannedNote>
       {unavailableNote ? (
         <Alert className="mb-4">
           <Alert.Indicator />
@@ -256,11 +250,13 @@ export default function Users() {
           ) : matrix && matrix.actions && matrix.actions.length > 0 ? (
             <LedgerTable label="RBAC matrix">
                 <thead>
+<tr>
                   <th scope="col">Action</th>
                   {(matrix.roles ?? []).map((role) => (
                     <th scope="col" key={role}>{role}</th>
                   ))}
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {matrix.actions.map((row) => (
                     <tr key={row.action}>
@@ -306,6 +302,7 @@ export default function Users() {
           ) : null}
           <LedgerTable label="Admin users (live sessions)">
             <thead>
+<tr>
               <th scope="col">User</th>
               <th scope="col">Roles</th>
               <th scope="col">MFA</th>
@@ -313,7 +310,8 @@ export default function Users() {
               <th scope="col">Last seen</th>
               <th scope="col">Live sessions</th>
               <th scope="col">Sessions</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>
@@ -453,6 +451,7 @@ export default function Users() {
             {sessions.length > 0 ? (
               <LedgerTable label={`Sessions for ${sessionUser.subject ?? sessionUser.id}`}>
                 <thead>
+<tr>
                   <th scope="col">Session</th>
                   <th scope="col">Roles</th>
                   <th scope="col">MFA</th>
@@ -460,7 +459,8 @@ export default function Users() {
                   <th scope="col">Last seen</th>
                   <th scope="col">Expires</th>
                   <th scope="col">Revoke</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {sessions.map((s) => (
                     <tr key={s.sessionId}>
@@ -505,11 +505,13 @@ export default function Users() {
             {sessions.length > 0 ? (
               <LedgerTable label={`Live sessions for ${sessionUser.subject ?? sessionUser.id}`}>
                 <thead>
+<tr>
                   <th scope="col">Session</th>
                   <th scope="col">Last seen</th>
                   <th scope="col">Expires</th>
                   <th scope="col">Revoke</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {sessions.map((s) => (
                     <tr key={s.sessionId}>

@@ -179,7 +179,6 @@ export default function ReconciliationRuns() {
     <>
       <PageHeader
         title="Reconciliation runs"
-        description="Checks that our ledger matches the outside world: run history, differences found, and rail reports fetched from the rail itself — never from typed-in balances."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -289,6 +288,7 @@ export default function ReconciliationRuns() {
           <div >
             <LedgerTable label="Reconciliation runs">
                 <thead>
+<tr>
                   <th scope="col">Institution</th>
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
@@ -298,7 +298,8 @@ export default function ReconciliationRuns() {
                   <th scope="col">Started</th>
                   <th scope="col">Reference</th>
                   <th scope="col">Detail</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.id}>

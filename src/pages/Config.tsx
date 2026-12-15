@@ -159,7 +159,6 @@ export default function Config() {
     <>
       <PageHeader
         title="Configuration"
-        description="Pause all new settlements in an emergency, or release the pause. Nothing here takes effect until a second person approves it."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
 
@@ -319,12 +318,14 @@ export default function Config() {
               ) : (
                 <LedgerTable label="Pause history">
                   <thead>
+<tr>
                     <th scope="col">Action</th>
                     <th scope="col">Actor</th>
                     <th scope="col">Reason</th>
                     <th scope="col">Approval</th>
                     <th scope="col">When</th>
-                  </thead>
+                  </tr>
+</thead>
                   <tbody>
                     {history.map((row, index) => (
                       <tr key={`${row.action}-${row.at ?? index}`}>

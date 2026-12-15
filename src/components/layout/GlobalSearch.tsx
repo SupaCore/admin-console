@@ -150,10 +150,10 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
             go(suggestions[highlight] ?? suggestions[0])
           }
         }}
-        className="w-full rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated py-1.5 pl-9 pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
+        className="w-full h-8 rounded-md border border-line bg-canvas-subtle/70 py-1.5 transition-colors focus:bg-canvas-elevated pl-9 pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
       />
       <kbd
-        className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-[3px] border border-line-strong border-b-2 bg-canvas px-1.5 py-0.5 font-mono text-[11px] text-fg-muted sm:block"
+        className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-canvas-elevated px-1.5 py-0.5 font-mono text-[11px] text-fg-muted sm:block"
         aria-hidden
       >
         ⌘K
@@ -162,7 +162,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
         <ul
           id="global-search-results"
           role="listbox"
-          className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-[var(--radius-panel)] border border-line-strong bg-canvas-elevated py-1 shadow-[0_24px_64px_rgba(16,10,36,0.28)]"
+          className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-lg border border-line bg-canvas-elevated py-1 shadow-[var(--shadow)]"
         >
           {suggestions.map((suggestion, index) => (
             <li key={`${suggestion.href}-${suggestion.label}`} role="option" aria-selected={index === highlight}>

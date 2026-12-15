@@ -14,7 +14,7 @@ const DEFAULTS = {
   theme: 'system',
   density: 'comfortable',
   landingSection: 'overview',
-  defaultPageSize: 25,
+  defaultPageSize: 50,
   persisted: false,
   updatedAt: null,
 }
@@ -52,8 +52,9 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     await waitFor(() =>
       expect(screen.getByText(/Showing defaults — you have not saved preferences yet/)).toBeInTheDocument(),
     )
-    await user.click(screen.getByRole('button', { name: /Density/ }))
-    await user.click(await screen.findByRole('option', { name: 'Compact' }))
+    expect(screen.queryByRole('button', { name: /Density/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Theme/ }))
+    await user.click(await screen.findByRole('option', { name: 'Dark' }))
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
     await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeInTheDocument())
     const puts = fetchMock.mock.calls.filter(
@@ -61,7 +62,7 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     )
     expect(puts).toHaveLength(1)
     expect(new Headers((puts[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
-    expect(JSON.parse((puts[0][1] as RequestInit).body as string)).toMatchObject({ density: 'compact' })
+    expect(JSON.parse((puts[0][1] as RequestInit).body as string)).toMatchObject({ theme: 'dark' })
   })
 
   it('surfaces the backend error when settings cannot be persisted', async () => {

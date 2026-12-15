@@ -128,7 +128,6 @@ export default function Rails() {
     <>
       <PageHeader
         title="Rails"
-        description="Payment rails and the corridors they serve: health, environment and go-live state. Select a rail to pause or resume it."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <Alert className="mb-4 max-w-2xl">
@@ -207,6 +206,7 @@ export default function Rails() {
           <div >
             <LedgerTable label="Rails and corridors">
                 <thead>
+<tr>
                   <th scope="col">Rail</th>
                   <th scope="col">Corridor</th>
                   <th scope="col">Environment</th>
@@ -215,7 +215,8 @@ export default function Rails() {
                   <th scope="col">Credential</th>
                   <th scope="col">Last checked</th>
                   <th scope="col">Go-live</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {visible.map(({ rail, corridor }) => {
                     const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }

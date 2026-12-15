@@ -1,29 +1,20 @@
-import { BackendNotReadyCard } from '../components/ui/ApiState'
+import { EmptyState } from '../components/ui/ApiState'
+import { PageHeader } from '../components/ui/PageHeader'
 import { SECTION_META, type SectionKey } from './sections'
 
 /**
- * Honest placeholder for Admin sections A1–A26 (roadmap §2.3) in Phase A0.
- *
- * Every section except Overview renders this page until its backend
- * endpoint exists: an honest "unavailable — backend not ready" state with
- * the contract row and backend work item that unblocks it. No page pretends
- * to show data it cannot fetch (roadmap Phase A0, "Re-scope the bootstrap
- * pages"). When a phase lands the endpoint, its route swaps this stub for
- * the real page — the route table line is the only change.
- *
- * The route table (`src/routes/index.tsx`) lazy-loads this module once per
- * section; each export below is a thin wrapper so the route keeps its own
- * chunk identity and title.
+ * Honest unavailable state for a section with no data source yet:
+ * title + empty state only. No descriptive or roadmap copy, no
+ * fabricated figures. Routes currently render real pages; these
+ * wrappers remain for any section that loses its endpoint.
  */
 export function BackendNotReady({ section }: { section: SectionKey }) {
   const meta = SECTION_META[section]
   return (
-    <BackendNotReadyCard
-      title={meta.title}
-      description={meta.description}
-      contractId={meta.endpoint.contractId}
-      backendItem={meta.endpoint.backendItem}
-    />
+    <>
+      <PageHeader title={meta.title} />
+      <EmptyState title="No data available" description="Nothing to show here yet." />
+    </>
   )
 }
 

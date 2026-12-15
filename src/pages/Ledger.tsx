@@ -135,7 +135,6 @@ export default function Ledger() {
     <>
       <PageHeader
         title="Ledger"
-        description="Accounts and available balances by institution and currency. A zero balance means the account exists with nothing in it — different from an account that does not exist."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <FilterBar>
@@ -220,6 +219,7 @@ export default function Ledger() {
           <div >
           <LedgerTable label="Ledger accounts">
             <thead>
+<tr>
               <th scope="col">Account</th>
               <th scope="col">Institution</th>
               <th scope="col">Currency</th>
@@ -227,7 +227,8 @@ export default function Ledger() {
               <th scope="col" className="num">Available balance</th>
               <th scope="col">Detail</th>
               <th scope="col">Status</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.accountId}>

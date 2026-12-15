@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
-import { DataStateView, LedgerSection, PageHeader, PlannedNote, SkeletonTable, stateForError, type DataState } from '../components/ui'
+import { DataStateView, LedgerSection, PageHeader, SkeletonTable, stateForError, type DataState } from '../components/ui'
 import {
   fetchSettings,
   newIdempotencyKey,
@@ -135,7 +135,6 @@ export default function Settings() {
     <>
       <PageHeader
         title="Settings"
-        description="Your own console preferences, saved to your account. Alert routing and on-call contacts live on the Alerts and On-call pages."
       />
       {state.status === 'loading' ? (
         <SkeletonTable cols={2} />
@@ -163,17 +162,6 @@ export default function Settings() {
                   setDraft({ ...draft, theme })
                   setMode(theme as ThemeMode)
                 }}
-              />
-              <Picker
-                label="Density"
-                value={draft.density}
-                options={[
-                  { value: 'comfortable', label: 'Comfortable' },
-                  { value: 'compact', label: 'Compact' },
-                ]}
-                onChange={(value) =>
-                  setDraft({ ...draft, density: value as UserSettings['density'] })
-                }
               />
               <Picker
                 label="Open the console on"
@@ -208,10 +196,6 @@ export default function Settings() {
                 </Button>
               ) : null}
             </div>
-            <PlannedNote title="Density">
-              Density is saved to your account, but console spacing does not change with it
-              yet. Theme, landing section and rows per page apply as saved.
-            </PlannedNote>
             {saveState ? <DataStateView state={saveState} /> : null}
             {saveResult ? <p className="text-sm text-fg">{saveResult}</p> : null}
           </div>

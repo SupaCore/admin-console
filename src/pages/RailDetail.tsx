@@ -81,7 +81,6 @@ export default function RailDetail() {
     <>
       <PageHeader
         title={`Rail: ${rail || '—'}`}
-        description="Corridors on this rail, settlements still moving, pause history, and pause/resume controls."
       />
       <p className="mb-4 text-sm text-fg-muted">
         <Link className="text-accent underline" to="/rails">← Back to Rails</Link>
@@ -126,6 +125,7 @@ export default function RailDetail() {
                 <div>
                   <LedgerTable label="Corridors on this rail">
                       <thead>
+<tr>
                         <th scope="col">Corridor</th>
                         <th scope="col">Environment</th>
                         <th scope="col">Health</th>
@@ -133,7 +133,8 @@ export default function RailDetail() {
                         <th scope="col">Credential</th>
                         <th scope="col">Last checked</th>
                         <th scope="col">Go-live</th>
-                      </thead>
+                      </tr>
+</thead>
                       <tbody>
                         {(detail.corridors ?? []).map((corridor) => {
                           const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
@@ -168,10 +169,12 @@ export default function RailDetail() {
               {detail.inFlightSettlements && detail.inFlightSettlements.length > 0 ? (
                 <LedgerTable label="In-flight settlements">
                     <thead>
+<tr>
                       <th scope="col">Settlement</th>
                       <th scope="col">Status</th>
                       <th scope="col" className="num">Amount</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {detail.inFlightSettlements.map((s) => (
                         <tr key={s.id}>
@@ -202,11 +205,13 @@ export default function RailDetail() {
               {detail.pauseHistory && detail.pauseHistory.length > 0 ? (
                 <LedgerTable label="Pause history">
                     <thead>
+<tr>
                       <th scope="col">Action</th>
                       <th scope="col">Who</th>
                       <th scope="col">Reason</th>
                       <th scope="col">When</th>
-                    </thead>
+                    </tr>
+</thead>
                     <tbody>
                       {detail.pauseHistory.map((entry, index) => (
                         <tr key={`${entry.action}-${entry.createdAt ?? index}`}>

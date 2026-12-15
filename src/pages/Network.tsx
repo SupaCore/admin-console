@@ -164,7 +164,6 @@ export default function Network() {
     <>
       <PageHeader
         title="Network & integrations"
-        description="Every external connection SupaCore plans or uses — banks, payment rails, blockchains and partners — with its real status. Planned means planned, not live."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -256,6 +255,7 @@ export default function Network() {
           <div >
             <LedgerTable label="Integrations">
                 <thead>
+<tr>
                   <th scope="col">Integration</th>
                   <th scope="col">Category</th>
                   <th scope="col">Network / rail</th>
@@ -263,7 +263,8 @@ export default function Network() {
                   <th scope="col">Health</th>
                   <th scope="col">Status</th>
                   <th scope="col">Detail</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.integrationId}>
@@ -341,9 +342,11 @@ export default function Network() {
                     <h3 className="mb-2 text-sm font-semibold">What this connection can do</h3>
                     <LedgerTable label="Integration capabilities">
                         <thead>
+<tr>
                           <th scope="col">Capability</th>
                           <th scope="col">Declared</th>
-                        </thead>
+                        </tr>
+</thead>
                         <tbody>
                           {Object.entries(capabilities)
                             .filter(([, v]) => typeof v === 'boolean' || typeof v === 'string')

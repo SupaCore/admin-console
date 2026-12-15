@@ -16,7 +16,6 @@ import {
   MetricCard,
   MetricsRow,
   Modal,
-  PlannedNote,
   SkeletonTable,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
@@ -183,7 +182,6 @@ export default function Events() {
     <>
       <PageHeader
         title="Events"
-        description="Failed events, messages waiting to be processed, cross-border messaging, and webhook failures."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
@@ -252,13 +250,15 @@ export default function Events() {
         <>
           <LedgerTable label="Failed events">
             <thead>
+<tr>
               <th scope="col">Event</th>
               <th scope="col">Linked settlement</th>
               <th scope="col">Why it failed</th>
               <th scope="col">Attempts</th>
               <th scope="col">Failed since</th>
               <th scope="col">Replay</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {items.filter((row) => !search.trim() || [plainEventType(row.eventType), row.lastError, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                 <tr key={row.id}>
@@ -336,10 +336,12 @@ export default function Events() {
                   {(messaging.kafkaLag.partitions ?? []).length > 0 ? (
                     <LedgerTable label="Messages waiting by consumer">
                       <thead>
+<tr>
                         <th scope="col">Consumer</th>
                         <th scope="col">Topic</th>
                         <th scope="col">Messages waiting</th>
-                      </thead>
+                      </tr>
+</thead>
                       <tbody>
                         {(messaging.kafkaLag.partitions ?? []).map((part, index) => (
                           <tr key={`${part.group ?? ''}-${part.topic ?? ''}-${part.partition ?? index}`}>
@@ -379,10 +381,6 @@ export default function Events() {
       {activeTab === 'webhooks' ? (
       <LedgerSection className="mb-4" title={<>Webhook delivery failures</>}>
 <div className="flex flex-col gap-3">
-          <PlannedNote title="Webhook subscriptions">
-            Failed deliveries only here. Webhook subscriptions are managed in the Developer
-            Portal, which is planned — not built — so no subscription form is offered here.
-          </PlannedNote>
           {deliveryState.status === 'loading' || !deliveryLoaded ? (
             <DataStateView state={deliveryState} onRetry={loadDeliveries} />
           ) : deliveries.length === 0 ? (
@@ -391,12 +389,14 @@ export default function Events() {
             <>
               <LedgerTable label="Webhook delivery failures">
                 <thead>
+<tr>
                   <th scope="col">Event</th>
                   <th scope="col">Status</th>
                   <th scope="col">Attempts</th>
                   <th scope="col">Next retry</th>
                   <th scope="col">Error</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {deliveries.map((row) => (
                     <tr key={row.id}>

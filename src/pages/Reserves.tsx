@@ -17,7 +17,6 @@ import {
   LedgerSection,
   LedgerTable,
   Modal,
-  PlannedNote,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
@@ -160,7 +159,6 @@ export default function Reserves() {
     <>
       <PageHeader
         title="Reserves"
-        description="Proof that issued assets are backed: attestations and the reserve ratio, one asset at a time. The console never asserts reserves itself — it shows the backend evidence."
       />
       <RefreshBar
         lastUpdated={lastUpdated}
@@ -274,10 +272,6 @@ export default function Reserves() {
               independent source where one is configured. Creating a new attestation is a
               signed, dual-controlled claim and is not offered here.
             </p>
-            <PlannedNote title="Creating a new attestation">
-              Signed attestation creation is not a console action yet. Verification below
-              re-checks evidence the backend already holds; it creates no new claim.
-            </PlannedNote>
             {verifyConfirm ? (
               <Modal open title="Confirm verification" eyebrow="Reserve evidence" onClose={() => setVerifyConfirm(false)}>
               <div className="flex flex-col gap-2">
@@ -344,6 +338,7 @@ export default function Reserves() {
           <div >
             <LedgerTable label="Reserve attestations">
                 <thead>
+<tr>
                   <th scope="col">Asset</th>
                   <th scope="col">Ratio</th>
                   <th scope="col">Reserves held</th>
@@ -352,7 +347,8 @@ export default function Reserves() {
                   <th scope="col">Status</th>
                   <th scope="col">Recorded</th>
                   <th scope="col">Reference</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.attestationId}>

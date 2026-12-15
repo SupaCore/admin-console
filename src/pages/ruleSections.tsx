@@ -91,7 +91,6 @@ export function useSection<T>(
 
 export function SectionCard({
   title,
-  description,
   section,
   emptyText,
   isEmpty,
@@ -106,7 +105,6 @@ export function SectionCard({
 }) {
   return (
     <LedgerSection className="mb-4" title={<>{title}</>}>
-{description ? <p className="text-sm text-fg-muted">{description}</p> : null}
 <div>
         {section.loading ? (
           <SkeletonTable rows={3} cols={4} />
@@ -271,19 +269,20 @@ export function ChangeRequestsCard({
   return (
     <SectionCard
       title={title}
-      description="Filed changes wait here for a different person to check and approve. Nothing changes live until then."
       section={section as Section<unknown>}
       isEmpty={requests.length === 0}
       emptyText="No changes have been filed here yet."
     >
       <LedgerTable label={title}>
           <thead>
+<tr>
             <th scope="col">Change</th>
             <th scope="col">What will change</th>
             <th scope="col">Reason</th>
             <th scope="col">Status</th>
             <th scope="col">Filed</th>
-          </thead>
+          </tr>
+</thead>
           <tbody>
             {requests.map((row) => (
               <tr key={row.id}>

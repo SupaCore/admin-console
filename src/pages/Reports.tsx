@@ -161,7 +161,6 @@ export default function Reports() {
     <>
       <PageHeader
         title="Reports"
-        description="Period figures checked against the ledger, and month-end close. A figure that cannot be read shows as unavailable — never invented."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
       <MetricsRow>
@@ -234,9 +233,11 @@ export default function Reports() {
               <>
                 <LedgerTable label="Period report figures">
                   <thead>
+<tr>
                     <th scope="col">Figure</th>
                     <th scope="col">Value</th>
-                  </thead>
+                  </tr>
+</thead>
                   <tbody>
                     {figureEntries.map(([key, value]) => (
                       <tr key={key}>
@@ -258,11 +259,13 @@ export default function Reports() {
                 <p className="text-sm font-medium">Day by day</p>
                 <LedgerTable label="Daily report breakdown">
                   <thead>
+<tr>
                     <th scope="col">Date</th>
                     <th scope="col" className="num">Volume (minor units, as returned)</th>
                     <th scope="col">Completed</th>
                     <th scope="col">Failed</th>
-                  </thead>
+                  </tr>
+</thead>
                   <tbody>
                     {daily.map((day) => (
                       <tr key={day.date}>
@@ -340,12 +343,14 @@ export default function Reports() {
             <>
               <LedgerTable label="Closed month-end periods">
                 <thead>
+<tr>
                   <th scope="col">Period</th>
                   <th scope="col">Signatories</th>
                   <th scope="col">Reconciliation sign-off</th>
                   <th scope="col">Approval</th>
                   <th scope="col">Closed</th>
-                </thead>
+                </tr>
+</thead>
                 <tbody>
                   {closed.map((row) => (
                     <tr key={row.period}>

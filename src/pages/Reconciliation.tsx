@@ -52,9 +52,11 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
       ) : (
         <LedgerTable label={title}>
             <thead>
+<tr>
               <th scope="col">Field</th>
               <th scope="col">Value</th>
-            </thead>
+            </tr>
+</thead>
             <tbody>
               {entries.map(([key, value]) => (
                 <tr key={key}>
@@ -192,7 +194,6 @@ export default function Reconciliation() {
     <>
       <PageHeader
         title="Reconciliation — breaks"
-        description="Breaks list: internal ID ↔ rail reference ↔ batch, variance amount, age, status. The detail shows both sides compared — rail report vs ledger/settlement — not a caller-supplied diff."
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
@@ -254,6 +255,7 @@ export default function Reconciliation() {
           <div >
           <LedgerTable label="Reconciliation breaks">
               <thead>
+<tr>
                 <th scope="col">Break</th>
                 <th scope="col">Settlement</th>
                 <th scope="col">Rail reference</th>
@@ -262,7 +264,8 @@ export default function Reconciliation() {
                 <th scope="col">Age (days)</th>
                 <th scope="col">Status</th>
                 <th scope="col">Detail</th>
-              </thead>
+              </tr>
+</thead>
               <tbody>
                 {visibleItems.map((row) => (
                   <tr key={row.breakId}>
