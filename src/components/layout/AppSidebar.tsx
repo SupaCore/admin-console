@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import { HiOutlineChevronDown, HiOutlinePlus } from 'react-icons/hi2'
 import { cn } from '../../lib/cn'
 import { groupedNav, primaryNav } from '../../config/navigation'
@@ -31,11 +31,14 @@ export function AppSidebar({
   const { pathname } = useLocation()
   const visibleNav = primaryNav.filter((item) => canAccessRoute(roles, item.href))
   const groups = groupedNav(visibleNav)
-  const activeSection = visibleNav.find(
-    (item) =>
-      item.href === pathname ||
-      (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
-  )?.section
+  const activeItem = visibleNav
+    .filter(
+      (item) =>
+        item.href === pathname ||
+        (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]
+  const activeSection = activeItem?.section
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [seenPathname, setSeenPathname] = useState(pathname)
   if (pathname !== seenPathname) {
@@ -150,23 +153,21 @@ export function AppSidebar({
                   {group.items.map((item) => {
                     const Icon = item.icon
                     return (
-                      <NavLink
+                      <Link
                         key={item.href}
                         to={item.href}
-                        end={item.end}
                         onClick={onNavigate}
-                        className={({ isActive }) =>
-                          cn(
-                            'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-rail-fg transition-colors',
-                            'hover:bg-canvas-subtle hover:text-fg',
-                            isActive &&
-                              'bg-accent-soft font-medium text-accent-text hover:bg-accent-soft hover:text-accent-text',
-                          )
-                        }
+                        aria-current={item.href === activeItem?.href ? 'page' : undefined}
+                        className={cn(
+                          'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-rail-fg transition-colors',
+                          'hover:bg-canvas-subtle hover:text-fg',
+                          item.href === activeItem?.href &&
+                            'bg-accent-soft font-medium text-accent-text hover:bg-accent-soft hover:text-accent-text',
+                        )}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden />
                         <span className="truncate">{item.label}</span>
-                      </NavLink>
+                      </Link>
                     )
                   })}
                 </div>

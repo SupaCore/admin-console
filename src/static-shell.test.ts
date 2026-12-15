@@ -5,7 +5,7 @@ import { sessionInstitutionDefault } from './pages/wave5-plain'
 describe('static shell never blank', () => {
   const html = readFileSync('index.html', 'utf8')
   it('renders logo, name, purple, nav and loading before JS', () => {
-    expect(html).toContain('/brand/mark.png')
+    expect(html).toContain('/brand/mark.svg')
     expect(html).toContain('SupaCore')
     expect(html).toContain('#6b2bff')
     expect(html).toContain('KYB / KYC')

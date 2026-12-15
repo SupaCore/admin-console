@@ -59,7 +59,7 @@ export default function Login() {
       <Card className="w-full max-w-sm border border-line bg-canvas-elevated shadow-sm">
         <Card.Header className="border-b border-line pb-4">
           <div className="flex items-center justify-center gap-2.5">
-            <img src="/brand/mark.png" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-contain" />
+            <img src="/brand/mark.svg" alt="" width={32} height={32} className="h-8 w-8 rounded-md object-contain" />
             <span className="text-left">
               <span className="block text-[15px] font-semibold leading-tight text-fg">SupaCore</span>
               <span className="block text-xs leading-tight text-fg-muted">Admin Console</span>

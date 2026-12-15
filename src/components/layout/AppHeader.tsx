@@ -90,7 +90,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
           <HiOutlineBars3 className="h-5 w-5" />
         </Button>
         <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${portalApp.orgLabel} ${portalApp.name} — home`}>
-          <img src="/brand/mark.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
+          <img src="/brand/mark.svg" alt="" width={28} height={28} className="h-7 w-7 object-contain" />
           <span className="hidden text-[15px] font-semibold tracking-[-0.01em] text-fg sm:block">
             {portalApp.orgLabel}
           </span>

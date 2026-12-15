@@ -44,6 +44,13 @@ export default function Pricing() {
   )
   const routing = useSection(() => fetchRoutingRules(), [refreshKey])
 
+  const sectionsLoading = fx.loading || fees.loading || routing.loading
+  useEffect(() => {
+    if (!sectionsLoading && (fx.data || fees.data || routing.data)) setLastUpdated(new Date())
+    // Stamp when a load cycle settles, including the first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionsLoading])
+
   const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
     if (!institutionId) {
@@ -70,7 +77,7 @@ export default function Pricing() {
       />
       <RefreshBar
         lastUpdated={lastUpdated}
-        loading={fx.loading || fees.loading || routing.loading}
+        loading={sectionsLoading}
         onRefresh={() => {
           setLastUpdated(new Date())
           setRefreshKey((k) => k + 1)

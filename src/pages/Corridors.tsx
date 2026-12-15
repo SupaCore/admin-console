@@ -159,7 +159,6 @@ export default function Corridors() {
 
   const hasData = loaded && items.length > 0
   const activeCount = items.filter((r) => r.activationStatus === 'active').length
-  const plannedCount = items.filter((r) => r.activationStatus === 'planned').length
 
   return (
     <>
@@ -172,7 +171,6 @@ export default function Corridors() {
         <MetricsRow className="lg:col-span-2">
           <MetricCard label="Corridors on this page" value={loaded ? items.length : '—'} />
           <MetricCard label="Active" value={loaded ? activeCount : '—'} />
-          <MetricCard label="Planned (not live)" value={loaded ? plannedCount : '—'} />
           <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} />
         </MetricsRow>
         <CountsChart title="Corridors by status" counts={loaded ? statusCounts : null} />
