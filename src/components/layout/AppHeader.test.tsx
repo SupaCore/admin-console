@@ -44,7 +44,9 @@ describe('AppHeader (Wave A shell)', () => {
     )
     expect(screen.getByTestId('environment-label')).toBeInTheDocument()
     // SupaCore logo beside the name in the top bar.
-    expect(document.querySelector('img[src="/brand/mark.svg"]')).not.toBeNull()
+    const logo = document.querySelector('img[src="/brand/mark.png"]')
+    expect(logo).not.toBeNull()
+    expect(logo?.parentElement?.className).toContain('bg-white')
     expect(screen.getByText('SupaCore')).toBeInTheDocument()
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
     expect(screen.getByTestId('session-user')).toHaveTextContent('admin')

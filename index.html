@@ -27,7 +27,7 @@
       .dark .boot-shell{background:#0a0a0b;color:#fafafa}
       .boot-top{height:56px;display:flex;align-items:center;gap:10px;padding:0 20px;background:#ffffff;border-bottom:1px solid #e4e4e7;font-size:15px}
       .dark .boot-top{background:#131316;border-color:#26262b}
-      .boot-top img{width:28px;height:28px;object-fit:contain}
+      .boot-logo{width:32px;height:32px;background:#ffffff;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}.boot-top img{width:28px;height:28px;object-fit:contain}
       .boot-env{font-size:11px;font-weight:650;color:#6b2bff;border:1px solid #f0eaff;background:#f0eaff;border-radius:999px;padding:3px 8px}
       .dark .boot-env{color:#9d7bff;border-color:#241547;background:#241547}
       .boot-search{margin-left:auto;width:min(420px,45vw);height:32px;border:1px solid #e4e4e7;border-radius:6px;display:flex;align-items:center;padding:0 12px;color:#71717a;font-size:13px;background:#f4f4f5}
@@ -51,7 +51,7 @@
       <!-- Static shell: visible before the app bundle loads, replaced on mount. Never blank. -->
       <div class="boot-shell" role="status" aria-label="Loading SupaCore Admin Console">
         <div class="boot-top">
-          <img src="/brand/mark.svg" alt="" width="28" height="28" />
+          <span class="boot-logo"><img src="/brand/mark.png" alt="" width="28" height="28" /></span>
           <strong>SupaCore</strong>
           <span class="boot-env">Admin Console</span>
           <span class="boot-search">Search institutions, settlements, approvals… ⌘K</span>
