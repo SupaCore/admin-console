@@ -66,8 +66,8 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
     const institutionHits: Suggestion[] = (q.length < 2 ? [] : institutions).map((row) => ({
       kind: 'Institution',
       label: row.name,
-      hint: 'Directory',
-      href: `/institutions?q=${encodeURIComponent(row.name)}`,
+      hint: 'Institution',
+      href: `/institutions/${row.id}`,
     }))
     const pages: Suggestion[] = primaryNav
       .filter((item) => canAccessRoute(roles, item.href))

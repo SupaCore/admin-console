@@ -232,9 +232,16 @@ export const ADMIN_ENDPOINTS = {
   institutionDetail: (id: string) => bff(`/institutions/${encodeURIComponent(id)}`, 'E76', 'B-21', 'exists'),
   /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
   onboardingList: bff('/onboarding?pageSize=100', 'E77', 'Wave 0', 'exists'),
-  /** E75 — approve/suspend (proxy, EXISTS). Suspend is dual control in A4. */
+  /**
+   * E75 — institution update save (Wave B BFF route). The console
+   * holds only the server-managed session cookie, so saving via
+   * the raw `/api/v1/institutions/{id}/status` proxy mount 401d
+   * ("No admin session"). The BFF route rides the admin session
+   * and files the dual-control approval (202) — nothing executes
+   * until a second admin decides in Approvals.
+   */
   institutionStatus: (id: string) =>
-    proxy(`/api/v1/institutions/${encodeURIComponent(id)}/status`, 'E75', 'B-21'),
+    bff(`/institutions/${encodeURIComponent(id)}/status`, 'E75', 'Wave B', 'exists'),
   /** E116/E121/E122/E124/E125 — Integration Registry reads (MISSING until B-46). */
   integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46', 'exists'),
   integrationHealth: (id: string) =>

@@ -115,6 +115,7 @@ export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: ConsoleRole[] }
   { prefix: '/pricing', roles: ADMIN_READONLY },
   { prefix: '/policy', roles: ADMIN_READONLY },
   { prefix: '/institutions', roles: ADMIN_READONLY },
+  { prefix: '/kyb', roles: ADMIN_READONLY_COMPLIANCE },
   { prefix: '/alerts', roles: ALERTS },
   { prefix: '/oncall', roles: ALERTS },
   { prefix: '/health', roles: ADMIN_READONLY },

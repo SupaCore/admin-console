@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '@testing-library/react'
 import DashboardLayout from './DashboardLayout'
@@ -64,9 +64,11 @@ describe('DashboardLayout session gate (B-03)', () => {
     expect(screen.getByRole('button', { name: /profile — ada admin/i })).toBeInTheDocument()
     // Session probe + the rail's pause-state read (settlement-ledger shell).
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
-    expect(
-      fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/admin/config/pause-state')),
-    ).toBe(true)
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/admin/config/pause-state')),
+      ).toBe(true),
+    )
   })
 
   it('hides screens and nav items outside the session role', async () => {

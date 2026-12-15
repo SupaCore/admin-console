@@ -43,8 +43,11 @@ describe('Admin BFF endpoint paths (14 Dec 2026 proxy → BFF batch)', () => {
     )
     expect(ADMIN_ENDPOINTS.analyticsExecutive.path).toBe('/api/v1/analytics/executive')
     expect(ADMIN_ENDPOINTS.analyticsSettlement.path).toBe('/api/v1/analytics/settlement')
+  })
+
+  it('institution update save uses the BFF session route, never the proxy mount', () => {
     expect(ADMIN_ENDPOINTS.institutionStatus('inst_a').path).toBe(
-      '/api/v1/institutions/inst_a/status',
+      '/api/v1/admin/institutions/inst_a/status',
     )
   })
 })

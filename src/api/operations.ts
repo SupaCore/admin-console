@@ -222,6 +222,10 @@ export type OnboardingCase = {
   status?: string
   stage?: string
   steps?: { name?: string; status?: string; completed?: boolean }[] | null
+  submittedAt?: string | null
+  decidedBy?: string
+  decisionReason?: string
+  decidedAt?: string | null
   createdAt?: string
   updatedAt?: string
 }

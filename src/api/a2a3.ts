@@ -1016,9 +1016,12 @@ export type InstitutionSummary = {
   id: string
   institutionId?: string
   name?: string
+  legalName?: string
+  jurisdiction?: string
   status?: string
   kybStatus?: string
   kybExpiresAt?: string | null
+  createdAt?: string
 }
 
 /** E72 — list institutions (proxy, EXISTS, admin only at gateway). */
@@ -1027,24 +1030,57 @@ export function fetchInstitutions(): Promise<InstitutionSummary[]> {
 }
 
 export type InstitutionDetail = InstitutionSummary & {
-  rails?: string[]
-  corridors?: string[]
+  rails?: string[] | null
+  corridors?: string[] | null
   contact?: string
   onboardingStatus?: string
   certificationStatus?: string
+  kybExpired?: boolean
+  trust?: Record<string, unknown> | null
+  onboarding?: OnboardingRecord[] | null
   [key: string]: unknown
 }
 
-/** E76 — institution detail + KYB status/expiry + enabled rails/corridors. */
+/**
+ * E76 — institution detail. The BFF nests the institution record
+ * (`{ institution: {...}, trust, onboarding, kybStatus, ... }`);
+ * older/flat shapes carry the fields at the top level. Normalise
+ * both into one flat detail so pages never read a nested field
+ * as missing.
+ */
 export function fetchInstitutionDetail(id: string): Promise<InstitutionDetail> {
-  return get<InstitutionDetail>(ADMIN_ENDPOINTS.institutionDetail(id).path)
+  return get<InstitutionDetail & { institution?: InstitutionSummary }>(
+    ADMIN_ENDPOINTS.institutionDetail(id).path,
+  ).then((raw) => {
+    const nested = raw?.institution
+    const merged: InstitutionDetail = {
+      ...(nested ?? {}),
+      ...raw,
+      id: raw?.id ?? nested?.id ?? id,
+      name: raw?.name ?? nested?.name,
+      legalName: raw?.legalName ?? nested?.legalName,
+      jurisdiction: raw?.jurisdiction ?? nested?.jurisdiction,
+      status: raw?.status ?? nested?.status,
+      createdAt: raw?.createdAt ?? nested?.createdAt,
+      rails: raw?.rails ?? [],
+      corridors: raw?.corridors ?? [],
+      onboarding: raw?.onboarding ?? [],
+    }
+    delete (merged as { institution?: unknown }).institution
+    return merged
+  })
 }
 
 export type OnboardingRecord = {
-  onboardingId: string
+  id?: string
+  onboardingId?: string
   institutionId?: string
   status?: string
   stage?: string
+  submittedAt?: string | null
+  decidedBy?: string
+  decisionReason?: string
+  decidedAt?: string | null
   createdAt?: string
   updatedAt?: string
 }
@@ -1055,19 +1091,21 @@ export function fetchOnboarding(): Promise<OnboardingRecord[]> {
 }
 
 /**
- * E75 — approve/suspend (proxy, EXISTS). Confirm-gated in the page.
- * Suspend is dual control in Phase A4 (B-23); in A3 this status change
- * writes an audit record, and the page says so plainly.
+ * E75 — institution update save via the Admin BFF session route
+ * (Wave B). Files the dual-control approval and returns the
+ * PENDING record (202): suspend needs one checker, reinstate
+ * needs two distinct admins. The raw proxy mount is never
+ * called — it 401d the session-only console.
  */
 export function updateInstitutionStatus(
   id: string,
-  body: { status: string; reason?: string },
+  body: { status: string; reason: string },
   options: { idempotencyKey?: string; correlationId?: string } = {},
-): Promise<InstitutionSummary> {
-  return patch<InstitutionSummary>(ADMIN_ENDPOINTS.institutionStatus(id).path, body, {
+): Promise<ApprovalRecord> {
+  return patch<ApprovalRecord>(ADMIN_ENDPOINTS.institutionStatus(id).path, body, {
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
-  })
+  }).then(normaliseApproval)
 }
 
 /* ----------------------------------------------------------------- A25 */

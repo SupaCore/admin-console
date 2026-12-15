@@ -3,7 +3,7 @@ import { configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import Pricing from './Pricing'
-import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
+import { errorResponse, installFetchMock, jsonResponse, renderWithRouter, TEST_SESSION_USER } from '../test-helpers'
 
 const PAGE = { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 }
 const FX = [
@@ -37,7 +37,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
 
   it('loads each section, fees by institution, routing from the view object', async () => {
     mockPricing()
-    renderWithRouter(<Pricing />, '/pricing')
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getByText('NGN/USD')).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
     expect(screen.getByText('0.1%')).toBeInTheDocument()
@@ -53,7 +53,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
       if (url.includes('/api/v1/admin/pricing/routing')) return Promise.resolve(errorResponse('unavailable', 'routing down', 503))
       return base(url, init)
     })
-    renderWithRouter(<Pricing />, '/pricing')
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getByText('NGN/USD')).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
     await waitFor(() => expect(screen.getAllByText(/Retry/).length).toBeGreaterThan(0))
@@ -62,7 +62,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
   it('files a structured fee change in major units with a checker diff, never a live edit', async () => {
     mockPricing()
     const user = userEvent.setup()
-    renderWithRouter(<Pricing />, '/pricing')
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
     await user.click(screen.getByLabelText('Fee rate percent'))
     await user.paste('0.25')
@@ -91,7 +91,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
 
   it('shows access denied per section instead of a stuck skeleton', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
-    renderWithRouter(<Pricing />, '/pricing')
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Access denied').length).toBeGreaterThan(0))
   })
 })

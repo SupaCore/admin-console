@@ -45,6 +45,7 @@ export const primaryNav: NavItem[] = [
   // working pages — they stay labelled Planned where they are named.
   { label: 'Overview', href: '/', icon: HiOutlineSquares2X2, end: true, section: 'Overview' },
   { label: 'Institutions', href: '/institutions', icon: HiOutlineBuildingLibrary, section: 'Institutions' },
+  { label: 'KYB / KYC', href: '/kyb', icon: HiOutlineShieldCheck, section: 'Institutions' },
   { label: 'Users & roles', href: '/users', icon: HiOutlineUsers, section: 'Identity' },
   { label: 'Approvals', href: '/approvals', icon: HiOutlineCheckCircle, section: 'Identity' },
   { label: 'Keys & certificates', href: '/security/keys', icon: HiOutlineKey, section: 'Identity' },
@@ -101,6 +102,10 @@ export const routeTitles: Record<string, string> = {
   '/policy': 'Policies & risk',
   '/compliance': 'Compliance',
   '/institutions': 'Institutions',
+  '/institutions/:id': 'Institution',
+  '/kyb': 'KYB / KYC',
+  '/kyb/:institutionId': 'KYB / KYC submission',
+  '/approvals/:id': 'Approval',
   '/assets': 'Assets',
   '/users': 'Users & roles',
   '/approvals': 'Approvals',

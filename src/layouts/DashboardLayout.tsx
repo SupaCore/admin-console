@@ -25,6 +25,9 @@ function titleForPathname(pathname: string): string {
   if (pathname.startsWith('/settlements/')) return routeTitles['/settlements/:id']
   if (pathname.startsWith('/ledger/journals/')) return routeTitles['/ledger/journals/:id']
   if (pathname.startsWith('/rails/')) return routeTitles['/rails/:rail']
+  if (pathname.startsWith('/institutions/')) return routeTitles['/institutions/:id']
+  if (pathname.startsWith('/kyb/')) return routeTitles['/kyb/:institutionId']
+  if (pathname.startsWith('/approvals/')) return routeTitles['/approvals/:id']
   return 'Dashboard'
 }
 
@@ -139,8 +142,9 @@ export default function DashboardLayout() {
 
   if (sessionError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
-        <div className="w-full max-w-2xl">
+      <div className="min-h-screen bg-canvas">
+        <AppHeader context={context} />
+        <div className="mx-auto w-full max-w-2xl p-4 pt-10">
           <DataStateView
             state={sessionError}
             onRetry={() => {
@@ -155,7 +159,32 @@ export default function DashboardLayout() {
   }
 
   if (!user) {
-    return <LoadingPage />
+    // Never blank while the session check runs: the shell frame
+    // (header + sidebar rail) paints first, content follows.
+    return (
+      <div className="flex min-h-screen bg-canvas" aria-busy="true">
+        <div
+          className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col border-r border-line bg-sidebar px-2 pt-4 md:flex"
+          aria-hidden
+        >
+          {['Overview', 'Institutions', 'KYB / KYC', 'Approvals', 'Assets', 'Settlements', 'Ledger', 'Treasury', 'Fees & routing', 'Users & roles'].map(
+            (label) => (
+              <p key={label} className="flex h-8 items-center rounded-md px-2 text-sm text-rail-fg">
+                {label}
+              </p>
+            ),
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <AppHeader context={context} />
+          <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
+            <div className="mx-auto w-full max-w-[1280px]">
+              <LoadingPage />
+            </div>
+          </main>
+        </div>
+      </div>
+    )
   }
 
   return (
