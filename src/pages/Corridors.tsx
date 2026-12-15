@@ -106,7 +106,7 @@ export default function Corridors() {
           setState({
             status: 'empty',
             title: 'No corridors match',
-            description: 'No corridors match these filters. Clear a filter, or create a corridor below — a new corridor starts as planned and moves no money.',
+            description: 'No corridors match these filters. Clear a filter, or create a corridor below.',
           })
         }
       })
@@ -183,7 +183,7 @@ export default function Corridors() {
           </Button>
         </div>
         {showCreate ? (
-          <Modal open title="Create corridor" eyebrow="Dual-control filing — starts planned" onClose={() => setShowCreate(false)}>
+          <Modal open title="Create corridor" eyebrow="Dual-control filing" onClose={() => setShowCreate(false)}>
             <CreateCorridorForm onFiled={load} />
           </Modal>
         ) : null}
@@ -307,9 +307,6 @@ export default function Corridors() {
                       <td>{listText([...(row.sourceRails ?? []), ...(row.destinationRails ?? [])].filter((v, i, a) => a.indexOf(v) === i))}</td>
                       <td>
                         <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
-                        {row.activationStatus === 'planned' ? (
-                          <span className="block text-xs text-fg-muted">planned — not live</span>
-                        ) : null}
                       </td>
                       <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.corridorId)}>
@@ -390,7 +387,6 @@ export default function Corridors() {
                   <p className="text-sm text-fg-muted">No rails are mapped to this corridor yet.</p>
                 )}
 
-
                 <RoleGate action="mutate">
                   <div className="flex flex-col gap-4">
                     {detail.activationStatus !== 'active' ? (
@@ -457,7 +453,7 @@ function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
     <div className="mb-4">
       <ReasonAction
         title="Create corridor"
-        description="Files a creation request for a second admin to approve. The corridor is created as planned — not live, no rail connection, no money moves — until it is separately activated."
+        description="Files a creation request for a second admin to approve. Activation is a separate filing."
         buttonLabel="Review & file creation"
         confirmLabel={`create corridor ${form.id || '(code needed)'}`}
         onSubmit={async (reason) => {

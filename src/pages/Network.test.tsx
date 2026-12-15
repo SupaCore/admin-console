@@ -31,14 +31,14 @@ describe('Network (Wave 3)', () => {
       return Promise.resolve(jsonResponse({ data: {} }))
     })
   }
-  it('lists name-first, planned never live, counts separate + charts', async () => {
+  it('lists name-first, no planned card, counts separate + charts', async () => {
     mockAll(); renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
-    expect(screen.getByText('planned — not live')).toBeInTheDocument()
+    expect(screen.queryByText('planned — not live')).not.toBeInTheDocument()
+    expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.getAllByText('Integrations by status')[0]).toBeInTheDocument()
-    expect(screen.getByText('Planned (not live)')).toBeInTheDocument()
   })
-  it('register creates planned entry', async () => {
+  it('register creates catalogue entry', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('Register integration')).toBeInTheDocument())
     await user.click(screen.getByText('Register integration'))
@@ -49,7 +49,7 @@ describe('Network (Wave 3)', () => {
     await user.type(screen.getByLabelText('Register integration reason'), 'catalogue')
     await user.click(screen.getByText('Review & register'))
     await user.click(screen.getByText('Confirm'))
-    await waitFor(() => expect(screen.getByText('Registered as planned')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Registered')).toBeInTheDocument())
   })
   it('detail: edit material field files approval, activate files approval', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')

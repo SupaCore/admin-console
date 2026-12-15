@@ -29,11 +29,11 @@ describe('Corridors (Wave 3)', () => {
       return Promise.resolve(jsonResponse({ data: {} }))
     })
   }
-  it('lists name-first, planned never live, with status chart', async () => {
+  it('lists name-first, no planned card, with status chart', async () => {
     mockAll(); renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('NG → US · NGN / USD')).toBeInTheDocument())
     expect(screen.getByText('NG-US')).toBeInTheDocument()
-    expect(screen.getByText('planned — not live')).toBeInTheDocument()
+    expect(screen.queryByText('planned — not live')).not.toBeInTheDocument()
     expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
     expect(screen.getAllByText('Corridors by status')[0]).toBeInTheDocument()
@@ -57,7 +57,7 @@ describe('Corridors (Wave 3)', () => {
     const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')
     expect(posts.some(([url]) => String(url).includes('/admin/corridors/NG-US/activate'))).toBe(true)
   })
-  it('create files a dual-control creation, starts planned', async () => {
+  it('create files a dual-control creation', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('Create corridor')).toBeInTheDocument())
     await user.click(screen.getByText('Create corridor'))

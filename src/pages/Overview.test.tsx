@@ -143,10 +143,8 @@ describe('Overview (A1)', () => {
       return Promise.resolve(errorResponse('not found', 'missing', 404))
     })
     renderWithRouter(<Overview />)
-    await waitFor(() =>
-      expect(screen.getByText(/Overview source: analytics fallback/i)).toBeInTheDocument(),
-    )
-    expect(screen.getByText('Completed settlements')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
+    expect(screen.queryByText(/analytics fallback/i)).not.toBeInTheDocument()
   })
 
   it('shows series unavailable when executive daily fails after overview succeeds', async () => {

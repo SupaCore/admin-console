@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert } from '@heroui/react'
 import {
   DataStateView,
   MetricCard,
@@ -197,7 +196,6 @@ export default function Overview() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [overview, setOverview] = useState<OverviewData | null>(null)
   const [executive, setExecutive] = useState<AnalyticsExecutive | null>(null)
-  const [fallbackUsed, setFallbackUsed] = useState(false)
   const [seriesUnavailable, setSeriesUnavailable] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
@@ -206,7 +204,6 @@ export default function Overview() {
     setState({ status: 'loading' })
     setOverview(null)
     setExecutive(null)
-    setFallbackUsed(false)
     setSeriesUnavailable(false)
     const started = performance.now()
 
@@ -253,7 +250,6 @@ export default function Overview() {
               return
             }
             setOverview(data)
-            setFallbackUsed(true)
             setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
             await loadSeries()
             setFetchMs(Math.round(performance.now() - started))
@@ -406,17 +402,6 @@ export default function Overview() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      {fallbackUsed ? (
-        <Alert className="mb-4">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Overview source: analytics fallback — main overview unavailable</Alert.Title>
-            <Alert.Description>
-              Figures come from the analytics service. Missing fields show as unavailable.
-            </Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : null}
       {state.status !== 'loading' && state.status !== 'empty' && !overview ? (
         <div className="mb-4">
           <DataStateView state={state} onRetry={load} />

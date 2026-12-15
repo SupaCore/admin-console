@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -79,7 +79,7 @@ export default function Rails() {
           setState({
             status: 'empty',
             title: 'No rails configured',
-            description: 'No rails are registered yet. Register one under Network & integrations — it starts as planned, not live.',
+            description: 'No rails are registered yet. Register one under Network & integrations.',
           })
         }
       })
@@ -130,15 +130,6 @@ export default function Rails() {
         title="Rails"
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
-      <Alert className="mb-4 max-w-2xl">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>“Live” means go-live checks passed</Alert.Title>
-          <Alert.Description>
-            Sandbox and testnet rails show as sandbox or testnet — never as live.
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-1">
