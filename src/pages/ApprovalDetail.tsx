@@ -120,15 +120,17 @@ export default function ApprovalDetail() {
                 term: 'Target',
                 value: (
                   <>
-                    {record.targetType.replace(/[-_]+/g, ' ')}{' '}
+                    {record.targetType === 'institution' ? <Link className="font-semibold text-accent-text underline" to={`/institutions/${record.targetId}`}>{String((record.payload as any)?.name ?? 'Institution')}</Link> : String((record.payload as any)?.name ?? (record.payload as any)?.legalName ?? record.targetType.replace(/[-_]+/g, ' '))}{' '}
                     <span className="font-mono text-xs">{record.targetId}</span>
                   </>
                 ),
               },
               { term: 'Reason for the request', value: record.reason || '—' },
-              { term: 'Requested by', value: plainActor(record.makerId) },
+              { term: 'Requested by', value: record.makerId === sessionUser?.sub ? (sessionUser.name || 'You') : plainActor(record.makerId) },
               { term: 'Filed', value: formatLagosTime(record.createdAt) ?? '—' },
-              { term: 'Expires', value: formatLagosTime(record.expiresAt) ?? '—' },
+              { term: 'Expires', value: record.status === 'PENDING' ? (formatLagosTime(record.expiresAt) ?? '—') : '—' },
+              { term: 'Decided', value: formatLagosTime(record.decidedAt) ?? '—' },
+              { term: 'Executed', value: formatLagosTime(record.executedAt) ?? '—' },
               {
                 term: 'Sign-offs',
                 value: `${decisions.length} / ${record.requiredSignoffs ?? 0}${
@@ -145,6 +147,14 @@ export default function ApprovalDetail() {
               Running it failed: {record.executeError}
             </p>
           ) : null}
+          <LedgerSection title="Timeline">
+            <ol className="flex flex-col gap-1 text-sm text-fg">
+              <li>Filed {formatLagosTime(record.createdAt) ?? '—'} by {record.makerId === sessionUser?.sub ? (sessionUser.name || 'You') : plainActor(record.makerId)}</li>
+              {decisions.map((d, i) => <li key={i}>{d.role} sign-off {formatLagosTime(d.at) ?? '—'} by {plainActor(d.by)}</li>)}
+              {record.executedAt ? <li>Executed {formatLagosTime(record.executedAt)}</li> : null}
+              {record.status === 'PENDING' ? <li>Waiting — expires {formatLagosTime(record.expiresAt) ?? '—'}</li> : null}
+            </ol>
+          </LedgerSection>
           <LedgerSection title="What changes">
             {approvalDiff(record).length === 0 ? (
               <p className="text-sm text-fg-muted">No filed parameters.</p>

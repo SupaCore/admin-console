@@ -65,8 +65,7 @@ export default function SecurityKeys() {
   const load = useCallback(() => {
     const started = Date.now()
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
+    if (!loaded) setState({ status: 'loading' })
     fetchSecurityKeys(
       {
         status: statusFilter || undefined,
@@ -94,7 +93,7 @@ export default function SecurityKeys() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [statusFilter, severityFilter, kindFilter, pageNumber, pageSize])
+  }, [statusFilter, severityFilter, kindFilter, pageNumber, pageSize, loaded])
 
   useEffect(() => {
     load()
@@ -119,7 +118,7 @@ export default function SecurityKeys() {
     )
       .then((created) => {
         setRotateResult(
-          `Rotation requested for ${rotateTarget.id} (approval ${created.approvalId}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the rotation itself is a backend/Vault operation.`,
+          `Rotation requested for ${rotateTarget.name ?? rotateTarget.id} (approval ${created.approvalId}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the rotation itself is a backend/Vault operation.`,
         )
         setRotateState(null)
         setRotateTarget(null)
@@ -155,7 +154,7 @@ export default function SecurityKeys() {
         <MetricCard label="Keys matching" value={page.totalItems} />
         <MetricCard label="Expiring within 30 days" value={items.filter((k) => { const d = daysLeft(k.expiresAt); return d !== null && d >= 0 && d <= 30 }).length} hint="On this page" />
         <MetricCard label="Critical or expired" value={items.filter((k) => ['critical', 'expired'].includes((k.severity ?? '').toLowerCase())).length} hint="On this page" />
-        <MetricCard label="Revoked on this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
+        <MetricCard label="Revoked" hint="On this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
       </MetricsRow>
 
       <FilterBar>
@@ -210,7 +209,7 @@ export default function SecurityKeys() {
       </FilterBar>
 
       {rotateTarget ? (
-        <Modal open title={`Request rotation for ${rotateTarget.name ?? rotateTarget.id}`} eyebrow="Dual-control filing" onClose={() => setRotateTarget(null)}>
+        <Modal open title={`Request rotation for ${rotateTarget.name ?? 'this key'} (${rotateTarget.id})`} eyebrow="Dual-control filing" onClose={() => setRotateTarget(null)}>
 <div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
               Dual control: this files a request waiting for a second admin. A different
@@ -258,6 +257,9 @@ export default function SecurityKeys() {
 <tr>
               <th scope="col">Key / certificate</th>
               <th scope="col">Kind</th>
+              <th scope="col">Owner</th>
+              <th scope="col">Fingerprint / algorithm</th>
+              <th scope="col">Created</th>
               <th scope="col">Status</th>
               <th scope="col">Severity</th>
               <th scope="col">Expires</th>
@@ -271,14 +273,17 @@ export default function SecurityKeys() {
                 <tr key={row.id}>
                   <td>
                     {row.name ?? row.id}
-                    {row.name ? <span className="block text-xs text-fg-muted">{row.id}</span> : null}
+                    <span className="block font-mono text-xs text-fg-muted">{row.id}</span>
                   </td>
-                  <td>{row.kind ?? '—'}</td>
+                  <td>{(row.kind ?? '—').replace(/[-_]+/g, ' ')}</td>
+                  <td>{row.owner ?? row.source ?? 'Not recorded'}</td>
+                  <td>{row.fingerprint ? <span className="font-mono text-xs">{row.fingerprint.slice(0, 24)}…</span> : '—'}{row.algorithm ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : null}</td>
+                  <td>{formatLagosTime(row.createdAt) ?? 'Not recorded'}</td>
                   <td>
                     {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge> : '—'}
                   </td>
                   <td>
-                    {row.severity ? <StatusBadge status={row.severity} /> : 'unavailable'}
+                    {row.severity ? <><StatusBadge status={row.severity} />{(row.status ?? '').toLowerCase() === 'unhealthy' ? <span className="block text-xs text-fg-muted">Secret health check failing</span> : null}</> : '—'}
                   </td>
                   <td>
                     {formatLagosTime(row.expiresAt) ?? '—'}
