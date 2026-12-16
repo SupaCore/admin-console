@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import RefreshBar from '../components/RefreshBar'
-import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   Money,
@@ -116,6 +116,30 @@ function Field({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
       />
+    </label>
+  )
+}
+
+function plainWords(value?: string | null): string {
+  if (!value) return 'Account'
+  return value.toLowerCase().replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+function accountLabel(row: TreasuryPosition): string {
+  return `${row.currency} ${plainWords(row.accountType)} account · ${shortId(row.accountId)}`
+}
+function Picker({ label, value, onChange, options, optional }: {
+  label: string; value: string; onChange: (v: string) => void
+  options: Array<{ id: string; label: string }>; optional?: boolean
+}) {
+  return (
+    <label className="flex flex-col gap-1 text-sm text-fg-muted">
+      {label}
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+        className="min-h-10 rounded-lg border border-border bg-canvas-elevated px-3 text-fg">
+        {optional ? <option value="">Not supplied</option> : null}
+        {!optional && !options.some((o) => o.id === value) ? <option value={value}>{value || 'Select'}</option> : null}
+        {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
     </label>
   )
 }
@@ -274,12 +298,25 @@ export default function Treasury() {
   })
   const linkedMovements = movements.filter((m) => m.journalId).length
   const hasData = data !== null
+  const currencies = [...new Set(positions.map((row) => row.currency).filter(Boolean))]
+    .sort((a, b) => positions.filter((r) => r.currency === b).reduce((n, r) => n + (r.availableMinor ?? 0), 0)
+      - positions.filter((r) => r.currency === a).reduce((n, r) => n + (r.availableMinor ?? 0), 0))
+  const defaultCurrency = currencies[0] ?? 'USD'
+  const totalsByCurrency = currencies.map((currency) => ({
+    currency,
+    available: positions.filter((r) => r.currency === currency).reduce((n, r) => n + (r.availableMinor ?? 0), 0),
+    reservedKnown: positions.filter((r) => r.currency === currency).every((r) => r.reservedMinor != null),
+    reserved: positions.filter((r) => r.currency === currency).reduce((n, r) => n + (r.reservedMinor ?? 0), 0),
+  }))
+  const accountOptions = (currency: string) => positions
+    .filter((row) => row.accountId && row.currency === currency)
+    .map((row) => ({ id: row.accountId as string, label: accountLabel(row) }))
 
   /* ------------------------------------------------------------ fund -- */
   const [fund, setFund] = useState<FundForm>({
     institutionId: scopeInstitutionId,
     amount: '',
-    currency: 'NGN',
+    currency: 'USD',
     account: '',
     sourceAccount: '',
     jurisdiction: '',
@@ -360,7 +397,7 @@ export default function Treasury() {
     fromAccount: '',
     toAccount: '',
     amount: '',
-    currency: 'NGN',
+    currency: 'USD',
     ledgerJournalReference: '',
     jurisdiction: '',
     reason: '',
@@ -442,6 +479,14 @@ export default function Treasury() {
       })
       .catch((err: unknown) => setTransferState(stateForError(err)))
   }
+
+  useEffect(() => {
+    const usable = (currency: string) => positions.some((r) => r.currency === currency && (r.availableMinor ?? 0) > 0)
+    setFund((f) => ({ ...f, institutionId: scopeInstitutionId, currency: usable(f.currency) ? f.currency : defaultCurrency }))
+    setTransfer((t) => ({ ...t, institutionId: scopeInstitutionId, currency: usable(t.currency) ? t.currency : defaultCurrency }))
+    // Scope/default currency only; do not reset amounts or reasons.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeInstitutionId, defaultCurrency])
 
   const previewNotes = (
     <>
@@ -525,7 +570,7 @@ export default function Treasury() {
                 <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    <ListBox.Item key="" id="">Session institution</ListBox.Item>
+                    <ListBox.Item key="" id="">{sessionInstitutionId ? `Your institution (${institutionName(sessionInstitutionId)})` : 'Pick an institution'}</ListBox.Item>
                     {institutionOptions.map((option) => (
                       <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
                     ))}
@@ -548,8 +593,8 @@ export default function Treasury() {
           )}
           <p className="self-end text-sm text-fg-muted">
             {scopeInstitutionId
-              ? `Showing ${institutionName(scopeInstitutionId)} only.`
-              : 'No institution scope set.'}
+              ? `Scope: ${institutionName(scopeInstitutionId)} only — totals below are this institution's, not the platform's.`
+              : 'Pick an institution — treasury is always scoped to one institution, never a platform total.'}
             {hiddenRows > 0
               ? ` ${hiddenRows} returned row(s) for another institution were hidden by the scope.`
               : ''}
@@ -560,9 +605,9 @@ export default function Treasury() {
       {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
       {hasData ? (
         <MetricsRow>
-          <MetricCard label="Balance accounts" value={positions.length} />
-          <MetricCard label="Currencies" value={new Set(positions.map((p) => p.currency).filter(Boolean)).size} />
-          <MetricCard label="Active holds" value={holds.filter((h) => (h.status ?? '').toUpperCase() === 'ACTIVE').length} />
+          <MetricCard label={`Total available — ${institutionName(scopeInstitutionId)}`} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint="This institution only" />
+          <MetricCard label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} hint="Joined from ledger accounts" />
+          <MetricCard label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} hint="No credit source configured" />
           <MetricCard label="Filings waiting" value={visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length} hint="Second person decides" />
         </MetricsRow>
       ) : null}
@@ -619,7 +664,7 @@ export default function Treasury() {
                       {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
                         <tr key={row.accountId ?? `${row.currency}-${index}`}>
                           <td>
-                            <span className="font-mono">{row.accountId ?? '—'}</span>
+                            {accountLabel(row)}<span className="block text-xs text-fg-muted">{row.accountId ?? '—'}</span>
                           </td>
                           <td>{institutionName(row.institutionId)}</td>
                           <td>{row.currency}</td>
@@ -632,14 +677,14 @@ export default function Treasury() {
                           </td>
                           <td>
                             {row.reservedMinor === null || row.reservedMinor === undefined ? (
-                              <span className="text-fg-muted">unavailable</span>
+                              <span className="text-fg-muted">Not reported</span>
                             ) : (
                               <Money amountMinor={row.reservedMinor} currency={row.currency} />
                             )}
                           </td>
                           <td>
                             {row.creditLineMinor === null || row.creditLineMinor === undefined ? (
-                              <span className="text-fg-muted">unavailable</span>
+                              <span className="text-fg-muted">Not reported</span>
                             ) : (
                               <Money amountMinor={row.creditLineMinor} currency={row.currency} />
                             )}
@@ -659,19 +704,19 @@ export default function Treasury() {
           <LedgerSection className="mb-4" title={<>Add money to a treasury account</>}>
 <div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Fund institution ID" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} placeholder="institution id" />
+                <Picker label="Fund institution" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Fund amount" value={fund.amount} currency={fund.currency} onChange={(v) => setFund({ ...fund, amount: v })} />
-                <Field label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v })} />
-                <Field label="Fund destination account (optional)" value={fund.account} onChange={(v) => setFund({ ...fund, account: v })} placeholder="account to fund" />
-                <Field label="Fund source account (optional)" value={fund.sourceAccount} onChange={(v) => setFund({ ...fund, sourceAccount: v })} placeholder="source account" />
-                <Field label="Fund jurisdiction (optional)" value={fund.jurisdiction} onChange={(v) => setFund({ ...fund, jurisdiction: v })} placeholder="e.g. NG" />
+                <Picker label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v, account: '', sourceAccount: '' })} options={(currencies.length ? currencies : ['USD', 'NGN']).map((c) => ({ id: c, label: c }))} />
+                <Picker optional label="Fund destination account (optional)" value={fund.account} onChange={(v) => setFund({ ...fund, account: v })} options={accountOptions(fund.currency)} />
+                <Picker optional label="Fund source account (optional)" value={fund.sourceAccount} onChange={(v) => setFund({ ...fund, sourceAccount: v })} options={accountOptions(fund.currency)} />
+                <Picker optional label="Fund jurisdiction (optional)" value={fund.jurisdiction} onChange={(v) => setFund({ ...fund, jurisdiction: v })} options={['NG','US','GB','GH','KE','ZA','AE'].map((c) => ({ id: c, label: c }))} />
                 <Field label="Fund purpose (reason)" value={fund.reason} onChange={(v) => setFund({ ...fund, reason: v })} placeholder="Why is this funding needed?" />
               </div>
               {fundPreview && fundAmount !== null ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
                     Preview — exactly what will be filed: <span className="font-mono">treasury.fund</span>{' '}
-                    for institution <span className="font-mono">{fund.institutionId.trim()}</span>,{' '}
+                    for {institutionName(fund.institutionId.trim())},{' '}
                     <Money amountMinor={fundAmount} currency={fund.currency.trim() || 'NGN'} />, source{' '}
                     <span className="font-mono">{fund.sourceAccount.trim() || 'not supplied'}</span>{' '}
                     → destination{' '}
@@ -708,12 +753,12 @@ export default function Treasury() {
           <LedgerSection className="mb-4" title={<>Move money between treasury accounts</>}>
 <div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
-                <Field label="Transfer institution ID" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} placeholder="institution id" />
+                <Picker label="Transfer institution" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Transfer amount" value={transfer.amount} currency={transfer.currency} onChange={(v) => setTransfer({ ...transfer, amount: v })} />
-                <Field label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v })} />
-                <Field label="Transfer from account" value={transfer.fromAccount} onChange={(v) => setTransfer({ ...transfer, fromAccount: v })} placeholder="source account" />
-                <Field label="Transfer to account" value={transfer.toAccount} onChange={(v) => setTransfer({ ...transfer, toAccount: v })} placeholder="destination account" />
-                <Field label="Transfer jurisdiction (optional)" value={transfer.jurisdiction} onChange={(v) => setTransfer({ ...transfer, jurisdiction: v })} placeholder="e.g. NG" />
+                <Picker label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v, fromAccount: '', toAccount: '' })} options={(currencies.length ? currencies : ['USD', 'NGN']).map((c) => ({ id: c, label: c }))} />
+                <Picker label="Transfer from account" value={transfer.fromAccount} onChange={(v) => setTransfer({ ...transfer, fromAccount: v })} options={accountOptions(transfer.currency)} />
+                <Picker label="Transfer to account" value={transfer.toAccount} onChange={(v) => setTransfer({ ...transfer, toAccount: v })} options={accountOptions(transfer.currency)} />
+                <Picker optional label="Transfer jurisdiction (optional)" value={transfer.jurisdiction} onChange={(v) => setTransfer({ ...transfer, jurisdiction: v })} options={['NG','US','GB','GH','KE','ZA','AE'].map((c) => ({ id: c, label: c }))} />
                 <Field label="Transfer ledger journal reference (optional)" value={transfer.ledgerJournalReference} onChange={(v) => setTransfer({ ...transfer, ledgerJournalReference: v })} placeholder="journal reference" />
                 <Field label="Transfer purpose (reason)" value={transfer.reason} onChange={(v) => setTransfer({ ...transfer, reason: v })} placeholder="Why is this transfer needed?" />
               </div>
@@ -721,8 +766,7 @@ export default function Treasury() {
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
                     Preview — exactly what will be filed:{' '}
-                    <span className="font-mono">treasury.transfer</span> for institution{' '}
-                    <span className="font-mono">{transfer.institutionId.trim()}</span>,{' '}
+                    <span className="font-mono">treasury.transfer</span> for {institutionName(transfer.institutionId.trim())},{' '}
                     <Money amountMinor={transferAmount} currency={transfer.currency.trim() || 'NGN'} />, source{' '}
                     <span className="font-mono">{transfer.fromAccount.trim()}</span> → destination{' '}
                     <span className="font-mono">{transfer.toAccount.trim()}</span>, jurisdiction{' '}
@@ -900,6 +944,7 @@ export default function Treasury() {
                     <thead>
                       <tr>
                         <th scope="col">Movement</th>
+                      <th scope="col">Institution</th>
                       <th scope="col">Type</th>
                       <th scope="col">Amount</th>
                       <th scope="col">Ledger journal</th>
@@ -911,9 +956,10 @@ export default function Treasury() {
                       {movements.map((row) => (
                         <tr key={row.movementId}>
                           <td>
-                            <span className="font-mono">{row.movementId}</span>
+                            {plainWords(row.type)} movement<span className="block text-xs text-fg-muted">{shortId(row.movementId)}</span>
                           </td>
-                          <td>{row.type ?? '—'}</td>
+                          <td>{institutionName(row.institutionId)}</td>
+                          <td>{plainWords(row.type)}</td>
                           <td>
                             {row.amountMinor === null || row.amountMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
@@ -930,7 +976,7 @@ export default function Treasury() {
                               <span className="text-fg">unlinked — investigate</span>
                             )}
                           </td>
-                          <td>{row.status ?? '—'}</td>
+                          <td>{row.status ? <StatusBadge status={row.status} /> : 'Not reported'}</td>
                           <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                         </tr>
                       ))}
@@ -961,31 +1007,16 @@ export default function Treasury() {
             </div>
           </LedgerSection>
 
-          <LedgerSection className="mb-4" title={<>Exposure</>}>
-<div>
-              {data.exposure && Object.keys(data.exposure).length > 0 ? (
-                <LedgerTable label="Treasury exposure">
-                    <thead>
-                      <tr>
-                        <th scope="col">Field</th>
-                      <th scope="col">Value</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(data.exposure).map(([key, value]) => (
-                        <tr key={key}>
-                          <td>{key}</td>
-                          <td>
-                            <span className="font-mono text-xs">{String(value ?? '—')}</span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                </LedgerTable>
-              ) : (
-                <p className="text-sm text-fg-muted">Exposure unavailable.</p>
-              )}
-            </div>
+          <LedgerSection className="mb-4" title={<>Exposure — {institutionName(scopeInstitutionId)}</>}>
+            {data.exposure && Object.keys(data.exposure).length > 0 ? (
+              <LedgerDl rows={[
+                { term: 'Total exposure', value: formatMinor(Number(data.exposure.totalExposureMinor ?? data.exposure.totalExposure ?? 0), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported' },
+                { term: 'Currency', value: String(data.exposure.currency ?? defaultCurrency) },
+                { term: 'Peak exposure', value: data.exposure.peakExposureMinor != null || data.exposure.peakExposure != null ? (formatMinor(Number(data.exposure.peakExposureMinor ?? data.exposure.peakExposure), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
+                { term: 'Intraday exposure', value: data.exposure.intradayExposureMinor != null || data.exposure.intradayExposure != null ? (formatMinor(Number(data.exposure.intradayExposureMinor ?? data.exposure.intradayExposure), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
+                { term: 'Exposure limit', value: data.exposure.limitMinor != null || data.exposure.limit != null ? (formatMinor(Number(data.exposure.limitMinor ?? data.exposure.limit), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
+              ]} />
+            ) : <p className="text-sm text-fg-muted">Exposure not reported for this institution.</p>}
           </LedgerSection>
           </>
           ) : null}

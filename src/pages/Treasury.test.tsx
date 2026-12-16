@@ -18,12 +18,13 @@ const TREASURY = {
   positions: [
     { accountId: 'acct_t1', institutionId: 'inst_a', currency: 'NGN', availableMinor: 5000000, reservedMinor: 100000, creditLineMinor: 10000000 },
     { accountId: 'acct_t2', institutionId: 'inst_a', currency: 'USD', availableMinor: null, reservedMinor: null, creditLineMinor: null },
+    { accountId: 'acct_t3', institutionId: 'inst_a', currency: 'NGN', availableMinor: 1000, reservedMinor: 0, creditLineMinor: null },
   ],
   movements: [
     { movementId: 'mv_1', institutionId: 'inst_a', type: 'fund', amountMinor: 1000000, currency: 'NGN', journalId: 'jrn_1', status: 'completed', createdAt: '2026-12-04T08:00:00Z' },
     { movementId: 'mv_2', institutionId: 'inst_a', type: 'transfer', amountMinor: 250000, currency: 'NGN', journalId: null, status: 'completed', createdAt: '2026-12-04T09:00:00Z' },
   ],
-  exposure: { totalExposureMinor: 6000000, currency: 'NGN' },
+  exposure: { totalExposure: 3002200, currency: 'USD' },
 }
 
 function approval(overrides: Record<string, unknown> = {}) {
@@ -117,20 +118,25 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
   it('shows prefunded balances and funding movements via E45, scoped by institutionId', async () => {
     routeFetch(fetchMock)
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     const treasuryCall = fetchMock.mock.calls.find(([url]) =>
       String(url).endsWith('/api/v1/admin/treasury?institutionId=inst_a'),
     )
     expect(treasuryCall).toBeTruthy()
     expect(screen.getByText('NGN 50,000.00')).toBeInTheDocument()
-    expect(screen.getByText('mv_1')).toBeInTheDocument()
+    expect(screen.getByText(/mv_1/)).toBeInTheDocument()
     expect(screen.getByText('jrn_1')).toBeInTheDocument()
+    expect(screen.getByText(/Scope: .* only/)).toBeInTheDocument()
+    expect(screen.getByText('Total exposure')).toBeInTheDocument()
+    expect(screen.getByText('USD 30,022.00')).toBeInTheDocument()
+    expect(screen.queryByText(/totalExposure:/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('completed').length).toBeGreaterThan(0)
   })
 
   it('a movement with no journal link shows "unlinked — investigate", never as funded', async () => {
     routeFetch(fetchMock)
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('mv_2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/mv_2/)).toBeInTheDocument())
     expect(screen.getAllByText('unlinked — investigate').length).toBeGreaterThan(0)
     // Reconciliation visibility counts the unlinked movement.
     expect(screen.getByText(/1 are unlinked/)).toBeInTheDocument()
@@ -147,8 +153,8 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
       },
     })
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
-    expect(screen.queryByText('acct_other')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/acct_other/)).not.toBeInTheDocument()
     expect(screen.getByText(/1 returned row\(s\) for another institution were hidden/)).toBeInTheDocument()
   })
 
@@ -156,12 +162,12 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock)
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
-    expect(screen.getByLabelText('Fund institution ID')).toHaveValue('inst_a')
+    expect(screen.getByLabelText('Fund institution')).toHaveValue('inst_a')
     await user.type(screen.getByLabelText('Fund amount in NGN'), '1250.00')
-    await user.type(screen.getByLabelText('Fund destination account (optional)'), 'acct_t1')
+    await user.selectOptions(screen.getByLabelText('Fund destination account (optional)'), 'acct_t1')
     await user.type(screen.getByLabelText('Fund purpose (reason)'), 'Prefund corridor')
     await user.click(screen.getByRole('button', { name: 'Preview fund filing' }))
 
@@ -201,12 +207,12 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock)
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
-    expect(screen.getByLabelText('Transfer institution ID')).toHaveValue('inst_a')
-    await user.type(screen.getByLabelText('Transfer from account'), 'acct_t1')
-    await user.type(screen.getByLabelText('Transfer to account'), 'acct_t1')
+    expect(screen.getByLabelText('Transfer institution')).toHaveValue('inst_a')
+    await user.selectOptions(screen.getByLabelText('Transfer from account'), 'acct_t1')
+    await user.selectOptions(screen.getByLabelText('Transfer to account'), 'acct_t1')
     await user.type(screen.getByLabelText('Transfer amount in NGN'), '10.00')
     await user.type(screen.getByLabelText('Transfer purpose (reason)'), 'Rebalance')
     await user.click(screen.getByRole('button', { name: 'Preview transfer filing' }))
@@ -214,8 +220,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
       expect(screen.getByText(/From account and to account must differ/)).toBeInTheDocument(),
     )
 
-    await user.clear(screen.getByLabelText('Transfer to account'))
-    await user.type(screen.getByLabelText('Transfer to account'), 'acct_t9')
+    await user.selectOptions(screen.getByLabelText('Transfer to account'), 'acct_t3')
     await user.clear(screen.getByLabelText('Transfer amount in NGN'))
     await user.type(screen.getByLabelText('Transfer amount in NGN'), '9999999.99')
     await user.click(screen.getByRole('button', { name: 'Preview transfer filing' }))
@@ -265,7 +270,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock, { transferApprovals: [escalated] })
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getByText('acct_t1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: /^Filings/ }))
     await waitFor(() => expect(screen.getByText('ap_transfer_1')).toBeInTheDocument())
     expect(screen.getByText(/maker-1 → awaiting checker \(0 \/ 1 sign-offs\)/)).toBeInTheDocument()
