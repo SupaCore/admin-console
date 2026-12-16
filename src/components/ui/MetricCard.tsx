@@ -13,19 +13,21 @@ export type MetricCardProps = {
 /**
  * Stripe-Today money hierarchy: quiet label, large tabular value,
  * one-line context. Panel card, whole card links when href is set.
+ * Labels and hints wrap instead of truncating: a stat card must
+ * never hide part of its label ("Live rou…") in a narrow column.
  */
 export function MetricCard({ label, value, hint, href, className }: MetricCardProps) {
   const body = (
     <>
-      <p className="truncate text-[13px] font-medium text-fg-muted">{label}</p>
+      <p className="text-[13px] font-medium leading-snug text-fg-muted [overflow-wrap:anywhere]">{label}</p>
       <div className="mt-1 truncate text-[28px] font-semibold leading-tight tracking-[-0.01em] text-fg">
         {value}
       </div>
-      {hint ? <div className="mt-1 truncate text-xs text-fg-muted">{hint}</div> : null}
+      {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{hint}</div> : null}
     </>
   )
   const shellClass = cn(
-    'block rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
+    'block min-w-0 rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
     href &&
       'hover:border-line-strong hover:bg-canvas-subtle/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,

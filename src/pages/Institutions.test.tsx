@@ -59,7 +59,7 @@ describe('Institutions directory (Wave B)', () => {
     // KYB column is never blank: Pending / Approved / Suspended derived.
     expect(screen.getByText('Pending')).toBeInTheDocument()
     expect(screen.getByText('Approved')).toBeInTheDocument()
-    expect(screen.getByText(/3 institutions · 1 active · 1 pending KYB · 1 suspended/)).toBeInTheDocument()
+    expect(screen.getByText(/3 institutions · 1 active · 1 of 3 pending KYB · 1 suspended/)).toBeInTheDocument()
     expect(screen.getByText('Bank')).toBeInTheDocument()
     expect(screen.getByText('Fintech')).toBeInTheDocument()
     // Odd stored jurisdiction displays as-is; known codes are human.
@@ -74,6 +74,48 @@ describe('Institutions directory (Wave B)', () => {
     await user.click(screen.getByRole('option', { name: 'Pending' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Active Bank' })).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Pending Bank' })).toBeInTheDocument()
+  })
+
+  it('summary pending-KYB count matches the rows for mixed explicit and derived KYB', async () => {
+    // Regression: "2 pending KYB" above a table full of Pending
+    // KYB rows. Explicit kybStatus "PENDING_KYB", explicit
+    // "pending" and a status-derived pending must all count the
+    // same way the KYB column and filter see them; an explicit
+    // approved wins over a PENDING_KYB institution status.
+    const rows = [
+      { id: 'inst_1', name: 'Explicit Pending Kyb Bank', jurisdiction: 'NG', status: 'PENDING_KYB', kybStatus: 'PENDING_KYB' },
+      { id: 'inst_2', name: 'Explicit Pending Bank', jurisdiction: 'NG', status: 'ACTIVE', kybStatus: 'pending' },
+      { id: 'inst_3', name: 'Derived Pending Bank', jurisdiction: 'NG', status: 'PENDING_KYB' },
+      { id: 'inst_4', name: 'Approved Awaiting Activation Bank', jurisdiction: 'NG', status: 'PENDING_KYB', kybStatus: 'approved' },
+      { id: 'inst_5', name: 'Derived Approved Bank', jurisdiction: 'NG', status: 'ACTIVE' },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: rows }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Institutions />, '/institutions')
+    await screen.findByRole('link', { name: 'Explicit Pending Kyb Bank' })
+    // 3 of the 5 rows show KYB "Pending"; the summary says so,
+    // with its scope, instead of under-counting explicit values.
+    expect(screen.getAllByText('Pending')).toHaveLength(3)
+    expect(
+      screen.getByText(/5 institutions · 2 active · 3 of 5 pending KYB · 0 suspended/),
+    ).toBeInTheDocument()
+    // One canonical KYB filter state, matching the same 3 rows.
+    await user.click(screen.getByLabelText('KYB filter'))
+    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Pending KYB' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Derived Approved Bank' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('link', { name: 'Explicit Pending Kyb Bank' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Explicit Pending Bank' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Derived Pending Bank' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: 'Approved Awaiting Activation Bank' }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows the 403 state', async () => {

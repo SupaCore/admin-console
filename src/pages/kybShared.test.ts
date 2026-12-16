@@ -6,6 +6,16 @@ describe('deriveKybStatus', () => {
     expect(deriveKybStatus({ kybStatus: 'rejected', status: 'ACTIVE' })).toBe('REJECTED')
   })
 
+  it('canonicalises an explicit PENDING_KYB to PENDING so counts and filters match the row', () => {
+    // Regression: rows with kybStatus "PENDING_KYB" showed a
+    // "Pending KYB" badge but were missed by the PENDING summary
+    // count and filter.
+    expect(deriveKybStatus({ kybStatus: 'PENDING_KYB', status: 'PENDING_KYB' })).toBe('PENDING')
+    expect(deriveKybStatus({ kybStatus: 'pending-kyb' })).toBe('PENDING')
+    expect(deriveKybStatus({ kybStatus: ' pending ' })).toBe('PENDING')
+    expect(deriveKybStatus({ status: 'PENDING' })).toBe('PENDING')
+  })
+
   it('falls back to institution status when the backend field is absent', () => {
     expect(deriveKybStatus({ status: 'PENDING_KYB' })).toBe('PENDING')
     expect(deriveKybStatus({ status: 'ACTIVE' })).toBe('APPROVED')
