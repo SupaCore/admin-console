@@ -22,6 +22,8 @@ import { MoneyInput } from '../components/forms/MoneyInput'
 import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
+  fetchCorridors,
+  fetchRails,
   fetchSettlements,
   initiateSettlement,
   isUuid,
@@ -48,7 +50,20 @@ import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
  * major units (10.50) and converted to minor units behind the scenes
  * using the currency's decimal places (JPY 0, USD 2, KWD 3).
  */
-const STATUS_OPTIONS = ['', 'pending', 'accepted', 'confirmed', 'failed', 'reversed', 'cancelled']
+// 'completed' is the status live settlement rows actually carry
+// (founder walk 16 Dec 2026: a page full of Completed); 'confirmed'
+// is kept because Overview's by-status counts use that word and its
+// deep links land here as ?status=confirmed. Both are offered so
+// neither vocabulary is unfilterable.
+const STATUS_OPTIONS = ['', 'pending', 'accepted', 'completed', 'confirmed', 'failed', 'reversed', 'cancelled']
+
+const RAIL_NAMES: Record<string, string> = {
+  xrpl: 'XRPL', swift: 'SWIFT', sandbox: 'Sandbox', stellar: 'Stellar',
+  circle: 'Circle', mastercard: 'Mastercard', visa: 'Visa', sepa: 'SEPA',
+}
+function railLabel(rail: string): string {
+  return RAIL_NAMES[rail.trim().toLowerCase()] ?? rail
+}
 const SORT_OPTIONS = [
   { value: 'createdAt:desc', label: 'Created — newest first' },
   { value: 'createdAt:asc', label: 'Created — oldest first' },
@@ -92,6 +107,70 @@ export default function Settlements() {
     },
     [searchParams, setSearchParams],
   )
+
+  // Rail / corridor filter options come from the known rails and
+  // corridors endpoints (plus any distinct values on the shown page
+  // and the current URL value, so a deep link never loses its
+  // selection) — never free text the operator has to guess. A failed
+  // options read leaves the distinct/current values; it never blocks
+  // the list itself.
+  const [knownRails, setKnownRails] = useState<string[]>([])
+  const [knownCorridors, setKnownCorridors] = useState<string[]>([])
+  useEffect(() => {
+    let cancelled = false
+    fetchRails()
+      .then((rails) => {
+        if (cancelled) return
+        const names = rails.map((r) => r.rail).filter((v): v is string => Boolean(v?.trim()))
+        const corridors = rails.flatMap((r) =>
+          (r.corridors ?? []).map((c) => c.corridor).filter((v): v is string => Boolean(v?.trim())),
+        )
+        setKnownRails(names)
+        setKnownCorridors((prev) => [...new Set([...prev, ...corridors])])
+      })
+      .catch(() => {})
+    fetchCorridors({}, { page: 1, pageSize: 100 })
+      .then((result) => {
+        if (cancelled) return
+        const corridors = result.items
+          .map((c) => c.corridorId)
+          .filter((v): v is string => Boolean(v?.trim()))
+        setKnownCorridors((prev) => [...new Set([...prev, ...corridors])])
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // All-matching failed/completed counts (all pages, same filters
+  // with the status filter replaced), read from the list endpoint's
+  // own totalItems — the summary cards are not limited to this page.
+  // Null until read or if the count read fails; the cards then fall
+  // back to this-page counts, labelled as such.
+  const [statusCounts, setStatusCounts] = useState<{ failed: number; completed: number } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    // Never show the previous filters' counts as this filter set's.
+    setStatusCounts(null)
+    const timer = window.setTimeout(() => {
+      const countFor = (status: string) =>
+        fetchSettlements({ ...filters, status }, { page: 1, pageSize: 1 }).then(
+          (result) => result.page.totalItems,
+        )
+      Promise.all([countFor('failed'), countFor('completed'), countFor('confirmed')])
+        .then(([failed, completed, confirmed]) => {
+          if (!cancelled) setStatusCounts({ failed, completed: completed + confirmed })
+        })
+        .catch(() => {
+          if (!cancelled) setStatusCounts(null)
+        })
+    }, 250)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [filters])
 
   const latest = useLatestRequest()
   const load = useCallback(() => {
@@ -229,6 +308,31 @@ export default function Settlements() {
 
   const hasData = loaded && items.length > 0
 
+  const railOptions = [
+    ...new Set(
+      [...knownRails, ...items.map((r) => r.rail), filters.rail ?? '']
+        .map((v) => v?.trim())
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ].sort((a, b) => railLabel(a).localeCompare(railLabel(b)))
+  const corridorOptions = [
+    ...new Set(
+      [...knownCorridors, ...items.map((r) => r.corridor), filters.corridor ?? '']
+        .map((v) => v?.trim())
+        .filter((v): v is string => Boolean(v)),
+    ),
+  ].sort()
+
+  // Scope of the matching total: the list request carries no date
+  // limit unless the operator set From/To, so unfiltered it is the
+  // all-time count for the current filters.
+  const dateScoped = Boolean(filters.from || filters.to)
+  const scopeLabel = dateScoped ? 'selected dates' : 'all time'
+  const failedOnPage = items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length
+  const completedOnPage = items.filter((r) =>
+    ['completed', 'confirmed'].includes((r.status ?? '').toLowerCase()),
+  ).length
+
   return (
     <>
       <PageHeader
@@ -355,10 +459,52 @@ export default function Settlements() {
           </Select>
         </FilterField>
         <FilterField label="Rail">
-          <Input aria-label="Rail filter" value={filters.rail ?? ''} onChange={(e) => setFilter('rail', e.target.value)} />
+          <Select
+            aria-label="Rail filter"
+            selectedKey={filters.rail ?? ''}
+            onSelectionChange={(key) => setFilter('rail', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item key="" id="">
+                  All rails
+                </ListBox.Item>
+                {railOptions.map((rail) => (
+                  <ListBox.Item key={rail} id={rail}>
+                    {railLabel(rail)}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </FilterField>
         <FilterField label="Corridor">
-          <Input aria-label="Corridor filter" value={filters.corridor ?? ''} onChange={(e) => setFilter('corridor', e.target.value)} />
+          <Select
+            aria-label="Corridor filter"
+            selectedKey={filters.corridor ?? ''}
+            onSelectionChange={(key) => setFilter('corridor', key == null ? '' : String(key))}
+          >
+            <Select.Trigger>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item key="" id="">
+                  All corridors
+                </ListBox.Item>
+                {corridorOptions.map((corridor) => (
+                  <ListBox.Item key={corridor} id={corridor}>
+                    {corridor}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </FilterField>
         <FilterField label="Institution (by name)">
           {institutionOptions.length > 0 ? (
@@ -433,22 +579,55 @@ export default function Settlements() {
       </FilterBar>
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Matching settlements" value={page.totalItems} hint="Across all pages" />
-          <MetricCard label="On this page" value={items.length} />
-          <MetricCard label="Failed on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length} hint="Need action" />
-          <MetricCard label="Completed on this page" value={items.filter((r) => ['completed','confirmed'].includes((r.status ?? '').toLowerCase())).length} />
+          <MetricCard
+            label={`Matching settlements (${scopeLabel})`}
+            value={page.totalItems.toLocaleString('en-US')}
+            hint="Current filters · across all pages"
+          />
+          <MetricCard
+            label="Shown on this page"
+            value={items.length}
+            hint={`Page ${page.page} of ${page.totalPages || 1} · this page only`}
+          />
+          <MetricCard
+            label={statusCounts ? 'Failed (all matching)' : 'Failed on this page'}
+            value={(statusCounts?.failed ?? failedOnPage).toLocaleString('en-US')}
+            hint={statusCounts ? 'All pages · other filters applied · need action' : 'This page only · need action'}
+          />
+          <MetricCard
+            label={statusCounts ? 'Completed (all matching)' : 'Completed on this page'}
+            value={(statusCounts?.completed ?? completedOnPage).toLocaleString('en-US')}
+            hint={statusCounts ? 'All pages · other filters applied' : 'This page only'}
+          />
         </MetricsRow>
       ) : null}
       {loaded ? (
         <p className="mb-3 text-sm text-fg-muted">
-          {page.totalItems} settlement{page.totalItems === 1 ? '' : 's'} match these filters.
+          {page.totalItems.toLocaleString('en-US')} settlement{page.totalItems === 1 ? '' : 's'} match
+          these filters{' '}
+          {dateScoped
+            ? 'in the selected date range'
+            : 'across all time — there is no date limit unless you set From/To'}
+          . Overview&rsquo;s by-status counts come from a separate overview/analytics source and
+          call completed settlements &ldquo;confirmed&rdquo;, so its total can differ from this
+          list; this list is the settlement record count for the filters above.
         </p>
       ) : null}
 
       {hasData ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-2">
-          <BreakdownDonut title="Settlements shown by status" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
-          <BreakdownDonut title="Settlements shown by rail" rows={items} labelOf={(r) => r.rail || 'no rail'} centreLabel="shown" />
+          <BreakdownDonut title="Settlements shown by status (this page)" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+          <BreakdownDonut
+            title="Settlements shown by rail (this page)"
+            rows={items}
+            labelOf={(r) => (r.rail ? railLabel(r.rail) : 'Rail not reported')}
+            centreLabel="shown"
+            hrefFor={(label) =>
+              label === 'Rail not reported'
+                ? undefined
+                : `/settlements?rail=${encodeURIComponent(items.find((r) => railLabel(r.rail) === label)?.rail ?? label)}`
+            }
+          />
         </div>
       ) : null}
       {hasData && state.status !== 'loading' && state.status !== 'empty' ? (
@@ -462,7 +641,7 @@ export default function Settlements() {
 
       {hasData ? (
         <>
-          <ExportShareBar filename="settlements.csv" headers={['reference','institution','rail','corridor','amount (minor)','currency','status','created']} rows={items.map((r) => [r.id, institutionName(r.institutionId), r.rail, r.corridor, r.amountMinor, r.currency, r.status, r.createdAt ?? ''])} />
+          <ExportShareBar filename="settlements.csv" headers={['reference','institution','rail','corridor','amount (minor)','currency','status','created']} rows={items.map((r) => [r.id, institutionName(r.institutionId), r.rail || 'Not reported', r.corridor || 'Not reported', r.amountMinor, r.currency, r.status, r.createdAt ?? ''])} />
           <div >
           <LedgerTable label="Settlements">
             <thead>
@@ -486,28 +665,31 @@ export default function Settlements() {
                     </Link>
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
-                  <td>{row.rail}</td>
-                  <td>{row.corridor}</td>
+                  <td>{row.rail ? railLabel(row.rail) : <span className="text-fg-muted">Not reported</span>}</td>
+                  <td>{row.corridor || <span className="text-fg-muted">Not reported</span>}</td>
                   <td>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
                   </td>
                   <td>
-                    {row.fx ? (
+                    {row.fx && (row.fx.fromCurrency || row.fx.toCurrency || row.fx.rate || row.fx.quoteId) ? (
                       <span className="block text-xs">
-                        FX {row.fx.fromCurrency}→{row.fx.toCurrency}
+                        FX
+                        {row.fx.fromCurrency || row.fx.toCurrency
+                          ? ` ${row.fx.fromCurrency ?? '?'}→${row.fx.toCurrency ?? '?'}`
+                          : ''}
                         {row.fx.rate ? ` @ ${row.fx.rate}` : ''}
                         {row.fx.quoteId ? ` (${row.fx.quoteId})` : ''}
                       </span>
                     ) : (
-                      <span className="text-xs text-fg-muted">no FX</span>
+                      <span className="block text-xs text-fg-muted">FX not reported</span>
                     )}
-                    {row.fees ? (
+                    {row.fees && row.fees.amountMinor != null ? (
                       <span className="block text-xs">
                         Fee <Money amountMinor={row.fees.amountMinor} currency={row.fees.currency ?? row.currency} />
                         {row.fees.scheduleId ? ` (${row.fees.scheduleId})` : ''}
                       </span>
                     ) : (
-                      <span className="block text-xs text-fg-muted">no fees</span>
+                      <span className="block text-xs text-fg-muted">Fee not reported</span>
                     )}
                   </td>
                   <td>

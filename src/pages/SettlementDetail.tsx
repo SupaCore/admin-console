@@ -73,6 +73,25 @@ function stepFor(timeline: TimelineStep[] | undefined, stepName: string): Timeli
   return timeline?.find((s) => s.step === stepName)
 }
 
+/**
+ * Step state derived from the overall status when the backend
+ * returned no per-step timeline (founder walk 16 Dec 2026: a
+ * Completed settlement showed all 14 steps "not reported").
+ * A completed/confirmed (or later reversed) settlement has by
+ * definition run the pipeline to commit, so its steps read
+ * "Done (inferred…)". For failed/cancelled/in-progress settlements
+ * which step stopped is genuinely unknown, so steps stay
+ * "not reported" and the page says why — never a guessed step.
+ */
+function derivedStepLabel(status: string): string {
+  if (['completed', 'confirmed', 'reversed'].includes(status)) {
+    return 'Done (inferred from the completed status)'
+  }
+  if (status === 'failed') return 'not reported — the settlement failed, but no step detail was returned'
+  if (status === 'cancelled') return 'not reported — the settlement was cancelled'
+  return 'not reported'
+}
+
 export default function SettlementDetail() {
   const { id } = useParams<{ id: string }>()
   const institutionName = useInstitutionNames()
@@ -192,6 +211,7 @@ export default function SettlementDetail() {
     : `Too late to cancel — this settlement is ${detail.status ?? 'unknown'}. Cancel only works before submission.`
   const retryable = status === 'failed'
   const reversible = status === 'completed'
+  const hasTimeline = Boolean(detail.timeline && detail.timeline.length > 0)
 
   return (
     <>
@@ -203,7 +223,7 @@ export default function SettlementDetail() {
         <MetricCard label="Amount" value={<Money amountMinor={detail.amountMinor} currency={detail.currency} />} />
         <MetricCard label="Status" value={<StatusBadge status={detail.status} />} />
         <MetricCard label="Institution" value={institutionName(detail.institutionId)} />
-        <MetricCard label="Created" value={formatLagosTime(detail.createdAt) ?? '—'} hint={detail.rail || 'no rail'} />
+        <MetricCard label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail || 'Rail not reported'} />
       </MetricsRow>
       <div className="grid gap-4 lg:grid-cols-2">
         <LedgerSection title={<>Summary</>}>
@@ -215,28 +235,35 @@ export default function SettlementDetail() {
               Status: <StatusBadge status={detail.status} />
             </p>
             <p>Institution: {institutionName(detail.institutionId)}</p>
-            <p>Rail: {detail.rail || '—'}</p>
-            <p>Corridor: {detail.corridor || '—'}</p>
-            <p>Created: {formatLagosTime(detail.createdAt) ?? '—'}</p>
-            <p>Updated: {formatLagosTime(detail.updatedAt) ?? '—'}</p>
+            <p>Rail: {detail.rail || 'Not reported'}</p>
+            <p>Corridor: {detail.corridor || 'Not reported'}</p>
+            <p>Created: {formatLagosTime(detail.createdAt) ?? 'Not reported'}</p>
+            <p>Updated: {formatLagosTime(detail.updatedAt) ?? 'Not reported'}</p>
+            {detail.submittedAt ? <p>Submitted: {formatLagosTime(detail.submittedAt) ?? 'Not reported'}</p> : null}
+            {detail.completedAt ? <p>Completed: {formatLagosTime(detail.completedAt) ?? 'Not reported'}</p> : null}
+            {detail.settledAt ? <p>Settled: {formatLagosTime(detail.settledAt) ?? 'Not reported'}</p> : null}
+            {detail.failedAt ? <p>Failed: {formatLagosTime(detail.failedAt) ?? 'Not reported'}</p> : null}
             {detail.idempotencyKey ? <p>Idempotency key: <span className="font-mono">{detail.idempotencyKey}</span></p> : null}
-            {detail.fx ? (
+            {detail.fx && (detail.fx.fromCurrency || detail.fx.toCurrency || detail.fx.rate || detail.fx.quoteId) ? (
               <p>
-                FX: {detail.fx.fromCurrency}→{detail.fx.toCurrency}
+                FX:{' '}
+                {detail.fx.fromCurrency || detail.fx.toCurrency
+                  ? `${detail.fx.fromCurrency ?? '?'}→${detail.fx.toCurrency ?? '?'}`
+                  : ''}
                 {detail.fx.rate ? ` @ ${detail.fx.rate}` : ''}
                 {detail.fx.quoteId ? ` (quote ${detail.fx.quoteId})` : ''}
                 {detail.fx.expiresAt ? `, expires ${formatLagosTime(detail.fx.expiresAt)}` : ''}
               </p>
             ) : (
-              <p className="text-fg-muted">No FX breakdown returned.</p>
+              <p className="text-fg-muted">FX: not reported.</p>
             )}
-            {detail.fees ? (
+            {detail.fees && detail.fees.amountMinor != null ? (
               <p>
                 Fees: <Money amountMinor={detail.fees.amountMinor} currency={detail.fees.currency ?? detail.currency} />
                 {detail.fees.scheduleId ? ` (schedule ${detail.fees.scheduleId})` : ''}
               </p>
             ) : (
-              <p className="text-fg-muted">No fee breakdown returned.</p>
+              <p className="text-fg-muted">Fees: not reported.</p>
             )}
             <p>
               Rail reference: {detail.railReference ? <span className="font-mono">{detail.railReference}</span> : 'not reported'}
@@ -276,6 +303,20 @@ export default function SettlementDetail() {
 
         <LedgerSection title={<>What happened, step by step</>}>
 <div>
+            {!hasTimeline ? (
+              <p className="mb-3 text-sm text-fg-muted">
+                The backend did not return per-step detail for this settlement, so the steps
+                below are derived from its overall status
+                {detail.status ? ` (${detail.status.toLowerCase()})` : ''} and timestamps —
+                not a per-step report.
+                {detail.createdAt
+                  ? ` Created ${formatLagosTime(detail.createdAt) ?? detail.createdAt}.`
+                  : ''}
+                {detail.completedAt || detail.settledAt || detail.updatedAt
+                  ? ` Last reported ${formatLagosTime(detail.completedAt ?? detail.settledAt ?? detail.updatedAt) ?? ''}.`
+                  : ''}
+              </p>
+            ) : null}
             <ol className="flex flex-col gap-2 text-sm">
               {COMPOSED_FLOW_STEPS.map((stepName, index) => {
                 const step = stepFor(detail.timeline, stepName)
@@ -284,7 +325,7 @@ export default function SettlementDetail() {
                     <span>
                       <span className="font-mono text-fg-muted">{String(index + 1).padStart(2, '0')}. </span>
                       {STEP_LABEL[stepName] ?? stepName} —{' '}
-                      <strong>{step ? STEP_STATUS_LABEL[step.status] ?? step.status : 'not reported'}</strong>
+                      <strong>{step ? STEP_STATUS_LABEL[step.status] ?? step.status : derivedStepLabel(status)}</strong>
                     </span>
                     {step?.error ? (
                       <span className="text-danger-text">

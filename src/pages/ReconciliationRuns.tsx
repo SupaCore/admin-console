@@ -22,17 +22,16 @@ import {
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
 import {
+  fetchBreaks,
   fetchInstitutions,
   fetchRailReport,
-  fetchReconNetworkSummary,
   fetchReconciliationRuns,
   newIdempotencyKey,
   type InstitutionSummary,
   type PageInfo,
   type ReconciliationRun,
-  type ReconNetworkSummary,
 } from '../api'
-import { formatLagosTime } from '../lib/money'
+import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { NameCell } from './wave3'
 import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
 import { useSessionInstitutionId } from './wave5-plain'
@@ -48,6 +47,26 @@ import { plainStatus } from './wave3-helpers'
  * reports are fetched from the rail itself.
  */
 const STATUS_OPTIONS = ['', 'matched', 'variance', 'pending', 'failed', 'completed']
+/** URL sentinel for the all-institutions scope (absent param = session institution). */
+const ALL_INSTITUTIONS = 'all'
+
+/**
+ * Run balances are major-unit amounts as returned (a difference of 1
+ * is the NGN 1.00 break). Format with the run's currency when the
+ * record states one, else the scoped institution's break currency,
+ * else say the currency was not reported — never invent one.
+ */
+export function formatRunBalance(value: number | undefined, currency: string | undefined): string {
+  if (value === undefined || value === null || Number.isNaN(value)) return 'unavailable'
+  if (!currency?.trim()) {
+    return `${value.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (currency not reported)`
+  }
+  const digits = minorDigitsFor(currency)
+  return `${currency.trim().toUpperCase()} ${value.toLocaleString('en-GB', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`
+}
 
 export default function ReconciliationRuns() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -60,8 +79,9 @@ export default function ReconciliationRuns() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
-  const [summary, setSummary] = useState<ReconNetworkSummary | null>(null)
-  const [summaryError, setSummaryError] = useState<string | null>(null)
+  // Currency joined from the scoped institution's breaks, used only
+  // when a run record states no currency of its own.
+  const [breakCurrency, setBreakCurrency] = useState<string | undefined>(undefined)
   const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
   const [search, setSearch] = useState('')
   const [fetchRail, setFetchRail] = useState('')
@@ -72,7 +92,9 @@ export default function ReconciliationRuns() {
   const [selectedRun, setSelectedRun] = useState<ReconciliationRun | null>(null)
 
   const sessionInstitutionId = useSessionInstitutionId()
-  const institutionId = searchParams.get('institutionId') ?? sessionInstitutionId ?? ''
+  const institutionParam = searchParams.get('institutionId')
+  const isAllInstitutions = institutionParam === ALL_INSTITUTIONS || (!institutionParam && !sessionInstitutionId)
+  const institutionId = isAllInstitutions ? '' : (institutionParam ?? sessionInstitutionId ?? '')
   const status = searchParams.get('status') ?? ''
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
@@ -101,21 +123,23 @@ export default function ReconciliationRuns() {
         { institutionId: institutionId || undefined, status: status || undefined },
         { page: pageNumber, pageSize },
       ),
-      fetchReconNetworkSummary(),
+      // Break currency for the scoped institution (breaks require an
+      // institution, so this join only runs in single-institution scope).
+      institutionId
+        ? fetchBreaks({ institutionId }, { page: 1, pageSize: 25 })
+        : Promise.reject(new Error('all-institutions scope')),
       fetchInstitutions().catch(() => [] as InstitutionSummary[]),
-    ]).then(([runs, summaryResult, institutionResult]) => {
+    ]).then(([runs, breaksResult, institutionResult]) => {
       if (!latest.isLatest(requestId)) return
       setLoading(false)
       setLastUpdated(new Date())
       setFetchMs(Date.now() - started)
       if (institutionResult.status === 'fulfilled') setInstitutions(institutionResult.value)
-      if (summaryResult.status === 'fulfilled') {
-        setSummary(summaryResult.value)
-        setSummaryError(null)
-      } else {
-        setSummary(null)
-        setSummaryError('Network summary is unavailable right now. The run list below is unaffected.')
-      }
+      setBreakCurrency(
+        breaksResult.status === 'fulfilled'
+          ? breaksResult.value.items.find((row) => row.currency?.trim())?.currency?.trim()
+          : undefined,
+      )
       if (runs.status === 'fulfilled') {
         setItems(runs.value.items)
         setPage(runs.value.page)
@@ -169,6 +193,18 @@ export default function ReconciliationRuns() {
   }, [items, search, institutionName])
 
 
+  const matchedShown = visible.filter((row) => (row.status ?? '').toLowerCase() === 'matched').length
+  const varianceShown = visible.filter((row) => (row.status ?? '').toLowerCase() === 'variance').length
+  const openDifferencesShown = visible.some((row) => row.breaksFound !== null && row.breaksFound !== undefined)
+    ? visible.reduce(
+        (total, row) => total + Math.max((row.breaksFound ?? 0) - (row.breaksResolved ?? 0), 0),
+        0,
+      )
+    : varianceShown
+  const currencyFor = (row: ReconciliationRun): string | undefined =>
+    row.currency?.trim() ||
+    (!isAllInstitutions && (!row.institutionId || row.institutionId === institutionId) ? breakCurrency : undefined)
+
   const hasData = loaded && items.length > 0
 
   return (
@@ -179,25 +215,35 @@ export default function ReconciliationRuns() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      {summaryError ? (
-        <Alert className="mb-4 max-w-2xl">
-          <Alert.Indicator />
-          <Alert.Content>
-            <Alert.Title>Summary unavailable</Alert.Title>
-            <Alert.Description>{summaryError}</Alert.Description>
-          </Alert.Content>
-        </Alert>
-      ) : summary ? (
-        <div className="mb-4 grid gap-4 lg:grid-cols-3">
-          <MetricsRow className="lg:col-span-2">
-            <MetricCard label="Open differences" value={summary.openVariances ?? 'unavailable'} />
-            <MetricCard label="Cross-institution runs" value={summary.totalCrossRuns ?? 'unavailable'} />
-            <MetricCard label="Matched runs" value={summary.matchedRuns ?? 'unavailable'} />
-            <MetricCard label="Runs with differences" value={summary.varianceRuns ?? 'unavailable'} />
-          </MetricsRow>
-          <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
-        </div>
-      ) : null}
+      <Alert className="mb-4">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>
+            {isAllInstitutions
+              ? 'Scope: all institutions'
+              : `Scope: ${institutionName(institutionId) === institutionId ? (institutionId === sessionInstitutionId ? 'your session institution' : 'selected institution') : institutionName(institutionId)} only`}
+          </Alert.Title>
+          <Alert.Description>
+            {isAllInstitutions
+              ? 'Runs below cover every institution. Use the picker to narrow to one institution.'
+              : `Runs below are for ${institutionName(institutionId) === institutionId ? 'the scoped institution' : institutionName(institutionId)}${institutionId === sessionInstitutionId ? ' — your session institution, which is why this page opens pre-filtered to it' : ' — the institution selected in the picker'}. Use the picker to change institution or show all institutions.`}
+          </Alert.Description>
+        </Alert.Content>
+      </Alert>
+
+      {/* Cards, chart and table all read the same visible runs, so
+          they can never disagree. (The network summary counts
+          cross-institution runs only — a different dataset — and is
+          no longer shown above this list.) */}
+      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <MetricsRow className="lg:col-span-2">
+          <MetricCard label="Runs shown" value={loaded ? visible.length : '—'} hint={`${page.totalItems} matching filters`} />
+          <MetricCard label="Matched (shown)" value={loaded ? matchedShown : '—'} />
+          <MetricCard label="With differences (shown)" value={loaded ? varianceShown : '—'} />
+          <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} />
+        </MetricsRow>
+        <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
+      </div>
 
       <RoleGate action="mutate">
         <div className="mb-4">
@@ -232,15 +278,16 @@ export default function ReconciliationRuns() {
         <FilterField label="Search runs">
           <Input aria-label="Search runs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Institution, type or reference" />
         </FilterField>
-        <FilterField label="Institution">
+        <FilterField label="Institution scope">
           <Select
             aria-label="Institution filter"
-            selectedKey={institutionId || null}
-            onSelectionChange={(key) => setParam('institutionId', key == null ? '' : String(key))}
+            selectedKey={isAllInstitutions ? ALL_INSTITUTIONS : institutionId || null}
+            onSelectionChange={(key) => setParam('institutionId', key == null ? ALL_INSTITUTIONS : String(key))}
           >
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
+                <ListBox.Item key={ALL_INSTITUTIONS} id={ALL_INSTITUTIONS}>All institutions</ListBox.Item>
                 {institutionId && !institutions.some((i) => (i.institutionId ?? i.id) === institutionId) ? (
                   <ListBox.Item key={institutionId} id={institutionId}>{institutionName(institutionId)}</ListBox.Item>
                 ) : null}
@@ -279,7 +326,7 @@ export default function ReconciliationRuns() {
 
       {hasData ? (
         <>
-          <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
+          <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','currency','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', currencyFor(r) ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} runs on this page.</p>
           <div >
             <LedgerTable label="Reconciliation runs">
@@ -304,10 +351,10 @@ export default function ReconciliationRuns() {
                       </td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : '—'}</td>
-                      <td>{row.ledgerBalance === undefined ? 'unavailable' : row.ledgerBalance.toLocaleString()}</td>
-                      <td>{row.externalBalance === undefined ? 'unavailable' : row.externalBalance.toLocaleString()}</td>
+                      <td>{formatRunBalance(row.ledgerBalance, currencyFor(row))}</td>
+                      <td>{formatRunBalance(row.externalBalance, currencyFor(row))}</td>
                       <td>
-                        {row.variance === undefined ? 'unavailable' : row.variance === 0 ? 'None — matched' : row.variance.toLocaleString()}
+                        {row.variance === undefined ? 'unavailable' : row.variance === 0 ? 'None — matched' : formatRunBalance(row.variance, currencyFor(row))}
                       </td>
                       <td>{formatLagosTime(row.startedAt) ?? '—'}</td>
                       <td><span className="font-mono text-xs">{row.runId ?? row.id}</span></td>
@@ -331,10 +378,17 @@ export default function ReconciliationRuns() {
               { term: 'Institution', value: institutionName(selectedRun.institutionId) },
               { term: 'Type', value: selectedRun.type ? plainStatus(selectedRun.type) : '—' },
               { term: 'Status', value: selectedRun.status ? <StatusBadge status={selectedRun.status}>{plainStatus(selectedRun.status)}</StatusBadge> : '—' },
-              { term: 'Rail', value: selectedRun.rail ?? '—' },
-              { term: 'Ledger balance (as returned)', value: selectedRun.ledgerBalance?.toLocaleString() ?? 'unavailable' },
-              { term: 'Outside balance (as returned)', value: selectedRun.externalBalance?.toLocaleString() ?? 'unavailable' },
-              { term: 'Difference (as returned)', value: selectedRun.variance === undefined ? 'unavailable' : selectedRun.variance === 0 ? 'None — matched' : selectedRun.variance.toLocaleString() },
+              { term: 'Rail', value: selectedRun.rail ?? 'Not reported' },
+              { term: 'Batch', value: selectedRun.batchId ?? 'Not reported' },
+              {
+                term: 'Currency',
+                value: currencyFor(selectedRun)
+                  ? `${currencyFor(selectedRun)}${selectedRun.currency?.trim() ? ' (run record)' : " (from this institution's reconciliation breaks; the run record states none)"}`
+                  : 'Not reported',
+              },
+              { term: 'Ledger balance', value: formatRunBalance(selectedRun.ledgerBalance, currencyFor(selectedRun)) },
+              { term: 'Outside balance', value: formatRunBalance(selectedRun.externalBalance, currencyFor(selectedRun)) },
+              { term: 'Difference', value: selectedRun.variance === undefined ? 'unavailable' : selectedRun.variance === 0 ? 'None — matched' : formatRunBalance(selectedRun.variance, currencyFor(selectedRun)) },
               { term: 'Breaks found', value: selectedRun.breaksFound ?? '—' },
               { term: 'Breaks resolved', value: selectedRun.breaksResolved ?? '—' },
               { term: 'Started', value: formatLagosTime(selectedRun.startedAt) ?? '—' },
@@ -343,8 +397,8 @@ export default function ReconciliationRuns() {
             ]}
           />
           <p className="mt-3 text-sm text-fg-muted">
-            Balances are shown exactly as returned; the run record states no currency, so no
-            denomination is invented here.
+            Balances are major-unit amounts as returned, formatted with the currency above.
+            Where no currency is reported, none is invented.
           </p>
         </Drawer>
       ) : null}

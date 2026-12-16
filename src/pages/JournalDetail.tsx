@@ -60,9 +60,18 @@ export default function JournalDetail() {
   }
 
   const lines = journal.lines ?? []
-  const debitMinor = lines.filter((l) => l.side.toLowerCase() === 'debit').reduce((sum, l) => sum + l.amountMinor, 0)
-  const creditMinor = lines.filter((l) => l.side.toLowerCase() === 'credit').reduce((sum, l) => sum + l.amountMinor, 0)
-  const lineCurrency = lines[0]?.currency ?? 'NGN'
+  // Totals are per currency: summing across currencies under the first
+  // line's code would invent a number the journal never reported.
+  const totalsByCurrency = [...lines.reduce((map, line) => {
+    const entry = map.get(line.currency) ?? { currency: line.currency, debitMinor: 0, creditMinor: 0 }
+    if (line.side.toLowerCase() === 'debit') entry.debitMinor += line.amountMinor
+    else entry.creditMinor += line.amountMinor
+    map.set(line.currency, entry)
+    return map
+  }, new Map<string, { currency: string; debitMinor: number; creditMinor: number }>()).values()]
+    .sort((a, b) => a.currency.localeCompare(b.currency))
+  const single = totalsByCurrency.length === 1 ? totalsByCurrency[0] : null
+  const balanced = lines.length > 0 && totalsByCurrency.every((t) => t.debitMinor === t.creditMinor)
 
   return (
     <>
@@ -88,10 +97,50 @@ export default function JournalDetail() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
         <MetricCard label="Lines" value={lines.length} />
-        <MetricCard label="Debits" value={<Money amountMinor={debitMinor} currency={lineCurrency} />} />
-        <MetricCard label="Credits" value={<Money amountMinor={creditMinor} currency={lineCurrency} />} />
-        <MetricCard label="Balanced" value={lines.length === 0 ? '—' : debitMinor === creditMinor ? 'Yes' : 'No'} hint={lines.length && debitMinor !== creditMinor ? 'Debits and credits differ' : undefined} />
+        <MetricCard
+          label="Debits"
+          value={single ? <Money amountMinor={single.debitMinor} currency={single.currency} /> : totalsByCurrency.length === 0 ? '—' : `${totalsByCurrency.length} currencies`}
+          hint={single ? undefined : totalsByCurrency.length > 1 ? 'Per-currency totals below' : undefined}
+        />
+        <MetricCard
+          label="Credits"
+          value={single ? <Money amountMinor={single.creditMinor} currency={single.currency} /> : totalsByCurrency.length === 0 ? '—' : `${totalsByCurrency.length} currencies`}
+          hint={single ? undefined : totalsByCurrency.length > 1 ? 'Per-currency totals below' : undefined}
+        />
+        <MetricCard label="Balanced" value={lines.length === 0 ? '—' : balanced ? 'Yes' : 'No'} hint={lines.length && !balanced ? 'Debits and credits differ in at least one currency' : undefined} />
       </MetricsRow>
+      {totalsByCurrency.length > 1 || (lines.length > 0 && !balanced) ? (
+        <div className="mb-4">
+          <LedgerTable label="Debit and credit totals by currency">
+            <thead>
+              <tr>
+                <th scope="col">Currency</th>
+                <th scope="col" className="num">Total debits</th>
+                <th scope="col" className="num">Total credits</th>
+                <th scope="col">Check</th>
+              </tr>
+            </thead>
+            <tbody>
+              {totalsByCurrency.map((t) => (
+                <tr key={t.currency}>
+                  <td>{t.currency}</td>
+                  <td><Money amountMinor={t.debitMinor} currency={t.currency} /></td>
+                  <td><Money amountMinor={t.creditMinor} currency={t.currency} /></td>
+                  <td>
+                    {t.debitMinor === t.creditMinor ? (
+                      'Balanced'
+                    ) : (
+                      <span className="text-danger-text">
+                        Out by <Money amountMinor={Math.abs(t.debitMinor - t.creditMinor)} currency={t.currency} />
+                      </span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </LedgerTable>
+        </div>
+      ) : null}
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         <BreakdownDonut title="Lines by side" rows={lines} labelOf={(l) => l.side.toLowerCase()} centreLabel="lines" />
         <BreakdownDonut title="Lines by currency" rows={lines} labelOf={(l) => l.currency} centreLabel="lines" />
@@ -151,6 +200,7 @@ export default function JournalDetail() {
                   <tr>
                     <th scope="col">Account</th>
                   <th scope="col">Side</th>
+                  <th scope="col">Ledger currency</th>
                   <th scope="col" className="num">Amount</th>
                   </tr>
                 </thead>
@@ -158,9 +208,16 @@ export default function JournalDetail() {
                   {(journal.lines ?? []).map((line, index) => (
                     <tr key={`${line.accountId}-${line.side}-${index}`}>
                       <td>
-                        <span className="font-mono">{line.accountId}</span>
+                        <Link
+                          className="font-mono text-accent-text underline"
+                          title={line.accountId}
+                          to={`/ledger?accountId=${encodeURIComponent(line.accountId)}`}
+                        >
+                          {line.accountId.length > 12 ? `${line.accountId.slice(0, 8)}…` : line.accountId}
+                        </Link>
                       </td>
-                      <td>{line.side}</td>
+                      <td>{line.side.toLowerCase() === 'debit' ? 'Debit' : line.side.toLowerCase() === 'credit' ? 'Credit' : line.side}</td>
+                      <td>{line.currency}</td>
                       <td>
                         <Money amountMinor={line.amountMinor} currency={line.currency} />
                       </td>

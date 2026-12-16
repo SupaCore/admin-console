@@ -182,4 +182,52 @@ describe('Settlement detail (A3)', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
     await waitFor(() => expect(screen.getByText('Settlement already submitted.')).toBeInTheDocument())
   })
+
+  it('a completed settlement with no timeline derives Done steps and reports missing fields honestly', async () => {
+    renderDetail(detailBody({
+      status: 'completed',
+      timeline: null,
+      rail: '',
+      corridor: '',
+      fx: null,
+      fees: null,
+      updatedAt: undefined,
+      completedAt: '2026-11-27T07:45:00Z',
+      journalId: null,
+      railReference: null,
+      reconciliationId: null,
+      auditRecordIds: [],
+    }))
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    // Steps are derived from the completed status, labelled inferred.
+    expect(screen.getAllByText('Done (inferred from the completed status)')).toHaveLength(14)
+    expect(screen.getByText(/derived from its overall status \(completed\)/)).toBeInTheDocument()
+    // Missing rail/corridor/FX/fee/updated say so; the real completed
+    // timestamp is shown under its own label, not as "Updated".
+    expect(screen.getByText('Rail: Not reported')).toBeInTheDocument()
+    expect(screen.getByText('Corridor: Not reported')).toBeInTheDocument()
+    expect(screen.getByText('FX: not reported.')).toBeInTheDocument()
+    expect(screen.getByText('Fees: not reported.')).toBeInTheDocument()
+    expect(screen.getByText('Updated: Not reported')).toBeInTheDocument()
+    expect(screen.getByText(/Completed: /)).toBeInTheDocument()
+  })
+
+  it('surfaces rail/corridor/FX/fee carried under alias wire names', async () => {
+    renderDetail(detailBody({
+      rail: undefined,
+      corridor: undefined,
+      railId: 'xrpl',
+      corridorId: 'NG-US',
+      fx: null,
+      fxRate: '1.5',
+      fees: null,
+      feeMinor: 25,
+      feeCurrency: 'NGN',
+    }))
+    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    expect(screen.getByText('Rail: xrpl')).toBeInTheDocument()
+    expect(screen.getByText('Corridor: NG-US')).toBeInTheDocument()
+    expect(screen.getByText(/FX:.*@ 1\.5/)).toBeInTheDocument()
+    expect(screen.getByText('NGN 0.25')).toBeInTheDocument()
+  })
 })

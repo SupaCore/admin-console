@@ -36,7 +36,7 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.queryByText('planned — not live')).not.toBeInTheDocument()
     expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Corridors by status')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Corridors by configured status')[0]).toBeInTheDocument()
   })
   it('search filters by name/route', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
@@ -70,6 +70,36 @@ describe('Corridors (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText(/Filed — waiting for a second admin/)).toBeInTheDocument())
     const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'POST')
     expect(JSON.parse(String((post?.[1] as RequestInit).body))).toMatchObject({ id: 'GH-GB', originJurisdiction: 'GH', destinationJurisdiction: 'GB' })
+  })
+  it('live registry shape: route/assets/rails/settled value joined, status scoped as configured', async () => {
+    const liveRow = {
+      corridorId: 'NGN-USD', supportedCurrencies: ['NGN', 'USD'], supportedAssets: [],
+      sourceRails: [], destinationRails: [], settlementAsset: 'USDC',
+      activationStatus: 'not-activated',
+    }
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/rails')) return Promise.resolve(jsonResponse({ data: [{ rail: 'stellar', corridors: [{ corridor: 'NGN-USD', environment: 'sandbox', health: 'up', getStatus: 'live', credential: { present: true }, goLiveGate: 'sandbox' }] }] }))
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { valueByCorridor: [{ corridor: 'NGN-USD', currency: 'NGN', amountMinor: 1234500 }] } }))
+      if (url.includes('/admin/corridors')) return Promise.resolve(jsonResponse({ data: [liveRow], page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Corridors />, '/corridors')
+    await waitFor(() => expect(screen.getByText('NGN-USD')).toBeInTheDocument())
+    // Route derived from the corridor code, never a bare arrow.
+    expect(screen.getAllByText('NGN → USD').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('USDC')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('stellar')).toBeInTheDocument())
+    expect(screen.getByText('Configured status')).toBeInTheDocument()
+    expect(screen.getAllByText('not activated').length).toBeGreaterThanOrEqual(1)
+    await waitFor(() => expect(screen.getByText('NGN 12,345.00')).toBeInTheDocument())
+    expect(screen.getByText(/settled value is counted from settlements/)).toBeInTheDocument()
+    // From/To filters are empty optional filters, not entered NG/US values.
+    const from = screen.getByLabelText('Origin jurisdiction filter') as HTMLInputElement
+    const to = screen.getByLabelText('Destination jurisdiction filter') as HTMLInputElement
+    expect(from.value).toBe('')
+    expect(to.value).toBe('')
+    expect(from.placeholder).toBe('Any country code')
+    expect(to.placeholder).toBe('Any country code')
   })
   it('empty and 403 states', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))

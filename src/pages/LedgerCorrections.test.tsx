@@ -53,20 +53,22 @@ describe('Ledger corrections & reversals (A6)', () => {
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByText('Wrong currency on line 2.')).toBeInTheDocument()
     expect(screen.getByText('ops_alice')).toBeInTheDocument()
-    // Pending request: no approver yet — shown as "pending approval".
-    expect(screen.getByText('pending approval')).toBeInTheDocument()
+    // Pending request: no approver yet — "Awaiting approver", not a repeat of the status.
+    expect(screen.getByText('Awaiting approver')).toBeInTheDocument()
+    expect(screen.queryByText('pending approval')).not.toBeInTheDocument()
     // Executed request shows its approver and compensating journal.
     expect(screen.getByText('super_carol')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'j_3' })).toHaveAttribute('href', '/ledger/journals/j_3')
     expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/ledger/corrections?page=1&pageSize=25')
   })
 
-  it('has no approve button here — a second admin decides in approvals', async () => {
+  it('without a reported approvalId there is no approve button — it links to Approvals', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: REQUESTS, page: PAGE }))
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: /approve/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/waiting for a second admin/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^approve$/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Decide in Approvals' })).toHaveAttribute('href', '/approvals')
+    expect(screen.getByText(/different person than its maker/)).toBeInTheDocument()
     // And no approve/reject endpoint was ever called.
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/approvals'))).toHaveLength(0)
   })
@@ -135,5 +137,76 @@ describe('Ledger corrections & reversals (A6)', () => {
     await user.type(screen.getByRole('textbox', { name: 'Correction reason' }), 'No such journal.')
     await user.click(screen.getByRole('button', { name: 'Confirm request' }))
     await waitFor(() => expect(screen.getByText('journal not found')).toBeInTheDocument())
+  })
+  it('groups duplicate filings with count and first/last time, labels maker ID and impact', async () => {
+    const dup = (id: string, createdAt: string) => ({
+      id,
+      journalId: 'j_dup',
+      reason: 'Same correction filed twice.',
+      makerId: '123e4567-e89b-12d3-a456-426614174000',
+      approver: null,
+      status: 'pending',
+      compensatingJournalId: null,
+      amountMinor: 2500,
+      currency: 'NGN',
+      accountId: 'acct_9',
+      createdAt,
+    })
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        data: [dup('cr_a', '2026-11-27T08:01:00Z'), dup('cr_b', '2026-11-27T08:00:00Z')],
+        page: PAGE,
+      }),
+    )
+    renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
+    await waitFor(() => expect(screen.getByText('2 duplicate filings grouped')).toBeInTheDocument())
+    expect(screen.getByText('maker ID (no name reported)')).toBeInTheDocument()
+    expect(screen.getByText('123e4567…')).toBeInTheDocument()
+    expect(screen.getByText('NGN 25.00')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'account acct_9' })).toHaveAttribute(
+      'href',
+      '/ledger?accountId=acct_9',
+    )
+    expect(screen.getByPlaceholderText('Reason or maker ID')).toBeInTheDocument()
+  })
+
+  it('approves in-list via the E22 decide endpoint when approvalId is reported', async () => {
+    const user = userEvent.setup()
+    const row = {
+      id: 'cr_appr',
+      journalId: 'j_7',
+      reason: 'Fix the posting.',
+      maker: 'ops_alice',
+      approver: null,
+      status: 'pending',
+      compensatingJournalId: null,
+      approvalId: 'ap_7',
+      createdAt: '2026-11-27T08:00:00Z',
+    }
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/v1/admin/approvals/ap_7/approve') && init?.method === 'POST') {
+        return Promise.resolve(
+          jsonResponse({ data: { approvalId: 'ap_7', status: 'EXECUTED', decisions: [] } }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ data: [row], page: { ...PAGE, totalItems: 1 } }))
+    })
+    renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
+    await waitFor(() => expect(screen.getByText('cr_appr')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(screen.getByText(/Approve the correction of journal/)).toBeInTheDocument()
+    // No decision sent before confirm + reason.
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url).includes('/approve')),
+    ).toHaveLength(0)
+    await user.type(screen.getByLabelText('Decision reason'), 'Verified against source.')
+    await user.click(screen.getByRole('button', { name: 'Confirm approval' }))
+    await waitFor(() =>
+      expect(screen.getByText(/Correction request cr_appr executed/)).toBeInTheDocument(),
+    )
+    const post = fetchMock.mock.calls.find(([url]) => String(url).includes('/approvals/ap_7/approve'))
+    expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
+      reason: 'Verified against source.',
+    })
   })
 })

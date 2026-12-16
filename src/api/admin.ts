@@ -39,9 +39,23 @@ function normaliseOverview<T extends OverviewData>(data: T | null | undefined): 
     Array.isArray(value) ? value.filter((row) => row !== null && row !== undefined) : undefined
   const obj = <O,>(value: O | null | undefined): O | undefined =>
     value !== null && typeof value === 'object' ? value : undefined
+  // Settlement rows carry status `completed`; overview counts have used
+  // `confirmed` for the same terminal state (founder walk 2026-12-16:
+  // Completed 0 beside a list full of Completed). Merge both keys into
+  // `confirmed` (the label Overview renders as Completed) so the card
+  // and donut count every completed settlement the backend reported.
+  const byStatus = obj(data?.settlementsByStatus)
+  const settlementsByStatus =
+    byStatus && (byStatus.completed != null || byStatus.confirmed != null)
+      ? {
+          ...byStatus,
+          confirmed: (byStatus.confirmed ?? 0) + (byStatus.completed ?? 0),
+          completed: undefined,
+        }
+      : byStatus
   return {
     ...(data ?? ({} as T)),
-    settlementsByStatus: obj(data?.settlementsByStatus),
+    settlementsByStatus,
     valueByRail: rows(data?.valueByRail),
     valueByCorridor: rows(data?.valueByCorridor),
     openBreaks: obj(data?.openBreaks),
@@ -134,7 +148,10 @@ export type FeeBreakdown = {
 export type SettlementSummary = {
   id: string
   institutionId: string
+  /** Empty string when the backend did not report a rail — pages render
+   * "Not reported", never a blank cell. */
   rail: string
+  /** Empty string when the backend did not report a corridor. */
   corridor: string
   amountMinor: number
   currency: string
@@ -144,6 +161,12 @@ export type SettlementSummary = {
   idempotencyKey?: string
   createdAt?: string
   updatedAt?: string
+  /** Present only when the backend returns them (under these or the
+   * alias names normalised below); never synthesised from other fields. */
+  submittedAt?: string
+  completedAt?: string
+  settledAt?: string
+  failedAt?: string
 }
 
 export type SettlementFilters = {
@@ -157,14 +180,108 @@ export type SettlementFilters = {
   q?: string
 }
 
-export function fetchSettlements(
+/**
+ * Normalise one settlement row at the API boundary.
+ *
+ * Founder walk (16 Dec 2026): every live row rendered blank RAIL and
+ * CORRIDOR, and detail showed no FX/fee/updated values. The contract
+ * fields are `rail`/`corridor`/`fx`/`fees`/`updatedAt`, but the wire
+ * may carry the same facts under the alias names used elsewhere in
+ * the backend (`railId`, `corridorId`, `amount`, `feeMinor`,
+ * `fxRate`, snake_case timestamps, …). Map those aliases here so a
+ * present fact is never shown as missing; a fact absent under every
+ * name stays empty/undefined so pages render "Not reported" instead
+ * of a blank or a fabricated value. Nothing is calculated.
+ */
+export function normaliseSettlement<T extends SettlementSummary>(row: T): T {
+  const raw = row as unknown as Record<string, unknown>
+  const text = (...keys: string[]): string | undefined => {
+    for (const key of keys) {
+      const value = raw[key]
+      if (typeof value === 'string' && value.trim()) return value.trim()
+      if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+    }
+    return undefined
+  }
+  const num = (...keys: string[]): number | undefined => {
+    for (const key of keys) {
+      const value = raw[key]
+      if (typeof value === 'number' && Number.isFinite(value)) return value
+    }
+    return undefined
+  }
+  const fxRaw =
+    row.fx && typeof row.fx === 'object' ? (row.fx as Record<string, unknown>) : undefined
+  const fx: FxBreakdown =
+    fxRaw || text('fxRate', 'fxQuoteId', 'quoteId')
+      ? {
+          quoteId:
+            (typeof fxRaw?.quoteId === 'string' ? fxRaw.quoteId : undefined) ??
+            text('fxQuoteId', 'quoteId'),
+          rate:
+            fxRaw?.rate != null ? String(fxRaw.rate) : text('fxRate'),
+          fromCurrency:
+            (typeof fxRaw?.fromCurrency === 'string' ? fxRaw.fromCurrency : undefined) ??
+            text('fxFromCurrency', 'sourceCurrency', 'fromCurrency'),
+          toCurrency:
+            (typeof fxRaw?.toCurrency === 'string' ? fxRaw.toCurrency : undefined) ??
+            text('fxToCurrency', 'destinationCurrency', 'toCurrency'),
+          expiresAt:
+            (typeof fxRaw?.expiresAt === 'string' ? fxRaw.expiresAt : undefined) ??
+            text('fxExpiresAt', 'quoteExpiresAt'),
+        }
+      : (row.fx ?? undefined)
+  const feesRaw =
+    row.fees && typeof row.fees === 'object'
+      ? (row.fees as Record<string, unknown>)
+      : raw.fee && typeof raw.fee === 'object'
+        ? (raw.fee as Record<string, unknown>)
+        : undefined
+  const feeAmount =
+    (typeof feesRaw?.amountMinor === 'number' ? feesRaw.amountMinor : undefined) ??
+    (typeof feesRaw?.amount === 'number' ? feesRaw.amount : undefined) ??
+    num('feeMinor', 'feeAmountMinor', 'feeAmount')
+  const fees: FeeBreakdown =
+    feesRaw || feeAmount != null
+      ? {
+          amountMinor: feeAmount,
+          currency:
+            (typeof feesRaw?.currency === 'string' ? feesRaw.currency : undefined) ??
+            text('feeCurrency'),
+          scheduleId:
+            (typeof feesRaw?.scheduleId === 'string' ? feesRaw.scheduleId : undefined) ??
+            text('feeScheduleId', 'scheduleId'),
+        }
+      : (row.fees ?? undefined)
+  return {
+    ...row,
+    institutionId: row.institutionId ?? text('institution_id') ?? '',
+    rail: text('rail', 'railId', 'paymentRail', 'railName', 'selectedRail') ?? '',
+    corridor: text('corridor', 'corridorId', 'corridorCode', 'route') ?? '',
+    amountMinor: row.amountMinor ?? num('amount') ?? 0,
+    currency: row.currency ?? text('currencyCode') ?? '',
+    status: row.status ?? '',
+    fx,
+    fees,
+    idempotencyKey: row.idempotencyKey ?? text('idempotency_key'),
+    createdAt: row.createdAt ?? text('created_at'),
+    updatedAt: row.updatedAt ?? text('updated_at', 'lastUpdatedAt'),
+    submittedAt: row.submittedAt ?? text('submitted_at'),
+    completedAt: row.completedAt ?? text('completed_at'),
+    settledAt: row.settledAt ?? text('settled_at'),
+    failedAt: row.failedAt ?? text('failed_at'),
+  }
+}
+
+export async function fetchSettlements(
   filters: SettlementFilters,
   pageParams: PageParams = {},
 ): Promise<ListPage<SettlementSummary>> {
-  return getList<SettlementSummary>(
+  const result = await getList<SettlementSummary>(
     ADMIN_ENDPOINTS.settlements.path,
     buildListQuery(pageParams, filters),
   )
+  return { ...result, items: result.items.map(normaliseSettlement) }
 }
 
 /** The composed-flow steps, in contract order (E06). Note: the contract
@@ -207,7 +324,27 @@ export type SettlementDetail = SettlementSummary & {
 }
 
 export function fetchSettlement(id: string): Promise<SettlementDetail> {
-  return get<SettlementDetail>(ADMIN_ENDPOINTS.settlementDetail(id).path)
+  return get<SettlementDetail>(ADMIN_ENDPOINTS.settlementDetail(id).path).then((detail) => {
+    const raw = detail as unknown as Record<string, unknown>
+    const text = (...keys: string[]): string | undefined => {
+      for (const key of keys) {
+        const value = raw[key]
+        if (typeof value === 'string' && value.trim()) return value.trim()
+      }
+      return undefined
+    }
+    return {
+      ...normaliseSettlement(detail),
+      // Go nil slices serialise as JSON null; a null timeline means
+      // "no per-step detail reported", which the page derives from
+      // the overall status instead of rendering 14 blanks.
+      timeline: Array.isArray(detail.timeline) ? detail.timeline : undefined,
+      journalId: detail.journalId ?? text('journal_id') ?? null,
+      railReference: detail.railReference ?? text('rail_reference', 'externalReference') ?? null,
+      reconciliationId: detail.reconciliationId ?? text('reconciliation_id') ?? null,
+      auditRecordIds: Array.isArray(detail.auditRecordIds) ? detail.auditRecordIds : undefined,
+    }
+  })
 }
 
 /** E08 initiate (sandbox only). `body` is sent exactly as the caller built it.
@@ -355,6 +492,48 @@ export type JournalDetail = {
   createdAt?: string
 }
 
+export type JournalSummary = {
+  journalId: string
+  lines?: JournalLine[]
+  hash?: string | null
+  settlementId?: string | null
+  reversalOfJournalId?: string | null
+  compensatingJournalId?: string | null
+  status?: string | null
+  currency?: string | null
+  /** Totals only when the list row reports them; absent = unavailable, never zero. */
+  debitMinor?: number | null
+  creditMinor?: number | null
+  totalDebitMinor?: number | null
+  totalCreditMinor?: number | null
+  createdAt?: string
+}
+
+type JournalSummaryWire = Omit<JournalSummary, 'journalId' | 'lines'> & {
+  journalId?: string
+  id?: string
+  lines?: JournalLine[] | null
+}
+
+/** E16 — journal list. Endpoint exists in the registry; rows are normalised
+ * defensively (id/journalId, Go nil lines) and absent totals stay absent. */
+export async function fetchJournals(
+  pageParams: PageParams = {},
+): Promise<ListPage<JournalSummary>> {
+  const result = await getList<JournalSummaryWire>(
+    ADMIN_ENDPOINTS.journalList.path,
+    buildListQuery(pageParams),
+  )
+  return {
+    ...result,
+    items: result.items.map((row) => ({
+      ...row,
+      journalId: row.journalId ?? row.id ?? '',
+      lines: row.lines ?? undefined,
+    })),
+  }
+}
+
 export function fetchJournal(id: string): Promise<JournalDetail> {
   // Go nil slices serialise as JSON `null`: a journal with no lines
   // arrives as `lines: null`, and the detail page reads `lines.length`
@@ -379,6 +558,15 @@ export type CorrectionRequest = {
   compensatingJournalId?: string | null
   createdAt?: string
   decidedAt?: string | null
+  /** Dual-control approval that decides this request, when reported.
+   * Absent = decide in the Approvals queue; never guess an approval ID. */
+  approvalId?: string | null
+  /** Amount/account impact, only when the backend reports it. */
+  amountMinor?: number | null
+  currency?: string | null
+  accountId?: string | null
+  debitMinor?: number | null
+  creditMinor?: number | null
 }
 
 export type CorrectionFilters = {
