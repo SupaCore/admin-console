@@ -64,7 +64,7 @@ describe('Audit trail (A18, E88/E90)', () => {
     expect(screen.getByText('super_carol')).toBeInTheDocument()
     expect(screen.getByText('Settlement initiated')).toBeInTheDocument()
     // Denied attempts appear as denied attempts.
-    expect(screen.getByText('denied')).toBeInTheDocument()
+    expect(screen.getByText('Denied')).toBeInTheDocument()
     expect(screen.getByText('st_1')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })

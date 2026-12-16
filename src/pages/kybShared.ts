@@ -1,11 +1,76 @@
 import type { InstitutionSummary, OnboardingCase } from '../api'
 
 /**
+ * KYB status for display and filtering. An explicit backend
+ * `kybStatus` always wins. When the backend has not enriched the
+ * row yet, derive a display fallback from the institution status
+ * so the list, filter and detail agree instead of showing blank:
+ * PENDING_KYB → PENDING, ACTIVE → APPROVED, SUSPENDED → SUSPENDED.
+ * Expiry is never derived — it only comes from a real field.
+ */
+export function deriveKybStatus(row: {
+  kybStatus?: string | null
+  status?: string | null
+  institutionStatus?: string | null
+}): string | undefined {
+  const explicit = row.kybStatus?.trim()
+  if (explicit) return explicit.toUpperCase()
+  switch ((row.status ?? row.institutionStatus ?? '').trim().toUpperCase()) {
+    case 'PENDING_KYB':
+      return 'PENDING'
+    case 'ACTIVE':
+      return 'APPROVED'
+    case 'SUSPENDED':
+      return 'SUSPENDED'
+    default:
+      return undefined
+  }
+}
+
+export type KybAction = 'view' | 'approve' | 'onboard'
+
+/**
+ * The one next action for a submission: an active institution
+ * with approved KYB needs no decision (View); an onboarded
+ * institution awaiting a decision gets Approve; an institution
+ * with no onboarding case that is not active gets Onboard.
+ */
+export function kybAction(row: {
+  institutionStatus?: string | null
+  kybStatus?: string | null
+  onboarded: boolean
+}): KybAction {
+  const status = (row.institutionStatus ?? '').trim().toUpperCase()
+  const kyb = deriveKybStatus(row)
+  if (status === 'ACTIVE' && kyb === 'APPROVED') return 'view'
+  if (row.onboarded) return 'approve'
+  if (status !== 'ACTIVE') return 'onboard'
+  return 'approve'
+}
+
+/** Expiry warning state from a real expiry date only. */
+export function kybExpiryState(
+  expiresAt: string | null | undefined,
+  expiredFlag?: boolean,
+  now: number = Date.now(),
+): 'expired' | 'expiring' | null {
+  if (expiredFlag) return 'expired'
+  if (!expiresAt) return null
+  const expiry = new Date(expiresAt).getTime()
+  if (Number.isNaN(expiry)) return null
+  if (expiry < now) return 'expired'
+  if (expiry - now <= 30 * 24 * 60 * 60 * 1000) return 'expiring'
+  return null
+}
+
+/**
  * One KYB/KYC submission per institution: the institution record
  * merged with its latest onboarding case, when one exists.
  * `onboarded` means an onboarding case exists for the
- * institution — the detail page then offers Approve; without a
- * case it offers Onboard.
+ * institution (or the backend reports an onboarding status that
+ * implies one) — the detail page then offers Approve; without a
+ * case it offers Onboard, and an active/approved institution
+ * offers only View.
  */
 export type KybSubmission = {
   institutionId: string
@@ -13,11 +78,24 @@ export type KybSubmission = {
   legalName?: string
   jurisdiction?: string
   institutionStatus?: string
+  institutionType?: string
+  contactName?: string
+  contactEmail?: string
+  registrationNumber?: string
   kybStatus?: string
   kybExpiresAt?: string | null
+  kybExpired?: boolean
+  onboardingStatus?: string
+  submittedAt?: string | null
+  decidedBy?: string
+  decisionReason?: string
+  decidedAt?: string | null
+  createdAt?: string
   onboarding: OnboardingCase | null
   onboarded: boolean
 }
+
+const NOT_ONBOARDED_STATES = new Set(['', 'NOT_STARTED', 'NOT_ONBOARDED', 'NONE'])
 
 export function mergeSubmissions(
   institutions: InstitutionSummary[],
@@ -35,16 +113,30 @@ export function mergeSubmissions(
     .map((row) => {
       const institutionId = row.institutionId ?? row.id
       const record = latestByInstitution.get(institutionId) ?? null
+      const onboardingStatus = row.onboardingStatus ?? record?.status
       return {
         institutionId,
         name: row.name ?? institutionId,
         legalName: row.legalName,
         jurisdiction: row.jurisdiction,
         institutionStatus: row.status,
-        kybStatus: row.kybStatus,
+        institutionType: row.institutionType,
+        contactName: row.contactName,
+        contactEmail: row.contactEmail,
+        registrationNumber: row.registrationNumber,
+        kybStatus: deriveKybStatus(row),
         kybExpiresAt: row.kybExpiresAt,
+        kybExpired: row.kybExpired,
+        onboardingStatus,
+        submittedAt: record?.submittedAt ?? record?.createdAt ?? null,
+        decidedBy: record?.decidedBy,
+        decisionReason: record?.decisionReason,
+        decidedAt: record?.decidedAt ?? null,
+        createdAt: row.createdAt,
         onboarding: record,
-        onboarded: record != null,
+        onboarded:
+          record != null ||
+          !NOT_ONBOARDED_STATES.has((onboardingStatus ?? '').trim().toUpperCase()),
       }
     })
     .sort((a, b) => a.name.localeCompare(b.name))

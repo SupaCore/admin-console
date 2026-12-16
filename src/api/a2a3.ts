@@ -1023,6 +1023,12 @@ export type InstitutionSummary = {
   status?: string
   kybStatus?: string
   kybExpiresAt?: string | null
+  kybExpired?: boolean
+  onboardingStatus?: string
+  institutionType?: string
+  contactName?: string
+  contactEmail?: string
+  registrationNumber?: string
   createdAt?: string
 }
 
@@ -1063,6 +1069,14 @@ export function fetchInstitutionDetail(id: string): Promise<InstitutionDetail> {
       legalName: raw?.legalName ?? nested?.legalName,
       jurisdiction: raw?.jurisdiction ?? nested?.jurisdiction,
       status: raw?.status ?? nested?.status,
+      kybStatus: raw?.kybStatus ?? nested?.kybStatus,
+      kybExpiresAt: raw?.kybExpiresAt ?? nested?.kybExpiresAt,
+      kybExpired: raw?.kybExpired ?? nested?.kybExpired,
+      onboardingStatus: raw?.onboardingStatus ?? nested?.onboardingStatus,
+      institutionType: raw?.institutionType ?? nested?.institutionType,
+      contactName: raw?.contactName ?? nested?.contactName,
+      contactEmail: raw?.contactEmail ?? nested?.contactEmail,
+      registrationNumber: raw?.registrationNumber ?? nested?.registrationNumber,
       createdAt: raw?.createdAt ?? nested?.createdAt,
       rails: raw?.rails ?? [],
       corridors: raw?.corridors ?? [],

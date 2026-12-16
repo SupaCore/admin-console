@@ -10,13 +10,23 @@ import {
 } from '../../components/forms'
 import { DENOMINATION_CURRENCIES, minorToWireNumber, parseMajorToMinor } from '../../lib/moneyInput'
 import { fileInstitutionCreate, isApiError, newIdempotencyKey } from '../../api'
+import {
+  INSTITUTION_TYPES,
+  JURISDICTIONS,
+  institutionTypeLabel,
+  jurisdictionLabel,
+} from '../institutionShared'
 
 /**
- * Create institution — Wave B. Form modal, major-unit opening
- * limit converted behind the scenes, filed for checker
+ * Create institution — Wave B. Form modal with a jurisdiction
+ * picker (country codes, not free text), institution type and
+ * contact fields, inline validation, and a major-unit opening
+ * limit converted behind the scenes. Filed for checker
  * approval. KYB/KYC and onboarding live on their own page
  * (`/kyb`), not here.
  */
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export function InstitutionOperations({ onChanged }: { onChanged: () => void }) {
   const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
   const [searchParams] = useSearchParams()
@@ -26,15 +36,58 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
   const [name, setName] = useState('')
   const [legalName, setLegalName] = useState('')
   const [jurisdiction, setJurisdiction] = useState('')
+  const [institutionType, setInstitutionType] = useState('')
+  const [contactName, setContactName] = useState('')
+  const [contactEmail, setContactEmail] = useState('')
+  const [registrationNumber, setRegistrationNumber] = useState('')
   const [reason, setReason] = useState('')
   const [limitCurrency, setLimitCurrency] = useState<string>('USD')
   const [limitMajor, setLimitMajor] = useState('')
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
 
+  const touch = (field: string) => setTouched((prev) => ({ ...prev, [field]: true }))
+
+  const errors = {
+    name: !name.trim() ? 'Institution name is required.' : null,
+    legalName: !legalName.trim() ? 'Legal name is required.' : null,
+    jurisdiction: !jurisdiction ? 'Select a jurisdiction.' : null,
+    institutionType: !institutionType ? 'Select an institution type.' : null,
+    contactName: !contactName.trim() ? 'Contact name is required.' : null,
+    contactEmail: !contactEmail.trim()
+      ? 'Contact email is required.'
+      : !EMAIL_PATTERN.test(contactEmail.trim())
+        ? 'Enter a valid contact email.'
+        : null,
+    reason: !reason.trim() ? 'A reason is required.' : null,
+  }
+  const step1Valid =
+    !errors.name &&
+    !errors.legalName &&
+    !errors.jurisdiction &&
+    !errors.institutionType &&
+    !errors.contactName &&
+    !errors.contactEmail
   const limitParsed = limitMajor.trim() === '' ? null : parseMajorToMinor(limitMajor, limitCurrency)
+  const step2Valid = !errors.reason && (!limitParsed || limitParsed.ok)
+  const continueDisabled = step === 1 ? !step1Valid : step === 2 ? !step2Valid : false
+
+  const reset = () => {
+    setStep(1)
+    setName('')
+    setLegalName('')
+    setJurisdiction('')
+    setInstitutionType('')
+    setContactName('')
+    setContactEmail('')
+    setRegistrationNumber('')
+    setReason('')
+    setLimitMajor('')
+    setTouched({})
+  }
 
   const submit = () => {
-    if (!name.trim() || !legalName.trim() || !jurisdiction.trim() || !reason.trim()) {
-      showError('Name, legal name, jurisdiction and reason are all required.')
+    if (!step1Valid || !step2Valid) {
+      showError('Complete the required fields before filing.')
       return
     }
     let openingLimit: { currency: string; minor: number } | undefined
@@ -56,7 +109,11 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
       {
         name: name.trim(),
         legalName: legalName.trim(),
-        jurisdiction: jurisdiction.trim().toUpperCase(),
+        jurisdiction,
+        institutionType,
+        contactName: contactName.trim(),
+        contactEmail: contactEmail.trim(),
+        registrationNumber: registrationNumber.trim() || undefined,
         reason: reason.trim(),
         openingLimit,
       },
@@ -77,12 +134,7 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
       )
       .finally(() => setBusy(false))
     setOpen(false)
-    setStep(1)
-    setName('')
-    setLegalName('')
-    setJurisdiction('')
-    setReason('')
-    setLimitMajor('')
+    reset()
   }
 
   return (
@@ -126,21 +178,8 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
               <button
                 type="button"
                 className={drawerButtonClass('primary')}
-                onClick={() => {
-                  if (step === 1 && (!name.trim() || !legalName.trim() || !jurisdiction.trim())) {
-                    showError('Name, legal name and jurisdiction are required.')
-                    return
-                  }
-                  if (step === 2 && limitParsed && !limitParsed.ok) {
-                    showError(limitParsed.error)
-                    return
-                  }
-                  if (step === 2 && !reason.trim()) {
-                    showError('A reason is required.')
-                    return
-                  }
-                  setStep(step + 1)
-                }}
+                disabled={continueDisabled}
+                onClick={() => setStep(step + 1)}
               >
                 Continue
               </button>
@@ -159,10 +198,78 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
       >
         {step === 1 ? (
           <div className="flex flex-col gap-4">
-            <TextField label="Institution name" value={name} onChange={setName} placeholder="e.g. Demo Bank" />
+            <TextField
+              label="Institution name"
+              value={name}
+              onChange={setName}
+              placeholder="e.g. Demo Bank"
+              required
+              error={touched.name ? errors.name : null}
+              onBlur={() => touch('name')}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
-              <TextField label="Legal name" value={legalName} onChange={setLegalName} placeholder="e.g. Demo Bank Ltd" />
-              <TextField label="Jurisdiction" value={jurisdiction} onChange={setJurisdiction} placeholder="e.g. NG" />
+              <TextField
+                label="Legal name"
+                value={legalName}
+                onChange={setLegalName}
+                placeholder="e.g. Demo Bank Ltd"
+                required
+                error={touched.legalName ? errors.legalName : null}
+                onBlur={() => touch('legalName')}
+              />
+              <SelectField
+                label="Jurisdiction"
+                value={jurisdiction}
+                onChange={setJurisdiction}
+                required
+                error={touched.jurisdiction ? errors.jurisdiction : null}
+                onBlur={() => touch('jurisdiction')}
+                options={[
+                  { value: '', label: 'Select jurisdiction' },
+                  ...JURISDICTIONS,
+                ]}
+              />
+              <SelectField
+                label="Institution type"
+                value={institutionType}
+                onChange={setInstitutionType}
+                required
+                error={touched.institutionType ? errors.institutionType : null}
+                onBlur={() => touch('institutionType')}
+                options={[
+                  { value: '', label: 'Select institution type' },
+                  ...INSTITUTION_TYPES,
+                ]}
+              />
+              <TextField
+                label="Registration number"
+                value={registrationNumber}
+                onChange={setRegistrationNumber}
+                placeholder="Company registration number"
+              />
+              <TextField
+                label="Contact name"
+                value={contactName}
+                onChange={setContactName}
+                placeholder="e.g. Adaeze Okafor"
+                required
+                error={touched.contactName ? errors.contactName : null}
+                onBlur={() => touch('contactName')}
+              />
+              <TextField
+                label="Contact email"
+                value={contactEmail}
+                onChange={setContactEmail}
+                placeholder="e.g. ops@demobank.example"
+                type="email"
+                required
+                error={
+                  touched.contactEmail || contactEmail.trim()
+                    ? errors.contactEmail
+                    : null
+                }
+                onBlur={() => touch('contactEmail')}
+              />
             </div>
           </div>
         ) : step === 2 ? (
@@ -186,6 +293,9 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
               value={reason}
               onChange={setReason}
               placeholder="Why is this institution being created?"
+              required
+              error={touched.reason ? errors.reason : null}
+              onBlur={() => touch('reason')}
             />
           </div>
         ) : (
@@ -193,7 +303,11 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
             rows={[
               { term: 'Institution', value: name.trim() || '—' },
               { term: 'Legal name', value: legalName.trim() || '—' },
-              { term: 'Jurisdiction', value: jurisdiction.trim().toUpperCase() || '—' },
+              { term: 'Jurisdiction', value: jurisdictionLabel(jurisdiction) },
+              { term: 'Institution type', value: institutionTypeLabel(institutionType) },
+              { term: 'Contact name', value: contactName.trim() || '—' },
+              { term: 'Contact email', value: contactEmail.trim() || '—' },
+              { term: 'Registration number', value: registrationNumber.trim() || '—' },
               {
                 term: 'Opening limit',
                 value:

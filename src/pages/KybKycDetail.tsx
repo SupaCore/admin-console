@@ -28,14 +28,23 @@ import {
   type InstitutionDetail,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { defaultKybExpiry, mergeSubmissions, type KybSubmission } from './kybShared'
+import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
+import {
+  defaultKybExpiry,
+  deriveKybStatus,
+  kybAction,
+  kybExpiryState,
+  mergeSubmissions,
+  type KybSubmission,
+} from './kybShared'
 
 /**
  * KYB / KYC submission detail (`/kyb/:institutionId`) — Wave B.
  * Dedicated page per submission. Primary action follows the
- * onboarding state: onboarded (an onboarding case exists) →
- * Approve; not onboarded → Onboard. Both open a form modal;
- * nothing is decided from the list row.
+ * submission state: active with approved KYB → View (no
+ * decision owed); onboarded → Approve; not onboarded and not
+ * active → Onboard. Decisions open a form modal; nothing is
+ * decided from the list row.
  */
 type Mode = 'primary' | 'reject' | 'request-changes'
 
@@ -81,6 +90,10 @@ export default function KybKycDetail() {
           id: c.id ?? c.onboardingId,
           institutionId,
           status: c.status,
+          submittedAt: c.submittedAt,
+          decidedBy: c.decidedBy,
+          decisionReason: c.decisionReason,
+          decidedAt: c.decidedAt,
           createdAt: c.createdAt,
           updatedAt: c.updatedAt,
         }))
@@ -90,10 +103,21 @@ export default function KybKycDetail() {
           legalName: d.legalName,
           jurisdiction: d.jurisdiction,
           institutionStatus: d.status,
-          kybStatus: d.kybStatus,
+          institutionType: d.institutionType,
+          contactName: d.contactName,
+          contactEmail: d.contactEmail,
+          registrationNumber: d.registrationNumber,
+          kybStatus: deriveKybStatus(d),
           kybExpiresAt: d.kybExpiresAt,
+          kybExpired: d.kybExpired,
+          onboardingStatus: d.onboardingStatus ?? cases[0]?.status,
+          submittedAt: cases[0]?.submittedAt ?? cases[0]?.createdAt ?? null,
+          decidedBy: cases[0]?.decidedBy,
+          decisionReason: cases[0]?.decisionReason,
+          decidedAt: cases[0]?.decidedAt ?? null,
+          createdAt: d.createdAt,
           onboarding: cases[0] ?? null,
-          onboarded: cases.length > 0,
+          onboarded: cases.length > 0 || Boolean(d.onboardingStatus),
         })
         setState({ status: 'empty', title: '', description: '' })
       } else {
@@ -116,7 +140,8 @@ export default function KybKycDetail() {
     load()
   }, [load])
 
-  const primaryLabel = submission?.onboarded ? 'Approve' : 'Onboard'
+  const action = submission ? kybAction(submission) : 'onboard'
+  const primaryLabel = action === 'view' ? 'View' : action === 'approve' ? 'Approve' : 'Onboard'
 
   const openMode = (next: Mode) => {
     setMode(next)
@@ -132,7 +157,7 @@ export default function KybKycDetail() {
       setFormError('A reason is required.')
       return
     }
-    if (mode === 'primary' && submission.onboarded && !confirmed) {
+    if (mode === 'primary' && action === 'approve' && !confirmed) {
       setFormError('Confirm the documents were checked.')
       return
     }
@@ -143,7 +168,7 @@ export default function KybKycDetail() {
     setBusy(true)
     setFormError(null)
     try {
-      if (mode === 'primary' && !submission.onboarded) {
+      if (mode === 'primary' && action === 'onboard') {
         const created = await createOnboardingCase(institutionId, {
           idempotencyKey: newIdempotencyKey(),
         })
@@ -152,7 +177,7 @@ export default function KybKycDetail() {
           await submitOnboardingCase(caseId, { idempotencyKey: newIdempotencyKey() })
         }
         setResult(`Onboarding started for ${submission.name}.`)
-      } else if (mode === 'primary' && submission.onboarded) {
+      } else if (mode === 'primary' && action === 'approve') {
         const expiresAt = expiry ? `${expiry}T00:00:00Z` : null
         await approveKyb(institutionId, expiresAt, {
           idempotencyKey: newIdempotencyKey(),
@@ -209,13 +234,19 @@ export default function KybKycDetail() {
         ]}
         actions={
           submission ? (
-            <button
-              type="button"
-              className={drawerButtonClass('primary')}
-              onClick={() => openMode('primary')}
-            >
-              {primaryLabel}
-            </button>
+            action === 'view' ? (
+              <Link className={drawerButtonClass('primary')} to={`/institutions/${institutionId}`}>
+                View
+              </Link>
+            ) : (
+              <button
+                type="button"
+                className={drawerButtonClass('primary')}
+                onClick={() => openMode('primary')}
+              >
+                {primaryLabel}
+              </button>
+            )
           ) : undefined
         }
       />
@@ -235,7 +266,23 @@ export default function KybKycDetail() {
             rows={[
               { term: 'Institution', value: submission.name },
               { term: 'Legal name', value: submission.legalName ?? detail?.legalName ?? '—' },
-              { term: 'Jurisdiction', value: submission.jurisdiction ?? '—' },
+              {
+                term: 'Institution type',
+                value: institutionTypeLabel(submission.institutionType ?? detail?.institutionType),
+              },
+              { term: 'Jurisdiction', value: jurisdictionLabel(submission.jurisdiction) },
+              {
+                term: 'Registration number',
+                value: submission.registrationNumber ?? detail?.registrationNumber ?? '—',
+              },
+              {
+                term: 'Contact name',
+                value: submission.contactName ?? detail?.contactName ?? '—',
+              },
+              {
+                term: 'Contact email',
+                value: submission.contactEmail ?? detail?.contactEmail ?? '—',
+              },
               {
                 term: 'Institution status',
                 value: submission.institutionStatus ? (
@@ -254,22 +301,36 @@ export default function KybKycDetail() {
               },
               {
                 term: 'KYB expiry',
-                value: formatLagosTime(submission.kybExpiresAt) ?? '—',
+                value: (
+                  <>
+                    {formatLagosTime(submission.kybExpiresAt) ?? '—'}
+                    {kybExpiryState(submission.kybExpiresAt, submission.kybExpired) ===
+                    'expired'
+                      ? ' (expired)'
+                      : kybExpiryState(submission.kybExpiresAt, submission.kybExpired) ===
+                          'expiring'
+                        ? ' (expires within 30 days)'
+                        : ''}
+                  </>
+                ),
               },
               {
                 term: 'Onboarding',
-                value: submission.onboarding?.status ? (
-                  <StatusBadge status={submission.onboarding.status} />
+                value: submission.onboardingStatus ? (
+                  <StatusBadge status={submission.onboardingStatus} />
                 ) : (
                   'Not onboarded'
                 ),
               },
               {
                 term: 'Submitted',
-                value:
-                  formatLagosTime(
-                    submission.onboarding?.submittedAt ?? submission.onboarding?.createdAt,
-                  ) ?? '—',
+                value: formatLagosTime(submission.submittedAt) ?? '—',
+              },
+              { term: 'Decided by', value: submission.decidedBy ?? '—' },
+              { term: 'Decision reason', value: submission.decisionReason ?? '—' },
+              {
+                term: 'Decided',
+                value: formatLagosTime(submission.decidedAt) ?? '—',
               },
               {
                 term: 'Updated',
@@ -285,7 +346,7 @@ export default function KybKycDetail() {
               Institution page
             </Link>
           </p>
-          {submission.onboarded ? (
+          {action === 'approve' ? (
             <LedgerSection title="Decision">
               <div className="flex flex-wrap gap-2">
                 <button
@@ -355,7 +416,7 @@ export default function KybKycDetail() {
         }
       >
         <div className="flex flex-col gap-4">
-          {mode === 'primary' && submission?.onboarded ? (
+          {mode === 'primary' && action === 'approve' ? (
             <>
               <label className="flex flex-col gap-1 text-sm">
                 <span className="font-semibold text-fg">KYB expiry date</span>
