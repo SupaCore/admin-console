@@ -240,6 +240,7 @@ export function plainChangeSummary(request: ChangeRequest): string[] {
   const current = (request.currentValue ?? {}) as Record<string, unknown>
   const currency = String(proposed.currency ?? current.currency ?? 'USD')
   return Object.keys(proposed)
+    .filter((key) => !['proofOnly', 'durableStore'].includes(key))
     .filter((key) => JSON.stringify(current[key] ?? null) !== JSON.stringify(proposed[key] ?? null))
     .map((key) => {
       const label = FIELD_LABELS[key] ?? key
@@ -264,6 +265,8 @@ export function ChangeRequestsCard({
     [pageNumber, refreshKey],
   )
   const requests = (section.data?.items ?? []).filter((r) => kinds.includes(r.kind))
+  const waiting = requests.filter((r) => ['pending', 'waiting', 'submitted'].includes(r.status.toLowerCase()))
+  const history = requests.filter((r) => !waiting.includes(r))
   const page: PageInfo = section.data?.page ?? { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 }
 
   return (
@@ -271,8 +274,11 @@ export function ChangeRequestsCard({
       title={title}
       section={section as Section<unknown>}
       isEmpty={requests.length === 0}
-      emptyText="No changes have been filed here yet."
+      emptyText="No changes have been filed here yet. Nothing is waiting for a checker."
     >
+      {waiting.length > 0 ? <p className="mb-2 text-sm font-medium">Waiting for a checker</p> : null}
+      {waiting.length === 0 ? <p className="mb-3 text-sm text-fg-muted">Nothing is waiting for a checker.</p> : null}
+      {history.length > 0 ? <p className="mb-2 text-sm font-medium">History — decided or expired</p> : null}
       <LedgerTable label={title}>
           <thead>
 <tr>
@@ -284,7 +290,7 @@ export function ChangeRequestsCard({
           </tr>
 </thead>
           <tbody>
-            {requests.map((row) => (
+            {[...waiting, ...history].map((row) => (
               <tr key={row.id}>
                 <td>
                   {KIND_LABELS[row.kind] ?? row.kind}

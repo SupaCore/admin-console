@@ -125,4 +125,23 @@ describe('Policies & risk limits (Wave 2)', () => {
       vi.useRealTimers()
     }
   })
+
+  it('zero policies/limits are unambiguous and expired changes sit under History', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [{ changeRequestId: 'cr_old', kind: 'policy', targetId: 'pol_1', proposedChange: { proofOnly: true, durableStore: 'postgres' }, reason: 'restart proof', status: 'EXPIRED', createdAt: '2026-12-04T20:12:00Z' }], page: PAGE }))
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      if (url.includes('/api/v1/admin/policy')) return Promise.resolve(jsonResponse({ data: [] }))
+      if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(jsonResponse({ data: [] }))
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText(/No policy is set for region NG/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/No risk limit is set for Acme Bank/)).toBeInTheDocument())
+    expect(screen.getByText('Policies in NG')).toBeInTheDocument()
+    expect(screen.getByLabelText('Region')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/History — decided or expired/)).toBeInTheDocument())
+    expect(screen.getByText('Nothing is waiting for a checker.')).toBeInTheDocument()
+    expect(screen.queryByText(/proofOnly|durableStore/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument()
+  })
 })

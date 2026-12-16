@@ -21,11 +21,19 @@ export type DataState =
   | { status: 'unavailable'; detail: string; onRetry?: () => void; requestId?: string | null }
   | { status: 'not-configured'; message: string }
 
+/** Strip raw UUIDs from backend messages before operators see them. */
+export function plainErrorMessage(message: string): string {
+  return message
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'another institution')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
 export function stateForError(error: unknown): DataState {
   if (isApiError(error)) {
     switch (error.kind) {
       case 'config':
-        return { status: 'not-configured', message: error.message }
+        return { status: 'not-configured', message: plainErrorMessage(error.message) }
       case 'unauthorized':
         // 401 `missing claims` / `session expired`: no session, or the
         // session expired. The client normally redirects to `/login`
@@ -39,9 +47,9 @@ export function stateForError(error: unknown): DataState {
           requestId: error.requestId,
         }
       case 'forbidden':
-        return { status: 'forbidden', message: error.message }
+        return { status: 'forbidden', message: plainErrorMessage(error.message) }
       case 'not-found':
-        return { status: 'not-found', message: error.message }
+        return { status: 'not-found', message: plainErrorMessage(error.message) }
       case 'network':
       case 'service-unavailable':
         return {
@@ -49,16 +57,16 @@ export function stateForError(error: unknown): DataState {
           detail:
             'The Admin API (api-gateway) could not be reached or reported itself unavailable. The data is unknown — it is not zero.' +
             (error.message && !/service unavailable/i.test(error.message)
-              ? ` Backend said: ${error.message}`
+              ? ` Backend said: ${plainErrorMessage(error.message)}`
               : ''),
           requestId: error.requestId,
         }
       default:
-        return { status: 'error', message: error.message, requestId: error.requestId }
+        return { status: 'error', message: plainErrorMessage(error.message), requestId: error.requestId }
     }
   }
   return {
     status: 'error',
-    message: error instanceof Error ? error.message : 'An unexpected error occurred.',
+    message: error instanceof Error ? plainErrorMessage(error.message) : 'An unexpected error occurred.',
   }
 }

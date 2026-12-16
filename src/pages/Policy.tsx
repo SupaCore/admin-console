@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Input } from '@heroui/react'
+import { Input, ListBox, Select } from '@heroui/react'
 import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutions, fetchPolicy, fetchRiskLimits } from '../api'
@@ -20,7 +20,6 @@ import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from '
  */
 export default function Policy() {
   const [region, setRegion] = useState('NG')
-  const [regionInput, setRegionInput] = useState('NG')
   const [institutionId, setInstitutionId] = useState('')
   const [refreshKey, setRefreshKey] = useState(0)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -32,6 +31,13 @@ export default function Policy() {
     institutionId ? () => fetchRiskLimits(institutionId) : null,
     [institutionId, refreshKey],
   )
+
+  useEffect(() => {
+    if (!policies.loading && !risk.loading && (policies.data || policies.state)) {
+      setLastUpdated(new Date())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [policies.loading, risk.loading, policies.data, risk.data])
 
   const sessionInstitutionId = useSessionInstitutionId()
   useEffect(() => {
@@ -48,6 +54,15 @@ export default function Policy() {
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
     institutionId
 
+  const REGION_NAMES: Record<string, string> = {
+    NG: 'Nigeria', GH: 'Ghana', KE: 'Kenya', ZA: 'South Africa',
+    GB: 'United Kingdom', US: 'United States', AE: 'UAE', SG: 'Singapore',
+  }
+  const regionOptions = Array.from(new Set([
+    'NG',
+    ...(institutions.data ?? []).map((i) => (i.jurisdiction ?? '').trim().toUpperCase()).filter((j) => /^[A-Z]{2}$/.test(j)),
+    ...Object.keys(REGION_NAMES),
+  ])).sort()
   const visiblePolicies = (policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   return (
     <>
@@ -63,12 +78,22 @@ export default function Policy() {
         }}
       />
       <MetricsRow>
-        <MetricCard label="Policies" value={policies.data?.length ?? '—'} hint={`Region ${region}`} />
-        <MetricCard label="Risk limits" value={risk.data?.length ?? '—'} hint={institutionName || undefined} />
+        <MetricCard label={`Policies in ${region}`} value={policies.loading ? '—' : (policies.data?.length ?? 'unavailable')} hint={REGION_NAMES[region] ?? region} />
+        <MetricCard label="Risk limits" value={!institutionId ? '—' : risk.loading ? '—' : (risk.data?.length ?? 'unavailable')} hint={institutionId ? `${institutionName}${institutionId === sessionInstitutionId ? ' (your institution)' : ''}` : 'Pick an institution'} />
         <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
-        <MetricCard label="Active policies" value={policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? '—'} />
+        <MetricCard label={`Active policies in ${region}`} value={policies.loading ? '—' : (policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? 'unavailable')} />
       </MetricsRow>
       <FilterBar>
+        <FilterField label="Region">
+          <Select aria-label="Region" selectedKey={region} onSelectionChange={(key) => { if (key != null) setRegion(String(key)) }}>
+            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+            <Select.Popover><ListBox>
+              {regionOptions.map((code) => (
+                <ListBox.Item key={code} id={code} textValue={`${REGION_NAMES[code] ?? code} (${code})`}>{REGION_NAMES[code] ? `${REGION_NAMES[code]} (${code})` : code}</ListBox.Item>
+              ))}
+            </ListBox></Select.Popover>
+          </Select>
+        </FilterField>
         <FilterField label="Search policies by name">
           <Input aria-label="Search policies" placeholder="Policy name or description" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
@@ -83,21 +108,8 @@ export default function Policy() {
         title="Policies"
         section={policies}
         isEmpty={(policies.data ?? []).length === 0}
-        emptyText={`No policies for region ${region} yet. That does not mean there are no limits — it means none were returned for this region.`}
+        emptyText={`No policy is set for region ${region}. Settlements in ${region} run with no policy cover shown here — file a policy below.`}
       >
-        <label className="mb-3 flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
-          Region
-          <Input
-            aria-label="Region"
-            value={regionInput}
-            onChange={(e) => setRegionInput(e.target.value.toUpperCase())}
-            onBlur={() => {
-              const next = regionInput.trim().toUpperCase()
-              if (next && next !== region) setRegion(next)
-            }}
-            placeholder="NG"
-          />
-        </label>
         {(policies.data ?? []).length > 0 ? (
           <LedgerTable label="Policies">
               <thead>
@@ -166,7 +178,7 @@ export default function Policy() {
         title="Risk limits"
         section={risk}
         isEmpty={Boolean(institutionId) && (risk.data ?? []).length === 0}
-        emptyText={`No risk limit set for ${institutionName || 'this institution'} yet. File one below.`}
+        emptyText={`No risk limit is set for ${institutionName || 'this institution'}. Exposure for this institution is uncapped here — file a limit below.`}
       >
         <div className="mb-3 max-w-sm">
           <InstitutionPicker
@@ -229,7 +241,7 @@ export default function Policy() {
       />
 
       <ChangeRequestsCard
-        title="Policy & risk changes waiting for a checker"
+        title="Policy & risk changes"
         kinds={['policy', 'limit']}
         refreshKey={refreshKey}
       />

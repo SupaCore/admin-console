@@ -6,6 +6,7 @@ import { configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import Compliance from './Compliance'
 import {
+  TEST_SESSION_USER,
   errorResponse,
   installFetchMock,
   jsonResponse,
@@ -85,6 +86,12 @@ describe('Compliance oversight (A15)', () => {
       if (url.includes('/api/v1/admin/compliance/screening')) {
         return Promise.resolve(jsonResponse({ data: SCREENING, page: PAGE }))
       }
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(jsonResponse({ data: [
+          { id: 'inst_b', name: 'Beta Bank', status: 'PENDING_KYB', kybStatus: 'PENDING' },
+          { id: 'inst_a', name: 'Alpha Bank', status: 'ACTIVE', kybStatus: 'APPROVED', kybExpiresAt: '2027-12-31T00:00:00Z' },
+        ] }))
+      }
       if (url.includes('/api/v1/admin/compliance/approvals')) {
         return Promise.resolve(jsonResponse({ data: [{ id: 'ca_1', kind: 'sanction', action: 'sanction.delete', resourceId: 'entry_9', maker: 'maker_1', status: 'PENDING', createdAt: '2026-12-04T08:00:00Z' }] }))
       }
@@ -100,7 +107,7 @@ describe('Compliance oversight (A15)', () => {
 
   it('shows sanctions matches and KYB failures as separate numbers (corrected B-19 shape)', async () => {
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('Screening summary')).toBeInTheDocument())
     const calls = fetchMock.mock.calls.map(([url]) => url as string)
     expect(calls.some((url) => url.includes('/api/v1/admin/compliance/summary'))).toBe(true)
@@ -116,7 +123,7 @@ describe('Compliance oversight (A15)', () => {
 
   it('lists holds with reason and amount — read-only', async () => {
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('sanctions review')).toBeInTheDocument())
     expect(screen.getByText('NGN 2,500.00')).toBeInTheDocument()
     expect(screen.getByText('st_9')).toBeInTheDocument()
@@ -125,7 +132,7 @@ describe('Compliance oversight (A15)', () => {
 
   it('screening rows keep a sanctions match distinct from a KYB failure', async () => {
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('scr_1')).toBeInTheDocument())
     // The persisted B-19 vocabulary: reason + risk score, not an invented enum.
     expect(screen.getByText('sanctions match')).toBeInTheDocument()
@@ -145,7 +152,7 @@ describe('Compliance oversight (A15)', () => {
 
   it('Travel Rule shows the vendor actually used, and the watchlist version/date', async () => {
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('ex_1')).toBeInTheDocument())
     expect(screen.getByText('notabene')).toBeInTheDocument()
     expect(screen.getByText('trisa')).toBeInTheDocument()
@@ -175,24 +182,44 @@ describe('Compliance oversight (A15)', () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)),
     )
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 
   it('KYB approve requires confirmation and compliance approvals can be decided', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b')
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('Compliance actions')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Approve KYB' }))
-    await waitFor(() => expect(screen.getByText(/Tick the confirmation/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Confirm KYB approval' })).toBeDisabled()
+    await user.click(screen.getByLabelText('KYB approval reason'))
+    await user.paste('Documents checked')
+    expect(screen.getByRole('button', { name: 'Confirm KYB approval' })).toBeDisabled()
     await user.click(screen.getByLabelText('I confirm the documents were checked'))
-    await user.click(screen.getByRole('button', { name: 'Approve KYB' }))
-    await waitFor(() => expect(screen.getByText(/KYB approved for inst_b/)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Confirm KYB approval' }))
+    await waitFor(() => expect(screen.getByText(/KYB approved for Beta Bank/)).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('/compliance/approvals/ca_1/approve') && (i as RequestInit).method === 'POST')).toBe(true),
     )
+  })
+
+  it('shows a platform queue from the institution directory', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
+    await waitFor(() => expect(screen.getByText('Needs attention — all institutions')).toBeInTheDocument())
+    expect(screen.getByText('Beta Bank')).toBeInTheDocument()
+    expect(screen.getByText('KYB needs attention')).toBeInTheDocument()
+  })
+
+  it('bound session selecting another institution gets denied with no approve form or raw IDs', async () => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_a', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
+    await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Confirm KYB approval' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/inst_a|inst_b/)).not.toBeInTheDocument()
+    const calls = fetchMock.mock.calls.map(([url]) => url as string)
+    expect(calls.some((url) => url.includes('/compliance/summary'))).toBe(false)
   })
 })
