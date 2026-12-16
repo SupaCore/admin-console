@@ -26,7 +26,7 @@ export {
 } from './Skeleton'
 export { MetricCard, MetricsRow } from './MetricCard'
 export type { MetricCardProps } from './MetricCard'
-export { StatusBadge, statusVariantFor } from './StatusBadge'
+export { StatusBadge, statusLabel, statusVariantFor } from './StatusBadge'
 export { FilterBar, FilterField } from './FilterBar'
 export { SectionTabs } from './SectionTabs'
 export type { SectionTab } from './SectionTabs'

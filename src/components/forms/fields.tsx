@@ -1,7 +1,8 @@
 /**
  * Structured form fields (redesign Wave 1): labelled text/select inputs
  * with plain-language labels. No raw JSON, no free-text status codes —
- * every constrained value is a picker.
+ * every constrained value is a picker. Required fields carry a marker
+ * and inline validation errors render under the field.
  */
 
 export function TextField({
@@ -11,6 +12,10 @@ export function TextField({
   placeholder,
   disabled,
   hint,
+  required,
+  error,
+  type,
+  onBlur,
 }: {
   label: string
   value: string
@@ -18,19 +23,40 @@ export function TextField({
   placeholder?: string
   disabled?: boolean
   hint?: string
+  required?: boolean
+  error?: string | null
+  type?: string
+  onBlur?: () => void
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="font-semibold text-fg">{label}</span>
+      <span className="font-semibold text-fg">
+        {label}
+        {required ? (
+          <span aria-hidden className="text-danger-text">
+            {' *'}
+          </span>
+        ) : null}
+      </span>
       <input
         aria-label={label}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
+        type={type}
         className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
         disabled={disabled}
         placeholder={placeholder}
         value={value}
+        onBlur={onBlur}
         onChange={(event) => onChange(event.target.value)}
       />
-      {hint ? <span className="text-xs text-fg-muted">{hint}</span> : null}
+      {error ? (
+        <span className="text-xs font-medium text-danger-text" role="alert">
+          {error}
+        </span>
+      ) : hint ? (
+        <span className="text-xs text-fg-muted">{hint}</span>
+      ) : null}
     </label>
   )
 }
@@ -41,21 +67,37 @@ export function SelectField({
   onChange,
   options,
   disabled,
+  required,
+  error,
+  onBlur,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: { value: string; label: string }[]
   disabled?: boolean
+  required?: boolean
+  error?: string | null
+  onBlur?: () => void
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm">
-      <span className="font-semibold text-fg">{label}</span>
+      <span className="font-semibold text-fg">
+        {label}
+        {required ? (
+          <span aria-hidden className="text-danger-text">
+            {' *'}
+          </span>
+        ) : null}
+      </span>
       <select
         aria-label={label}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
         className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
         disabled={disabled}
         value={value}
+        onBlur={onBlur}
         onChange={(event) => onChange(event.target.value)}
       >
         {options.map((option) => (
@@ -64,6 +106,11 @@ export function SelectField({
           </option>
         ))}
       </select>
+      {error ? (
+        <span className="text-xs font-medium text-danger-text" role="alert">
+          {error}
+        </span>
+      ) : null}
     </label>
   )
 }

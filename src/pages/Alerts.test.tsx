@@ -89,7 +89,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     mockAll(jsonResponse({ data: ALERTS, page: PAGE }))
     renderWithRouter(<Alerts />, '/alerts')
     await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
-    expect(screen.getAllByText('critical').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Critical').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'Open linked record' })).toHaveAttribute('href', '/settlements/99999999-9999-4999-8999-999999999999')
     const user = userEvent.setup()
     await user.click(screen.getByRole('tab', { name: /^Incidents/ }))

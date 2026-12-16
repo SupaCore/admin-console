@@ -100,7 +100,7 @@ export function LedgerDl({ rows }: { rows: Array<{ term: string; value: ReactNod
 
 export function drawerButtonClass(kind: 'primary' | 'secondary' | 'danger' = 'secondary'): string {
   return cn(
-    'rounded-[var(--radius-control)] border px-3.5 py-2 text-[13px] font-semibold transition-colors disabled:opacity-50',
+    'rounded-[var(--radius-control)] border px-3.5 py-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
     kind === 'primary' && 'border-accent bg-accent text-accent-fg hover:bg-accent-deep',
     kind === 'secondary' && 'border-line-strong bg-canvas-elevated text-fg hover:bg-canvas-subtle',
     kind === 'danger' && 'border-danger bg-canvas-elevated text-danger-text hover:bg-danger/10',

@@ -10,17 +10,23 @@ import {
   SkeletonTable,
   StatusBadge,
   stateForError,
+  statusLabel,
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutions, fetchOnboarding } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { mergeSubmissions, type KybSubmission } from './kybShared'
+import { jurisdictionLabel } from './institutionShared'
+import { kybAction, kybExpiryState, mergeSubmissions, type KybSubmission } from './kybShared'
 
 /**
  * KYB / KYC (`/kyb`) — Wave B. Its own page: every submission
- * by institution name, reactive search and filters, row opens
- * the submission detail page. No drawer, no descriptive cards.
+ * by institution name with its real KYB state (derived from
+ * institution status until the backend enriches the row),
+ * expiry, onboarding state and decision record. The action
+ * follows the submission: View when active and approved,
+ * Approve when onboarded, Onboard when not. No drawer, no
+ * descriptive cards.
  */
 export default function KybKyc() {
   const [searchParams] = useSearchParams()
@@ -68,7 +74,7 @@ export default function KybKyc() {
         const q = query.trim().toLowerCase()
         if (
           q &&
-          !`${row.name} ${row.legalName ?? ''} ${row.jurisdiction ?? ''}`
+          !`${row.name} ${row.legalName ?? ''} ${row.jurisdiction ?? ''} ${row.contactName ?? ''} ${row.contactEmail ?? ''}`
             .toLowerCase()
             .includes(q)
         )
@@ -81,8 +87,22 @@ export default function KybKyc() {
     [items, query, kybFilter, onboardedFilter],
   )
   const kybStatuses = useMemo(
-    () => [...new Set(items.map((r) => (r.kybStatus ?? '').toLowerCase()).filter(Boolean))],
+    () =>
+      [...new Set(items.map((r) => (r.kybStatus ?? '').toLowerCase()).filter(Boolean))].map(
+        (value) => ({ value, label: statusLabel(value) }),
+      ),
     [items],
+  )
+  const counts = useMemo(
+    () => ({
+      total: items.length,
+      approved: items.filter((r) => r.kybStatus === 'APPROVED').length,
+      pending: items.filter((r) => r.kybStatus === 'PENDING').length,
+      expiryAttention: items.filter(
+        (r) => kybExpiryState(r.kybExpiresAt, r.kybExpired, now) !== null,
+      ).length,
+    }),
+    [items, now],
   )
 
   return (
@@ -95,11 +115,15 @@ export default function KybKyc() {
       {state.status !== 'loading' && state.status !== 'empty' ? (
         <DataStateView state={state} onRetry={load} />
       ) : !loaded ? (
-        <SkeletonTable cols={5} />
+        <SkeletonTable cols={7} />
       ) : items.length === 0 ? (
         <DataStateView state={state} onRetry={load} />
       ) : (
         <>
+          <p className="py-2 text-sm text-fg" aria-live="polite">
+            {counts.total} submissions · {counts.approved} approved · {counts.pending} pending
+            KYB · {counts.expiryAttention} expired or expiring soon
+          </p>
           <FilterBar>
             <FilterField label="Search by name">
               <Input
@@ -125,8 +149,8 @@ export default function KybKyc() {
                       All KYB states
                     </ListBox.Item>
                     {kybStatuses.map((s) => (
-                      <ListBox.Item key={s} id={s}>
-                        {s}
+                      <ListBox.Item key={s.value} id={s.value}>
+                        {s.label}
                       </ListBox.Item>
                     ))}
                   </ListBox>
@@ -168,17 +192,18 @@ export default function KybKyc() {
               <thead>
                 <tr>
                   <th scope="col">Institution</th>
-                  <th scope="col">KYB</th>
+                  <th scope="col">KYB status</th>
                   <th scope="col">KYB expiry</th>
-                  <th scope="col">Onboarding</th>
+                  <th scope="col">Onboarding status</th>
+                  <th scope="col">Submitted</th>
+                  <th scope="col">Decided by</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((row) => {
-                  const expired = row.kybExpiresAt
-                    ? new Date(row.kybExpiresAt).getTime() < now
-                    : false
+                  const expiry = kybExpiryState(row.kybExpiresAt, row.kybExpired, now)
+                  const action = kybAction(row)
                   return (
                     <tr key={row.institutionId}>
                       <td>
@@ -189,27 +214,52 @@ export default function KybKyc() {
                           {row.name}
                         </Link>
                         {row.jurisdiction ? (
-                          <span className="block text-xs text-fg-muted">{row.jurisdiction}</span>
+                          <span className="block text-xs text-fg-muted">
+                            {jurisdictionLabel(row.jurisdiction)}
+                          </span>
                         ) : null}
                       </td>
                       <td>
                         {row.kybStatus ? <StatusBadge status={row.kybStatus} /> : '—'}
-                        {expired ? ' (expired)' : ''}
                       </td>
-                      <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
                       <td>
-                        {row.onboarding?.status ? (
-                          <StatusBadge status={row.onboarding.status} />
+                        {formatLagosTime(row.kybExpiresAt) ?? '—'}
+                        {expiry === 'expired' ? (
+                          <span className="block text-xs font-semibold text-danger-text">
+                            Expired
+                          </span>
+                        ) : expiry === 'expiring' ? (
+                          <span className="block text-xs font-semibold text-danger-text">
+                            Expires within 30 days
+                          </span>
+                        ) : null}
+                      </td>
+                      <td>
+                        {row.onboardingStatus ? (
+                          <StatusBadge status={row.onboardingStatus} />
                         ) : (
                           'Not onboarded'
                         )}
+                      </td>
+                      <td>{formatLagosTime(row.submittedAt) ?? '—'}</td>
+                      <td>
+                        {row.decidedBy ?? '—'}
+                        {row.decisionReason ? (
+                          <span className="block text-xs text-fg-muted">
+                            {row.decisionReason}
+                          </span>
+                        ) : null}
                       </td>
                       <td>
                         <Link
                           className="font-semibold text-accent-text underline"
                           to={`/kyb/${row.institutionId}`}
                         >
-                          {row.onboarded ? 'Approve' : 'Onboard'}
+                          {action === 'view'
+                            ? 'View'
+                            : action === 'approve'
+                              ? 'Approve'
+                              : 'Onboard'}
                         </Link>
                       </td>
                     </tr>

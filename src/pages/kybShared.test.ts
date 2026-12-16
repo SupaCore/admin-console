@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import { deriveKybStatus, kybAction, kybExpiryState, mergeSubmissions } from './kybShared'
+
+describe('deriveKybStatus', () => {
+  it('explicit backend kybStatus wins over institution status', () => {
+    expect(deriveKybStatus({ kybStatus: 'rejected', status: 'ACTIVE' })).toBe('REJECTED')
+  })
+
+  it('falls back to institution status when the backend field is absent', () => {
+    expect(deriveKybStatus({ status: 'PENDING_KYB' })).toBe('PENDING')
+    expect(deriveKybStatus({ status: 'ACTIVE' })).toBe('APPROVED')
+    expect(deriveKybStatus({ status: 'SUSPENDED' })).toBe('SUSPENDED')
+    expect(deriveKybStatus({ status: 'DRAFT' })).toBeUndefined()
+    expect(deriveKybStatus({})).toBeUndefined()
+  })
+})
+
+describe('kybAction', () => {
+  it('active + approved is View, never Approve or Onboard', () => {
+    expect(kybAction({ institutionStatus: 'ACTIVE', kybStatus: 'APPROVED', onboarded: true })).toBe('view')
+    expect(kybAction({ institutionStatus: 'ACTIVE', onboarded: false })).toBe('view')
+  })
+
+  it('onboarded but not approved is Approve; not onboarded and not active is Onboard', () => {
+    expect(kybAction({ institutionStatus: 'PENDING_KYB', onboarded: true })).toBe('approve')
+    expect(kybAction({ institutionStatus: 'PENDING_KYB', onboarded: false })).toBe('onboard')
+  })
+})
+
+describe('mergeSubmissions', () => {
+  it('carries derived KYB, contact fields and decision record', () => {
+    const [row] = mergeSubmissions(
+      [
+        {
+          id: 'inst_a',
+          name: 'Bank A',
+          status: 'PENDING_KYB',
+          institutionType: 'bank',
+          contactName: 'Adaeze Okafor',
+          contactEmail: 'ops@banka.example',
+          registrationNumber: 'RC123',
+          createdAt: '2026-11-01T00:00:00Z',
+        },
+      ],
+      [
+        {
+          id: 'ob_1',
+          institutionId: 'inst_a',
+          status: 'IN_REVIEW',
+          submittedAt: '2026-11-02T00:00:00Z',
+          decidedBy: 'checker-1',
+          decisionReason: 'Documents verified',
+          decidedAt: '2026-11-03T00:00:00Z',
+          createdAt: '2026-11-01T00:00:00Z',
+          updatedAt: '2026-11-03T00:00:00Z',
+        },
+      ],
+    )
+    expect(row.kybStatus).toBe('PENDING')
+    expect(row.kybExpiresAt).toBeUndefined()
+    expect(row.institutionType).toBe('bank')
+    expect(row.contactEmail).toBe('ops@banka.example')
+    expect(row.registrationNumber).toBe('RC123')
+    expect(row.onboardingStatus).toBe('IN_REVIEW')
+    expect(row.submittedAt).toBe('2026-11-02T00:00:00Z')
+    expect(row.decidedBy).toBe('checker-1')
+    expect(row.decisionReason).toBe('Documents verified')
+    expect(row.onboarded).toBe(true)
+  })
+})
+
+describe('kybExpiryState', () => {
+  const now = new Date('2026-12-16T00:00:00Z').getTime()
+  it('flags expired and within-30-days only from a real date', () => {
+    expect(kybExpiryState('2026-12-01T00:00:00Z', false, now)).toBe('expired')
+    expect(kybExpiryState('2027-01-10T00:00:00Z', false, now)).toBe('expiring')
+    expect(kybExpiryState('2027-06-01T00:00:00Z', false, now)).toBeNull()
+    expect(kybExpiryState(null, false, now)).toBeNull()
+    expect(kybExpiryState(null, true, now)).toBe('expired')
+  })
+})
