@@ -35,6 +35,7 @@ import {
   fileMint,
   fileRedeem,
   isApiError,
+  isValidDenomination,
   newIdempotencyKey,
   type AssetApproval,
   type AssetRecord,
@@ -211,6 +212,10 @@ export default function Assets() {
       showError('Name, code and issuer are required to create an asset.')
       return
     }
+    if (!isValidDenomination(denomination)) {
+      showError('Denomination currency is required and must be an ISO 4217 code (e.g. USD).')
+      return
+    }
     const cap = parseMajorToMinor(maxSupplyMajor, createDecimals)
     if (!cap.ok) {
       showError(`Supply cap: ${cap.error}`)
@@ -230,6 +235,7 @@ export default function Assets() {
         assetClass,
         jurisdiction: jurisdiction.trim().toUpperCase(),
         issuerId,
+        denomination,
         maxSupply,
         decimals: createDecimals,
       },
@@ -453,6 +459,7 @@ export default function Assets() {
             <NamePicker label="Issuer institution" options={institutionOptions} value={issuerId} onChange={setIssuerId} />
             <SelectField
               label="Denomination currency"
+              required
               value={denomination}
               onChange={setDenomination}
               options={DENOMINATION_CURRENCIES.map((code) => ({
@@ -606,7 +613,12 @@ export default function Assets() {
               { term: 'Name', value: selectedAsset.name },
               { term: 'Code', value: <span className="font-mono">{selectedAsset.symbol}</span> },
               { term: 'Issuer', value: institutionName(selectedAsset.issuerId) },
-              { term: 'Denomination', value: `${assetDecimals(selectedAsset)} decimals` },
+              {
+                term: 'Denomination',
+                value: selectedAsset.denomination
+                  ? `${selectedAsset.denomination} · ${assetDecimals(selectedAsset)} decimals`
+                  : `Not recorded · ${assetDecimals(selectedAsset)} decimals`,
+              },
               { term: 'Supply cap', value: capLabel(selectedAsset) },
               { term: 'Circulating supply', value: supplyLabel(selectedAsset.circulatingSupply ?? selectedAsset.totalSupply, selectedAsset) },
               { term: 'Minted / redeemed', value: `${supplyLabel(selectedAsset.mintedTotal, selectedAsset)} / ${supplyLabel(selectedAsset.redeemedTotal, selectedAsset)}` },

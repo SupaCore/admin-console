@@ -110,8 +110,40 @@ describe('Assets (Wave 1 operations)', () => {
       name: 'Test Dollar',
       symbol: 'TESTUSD',
       issuerId: 'inst_a',
+      denomination: 'USD',
       maxSupply: 1050,
       representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTUSD', decimals: 2 }],
+    })
+  })
+
+  it('sends the selected denomination currency (ISO 4217) on create', async () => {
+    mockAssets()
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'New asset' }))
+    await user.type(screen.getByLabelText('Asset name'), 'Test Yen')
+    await user.type(screen.getByLabelText('Asset code'), 'TESTJPY')
+    await user.click(screen.getByLabelText('Issuer institution'))
+    await user.click(screen.getByRole('button', { name: /Bank A/ }))
+    await user.selectOptions(screen.getByLabelText('Denomination currency'), 'JPY')
+    await user.type(screen.getByLabelText('Authorised supply cap in JPY'), '1000')
+    await user.click(screen.getByRole('button', { name: 'Create asset' }))
+
+    await waitFor(() =>
+      expect(screen.getByText(/Asset Test Dollar \(TESTUSD\) created/)).toBeInTheDocument(),
+    )
+    const createCall = fetchMock.mock.calls.find(
+      ([url, init]) => (url as string).includes('/api/v1/admin/assets') && init?.method === 'POST',
+    )
+    expect(createCall).toBeDefined()
+    const body = JSON.parse((createCall as [string, RequestInit])[1].body as string)
+    expect(body).toMatchObject({
+      symbol: 'TESTJPY',
+      denomination: 'JPY',
+      maxSupply: 1000,
+      representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTJPY', decimals: 0 }],
     })
   })
 
