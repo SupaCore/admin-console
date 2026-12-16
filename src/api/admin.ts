@@ -137,13 +137,13 @@ export type FxBreakdown = {
   fromCurrency?: string
   toCurrency?: string
   expiresAt?: string
-} | null
+} | null | undefined
 
 export type FeeBreakdown = {
   amountMinor?: number
   currency?: string
   scheduleId?: string
-} | null
+} | null | undefined
 
 export type SettlementSummary = {
   id: string
