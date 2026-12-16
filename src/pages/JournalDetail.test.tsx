@@ -31,11 +31,12 @@ describe('Journal detail (A5)', () => {
   it('renders lines, hash, linked settlement, and no edit UI of any kind', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: JOURNAL }))
     renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_1')
-    await waitFor(() => expect(screen.getByText('DEBIT')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Debit')).toBeInTheDocument())
     expect(screen.getByText('Journal j_1')).toBeInTheDocument()
     expect(screen.getByText('sha256:abc123')).toBeInTheDocument()
-    expect(screen.getByText('DEBIT')).toBeInTheDocument()
-    expect(screen.getByText('CREDIT')).toBeInTheDocument()
+    expect(screen.getByText('Debit')).toBeInTheDocument()
+    expect(screen.getByText('Credit')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'acct_1' })).toHaveAttribute('href', '/ledger?accountId=acct_1')
     // Two lines plus the debits/credits summary metrics.
     expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(4)
     expect(screen.getByRole('link', { name: 'st_1' })).toHaveAttribute('href', '/settlements/st_1')
@@ -64,6 +65,27 @@ describe('Journal detail (A5)', () => {
     await waitFor(() => expect(screen.getByText('Journal j_2')).toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByRole('link', { name: 'j_3' })).toHaveAttribute('href', '/ledger/journals/j_3')
+  })
+
+  it('totals per currency and flags an unbalanced currency, never summing across codes', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        data: {
+          ...JOURNAL,
+          lines: [
+            { accountId: 'acct_1', side: 'DEBIT', amountMinor: 10000, currency: 'NGN' },
+            { accountId: 'acct_2', side: 'CREDIT', amountMinor: 10000, currency: 'NGN' },
+            { accountId: 'acct_3', side: 'DEBIT', amountMinor: 500, currency: 'TESTUSD' },
+            { accountId: 'acct_4', side: 'CREDIT', amountMinor: 400, currency: 'TESTUSD' },
+          ],
+        },
+      }),
+    )
+    renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_1')
+    await waitFor(() => expect(screen.getByText(/Out by/)).toBeInTheDocument())
+    expect(screen.getByText('TESTUSD 1.00')).toBeInTheDocument()
+    expect(screen.getAllByText('2 currencies').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Balanced').length).toBeGreaterThan(0)
   })
 
   it('shows loading, 404 and 403 states', async () => {

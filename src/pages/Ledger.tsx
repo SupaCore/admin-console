@@ -28,17 +28,20 @@ import {
   createLedgerAccount,
   fetchAssets,
   fetchInstitutions,
+  fetchJournals,
   fetchLedgerAccounts,
   fetchLedgerBalance,
   isApiError,
   newIdempotencyKey,
   type AssetRecord,
   type InstitutionSummary,
+  type JournalSummary,
   type LedgerAccount,
   type PageInfo,
 } from '../api'
 import { sessionInstitutionDefault, shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
+import { formatLagosTime } from '../lib/money'
 import { BreakdownDonut, CopyLinkButton, ExportShareBar } from './waveC'
 
 /**
@@ -83,6 +86,27 @@ export default function Ledger() {
   const institutionOptions = useInstitutionOptions()
   const [search, setSearch] = useState('')
   const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null)
+  const view = searchParams.get('view') === 'journals' ? 'journals' : 'accounts'
+  const [registrySymbols, setRegistrySymbols] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    fetchAssets()
+      .then((assets) => {
+        if (cancelled) return
+        const symbols = new Set(
+          assets.map((a) => a.symbol?.trim().toUpperCase()).filter((x): x is string => Boolean(x)),
+        )
+        // Only claim registry membership from a real registry read; an
+        // empty/foreign-shaped response leaves membership unclaimed.
+        setRegistrySymbols(symbols.size > 0 ? symbols : null)
+      })
+      .catch(() => {
+        // Decorative cross-check only; the ledger list reports its own errors.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
@@ -106,6 +130,7 @@ export default function Ledger() {
   const createAttemptRef = useRef<{ fingerprint: string; idempotencyKey: string } | null>(null)
 
   const load = useCallback(() => {
+    if (view === 'journals') return
     const started = Date.now()
     setLoading(true)
     setState({ status: 'loading' })
@@ -160,7 +185,7 @@ export default function Ledger() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [accountId, institutionId, currency, pageNumber, pageSize])
+  }, [view, accountId, institutionId, currency, pageNumber, pageSize])
 
   useEffect(() => {
     load()
@@ -404,7 +429,7 @@ export default function Ledger() {
   const visibleItems = items.filter((row) => {
     const needle = search.trim().toLowerCase()
     if (!needle) return true
-    return [institutionName(row.institutionId), row.currency, row.type, row.status ?? '']
+    return [institutionName(row.institutionId), row.currency, row.type, row.status ?? '', row.accountId]
       .join(' ')
       .toLowerCase()
       .includes(needle)
@@ -428,8 +453,29 @@ export default function Ledger() {
           </span>
         }
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      {view === 'accounts' ? (
+        <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      ) : null}
       <PendingToast toast={toast} onDismiss={dismiss} />
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Ledger view">
+        <Button
+          variant={view === 'accounts' ? 'primary' : 'secondary'}
+          size="sm"
+          aria-pressed={view === 'accounts'}
+          onPress={() => setParam('view', '')}
+        >
+          Accounts &amp; balances
+        </Button>
+        <Button
+          variant={view === 'journals' ? 'primary' : 'secondary'}
+          size="sm"
+          aria-pressed={view === 'journals'}
+          onPress={() => setParam('view', 'journals')}
+        >
+          Journals
+        </Button>
+      </div>
+      {view === 'journals' ? <JournalView /> : (<>
       <FilterBar>
         <FilterField label="Search accounts">
           <Input aria-label="Search accounts" placeholder="Institution, currency or type" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -487,6 +533,15 @@ export default function Ledger() {
           {page.totalItems} account{page.totalItems === 1 ? '' : 's'} match these filters.
         </p>
       ) : null}
+      {loaded ? (
+        <p className="mb-3 text-sm text-fg-muted">
+          Currency below is the <strong>ledger currency code</strong> on the account. The{' '}
+          <Link className="font-semibold text-accent-text underline" to="/assets">asset registry</Link>{' '}
+          is a separate list — a ledger currency such as TESTUSD or USDC can exist here without a
+          registered asset there, and the row says which when the registry could be read. Account
+          balances alone cannot prove a trial balance; use the Journals view for debit/credit totals.
+        </p>
+      ) : null}
       {accountId ? (
         <div className="mb-4">
           <Button variant="secondary" size="sm" onPress={() => setParam('accountId', '')}>
@@ -520,21 +575,36 @@ export default function Ledger() {
               <tr>
                 <th scope="col">Account</th>
               <th scope="col">Institution</th>
-              <th scope="col">Currency</th>
+              <th scope="col">Ledger currency</th>
               <th scope="col">Type</th>
               <th scope="col" className="num">Available balance</th>
-              <th scope="col">Detail</th>
               <th scope="col">Status</th>
+              <th scope="col">Detail</th>
               </tr>
             </thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.accountId}>
                   <td>
-                    <span className="font-mono" title={row.accountId}>{shortId(row.accountId)}</span>
+                    <span className="font-medium">
+                      {institutionName(row.institutionId)} · {row.currency || '—'}{' '}
+                      {row.type ? row.type.replace(/[-_]+/g, ' ') : 'account'} account
+                    </span>
+                    <span className="block font-mono text-xs text-fg-muted" title={row.accountId}>
+                      ref {shortId(row.accountId)}
+                    </span>
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
-                  <td>{row.currency}</td>
+                  <td>
+                    {row.currency || '—'}
+                    {registrySymbols && row.currency ? (
+                      <span className="block text-xs text-fg-muted">
+                        {registrySymbols.has(row.currency.toUpperCase())
+                          ? 'in asset registry'
+                          : 'ledger only — not in asset registry'}
+                      </span>
+                    ) : null}
+                  </td>
                   <td>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</td>
                   <td>
                     {row.availableMinor === null || row.availableMinor === undefined ? (
@@ -578,6 +648,7 @@ export default function Ledger() {
           </p>
         </>
       ) : null}
+      </>)}
       <RoleGate action="mutate">
         <Modal
           open={createOpen}
@@ -798,6 +869,292 @@ export default function Ledger() {
           </>
         ) : null}
       </Drawer>
+    </>
+  )
+}
+
+type CurrencyTotals = { currency: string; debitMinor: number; creditMinor: number; journals: number }
+
+/** Debit/credit totals for one journal row, per currency, from lines when
+ * reported, else from reported totals. Empty = not reported (unavailable). */
+function journalTotals(row: JournalSummary): CurrencyTotals[] {
+  const byCurrency = new Map<string, CurrencyTotals>()
+  const add = (currency: string, side: 'debit' | 'credit', amount: number) => {
+    const entry = byCurrency.get(currency) ?? { currency, debitMinor: 0, creditMinor: 0, journals: 1 }
+    if (side === 'debit') entry.debitMinor += amount
+    else entry.creditMinor += amount
+    byCurrency.set(currency, entry)
+  }
+  if (row.lines && row.lines.length > 0) {
+    for (const line of row.lines) {
+      add(line.currency || row.currency || '—', line.side.toLowerCase() === 'debit' ? 'debit' : 'credit', line.amountMinor)
+    }
+    return [...byCurrency.values()]
+  }
+  const debit = row.debitMinor ?? row.totalDebitMinor
+  const credit = row.creditMinor ?? row.totalCreditMinor
+  if (typeof debit === 'number' || typeof credit === 'number') {
+    add(row.currency || '—', 'debit', debit ?? 0)
+    add(row.currency || '—', 'credit', credit ?? 0)
+    return [...byCurrency.values()]
+  }
+  return []
+}
+
+/**
+ * Journals view (E16 list): every journal links to its immutable detail.
+ * Trial balance is computed only from debit/credit data the list actually
+ * reports, per currency, for the journals on this page — when the list
+ * reports neither lines nor totals it says unavailable, never balanced.
+ */
+function JournalView() {
+  const [state, setState] = useState<DataState>({ status: 'loading' })
+  const [items, setItems] = useState<JournalSummary[]>([])
+  const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
+  const [pageNumber, setPageNumber] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
+  const [fetchMs, setFetchMs] = useState<number | null>(null)
+  const [search, setSearch] = useState('')
+
+  const load = useCallback(() => {
+    const started = Date.now()
+    setLoading(true)
+    setState({ status: 'loading' })
+    setLoaded(false)
+    fetchJournals({ page: pageNumber, pageSize })
+      .then((result) => {
+        setItems(result.items)
+        setPage(result.page)
+        setLoaded(true)
+        setLoading(false)
+        setLastUpdated(new Date())
+        setFetchMs(Date.now() - started)
+        if (result.items.length === 0) {
+          setState({
+            status: 'empty',
+            title: 'No journals',
+            description: 'No journals were reported. That is different from journals with zero-value lines.',
+          })
+        }
+      })
+      .catch((error: unknown) => {
+        setLoading(false)
+        setState(stateForError(error))
+      })
+  }, [pageNumber, pageSize])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  const visibleItems = items.filter((row) => {
+    const needle = search.trim().toLowerCase()
+    if (!needle) return true
+    return [row.journalId, row.settlementId ?? '', row.status ?? '', row.currency ?? '']
+      .join(' ')
+      .toLowerCase()
+      .includes(needle)
+  })
+
+  const trial = useMemo(() => {
+    const byCurrency = new Map<string, CurrencyTotals>()
+    let reported = 0
+    for (const row of visibleItems) {
+      const totals = journalTotals(row)
+      if (totals.length > 0) reported += 1
+      for (const total of totals) {
+        const entry =
+          byCurrency.get(total.currency) ??
+          { currency: total.currency, debitMinor: 0, creditMinor: 0, journals: 0 }
+        entry.debitMinor += total.debitMinor
+        entry.creditMinor += total.creditMinor
+        entry.journals += 1
+        byCurrency.set(total.currency, entry)
+      }
+    }
+    return { rows: [...byCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency)), reported }
+  }, [visibleItems])
+
+  const hasData = loaded && items.length > 0
+  const isError =
+    state.status === 'error' ||
+    state.status === 'forbidden' ||
+    state.status === 'not-found' ||
+    state.status === 'unavailable' ||
+    state.status === 'not-configured'
+
+  return (
+    <>
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <FilterBar>
+        <FilterField label="Search journals on this page">
+          <Input
+            aria-label="Search journals"
+            placeholder="Journal or settlement reference, status, currency"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </FilterField>
+      </FilterBar>
+      {isError ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : !loaded && state.status === 'loading' ? (
+        <SkeletonTable cols={6} />
+      ) : !hasData ? (
+        <DataStateView state={state} onRetry={load} />
+      ) : null}
+      {hasData ? (
+        <>
+          <MetricsRow>
+            <MetricCard label="Journals matching" value={page.totalItems} />
+            <MetricCard label="On this page" value={visibleItems.length} hint={search ? 'After search' : undefined} />
+            <MetricCard
+              label="Trial balance (this page)"
+              value={
+                trial.rows.length === 0
+                  ? 'Unavailable'
+                  : trial.rows.every((r) => r.debitMinor === r.creditMinor)
+                    ? 'Balanced'
+                    : 'Not balanced'
+              }
+              hint={
+                trial.rows.length === 0
+                  ? 'List reports no lines or totals'
+                  : `${trial.reported} of ${visibleItems.length} journals report totals`
+              }
+            />
+          </MetricsRow>
+          {trial.rows.length > 0 ? (
+            <div className="mb-4">
+              <LedgerTable label="Trial balance by currency for journals on this page">
+                <thead>
+                  <tr>
+                    <th scope="col">Currency</th>
+                    <th scope="col" className="num">Total debits</th>
+                    <th scope="col" className="num">Total credits</th>
+                    <th scope="col">Check</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trial.rows.map((row) => (
+                    <tr key={row.currency}>
+                      <td>{row.currency}</td>
+                      <td><Money amountMinor={row.debitMinor} currency={row.currency} /></td>
+                      <td><Money amountMinor={row.creditMinor} currency={row.currency} /></td>
+                      <td>
+                        {row.debitMinor === row.creditMinor ? (
+                          <StatusBadge status="balanced" />
+                        ) : (
+                          <span className="text-danger-text">
+                            Out by <Money amountMinor={Math.abs(row.debitMinor - row.creditMinor)} currency={row.currency} />
+                          </span>
+                        )}
+                        <span className="block text-xs text-fg-muted">
+                          {row.journals} journal{row.journals === 1 ? '' : 's'} on this page
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </LedgerTable>
+              {trial.reported < visibleItems.length ? (
+                <p className="mt-2 text-sm text-fg-muted">
+                  {visibleItems.length - trial.reported} journal(s) on this page report no lines or
+                  totals, so this check covers only the journals that do — open a journal for its lines.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <p className="mb-4 text-sm text-fg-muted" role="status">
+              Trial balance unavailable: the journal list reports neither lines nor debit/credit
+              totals, so no balance check is claimed here. Open a journal to see its lines and check.
+            </p>
+          )}
+          <LedgerTable label="Journals">
+            <thead>
+              <tr>
+                <th scope="col">Journal</th>
+                <th scope="col">Created</th>
+                <th scope="col" className="num">Debits</th>
+                <th scope="col" className="num">Credits</th>
+                <th scope="col">Linked settlement</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleItems.map((row) => {
+                const totals = journalTotals(row)
+                return (
+                  <tr key={row.journalId}>
+                    <td>
+                      <Link
+                        className="font-mono text-accent-text underline"
+                        title={row.journalId}
+                        to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}
+                      >
+                        {shortId(row.journalId)}
+                      </Link>
+                      {row.lines ? (
+                        <span className="block text-xs text-fg-muted">
+                          {row.lines.length} line{row.lines.length === 1 ? '' : 's'}
+                        </span>
+                      ) : null}
+                    </td>
+                    <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                    <td>
+                      {totals.length === 0 ? (
+                        <span className="text-fg-muted">not reported</span>
+                      ) : (
+                        totals.map((t) => (
+                          <span key={t.currency} className="block">
+                            <Money amountMinor={t.debitMinor} currency={t.currency} />
+                          </span>
+                        ))
+                      )}
+                    </td>
+                    <td>
+                      {totals.length === 0 ? (
+                        <span className="text-fg-muted">not reported</span>
+                      ) : (
+                        totals.map((t) => (
+                          <span key={t.currency} className="block">
+                            <Money amountMinor={t.creditMinor} currency={t.currency} />
+                          </span>
+                        ))
+                      )}
+                    </td>
+                    <td>
+                      {row.settlementId ? (
+                        <Link
+                          className="font-mono text-accent-text underline"
+                          title={row.settlementId}
+                          to={`/settlements/${encodeURIComponent(row.settlementId)}`}
+                        >
+                          {shortId(row.settlementId)}
+                        </Link>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </LedgerTable>
+          <PaginationControls
+            page={page}
+            onPageChange={(next) => setPageNumber(next)}
+            onPageSizeChange={(size) => {
+              setPageSize(size)
+              setPageNumber(1)
+            }}
+          />
+        </>
+      ) : null}
     </>
   )
 }

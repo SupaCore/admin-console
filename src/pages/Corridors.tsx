@@ -17,6 +17,7 @@ import {
   Drawer,
   LedgerTable,
   Modal,
+  Money,
 } from '../components/ui'
 import { useInstitutionOptions } from './wave5-plain'
 import RefreshBar from '../components/RefreshBar'
@@ -27,6 +28,8 @@ import {
   fetchCorridorDetail,
   fetchCorridorRails,
   fetchCorridors,
+  fetchOverview,
+  fetchRails,
   fileCorridorLifecycle,
   newIdempotencyKey,
   requestCorridorPause,
@@ -49,6 +52,92 @@ import { corridorName, listText, plainStatus } from './wave3-helpers'
  */
 const STATUS_OPTIONS = ['', 'planned', 'active', 'suspended', 'deprecated']
 
+type SettledValue = { corridor: string; currency: string; amountMinor: number }
+
+const clean = (value?: string | null): string | undefined => value?.trim() || undefined
+const unique = (values: Array<string | undefined>): string[] =>
+  [...new Set(values.map(clean).filter((v): v is string => Boolean(v)))]
+
+/** Configured registry status, under whichever name the wire used. */
+export function corridorStatus(row: Corridor): string {
+  return clean(row.activationStatus) ?? clean(row.status) ?? 'unknown'
+}
+
+/**
+ * Route endpoints for display. Jurisdictions win when present; a
+ * registry row like NGN-USD carries none, so fall back to its
+ * from/to currencies, its base/quote pair, the corridor code itself
+ * (NGN-USD -> NGN -> USD), then its supported currencies. The route
+ * cell must never render a bare arrow.
+ */
+export function corridorRoute(row: Corridor): [string, string] | null {
+  const pairs: Array<[string | undefined, string | undefined]> = [
+    [row.originJurisdiction, row.destinationJurisdiction],
+    [row.fromCurrency, row.toCurrency],
+    [row.sourceCurrency, row.destinationCurrency],
+    [row.baseAsset, row.quoteAsset],
+  ]
+  for (const [from, to] of pairs) {
+    if (clean(from) && clean(to)) return [clean(from)!, clean(to)!]
+  }
+  const codeParts = row.corridorId.split(/[-_/→>]+/).map((part) => part.trim()).filter(Boolean)
+  if (codeParts.length === 2 && codeParts.every((part) => /^[A-Za-z]{2,5}$/.test(part))) {
+    return [codeParts[0].toUpperCase(), codeParts[1].toUpperCase()]
+  }
+  const currencies = unique(row.supportedCurrencies ?? [])
+  if (currencies.length >= 2) return [currencies[0], currencies[1]]
+  return null
+}
+
+export function corridorCurrencies(row: Corridor): string[] {
+  const listed = unique(row.supportedCurrencies ?? [])
+  if (listed.length > 0) return listed
+  const route = corridorRoute(row)
+  return route && route.every((part) => /^[A-Za-z]{3}$/.test(part)) ? [...route] : []
+}
+
+/**
+ * Assets on the corridor: the supported list plus the settlement /
+ * base / quote asset fields, excluding plain currencies already
+ * shown in the Currencies column.
+ */
+export function corridorAssets(row: Corridor): string[] {
+  const currencies = new Set(corridorCurrencies(row).map((c) => c.toUpperCase()))
+  return unique([
+    ...(row.supportedAssets ?? []),
+    ...(row.assets ?? []),
+    row.settlementAsset,
+    row.baseAsset,
+    row.quoteAsset,
+  ]).filter((asset) => !currencies.has(asset.toUpperCase()))
+}
+
+export function corridorRails(row: Corridor, joined: Map<string, string[]>): string[] {
+  return unique([
+    ...(row.sourceRails ?? []),
+    ...(row.destinationRails ?? []),
+    ...(row.rails ?? []),
+    ...(joined.get(row.corridorId) ?? []),
+  ])
+}
+
+function corridorDisplayName(row: Corridor): string {
+  const route = corridorRoute(row)
+  if (!route) return corridorName(row)
+  const routeText = `${route[0]} → ${route[1]}`
+  const currencies = corridorCurrencies(row)
+  const sameAsRoute =
+    currencies.length === 2 &&
+    currencies[0].toUpperCase() === route[0].toUpperCase() &&
+    currencies[1].toUpperCase() === route[1].toUpperCase()
+  return currencies.length > 0 && !sameAsRoute ? `${routeText} · ${currencies.join(' / ')}` : routeText
+}
+
+const notReported = <span className="text-fg-muted">Not reported</span>
+function listOrNotReported(values: string[]) {
+  return values.length > 0 ? values.join(', ') : notReported
+}
+
 export default function Corridors() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -66,6 +155,9 @@ export default function Corridors() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
+  const [railsByCorridor, setRailsByCorridor] = useState<Map<string, string[]>>(new Map())
+  // null = settled-value join unavailable; [] = loaded, none reported.
+  const [settledValues, setSettledValues] = useState<SettledValue[] | null>(null)
   const institutionOptions = useInstitutionOptions()
 
   const filters = useMemo(
@@ -94,6 +186,25 @@ export default function Corridors() {
     setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
+    // Rails join: the rails endpoint maps each rail to the corridors
+    // it serves; settled-value join: Overview counts settlement value
+    // by corridor (all time). Both decorate the registry rows and
+    // never block or blank the list when unavailable.
+    fetchRails()
+      .then((rails) => {
+        const map = new Map<string, string[]>()
+        for (const rail of rails) {
+          for (const served of rail.corridors ?? []) {
+            if (!served.corridor) continue
+            map.set(served.corridor, unique([...(map.get(served.corridor) ?? []), rail.rail]))
+          }
+        }
+        setRailsByCorridor(map)
+      })
+      .catch(() => setRailsByCorridor(new Map()))
+    fetchOverview()
+      .then((overview) => setSettledValues(overview.valueByCorridor ?? null))
+      .catch(() => setSettledValues(null))
     fetchCorridors(filters, { page: pageNumber, pageSize })
       .then((result) => {
         setItems(result.items)
@@ -124,19 +235,19 @@ export default function Corridors() {
     const q = search.trim().toLowerCase()
     if (!q) return items
     return items.filter((row) =>
-      [corridorName(row), row.corridorId, row.originJurisdiction, row.destinationJurisdiction,
-        ...(row.supportedCurrencies ?? []), ...(row.supportedAssets ?? []),
-        ...(row.sourceRails ?? []), ...(row.destinationRails ?? [])]
+      [corridorDisplayName(row), row.corridorId, row.originJurisdiction, row.destinationJurisdiction,
+        ...corridorCurrencies(row), ...corridorAssets(row),
+        ...corridorRails(row, railsByCorridor)]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
         .includes(q),
     )
-  }, [items, search])
+  }, [items, search, railsByCorridor])
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {}
-    for (const row of items) counts[row.activationStatus] = (counts[row.activationStatus] ?? 0) + 1
+    for (const row of items) counts[corridorStatus(row)] = (counts[corridorStatus(row)] ?? 0) + 1
     return counts
   }, [items])
 
@@ -158,7 +269,9 @@ export default function Corridors() {
   }
 
   const hasData = loaded && items.length > 0
-  const activeCount = items.filter((r) => r.activationStatus === 'active').length
+  const activeCount = items.filter((r) => corridorStatus(r) === 'active').length
+  const settledFor = (row: Corridor): SettledValue[] | null =>
+    settledValues === null ? null : settledValues.filter((value) => value.corridor === row.corridorId)
 
   return (
     <>
@@ -170,10 +283,10 @@ export default function Corridors() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
           <MetricCard label="Corridors on this page" value={loaded ? items.length : '—'} />
-          <MetricCard label="Active" value={loaded ? activeCount : '—'} />
+          <MetricCard label="Active (configured)" value={loaded ? activeCount : '—'} />
           <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} />
         </MetricsRow>
-        <CountsChart title="Corridors by status" counts={loaded ? statusCounts : null} />
+        <CountsChart title="Corridors by configured status" counts={loaded ? statusCounts : null} />
       </div>
 
       <RoleGate action="mutate">
@@ -212,11 +325,11 @@ export default function Corridors() {
             placeholder="e.g. NG, USD, NG-USD"
           />
         </FilterField>
-        <FilterField label="From (country code)">
-          <Input aria-label="Origin jurisdiction filter" value={filters.originJurisdiction ?? ''} onChange={(e) => setFilter('originJurisdiction', e.target.value)} placeholder="NG" />
+        <FilterField label="From country (optional filter)">
+          <Input aria-label="Origin jurisdiction filter" value={filters.originJurisdiction ?? ''} onChange={(e) => setFilter('originJurisdiction', e.target.value)} placeholder="Any country code" />
         </FilterField>
-        <FilterField label="To (country code)">
-          <Input aria-label="Destination jurisdiction filter" value={filters.destinationJurisdiction ?? ''} onChange={(e) => setFilter('destinationJurisdiction', e.target.value)} placeholder="US" />
+        <FilterField label="To country (optional filter)">
+          <Input aria-label="Destination jurisdiction filter" value={filters.destinationJurisdiction ?? ''} onChange={(e) => setFilter('destinationJurisdiction', e.target.value)} placeholder="Any country code" />
         </FilterField>
         <FilterField label="Status">
           <Select
@@ -240,7 +353,7 @@ export default function Corridors() {
           </Select>
         </FilterField>
         <FilterField label="Rail">
-          <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="e.g. circle" />
+          <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="Any rail — e.g. circle" />
         </FilterField>
         <FilterField label="Institution (by name)">
           {institutionOptions.length > 0 ? (
@@ -278,7 +391,10 @@ export default function Corridors() {
         <>
           <p className="mb-2 text-sm text-fg-muted">
             Showing {visible.length} of {items.length} on this page
-            {search.trim() ? ` matching “${search.trim()}”` : ''}.
+            {search.trim() ? ` matching “${search.trim()}”` : ''}. Configured status is the
+            corridor registry state; settled value is counted from settlements (all time,
+            the Overview scope), so a corridor can show settled value while its configured
+            status is not activated.
           </p>
           <div >
             <LedgerTable label="Corridors">
@@ -289,24 +405,39 @@ export default function Corridors() {
                   <th scope="col">Currencies</th>
                   <th scope="col">Assets</th>
                   <th scope="col">Rails</th>
-                  <th scope="col">Status</th>
+                  <th scope="col">Configured status</th>
+                  <th scope="col">Settled value (all time)</th>
                   <th scope="col">Detail</th>
                 </tr>
 </thead>
                 <tbody>
-                  {visible.map((row) => (
+                  {visible.map((row) => {
+                    const route = corridorRoute(row)
+                    const settled = settledFor(row)
+                    return (
                     <tr key={row.corridorId}>
                       <td>
-                        <NameCell name={corridorName(row)} code={row.corridorId} />
+                        <NameCell name={corridorDisplayName(row)} code={row.corridorId} />
+                      </td>
+                      <td>{route ? `${route[0]} → ${route[1]}` : notReported}</td>
+                      <td>{listOrNotReported(corridorCurrencies(row))}</td>
+                      <td>{listOrNotReported(corridorAssets(row))}</td>
+                      <td>{listOrNotReported(corridorRails(row, railsByCorridor))}</td>
+                      <td>
+                        <StatusBadge status={corridorStatus(row)}>{plainStatus(corridorStatus(row))}</StatusBadge>
                       </td>
                       <td>
-                        {row.originJurisdiction ?? '—'} → {row.destinationJurisdiction ?? '—'}
-                      </td>
-                      <td>{listText(row.supportedCurrencies)}</td>
-                      <td>{listText(row.supportedAssets)}</td>
-                      <td>{listText([...(row.sourceRails ?? []), ...(row.destinationRails ?? [])].filter((v, i, a) => a.indexOf(v) === i))}</td>
-                      <td>
-                        <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
+                        {settled === null ? (
+                          notReported
+                        ) : settled.length === 0 ? (
+                          <span className="text-fg-muted">No settled value reported</span>
+                        ) : (
+                          settled.map((value) => (
+                            <span key={`${value.corridor}-${value.currency}`} className="block">
+                              <Money amountMinor={value.amountMinor} currency={value.currency} />
+                            </span>
+                          ))
+                        )}
                       </td>
                       <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.corridorId)}>
@@ -314,7 +445,8 @@ export default function Corridors() {
                         </Button>
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
             </LedgerTable>
           </div>
@@ -332,7 +464,7 @@ export default function Corridors() {
       {selectedId ? (
         <Drawer
           open
-          title={detail ? corridorName(detail) : selectedId}
+          title={detail ? corridorDisplayName(detail) : selectedId}
           eyebrow="Corridor detail"
           onClose={() => setSelectedId(null)}
         >
@@ -342,13 +474,13 @@ export default function Corridors() {
               <>
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
-                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainStatus(detail.activationStatus)}</StatusBadge></dd></div>
-                  <div><dt className="text-fg-muted">Route</dt><dd>{detail.originJurisdiction ?? '—'} → {detail.destinationJurisdiction ?? '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Currencies</dt><dd>{listText(detail.supportedCurrencies)}</dd></div>
-                  <div><dt className="text-fg-muted">Assets</dt><dd>{listText(detail.supportedAssets)}</dd></div>
+                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatus(detail)}>{plainStatus(corridorStatus(detail))}</StatusBadge></dd></div>
+                  <div><dt className="text-fg-muted">Route</dt><dd>{corridorRoute(detail) ? `${corridorRoute(detail)![0]} → ${corridorRoute(detail)![1]}` : 'Not reported'}</dd></div>
+                  <div><dt className="text-fg-muted">Currencies</dt><dd>{listOrNotReported(corridorCurrencies(detail))}</dd></div>
+                  <div><dt className="text-fg-muted">Assets</dt><dd>{listOrNotReported(corridorAssets(detail))}</dd></div>
                   <div><dt className="text-fg-muted">Institutions taking part</dt><dd>{listText(detail.participatingInstitutions)}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the start</dt><dd>{listText(detail.sourceRails)}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the end</dt><dd>{listText(detail.destinationRails)}</dd></div>
+                  <div><dt className="text-fg-muted">Rails at the start</dt><dd>{listOrNotReported(unique(detail.sourceRails ?? []))}</dd></div>
+                  <div><dt className="text-fg-muted">Rails at the end</dt><dd>{listOrNotReported(unique(detail.destinationRails ?? []))}</dd></div>
                   <div><dt className="text-fg-muted">How it settles</dt><dd>{listText(detail.settlementMethods)}</dd></div>
                   <div><dt className="text-fg-muted">Exchange-rate needs</dt><dd>{listText(detail.fxRequirements)}</dd></div>
                   <div><dt className="text-fg-muted">Liquidity providers</dt><dd>{listText(detail.liquidityProviders)}</dd></div>
@@ -357,8 +489,17 @@ export default function Corridors() {
                   <div><dt className="text-fg-muted">Operating hours</dt><dd>{detail.operatingHours ?? 'Not set'}</dd></div>
                   <div><dt className="text-fg-muted">Time to final</dt><dd>{detail.finalityWindow ?? 'Not set'}</dd></div>
                   <div><dt className="text-fg-muted">Settlements on this corridor</dt><dd>{detail.linkedSettlementsCount ?? 'unavailable'}</dd></div>
+                  <div><dt className="text-fg-muted">Settled value (all time, from settlements)</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block"><Money amountMinor={value.amountMinor} currency={value.currency} /></span>) })()}</dd></div>
                 </dl>
 
+                {corridorStatus(detail) !== 'active' && (detail.linkedSettlementsCount ?? 0) > 0 ? (
+                  <p className="text-sm text-fg-muted">
+                    This corridor is not activated in the registry, yet settlements are
+                    recorded against it. Configured status and settled activity are
+                    different scopes — the settlements were counted from settlement
+                    records, not from the registry state.
+                  </p>
+                ) : null}
                 {rails.length > 0 ? (
                   <div>
                     <h3 className="mb-2 text-sm font-semibold">Rails serving this corridor</h3>
@@ -384,12 +525,12 @@ export default function Corridors() {
                     </LedgerTable>
                   </div>
                 ) : (
-                  <p className="text-sm text-fg-muted">No rails are mapped to this corridor yet.</p>
+                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor))}.</p>
                 )}
 
                 <RoleGate action="mutate">
                   <div className="flex flex-col gap-4">
-                    {detail.activationStatus !== 'active' ? (
+                    {corridorStatus(detail) !== 'active' ? (
                       <ReasonAction
                         title="Activate corridor"
                         description="Files a request for a second admin to approve. Activation is refused while go-live checks are still open — the refusal will say which."
@@ -397,7 +538,7 @@ export default function Corridors() {
                         confirmLabel={`activate corridor ${detail.corridorId}`}
                         onSubmit={async (reason) => {
                           const approval = await fileCorridorLifecycle(detail.corridorId, 'activate', { reason }, { idempotencyKey: newIdempotencyKey() })
-                          return <ApprovalReceipt approval={approval} what={`Activating ${corridorName(detail)}`} />
+                          return <ApprovalReceipt approval={approval} what={`Activating ${corridorDisplayName(detail)}`} />
                         }}
                       />
                     ) : (
@@ -408,7 +549,7 @@ export default function Corridors() {
                         confirmLabel={`suspend corridor ${detail.corridorId}`}
                         onSubmit={async (reason) => {
                           const approval = await fileCorridorLifecycle(detail.corridorId, 'suspend', { reason }, { idempotencyKey: newIdempotencyKey() })
-                          return <ApprovalReceipt approval={approval} what={`Suspending ${corridorName(detail)}`} />
+                          return <ApprovalReceipt approval={approval} what={`Suspending ${corridorDisplayName(detail)}`} />
                         }}
                       />
                     )}
@@ -419,7 +560,7 @@ export default function Corridors() {
                       confirmLabel={`pause new settlements on ${detail.corridorId}`}
                       onSubmit={async (reason) => {
                         const approval = await requestCorridorPause(detail.corridorId, reason, { idempotencyKey: newIdempotencyKey() })
-                        return <ApprovalReceipt approval={approval} what={`Pausing ${corridorName(detail)}`} />
+                        return <ApprovalReceipt approval={approval} what={`Pausing ${corridorDisplayName(detail)}`} />
                       }}
                     />
                     <ReasonAction
@@ -429,7 +570,7 @@ export default function Corridors() {
                       confirmLabel={`resume settlements on ${detail.corridorId}`}
                       onSubmit={async (reason) => {
                         const approval = await requestCorridorResume(detail.corridorId, reason, { idempotencyKey: newIdempotencyKey() })
-                        return <ApprovalReceipt approval={approval} what={`Resuming ${corridorName(detail)}`} />
+                        return <ApprovalReceipt approval={approval} what={`Resuming ${corridorDisplayName(detail)}`} />
                       }}
                     />
                   </div>
@@ -482,8 +623,8 @@ function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
       >
         <div className="grid gap-3 md:grid-cols-3">
           <FormField label="Corridor code" value={form.id} onChange={set('id')} placeholder="e.g. NG-US" hint="Short code you choose. It cannot be changed later." />
-          <FormField label="From country code (new corridor)" value={form.origin} onChange={set('origin')} placeholder="NG" />
-          <FormField label="To country code (new corridor)" value={form.destination} onChange={set('destination')} placeholder="US" />
+          <FormField label="From country code (new corridor)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
+          <FormField label="To country code (new corridor)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />
           <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="NGN, USD" hint="Comma separated." />
           <FormField label="Assets" value={form.assets} onChange={set('assets')} placeholder="USDC" hint="Comma separated." />
           <FormField label="How it settles" value={form.methods} onChange={set('methods')} placeholder="instant" hint="Comma separated." />

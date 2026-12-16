@@ -33,12 +33,12 @@ describe('Ledger accounts & balances (A4)', () => {
   it('lists accounts via E13 with exact money and distinguishes zero balance from missing balance', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ACCOUNTS, page: PAGE })))
     renderWithRouter(<Ledger />, '/ledger')
-    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
     expect(lastFetchCall(fetchMock).url).toContain('/api/v1/admin/ledger/accounts?page=1&pageSize=25')
 
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
     // Zero balance: the account exists, with nothing in it — said in text.
-    expect(screen.getByText('NGN 0.00')).toBeInTheDocument()
+    expect(screen.getAllByText('NGN 0.00')).toHaveLength(1)
     expect(screen.getByText('(account exists, zero balance)')).toBeInTheDocument()
     // Missing balance: "unavailable", never a zero.
     expect(screen.getByText('unavailable')).toBeInTheDocument()
@@ -76,7 +76,7 @@ describe('Ledger accounts & balances (A4)', () => {
           ),
     )
     renderWithRouter(<Ledger />, '/ledger?accountId=acct_2')
-    await waitFor(() => expect(screen.getByText('acct_2')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_2')).toBeInTheDocument())
     expect(screen.getByText('(account exists, zero balance)')).toBeInTheDocument()
   })
 
@@ -184,7 +184,7 @@ describe('Ledger accounts & balances (A4)', () => {
     mockCreateAccount()
     const user = userEvent.setup()
     renderWithRouter(<Ledger />, '/ledger')
-    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
 
     await openCreateAndPick(user, /TEST USD \(TESTUSD\)/)
     expect(screen.getByLabelText('Account type')).toHaveValue('TEST operating')
@@ -223,7 +223,7 @@ describe('Ledger accounts & balances (A4)', () => {
     mockCreateAccount()
     const user = userEvent.setup()
     renderWithRouter(<Ledger />, '/ledger')
-    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
 
     await openCreateAndPick(user, /TEST ZERO \(TESTZERO\)/)
     fireEvent.change(screen.getByLabelText('Initial balance in TESTZERO'), {
@@ -252,7 +252,7 @@ describe('Ledger accounts & balances (A4)', () => {
     mockCreateAccount({ failFirstPost: true })
     const user = userEvent.setup()
     renderWithRouter(<Ledger />, '/ledger')
-    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
 
     await openCreateAndPick(user, /TEST ZERO \(TESTZERO\)/)
     await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
@@ -284,7 +284,7 @@ describe('Ledger accounts & balances (A4)', () => {
     mockCreateAccount({ unknownFirstPost: true })
     const user = userEvent.setup()
     renderWithRouter(<Ledger />, '/ledger')
-    await waitFor(() => expect(screen.getByText('acct_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
 
     await openCreateAndPick(user, /TESTUSD \(TESTUSD\)|TEST USD \(TESTUSD\)/)
     await user.click(screen.getAllByRole('button', { name: 'Create account' }).at(-1)!)
@@ -306,4 +306,98 @@ describe('Ledger accounts & balances (A4)', () => {
     ).toHaveLength(1)
   })
 
+  it('distinguishes duplicate settlement rows, fixes Status/Detail columns, labels registry membership', async () => {
+    const rows = [
+      { accountId: 'acct_settle_1', institutionId: 'inst_a', currency: 'TESTUSD', type: 'SETTLEMENT', availableMinor: 0, status: 'active' },
+      { accountId: 'acct_settle_2', institutionId: 'inst_b', currency: 'USDC', type: 'SETTLEMENT', availableMinor: 500, status: 'active' },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/assets')) {
+        return Promise.resolve(jsonResponse({ data: [{ id: 'a1', symbol: 'USDC', name: 'USD Coin' }] }))
+      }
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(
+          jsonResponse({
+            data: [
+              { id: 'inst_a', name: 'Institution A' },
+              { id: 'inst_b', name: 'Institution B' },
+            ],
+          }),
+        )
+      }
+      return Promise.resolve(
+        jsonResponse({ data: rows, page: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 } }),
+      )
+    })
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() =>
+      expect(screen.getByText(/Institution A · TESTUSD SETTLEMENT account/)).toBeInTheDocument(),
+    )
+    expect(screen.getByText(/Institution B · USDC SETTLEMENT account/)).toBeInTheDocument()
+    expect(screen.getByText('ledger only — not in asset registry')).toBeInTheDocument()
+    expect(screen.getByText('in asset registry')).toBeInTheDocument()
+    expect(screen.getByText(/ledger currency code/)).toBeInTheDocument()
+    // Status header precedes Detail, and the Details button sits under Detail.
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers.indexOf('Status')).toBeLessThan(headers.indexOf('Detail'))
+    expect(headers).toContain('Ledger currency')
+  })
+
+  it('journals view lists journals with per-currency trial balance from reported lines', async () => {
+    const journals = [
+      {
+        journalId: 'j_1',
+        createdAt: '2026-11-27T08:00:00Z',
+        settlementId: 'st_1',
+        lines: [
+          { accountId: 'acct_1', side: 'DEBIT', amountMinor: 125000, currency: 'NGN' },
+          { accountId: 'acct_2', side: 'CREDIT', amountMinor: 125000, currency: 'NGN' },
+        ],
+      },
+      {
+        journalId: 'j_2',
+        createdAt: '2026-11-27T09:00:00Z',
+        lines: [
+          { accountId: 'acct_3', side: 'DEBIT', amountMinor: 700, currency: 'TESTUSD' },
+          { accountId: 'acct_4', side: 'CREDIT', amountMinor: 600, currency: 'TESTUSD' },
+        ],
+      },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/ledger/journals')) {
+        return Promise.resolve(
+          jsonResponse({ data: journals, page: { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 } }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Ledger />, '/ledger?view=journals')
+    await waitFor(() => expect(screen.getByText('Not balanced')).toBeInTheDocument())
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).includes('/api/v1/admin/ledger/journals?page=1&pageSize=25'),
+      ),
+    ).toBe(true)
+    expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
+    expect(screen.getByText('TESTUSD 1.00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Journals' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('journals view says trial balance unavailable when the list reports no lines or totals', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/ledger/journals')) {
+        return Promise.resolve(
+          jsonResponse({
+            data: [{ journalId: 'j_bare', createdAt: '2026-11-27T08:00:00Z' }],
+            page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+          }),
+        )
+      }
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Ledger />, '/ledger?view=journals')
+    await waitFor(() => expect(screen.getByText(/Trial balance unavailable/)).toBeInTheDocument())
+    expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Balanced')).not.toBeInTheDocument()
+  })
 })

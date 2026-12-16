@@ -23,6 +23,7 @@ import RefreshBar from '../components/RefreshBar'
 import {
   fetchBreakDetail,
   fetchBreaks,
+  fetchOverview,
   newIdempotencyKey,
   resolveBreak,
   type PageInfo,
@@ -65,7 +66,11 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
                   <td>{key}</td>
                   <td>
                     {typeof value === 'number' && key.toLowerCase().includes('minor') ? (
-                      <Money amountMinor={value} currency={(side.currency as string) ?? 'NGN'} />
+                      typeof side.currency === 'string' && side.currency.trim() ? (
+                        <Money amountMinor={value} currency={side.currency} />
+                      ) : (
+                        <span className="font-mono text-xs">{value.toLocaleString()} minor units (currency not reported)</span>
+                      )
                     ) : (
                       <span className="font-mono text-xs">{String(value ?? '—')}</span>
                     )}
@@ -99,6 +104,11 @@ export default function Reconciliation() {
   const [resolveState, setResolveState] = useState<DataState | null>(null)
   const [resolveResult, setResolveResult] = useState<string | null>(null)
 
+  // Overview open-break count covers ALL institutions; this page is
+  // scoped to one. Joining it here makes the two scopes explicit
+  // instead of looking like a contradiction.
+  const [overviewOpenBreaks, setOverviewOpenBreaks] = useState<number | null>(null)
+
   const sessionInstitutionId = useSessionInstitutionId()
   const institutionOptions = useInstitutionOptions()
   const institutionName = useInstitutionNames()
@@ -127,6 +137,13 @@ export default function Reconciliation() {
   const load = useCallback(() => {
     const requestId = latest.begin()
     const started = Date.now()
+    fetchOverview()
+      .then((overview) => {
+        if (latest.isLatest(requestId)) setOverviewOpenBreaks(overview.openBreaks?.count ?? null)
+      })
+      .catch(() => {
+        if (latest.isLatest(requestId)) setOverviewOpenBreaks(null)
+      })
     if (!institutionId) {
       // institutionId is required live — never call without it.
       setLoading(false)
@@ -206,6 +223,12 @@ export default function Reconciliation() {
   const [search, setSearch] = useState('')
   const visibleItems = items.filter((row) => !search.trim() || [row.breakId, row.settlementId, row.railReference, row.batchId, row.status, row.currency].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const hasData = loaded && items.length > 0
+  const scopeName = institutionId
+    ? (institutionOptions.find((option) => option.id === institutionId)?.label ?? institutionName(institutionId))
+    : null
+  const isSessionScope = Boolean(institutionId) && institutionId === sessionInstitutionId
+  const countOnPage = (status: string) =>
+    items.filter((row) => (row.status ?? '').toLowerCase() === status).length
 
   return (
     <>
@@ -214,14 +237,31 @@ export default function Reconciliation() {
         actions={<Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <Alert className="mb-4">
+        <Alert.Indicator />
+        <Alert.Content>
+          <Alert.Title>
+            {scopeName ? `Scope: ${scopeName} only` : 'Scope: choose an institution'}
+          </Alert.Title>
+          <Alert.Description>
+            {scopeName
+              ? `Breaks below are for ${scopeName}${isSessionScope ? ' — your session institution, which is why this page opens pre-filtered to it' : ' — the institution selected in the picker'}. The breaks endpoint requires one institution, so there is no all-institutions list here; use the picker to change institution. Overview's open-break count covers all institutions, so it can differ from the open count for this institution.`
+              : 'Breaks are per institution and the endpoint requires one institution. Pick an institution below; there is no all-institutions list here.'}
+          </Alert.Description>
+        </Alert.Content>
+      </Alert>
       <MetricsRow>
-        <MetricCard label="Breaks matching" value={page.totalItems} />
-        <MetricCard label="Open on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'open').length} />
-        <MetricCard label="Explained on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'explained').length} />
-        <MetricCard label="Oldest on this page" value={items.length ? `${Math.max(...items.map((r) => r.ageDays ?? 0))} days` : '—'} />
+        <MetricCard label="Breaks matching — this institution" value={loaded ? page.totalItems : '—'} />
+        <MetricCard label="Open — this institution, this page" value={loaded ? countOnPage('open') : '—'} />
+        <MetricCard label="Resolved — this institution, this page" value={loaded ? countOnPage('resolved') : '—'} />
+        <MetricCard
+          label="Open breaks — all institutions (Overview)"
+          value={overviewOpenBreaks ?? 'Not reported'}
+          hint="All-institution scope, unlike the cards beside it"
+        />
       </MetricsRow>
       <FilterBar>
-        <FilterField label="Institution (by name)">
+        <FilterField label="Institution scope (by name)">
           {institutionOptions.length > 0 ? (
             <Select
               aria-label="Institution filter"
@@ -295,7 +335,7 @@ export default function Reconciliation() {
         <>
           <div className="mb-4 grid gap-4 lg:grid-cols-3">
             <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
-            <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" />
+            <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency?.trim() || 'Not reported'} centreLabel="shown" />
             <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => (r.ageDays ?? 0) === 0 ? 'today' : (r.ageDays ?? 0) <= 7 ? '1–7 days' : (r.ageDays ?? 0) <= 30 ? '8–30 days' : 'over 30 days'} centreLabel="shown" />
           </div>
           <ExportShareBar filename="reconciliation-breaks.csv" headers={['break','settlement','rail reference','batch','variance (minor)','currency','age days','status']} rows={visibleItems.map((r) => [r.breakId, r.settlementId ?? '', r.railReference ?? '', r.batchId ?? '', r.varianceMinor ?? '', r.currency ?? '', r.ageDays ?? '', r.status ?? ''])} />
@@ -325,16 +365,18 @@ export default function Reconciliation() {
                           {row.settlementId}
                         </Link>
                       ) : (
-                        '—'
+                        <span className="text-fg-muted">Not reported</span>
                       )}
                     </td>
-                    <td>{row.railReference ?? '—'}</td>
-                    <td>{row.batchId ?? '—'}</td>
+                    <td>{row.railReference ?? <span className="text-fg-muted">Not reported</span>}</td>
+                    <td>{row.batchId ?? <span className="text-fg-muted">Not reported</span>}</td>
                     <td>
                       {row.varianceMinor === null || row.varianceMinor === undefined ? (
                         <span className="text-fg-muted">unavailable</span>
+                      ) : row.currency?.trim() ? (
+                        <Money amountMinor={row.varianceMinor} currency={row.currency} />
                       ) : (
-                        <Money amountMinor={row.varianceMinor} currency={row.currency ?? 'NGN'} />
+                        <span className="font-mono">{row.varianceMinor.toLocaleString()} minor units (currency not reported)</span>
                       )}
                     </td>
                     <td>{row.ageDays ?? '—'}</td>
@@ -376,8 +418,10 @@ export default function Reconciliation() {
                   Variance:{' '}
                   {detail.varianceMinor === null || detail.varianceMinor === undefined ? (
                     'unavailable'
+                  ) : detail.currency?.trim() ? (
+                    <Money amountMinor={detail.varianceMinor} currency={detail.currency} />
                   ) : (
-                    <Money amountMinor={detail.varianceMinor} currency={detail.currency ?? 'NGN'} />
+                    `${detail.varianceMinor.toLocaleString()} minor units (currency not reported)`
                   )}{' '}
                   · Status: {detail.status}
                   {detail.auditRecordIds && detail.auditRecordIds.length > 0

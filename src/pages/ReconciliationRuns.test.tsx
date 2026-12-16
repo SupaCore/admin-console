@@ -5,8 +5,8 @@ import userEvent from '@testing-library/user-event'
 import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
 
 import ReconciliationRuns from './ReconciliationRuns'
-const RUN = { id: 'run_1', runId: 'run_1', institutionId: 'inst_a', type: 'rail-report', ledgerBalance: 10000, externalBalance: 10000, variance: 0, status: 'matched', startedAt: '2026-12-14T00:00:00Z' }
-const SUMMARY = { totalCrossRuns: 5, matchedRuns: 4, varianceRuns: 1, totalComparisons: 9, matched: 8, mismatched: 1, missingFromA: 0, missingFromB: 0, openVariances: 2 }
+const SESSION_INST = '11111111-1111-4111-8111-111111111111'
+const RUN = { id: 'run_1', runId: 'run_1', institutionId: SESSION_INST, type: 'rail-report', ledgerBalance: 10000, externalBalance: 10000, variance: 0, status: 'matched', startedAt: '2026-12-14T00:00:00Z' }
 describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   let fetchMock: ReturnType<typeof vi.fn>
   beforeEach(() => { fetchMock = installFetchMock() })
@@ -14,29 +14,52 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes('/api/v1/admin/reconciliation/rail-report/fetch') && init?.method === 'POST') return Promise.resolve(jsonResponse({ data: { rail: 'stellar', items: [] } }))
-      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
-      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
+      if (url.includes('/reconciliation/breaks')) return Promise.resolve(jsonResponse({ data: [{ breakId: 'brk_1', currency: 'NGN', status: 'resolved' }], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: SESSION_INST, name: 'Acme Bank' }] }))
       if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
     })
   }
-  it('lists runs name-first with real summary fields and chart', async () => {
+  it('lists runs name-first with cards from the shown runs and currency balances', async () => {
     mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('Acme Bank')).toBeInTheDocument())
-    expect(screen.getByText('Open differences')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText(/Acme Bank/).length).toBeGreaterThanOrEqual(1))
+    expect(screen.getByText('Scope: Acme Bank only')).toBeInTheDocument()
+    expect(screen.getByText(/your session institution, which is why this page opens pre-filtered/)).toBeInTheDocument()
+    expect(screen.getByText('Matched (shown)').parentElement?.textContent).toContain('1')
     expect(screen.getByText('None — matched')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('NGN 10,000.00').length).toBe(2))
     expect(screen.queryByText('Start a reconciliation run')).not.toBeInTheDocument()
   })
-  it('summary failure does not hang or blank the list', async () => {
+  it('cards computed from same dataset as chart/table: 3 matched, 1 variance', async () => {
+    const runs = [
+      { ...RUN, id: 'run_1', runId: 'run_1' },
+      { ...RUN, id: 'run_2', runId: 'run_2' },
+      { ...RUN, id: 'run_3', runId: 'run_3' },
+      { ...RUN, id: 'run_4', runId: 'run_4', ledgerBalance: 10200, externalBalance: 10199, variance: 1, status: 'variance' },
+    ]
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(errorResponse('unavailable', 'down', 503))
-      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: 'inst_a', name: 'Acme Bank' }] }))
-      if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: [RUN], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      if (url.includes('/reconciliation/breaks')) return Promise.resolve(jsonResponse({ data: [{ breakId: 'brk_1', currency: 'NGN', status: 'resolved' }], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: SESSION_INST, name: 'Acme Bank' }] }))
+      if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({ data: runs, page: { page: 1, pageSize: 25, totalItems: 4, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
-    await waitFor(() => expect(screen.getByText('Summary unavailable')).toBeInTheDocument())
-    expect(screen.getByText('Acme Bank')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('NGN 10,200.00')).toBeInTheDocument())
+    expect(screen.getByText('NGN 10,199.00')).toBeInTheDocument()
+    expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
+    expect(screen.getByText('Runs shown').parentElement?.textContent).toContain('4')
+    expect(screen.getByText('Matched (shown)').parentElement?.textContent).toContain('3')
+    expect(screen.getByText('With differences (shown)').parentElement?.textContent).toContain('1')
+    expect(screen.getByText('Open differences (shown)').parentElement?.textContent).toContain('1')
+    // The cross-institution network summary is a different dataset and is not read.
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/reconciliation/network/summary'))).toBe(false)
+  })
+  it('all-institutions scope omits the institution filter', async () => {
+    mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs?institutionId=all')
+    await waitFor(() => expect(screen.getByText('Scope: all institutions')).toBeInTheDocument())
+    const runsCall = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/reconciliation/runs'))
+    expect(runsCall).toBeDefined()
+    expect(runsCall).not.toContain('institutionId=')
   })
   it('fetch rail report sends only the rail', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
@@ -51,7 +74,6 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   })
   it('empty state', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/api/v1/admin/reconciliation/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
       if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [] }))
       return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
     })

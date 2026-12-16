@@ -14,6 +14,7 @@ import {
   type DataState,
   LedgerTable,
   MetricCard,
+  Money,
   MetricsRow,
   Modal,
 } from '../components/ui'
@@ -21,12 +22,14 @@ import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   createCorrection,
+  decideApproval,
   fetchCorrections,
   newIdempotencyKey,
   type CorrectionRequest,
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { shortId } from './wave5-plain'
 
 /**
  * A6 Corrections & reversals (`/ledger/corrections`) — Phase A1.
@@ -37,9 +40,15 @@ import { formatLagosTime } from '../lib/money'
  * confirm-gated, one Idempotency-Key per action. A request never edits the
  * journal — it creates a pending approval.
  *
- * Approval UI is Phase A4: requests show as "pending approval" with NO
- * approve button in this phase. The approver column shows "pending
- * approval" until the A4 dual-control flow lands.
+ * Decision: there is no correction-specific decide endpoint. When a row
+ * reports its dual-control approvalId, Approve/Reject here call the same
+ * E22 decide endpoint as Approval Detail (confirm modal, reason required,
+ * maker cannot approve own — backend enforces). Without an approvalId the
+ * row links to the Approvals queue instead of guessing one.
+ * Duplicate filings (same journal, reason, maker, status) are grouped
+ * visually with a count and first/last filed time; no data is deleted.
+ * The users endpoint reports IDs/roles only, no names, so an unnamed maker
+ * is labelled by ID honestly.
  */
 export default function LedgerCorrections() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -98,6 +107,39 @@ export default function LedgerCorrections() {
   const [formResult, setFormResult] = useState<string | null>(null)
   const [showForm, setShowForm] = useState(false)
   const [search, setSearch] = useState('')
+  const [deciding, setDeciding] = useState<{ row: CorrectionRequest; decision: 'approve' | 'reject' } | null>(null)
+  const [decisionReason, setDecisionReason] = useState('')
+  const [decisionBusy, setDecisionBusy] = useState(false)
+  const [decisionError, setDecisionError] = useState('')
+  const [decisionResult, setDecisionResult] = useState('')
+
+  const submitDecision = () => {
+    if (!deciding?.row.approvalId || decisionBusy) return
+    if (!decisionReason.trim()) {
+      setDecisionError('A reason is required to approve or reject.')
+      return
+    }
+    setDecisionBusy(true)
+    setDecisionError('')
+    decideApproval(deciding.row.approvalId, deciding.decision, decisionReason.trim(), {
+      idempotencyKey: newIdempotencyKey(),
+    })
+      .then((updated) => {
+        setDecisionResult(
+          `Correction request ${shortId(deciding.row.id)} ${updated.status.toLowerCase()}` +
+            (updated.executeError ? ` — running it failed: ${updated.executeError}` : '') +
+            '.',
+        )
+        setDeciding(null)
+        setDecisionReason('')
+        load()
+      })
+      .catch((error: unknown) => {
+        const state = stateForError(error)
+        setDecisionError('message' in state && state.message ? state.message : 'The decision could not be recorded. Nothing was decided.')
+      })
+      .finally(() => setDecisionBusy(false))
+  }
 
   const submitRequest = () => {
     if (!journalId.trim() || !reason.trim()) {
@@ -123,11 +165,28 @@ export default function LedgerCorrections() {
   const visibleItems = items.filter((row) => {
     const needle = search.trim().toLowerCase()
     if (!needle) return true
-    return [row.reason, row.maker ?? '', row.makerId ?? '', row.status ?? '']
+    return [row.reason, row.maker ?? '', row.makerId ?? '', row.status ?? '', row.journalId, row.id]
       .join(' ')
       .toLowerCase()
       .includes(needle)
   })
+  const groups = (() => {
+    const byKey = new Map<string, CorrectionRequest[]>()
+    for (const row of visibleItems) {
+      const key = [
+        row.journalId,
+        row.reason.trim().toLowerCase(),
+        (row.makerId ?? row.maker ?? '').toLowerCase(),
+        (row.status ?? '').toLowerCase(),
+        row.compensatingJournalId ?? '',
+      ].join('|')
+      byKey.set(key, [...(byKey.get(key) ?? []), row])
+    }
+    return [...byKey.values()].map((rows) => {
+      const times = rows.map((r) => r.createdAt).filter((t): t is string => Boolean(t)).sort()
+      return { rows, row: rows[0], first: times[0], last: times[times.length - 1] }
+    })
+  })()
   const hasData = loaded && items.length > 0
 
   return (
@@ -188,6 +247,7 @@ export default function LedgerCorrections() {
       </Modal>
       ) : null}
       {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
+      {decisionResult ? <p className="mb-4 text-sm text-fg" role="status">{decisionResult}</p> : null}
       {loaded ? (
         <MetricsRow>
           <MetricCard label="Requests matching" value={page.totalItems} />
@@ -219,8 +279,8 @@ export default function LedgerCorrections() {
             </Select.Popover>
           </Select>
         </FilterField>
-        <FilterField label="Search reason or maker">
-          <Input aria-label="Search corrections" placeholder="Reason or maker name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <FilterField label="Search reason or maker ID">
+          <Input aria-label="Search corrections" placeholder="Reason or maker ID" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
         <FilterField label="Journal reference">
           <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => setJournalFilter(e.target.value)} />
@@ -250,35 +310,93 @@ export default function LedgerCorrections() {
               <th scope="col">Reason</th>
               <th scope="col">Maker</th>
               <th scope="col">Approver</th>
+              <th scope="col">Amount / account impact</th>
               <th scope="col">Compensating journal</th>
               <th scope="col">Status</th>
-              <th scope="col">Created</th>
+              <th scope="col">Filed</th>
+              <th scope="col">Action</th>
             </tr>
 </thead>
             <tbody>
-              {visibleItems.map((row) => (
+              {groups.map(({ rows, row, first, last }) => {
+                const pending = (row.status ?? '').toLowerCase() === 'pending'
+                const approver = row.approver ?? row.approverId
+                const hasImpact =
+                  row.amountMinor != null || row.debitMinor != null || row.creditMinor != null || row.accountId
+                return (
                 <tr key={row.id}>
                   <td>
-                    <span className="font-mono">{row.id}</span>
+                    <span className="font-mono" title={rows.map((r) => r.id).join(', ')}>{shortId(row.id)}</span>
+                    {rows.length > 1 ? (
+                      <span className="block text-xs font-semibold text-fg-muted">
+                        {rows.length} duplicate filings grouped
+                      </span>
+                    ) : null}
                   </td>
                   <td>
-                    <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
-                      {row.journalId}
+                    <Link className="font-mono text-accent-text underline" title={row.journalId} to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
+                      {shortId(row.journalId)}
                     </Link>
                   </td>
                   <td>{row.reason}</td>
-                  <td>{row.maker ?? row.makerId ?? '—'}</td>
                   <td>
-                    {row.approver ?? row.approverId ? (
-                      row.approver ?? row.approverId
+                    {row.maker ? (
+                      row.maker
+                    ) : row.makerId ? (
+                      <>
+                        <span className="font-mono" title={row.makerId}>{shortId(row.makerId)}</span>
+                        <span className="block text-xs text-fg-muted">maker ID (no name reported)</span>
+                      </>
                     ) : (
-                      <span className="text-fg-muted">pending approval</span>
+                      '—'
+                    )}
+                  </td>
+                  <td>
+                    {approver ? (
+                      <span className={row.approver ? undefined : 'font-mono'} title={row.approverId ?? undefined}>
+                        {row.approver ?? shortId(row.approverId)}
+                      </span>
+                    ) : pending ? (
+                      <span className="text-fg-muted">Awaiting approver</span>
+                    ) : (
+                      <span className="text-fg-muted">not reported</span>
+                    )}
+                  </td>
+                  <td>
+                    {hasImpact ? (
+                      <span className="flex flex-col gap-0.5">
+                        {row.amountMinor != null ? (
+                          <Money amountMinor={row.amountMinor} currency={row.currency ?? undefined} />
+                        ) : null}
+                        {row.debitMinor != null ? (
+                          <span>Debit <Money amountMinor={row.debitMinor} currency={row.currency ?? undefined} /></span>
+                        ) : null}
+                        {row.creditMinor != null ? (
+                          <span>Credit <Money amountMinor={row.creditMinor} currency={row.currency ?? undefined} /></span>
+                        ) : null}
+                        {row.accountId ? (
+                          <Link
+                            className="font-mono text-xs text-accent-text underline"
+                            title={row.accountId}
+                            to={`/ledger?accountId=${encodeURIComponent(row.accountId)}`}
+                          >
+                            account {shortId(row.accountId)}
+                          </Link>
+                        ) : null}
+                      </span>
+                    ) : (
+                      <span className="text-fg-muted">
+                        Not reported —{' '}
+                        <Link className="text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
+                          open journal
+                        </Link>
+                      </span>
                     )}
                   </td>
                   <td>
                     {row.compensatingJournalId ? (
-                      <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
-                        {row.compensatingJournalId}
+                      <Link className="font-mono text-accent-text underline" title={row.compensatingJournalId} to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
+                        {shortId(row.compensatingJournalId)}
                       </Link>
                     ) : (
                       '—'
@@ -287,9 +405,39 @@ export default function LedgerCorrections() {
                   <td>
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
                   </td>
-                  <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                  <td>
+                    {rows.length > 1 && first && last && first !== last ? (
+                      <>
+                        {formatLagosTime(first) ?? '—'}
+                        <span className="block text-xs text-fg-muted">to {formatLagosTime(last) ?? '—'}</span>
+                      </>
+                    ) : (
+                      formatLagosTime(row.createdAt) ?? '—'
+                    )}
+                  </td>
+                  <td>
+                    {pending && rows.length === 1 && row.approvalId ? (
+                      <RoleGate action="decideApproval">
+                        <span className="flex flex-wrap gap-2">
+                          <Button variant="primary" size="sm" onPress={() => { setDeciding({ row, decision: 'approve' }); setDecisionError('') }}>
+                            Approve
+                          </Button>
+                          <Button variant="secondary" size="sm" onPress={() => { setDeciding({ row, decision: 'reject' }); setDecisionError('') }}>
+                            Reject
+                          </Button>
+                        </span>
+                      </RoleGate>
+                    ) : pending ? (
+                      <Link className="text-sm font-semibold text-accent-text underline" to="/approvals">
+                        Decide in Approvals
+                      </Link>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </LedgerTable>
           </div>
@@ -302,10 +450,52 @@ export default function LedgerCorrections() {
             }}
           />
           <p className="mt-4 text-sm text-fg-muted">
-            A request stays waiting for a second admin until a different person approves it
-            in the approvals queue.
+            A pending request needs a different person than its maker to decide it. Rows that
+            report their approval can be decided here; the rest link to the Approvals queue.
+            Duplicate filings are grouped for reading only — every request still exists.
           </p>
         </>
+      ) : null}
+      {deciding ? (
+        <Modal
+          open
+          title={deciding.decision === 'approve' ? 'Approve ledger correction' : 'Reject ledger correction'}
+          eyebrow="Dual control"
+          onClose={() => { if (!decisionBusy) setDeciding(null) }}
+          footer={
+            <>
+              <Button variant="secondary" size="sm" isDisabled={decisionBusy} onPress={() => setDeciding(null)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" isDisabled={decisionBusy} onPress={submitDecision}>
+                {decisionBusy ? 'Recording…' : deciding.decision === 'approve' ? 'Confirm approval' : 'Confirm rejection'}
+              </Button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <p className="text-sm">
+              {deciding.decision === 'approve' ? 'Approve' : 'Reject'} the correction of journal{' '}
+              <span className="font-mono">{shortId(deciding.row.journalId)}</span> — “{deciding.row.reason}”
+              {deciding.decision === 'approve'
+                ? ' Approving runs the compensating journal; the original journal is never edited.'
+                : ' Rejecting leaves the original journal as it stands.'}
+              {' '}You cannot approve a request you filed yourself.
+            </p>
+            <label className="flex flex-col gap-1 text-sm text-fg-muted">
+              Decision reason (required)
+              <Input
+                aria-label="Decision reason"
+                value={decisionReason}
+                onChange={(e) => setDecisionReason(e.target.value)}
+                placeholder="Why approve or reject?"
+              />
+            </label>
+            {decisionError ? (
+              <p className="text-sm text-danger-text" role="alert">{decisionError}</p>
+            ) : null}
+          </div>
+        </Modal>
       ) : null}
     </>
   )
