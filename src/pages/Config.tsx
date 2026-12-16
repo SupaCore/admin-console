@@ -106,7 +106,7 @@ export default function Config() {
       },
       { idempotencyKey: newIdempotencyKey() },
     )
-      .then((created) => {
+      .then(() => {
         setKsResult(
           `Pause requested. A different admin must approve it before anything is paused.${
             ksEmergency ? ' Emergency pause lasts at most 1 hour and does not stop settlements already in progress.' : ''
@@ -140,7 +140,7 @@ export default function Config() {
     }
     setRelState({ status: 'loading' })
     requestKillSwitchRelease({ reason: relReason.trim() }, { idempotencyKey: newIdempotencyKey() })
-      .then((created) => {
+      .then(() => {
         setRelResult(
           'Release requested. A different admin must approve it before settlements restart.'
         )
