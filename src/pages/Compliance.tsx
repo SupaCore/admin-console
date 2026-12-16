@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import { RoleGate } from '../auth/session-context'
-import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { useInstitutionNames, useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   FilterBar,
@@ -27,6 +27,7 @@ import {
   fetchComplianceApprovals,
   fetchComplianceHolds,
   fetchComplianceSummary,
+  fetchInstitutions,
   fetchScreeningResults,
   fetchTravelRuleRecords,
   fetchWatchlist,
@@ -34,6 +35,7 @@ import {
   type ComplianceApproval,
   type ComplianceHold,
   type ComplianceSummary,
+  type InstitutionSummary,
   type PageInfo,
   type ScreeningResult,
   type TravelRuleRecord,
@@ -101,6 +103,16 @@ export default function Compliance() {
   const [travelPage, setTravelPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [travelPageNumber, setTravelPageNumber] = useState(1)
   const [travelState, setTravelState] = useState<DataState | null>(null)
+  const [institutions, setInstitutions] = useState<InstitutionSummary[] | null>(null)
+  const [institutionsError, setInstitutionsError] = useState(false)
+  const sessionInstitutionId = useSessionInstitutionId()
+  // Fail closed: a session bound to one institution must never be
+  // offered actions (or data) for another. An unbound admin session
+  // (institutionId null) is the narrower-bypass case and may proceed;
+  // the backend still enforces every call.
+  const accessDenied = Boolean(
+    institutionId && sessionInstitutionId && sessionInstitutionId !== institutionId,
+  )
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
@@ -117,12 +129,18 @@ export default function Compliance() {
     setLoading(true)
     setState({ status: 'loading' })
     Promise.all([
-      institutionId ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
+      institutionId && !accessDenied ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
       fetchWatchlist(),
+      fetchInstitutions().then(
+        (rows) => ({ rows, failed: false }),
+        () => ({ rows: null as InstitutionSummary[] | null, failed: true }),
+      ),
     ])
-      .then(([summaryResult, watchlistResult]) => {
+      .then(([summaryResult, watchlistResult, directory]) => {
         setSummary(summaryResult)
         setWatchlist(watchlistResult)
+        setInstitutions(directory.rows)
+        setInstitutionsError(directory.failed)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
         setLoading(false)
@@ -133,10 +151,10 @@ export default function Compliance() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [institutionId])
+  }, [institutionId, accessDenied])
 
   const loadHolds = useCallback(() => {
-    if (!institutionId) {
+    if (!institutionId || accessDenied) {
       setHoldsState(NO_INSTITUTION)
       return
     }
@@ -150,10 +168,10 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setHoldsState(stateForError(error))
       })
-  }, [holdsPageNumber, institutionId])
+  }, [holdsPageNumber, institutionId, accessDenied])
 
   const loadScreening = useCallback(() => {
-    if (!institutionId) {
+    if (!institutionId || accessDenied) {
       setScreeningState(NO_INSTITUTION)
       return
     }
@@ -167,10 +185,10 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setScreeningState(stateForError(error))
       })
-  }, [screeningPageNumber, institutionId])
+  }, [screeningPageNumber, institutionId, accessDenied])
 
   const loadTravelRule = useCallback(() => {
-    if (!institutionId) {
+    if (!institutionId || accessDenied) {
       setTravelState(NO_INSTITUTION)
       return
     }
@@ -184,7 +202,7 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setTravelState(stateForError(error))
       })
-  }, [travelPageNumber, institutionId])
+  }, [travelPageNumber, institutionId, accessDenied])
 
   useEffect(() => {
     load()
@@ -199,6 +217,7 @@ export default function Compliance() {
   // is deliberately not offered here.
   const [kybExpiry, setKybExpiry] = useState('')
   const [kybConfirm, setKybConfirm] = useState(false)
+  const [kybReason, setKybReason] = useState('')
   const [actionState, setActionState] = useState<DataState | null>(null)
   const [actionResult, setActionResult] = useState<string | null>(null)
   const [compApprovals, setCompApprovals] = useState<ComplianceApproval[]>([])
@@ -221,7 +240,11 @@ export default function Compliance() {
     loadCompApprovals()
   }, [loadCompApprovals])
   const submitKyb = () => {
-    if (!institutionId) return
+    if (!institutionId || accessDenied) return
+    if (!kybReason.trim()) {
+      setActionState({ status: 'error', message: 'Give a reason — it is recorded with the KYB approval.' })
+      return
+    }
     if (!kybConfirm) {
       setActionState({ status: 'error', message: 'Tick the confirmation first — this records a real KYB approval.' })
       return
@@ -240,6 +263,7 @@ export default function Compliance() {
       .then(() => {
         setActionState(null)
         setKybConfirm(false)
+        setKybReason('')
         setActionResult(`KYB approved for ${institutionName(institutionId)}${expiresAt ? ` until ${kybExpiry.trim()}` : ' with no expiry recorded'}.`)
         load()
       })
@@ -249,7 +273,7 @@ export default function Compliance() {
     setDeciding(row.id)
     decideComplianceApproval(row.id, decision, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
-        setActionResult(`${decision === 'approve' ? 'Approved' : 'Rejected'}: ${row.action ?? row.kind ?? 'compliance approval'} (${row.id}).`)
+        setActionResult(`${decision === 'approve' ? 'Approved' : 'Rejected'}: ${row.action ?? row.kind ?? 'compliance approval'}.`)
         loadCompApprovals()
       })
       .catch((error: unknown) => setActionState(stateForError(error)))
@@ -257,7 +281,24 @@ export default function Compliance() {
   }
   const [screeningSearch, setScreeningSearch] = useState('')
   const institutionName = useInstitutionNames()
-  const institutionOptions = useInstitutionOptions()
+  const institutionOptions = (institutions ?? [])
+    .map((row) => {
+      const id = row.institutionId ?? row.id
+      return id && row.name?.trim() ? { id, label: row.name.trim() } : null
+    })
+    .filter((row): row is { id: string; label: string } => row !== null)
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const kybStateOf = (row: InstitutionSummary) =>
+    (row.kybStatus ?? '').toUpperCase() ||
+    ((row.status ?? '').toUpperCase().includes('PENDING') ? 'PENDING' : 'NOT RECORDED')
+  const queue = (institutions ?? []).filter((row) => {
+    const kyb = kybStateOf(row)
+    const expired = row.kybExpiresAt ? new Date(row.kybExpiresAt).getTime() < Date.now() : false
+    return kyb !== 'APPROVED' || expired
+  })
+  const approvedCount = (institutions ?? []).filter(
+    (row) => kybStateOf(row) === 'APPROVED' && !(row.kybExpiresAt && new Date(row.kybExpiresAt).getTime() < Date.now()),
+  ).length
 
   const screeningVolume =
     summary?.screeningVolume === undefined || summary.screeningVolume === null
@@ -299,6 +340,64 @@ export default function Compliance() {
         </FilterField>
       </FilterBar>
 
+      <LedgerSection className="mb-4" title={<>Needs attention — all institutions</>}>
+        <div className="flex flex-col gap-3">
+          {institutionsError ? (
+            <p className="text-sm text-fg-muted">
+              The institution list could not be loaded, so the queue is unknown — it is not empty.{' '}
+              <Button variant="secondary" size="sm" onPress={load}>Retry</Button>
+            </p>
+          ) : institutions === null ? (
+            <p className="text-sm text-fg-muted">Loading institutions…</p>
+          ) : (
+            <>
+              <MetricsRow>
+                <MetricCard label="Institutions" value={institutions.length} />
+                <MetricCard label="KYB needs attention" value={queue.length} />
+                <MetricCard label="KYB approved" value={approvedCount} />
+                <MetricCard label="Decisions waiting" value={compApprovals.length} />
+              </MetricsRow>
+              {queue.length === 0 ? (
+                <p className="text-sm text-fg-muted">Every institution has approved, unexpired KYB.</p>
+              ) : (
+                <LedgerTable label="Institutions needing KYB attention">
+                  <thead><tr>
+                    <th scope="col">Institution</th><th scope="col">Status</th>
+                    <th scope="col">KYB</th><th scope="col">KYB expiry</th><th scope="col">Open</th>
+                  </tr></thead>
+                  <tbody>
+                    {queue.map((row) => {
+                      const id = row.institutionId ?? row.id
+                      const expired = row.kybExpiresAt ? new Date(row.kybExpiresAt).getTime() < Date.now() : false
+                      return (
+                        <tr key={id}>
+                          <td>{row.name ?? 'Unnamed institution'}</td>
+                          <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
+                          <td>{expired ? 'Expired' : kybStateOf(row) === 'PENDING' ? 'Pending' : kybStateOf(row) === 'NOT RECORDED' ? 'Not recorded' : kybStateOf(row)}</td>
+                          <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
+                          <td><Button variant="secondary" size="sm" onPress={() => setParam('institutionId', id)}>View</Button></td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </LedgerTable>
+              )}
+            </>
+          )}
+        </div>
+      </LedgerSection>
+
+      {accessDenied ? (
+        <LedgerSection className="mb-4" title={<>Access denied</>}>
+          <p className="text-sm text-fg-muted">
+            Your sign-in is bound to a different institution, so this
+            institution&apos;s compliance data and KYB approval are not
+            available to you. Pick your own institution above, or ask an
+            unbound admin to review it.
+          </p>
+        </LedgerSection>
+      ) : null}
+
       {state.status === 'error' ||
       state.status === 'forbidden' ||
       state.status === 'not-found' ||
@@ -311,7 +410,7 @@ export default function Compliance() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {institutionId ? (
+      {institutionId && !accessDenied && summary ? (
         <RoleGate action="decideApproval">
         <LedgerSection className="mb-4" title={<>Compliance actions</>}>
 <div className="flex flex-col gap-4">
@@ -321,6 +420,10 @@ export default function Compliance() {
                 Only do this once the institution&apos;s documents have actually been checked.
                 A suspended institution cannot be brought back this way.
               </p>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Reason (required, recorded with the approval)
+                <Input aria-label="KYB approval reason" value={kybReason} onChange={(e) => setKybReason(e.target.value)} placeholder="e.g. CAC certificate and director IDs checked" />
+              </label>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Expiry date (optional)
@@ -332,8 +435,8 @@ export default function Compliance() {
                 </label>
               </div>
               <div>
-                <Button variant="primary" size="sm" onPress={submitKyb} isDisabled={actionState?.status === 'loading'}>
-                  {actionState?.status === 'loading' ? 'Saving…' : 'Approve KYB'}
+                <Button variant="primary" size="sm" onPress={submitKyb} isDisabled={actionState?.status === 'loading' || !kybConfirm || !kybReason.trim()}>
+                  {actionState?.status === 'loading' ? 'Saving…' : 'Confirm KYB approval'}
                 </Button>
               </div>
             </div>
@@ -363,7 +466,7 @@ export default function Compliance() {
                     <tbody>
                       {compApprovals.map((row) => (
                         <tr key={row.id}>
-                          <td>{row.action ?? row.kind ?? 'Compliance approval'}<span className="block text-xs text-fg-muted">{row.resourceId ?? row.id}</span></td>
+                          <td>{row.action ?? row.kind ?? 'Compliance approval'}</td>
                           <td>{row.maker ?? '—'}</td>
                           <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                           <td>
