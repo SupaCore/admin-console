@@ -52,7 +52,9 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     await waitFor(() =>
       expect(screen.getByText(/Showing defaults — you have not saved preferences yet/)).toBeInTheDocument(),
     )
-    expect(screen.queryByRole('button', { name: /Density/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Density/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Save settings' }).className).toMatch(/opacity-50/)
     await user.click(screen.getByRole('button', { name: /Theme/ }))
     await user.click(await screen.findByRole('option', { name: 'Dark' }))
     await user.click(screen.getByRole('button', { name: 'Save settings' }))
