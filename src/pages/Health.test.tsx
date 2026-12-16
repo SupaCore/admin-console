@@ -61,6 +61,28 @@ describe('System health (A20, E96)', () => {
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
   })
 
+  it('shows not-deployed services as not deployed, never as down', async () => {
+    const body = {
+      ...HEALTH,
+      services: [
+        HEALTH.services[0],
+        {
+          name: 'governance',
+          status: 'not-deployed',
+          httpStatus: 0,
+          checkedAt: '2026-12-04T08:00:00Z',
+          lastSuccessfulCheckAt: null,
+        },
+      ],
+    }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: body })))
+    renderWithRouter(<Health />, '/health')
+    await waitFor(() => expect(screen.getByText('Not deployed')).toBeInTheDocument())
+    expect(screen.getByText(/not deployed in staging yet/)).toBeInTheDocument()
+    expect(screen.queryByText(/service down:/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Down')).not.toBeInTheDocument()
+  })
+
   it('shows Not found while E96 is missing (404 "not implemented")', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('not implemented', 'not implemented', 404)))
     renderWithRouter(<Health />, '/health')

@@ -61,8 +61,12 @@ export default function Health() {
   const services = data?.services ?? []
   const up = services.filter((s) => (s.status ?? '').toLowerCase() === 'up')
   const down = services.filter((s) => ['down','unhealthy','failed'].includes((s.status ?? '').toLowerCase()))
-  const degraded = services.filter((s) => !['up','down','unhealthy','failed'].includes((s.status ?? '').toLowerCase()))
-  const sorted = [...services].sort((a,b)=>{const rank=(s:string)=>['down','unhealthy','failed'].includes(s.toLowerCase())?0:s.toLowerCase()==='up'?2:1; return rank(a.status??'')-rank(b.status??'')})
+  // Not deployed in staging yet (no Deployment/Service, no URL
+  // configured for the gateway) is not an outage — never counted
+  // or labelled as down.
+  const notDeployed = services.filter((s) => (s.status ?? '').toLowerCase() === 'not-deployed')
+  const degraded = services.filter((s) => !['up','down','unhealthy','failed','not-deployed'].includes((s.status ?? '').toLowerCase()))
+  const sorted = [...services].sort((a,b)=>{const rank=(s:string)=>['down','unhealthy','failed'].includes(s.toLowerCase())?0:s.toLowerCase()==='up'?3:s.toLowerCase()==='not-deployed'?2:1; return rank(a.status??'')-rank(b.status??'')})
   const gatewayUp = (data?.gateway?.status ?? '').toLowerCase() === 'ok'
 
   return (
@@ -102,7 +106,7 @@ export default function Health() {
             <MetricCard
               label="Services down"
               value={services.length === 0 ? 'unavailable' : down.length}
-              hint={down.length > 0 ? `${down.length} down${degraded.length?`, ${degraded.length} degraded/unknown`:''} — see below` : degraded.length ? `${degraded.length} degraded/unknown` : 'Nothing down in this check'}
+              hint={down.length > 0 ? `${down.length} down${notDeployed.length?`, ${notDeployed.length} not deployed yet`:''}${degraded.length?`, ${degraded.length} degraded/unknown`:''} — see below` : notDeployed.length ? `Nothing deployed is down · ${notDeployed.length} not deployed yet` : degraded.length ? `${degraded.length} degraded/unknown` : 'Nothing down in this check'}
               href="/alerts"
             />
           </MetricsRow>
@@ -114,9 +118,16 @@ export default function Health() {
               </strong>{' '}
               {down.map((s) => plainServiceName(s.name)).join(', ')} — last successful checks are
               in the table below.
+              {notDeployed.length > 0 ? (
+                <> {notDeployed.length} more ({notDeployed.map((s) => plainServiceName(s.name)).join(', ')}) {notDeployed.length === 1 ? 'is' : 'are'} not deployed in staging yet — not an outage.</>
+              ) : null}
             </p>
           ) : services.length > 0 ? (
-            <p className="mb-4 text-sm text-fg-muted">Every service reports up in this check.</p>
+            <p className="mb-4 text-sm text-fg-muted">
+              {notDeployed.length > 0
+                ? `Every deployed service reports up in this check. ${notDeployed.length} (${notDeployed.map((s) => plainServiceName(s.name)).join(', ')}) ${notDeployed.length === 1 ? 'is' : 'are'} not deployed in staging yet.`
+                : 'Every service reports up in this check.'}
+            </p>
           ) : null}
 
           {data.notes?.length ? <ul className="mb-4 list-disc pl-5 text-sm text-fg-muted">{data.notes.map((n,i)=><li key={i}>{n}</li>)}</ul> : null}
@@ -149,6 +160,7 @@ export default function Health() {
                   <tbody>
                     {sorted.filter((row) => !search.trim() || [plainServiceName(row.name), row.name, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                       const isUp = (row.status ?? '').toLowerCase() === 'up'
+                      const isNotDeployed = (row.status ?? '').toLowerCase() === 'not-deployed'
                       return (
                         <tr key={row.name}>
                           <td>
@@ -156,16 +168,18 @@ export default function Health() {
                             <span className="block text-xs text-fg-muted">{row.name}</span>
                           </td>
                           <td>
-                            <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'}>
-                              {isUp ? 'Up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : (row.status || 'Unknown')}
+                            <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'} variant={isNotDeployed ? 'neutral' : undefined}>
+                              {isUp ? 'Up' : isNotDeployed ? 'Not deployed' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : (row.status || 'Unknown')}
                             </StatusBadge>
                             {row.httpStatus ? <span className="block text-xs text-fg-muted">HTTP {row.httpStatus}</span> : null}
-                            {!isUp ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}
+                            {!isUp && !isNotDeployed ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}
                           </td>
                           <td>
-                            {row.lastSuccessfulCheckAt
-                              ? formatLagosTime(row.lastSuccessfulCheckAt)
-                              : 'Never seen up since the gateway started'}
+                            {isNotDeployed
+                              ? 'Not deployed in staging yet'
+                              : row.lastSuccessfulCheckAt
+                                ? formatLagosTime(row.lastSuccessfulCheckAt)
+                                : 'Never seen up since the gateway started'}
                           </td>
                           <td>{formatLagosTime(row.checkedAt) ?? '—'}</td>
                         </tr>

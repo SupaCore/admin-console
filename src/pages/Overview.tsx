@@ -215,6 +215,7 @@ export default function Overview() {
   const [overview, setOverview] = useState<OverviewData | null>(null)
   const [executive, setExecutive] = useState<AnalyticsExecutive | null>(null)
   const [seriesUnavailable, setSeriesUnavailable] = useState(false)
+  const [seriesError, setSeriesError] = useState<string | null>(null)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
 
   const load = useCallback(() => {
@@ -222,21 +223,45 @@ export default function Overview() {
     // never flash partial/unavailable panels over good data.
     setState((prev) => (prev.status === 'empty' ? prev : { status: 'loading' }))
 
-    const loadSeries = () =>
-      fetchAnalyticsExecutive()
+    // Analytics figures come first from the BFF-embedded
+    // analyticsExecutive in /admin/overview (fetched
+    // server-to-service with the caller's token). The direct
+    // /api/v1/analytics/executive proxy is admin-only and depends on
+    // the session-inject allowlist, so it is only the fallback when
+    // the BFF did not embed analytics — one less way for a signed-in
+    // Overview to show analytics unavailable while the BFF already
+    // holds the figures. If both fail, unavailable stays honest and
+    // the plain reason is shown, never a fake zero.
+    const loadSeries = (embedded?: AnalyticsExecutive) => {
+      if (embedded) {
+        setExecutive(embedded)
+        setSeriesUnavailable(false)
+        setSeriesError(null)
+        return Promise.resolve()
+      }
+      return fetchAnalyticsExecutive()
         .then((data) => {
           setExecutive(data)
           setSeriesUnavailable(false)
+          setSeriesError(null)
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           setSeriesUnavailable(true)
+          setSeriesError(
+            isApiError(error)
+              ? error.status
+                ? `analytics request failed (HTTP ${error.status})`
+                : 'analytics service could not be reached'
+              : 'analytics request failed',
+          )
         })
+    }
 
     fetchOverview()
       .then(async (data) => {
         setOverview(data)
         setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
-        await loadSeries()
+        await loadSeries(data.analyticsExecutive)
         setLastUpdated(new Date())
       })
       .catch((error: unknown) => {
@@ -475,7 +500,9 @@ export default function Overview() {
           title="Settlement volume by day"
           actions={
             seriesUnavailable ? (
-              <span className="text-sm text-fg-muted">Daily series unavailable</span>
+              <span className="text-sm text-fg-muted">
+                Daily series unavailable{seriesError ? ` — ${seriesError}` : ''}
+              </span>
             ) : settledToday != null ? (
               <span className="text-sm text-fg-muted">
                 Today <span className="font-semibold text-fg">{settledToday.toLocaleString('en-US')}</span>
@@ -677,11 +704,28 @@ export default function Overview() {
           {overview?.failedEvents ? (
             <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{overview.failedEvents.count} failed events (all sources)</Link> — dead-letter queue count is on Events.</p>
           ) : null}
-          {health.data?.services?.some((s) => (s.status ?? '').toLowerCase() !== 'up') ? (
-            <p role="alert" className="mt-2 rounded-lg border border-danger/40 px-3 py-2 text-sm text-fg">
-              {health.data.services.filter((s) => (s.status ?? '').toLowerCase() !== 'up').length} service(s) down — <Link to="/health" className="font-medium text-accent-text hover:underline">see System health</Link>. Settlement pause state does not mean every service is up.
-            </p>
-          ) : null}
+          {(() => {
+            const services = health.data?.services ?? []
+            const down = services.filter((s) =>
+              ['down', 'unhealthy', 'failed'].includes((s.status ?? '').toLowerCase()),
+            )
+            const notDeployed = services.filter(
+              (s) => (s.status ?? '').toLowerCase() === 'not-deployed',
+            )
+            if (down.length === 0 && notDeployed.length === 0) return null
+            return (
+              <p
+                role={down.length > 0 ? 'alert' : undefined}
+                className={`mt-2 rounded-lg border px-3 py-2 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}
+              >
+                {down.length > 0 ? `${down.length} service(s) down` : 'No deployed service is down'}
+                {notDeployed.length > 0
+                  ? ` · ${notDeployed.length} not deployed in staging yet (${notDeployed.map((s) => s.name).join(', ')})`
+                  : ''}{' '}
+                — <Link to="/health" className="font-medium text-accent-text hover:underline">see System health</Link>. Settlement pause state does not mean every service is up.
+              </p>
+            )
+          })()}
         </ChartCard>
 
         {/* Row 6 — liquidity + rail health */}

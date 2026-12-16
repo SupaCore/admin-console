@@ -87,6 +87,40 @@ describe('Overview (A1)', () => {
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive')).toHaveLength(1)
   })
 
+  it('uses BFF-embedded analyticsExecutive without the direct analytics proxy', async () => {
+    // Direct proxy fails; embedded figures must still render.
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/analytics/executive')) {
+        return Promise.resolve(errorResponse('unavailable', 'down', 502))
+      }
+      if (url.includes('/api/v1/admin/overview')) {
+        return Promise.resolve(
+          jsonResponse({
+            data: {
+              ...OVERVIEW_BODY,
+              analyticsExecutive: { ...EXECUTIVE_BODY, settlementSuccessRate: 83.3 },
+            },
+          }),
+        )
+      }
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
+      if (url.includes('/api/v1/admin/institutions') || url.includes('/api/v1/admin/rails')) {
+        return Promise.resolve(jsonResponse({ data: [] }))
+      }
+      if (url.includes('/api/v1/admin/treasury')) {
+        return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      }
+      return Promise.resolve(
+        jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }),
+      )
+    })
+    renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.getByText('83.3%')).toBeInTheDocument())
+    expect(screen.getAllByText('7,000').length).toBeGreaterThan(0)
+    expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive')).toHaveLength(0)
+  })
+
   it('renders horizontal status bars linked to filtered lists', async () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
