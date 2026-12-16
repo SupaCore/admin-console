@@ -329,6 +329,8 @@ export default function Alerts() {
   }
 
   const hasData = loaded && items.length > 0
+  const normStatus = (s?: string) => { const v=(s??'open').toLowerCase(); return ['firing','active','open'].includes(v)?'open':v }
+  const grouped = (() => { const m=new Map<string,{row:AlertItem;count:number}>(); for (const row of items.filter((r)=>!search.trim()||[r.title,r.detail,r.source?plainServiceName(r.source):'',r.severity,r.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))) { const k=[row.title,row.source,row.severity,normStatus(row.status)].join('|'); const e=m.get(k); if(e)e.count++; else m.set(k,{row,count:1}) } return [...m.values()] })()
 
   const alertLink = (row: AlertItem): string | null => {
     // relatedEntity is the linked record reference the backend recorded.
@@ -343,7 +345,7 @@ export default function Alerts() {
       <PageHeader
         title="Alerts & notifications"
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadIncidents(); loadNotifications() }} />
 
       <MetricsRow>
         <MetricCard label="Alerts matching" value={page.totalItems} />
@@ -379,9 +381,9 @@ export default function Alerts() {
               </Select.Trigger>
               <Select.Popover>
                 <ListBox>
-                  {['', 'Critical', 'Major', 'Warning', 'Info'].map((s) => (
+                  {['', 'critical', 'major', 'warning', 'info'].map((s) => (
                     <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All severities' : s}
+                      {s === '' ? 'All severities' : s[0].toUpperCase() + s.slice(1)}
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -433,13 +435,13 @@ export default function Alerts() {
             </tr>
 </thead>
             <tbody>
-              {items.filter((row) => !search.trim() || [row.title, row.detail, row.source ? plainServiceName(row.source) : '', row.severity, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
+              {grouped.map(({ row, count }) => {
                 const link = alertLink(row)
-                const status = (row.status ?? 'open').toLowerCase()
+                const status = normStatus(row.status)
                 return (
                   <tr key={row.id}>
                     <td>
-                      {row.title ?? 'Alert'}
+                      {row.title ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
                       {row.detail ? (
                         <span className="block text-xs text-fg-muted">{row.detail}</span>
                       ) : null}
@@ -490,9 +492,8 @@ export default function Alerts() {
                           >
                             Resolve
                           </Button>
-                        ) : (
-                          <span className="text-fg-muted">—</span>
-                        )}
+                        ) : null}
+                        <Button variant="secondary" size="sm" onPress={() => { setCreateTitle(row.title ?? 'Alert incident'); setCreateAlertId(row.id); setActiveTab('incidents') }}>Create incident</Button>
                       </div>
                       </RoleGate>
                     </td>
@@ -893,9 +894,7 @@ export default function Alerts() {
                             Retry
                           </Button>
                           </RoleGate>
-                        ) : (
-                          <span className="text-fg-muted">—</span>
-                        )}
+                        ) : null}
                       </td>
                     </tr>
                   ))}

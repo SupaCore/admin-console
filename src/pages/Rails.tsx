@@ -16,7 +16,7 @@ import {
   LedgerTable,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { fetchRails, type GoLiveGate, type RailStatus } from '../api'
+import { fetchRails, type GoLiveGate, type RailCorridorStatus, type RailStatus } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { CountsChart, NameCell } from './wave3'
 import { plainStatus } from './wave3-helpers'
@@ -93,16 +93,20 @@ export default function Rails() {
     load()
   }, [load])
 
-  const rows = useMemo(
+  const rows = useMemo<Array<{ rail: string; corridor: RailCorridorStatus | null }>>(
     () =>
       rails.flatMap((rail) =>
-        (rail.corridors ?? []).map((corridor) => ({ rail: rail.rail, corridor })),
+        (rail.corridors ?? []).length > 0
+          ? (rail.corridors ?? []).map((corridor) => ({ rail: rail.rail, corridor }))
+          : [{ rail: rail.rail, corridor: null as RailCorridorStatus | null }],
       ),
     [rails],
   )
+  const routeRows = useMemo(() => rows.filter((r) => r.corridor !== null), [rows])
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
     return rows.filter(({ rail, corridor }) => {
+      if (!corridor) return !healthFilter && !gateFilter && (!search.trim() || rail.toLowerCase().includes(search.trim().toLowerCase()))
       if (healthFilter && corridor.health !== healthFilter) return false
       if (gateFilter && corridor.goLiveGate !== gateFilter) return false
       if (!q) return true
@@ -112,17 +116,17 @@ export default function Rails() {
 
   const healthCounts = useMemo(() => {
     const counts: Record<string, number> = {}
-    for (const { corridor } of rows) counts[corridor.health] = (counts[corridor.health] ?? 0) + 1
+    for (const { corridor } of routeRows) if (corridor) counts[corridor.health] = (counts[corridor.health] ?? 0) + 1
     return counts
   }, [rows])
   const gateCounts = useMemo(() => {
     const counts: Record<string, number> = {}
-    for (const { corridor } of rows) counts[goLiveLabel(corridor.goLiveGate)] = (counts[goLiveLabel(corridor.goLiveGate)] ?? 0) + 1
+    for (const { corridor } of routeRows) if (corridor) counts[goLiveLabel(corridor.goLiveGate)] = (counts[goLiveLabel(corridor.goLiveGate)] ?? 0) + 1
     return counts
   }, [rows])
 
   const hasData = loaded && rails.length > 0
-  const liveCount = rows.filter(({ corridor }) => corridor.goLiveGate === 'live').length
+  const liveCount = routeRows.filter(({ corridor }) => corridor?.goLiveGate === 'live').length
 
   return (
     <>
@@ -134,9 +138,9 @@ export default function Rails() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-1">
           <MetricCard label="Rails" value={loaded ? rails.length : '—'} />
-          <MetricCard label="Rail routes" value={loaded ? rows.length : '—'} />
+          <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint="Rail × corridor" />
           <MetricCard label="Live routes" value={loaded ? liveCount : '—'} />
-          <MetricCard label="Down routes" value={loaded ? rows.filter(({ corridor }) => corridor.health === 'down').length : '—'} hint="Need attention" />
+          <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint="Need attention" />
         </MetricsRow>
         <CountsChart title="Routes by health" counts={loaded ? healthCounts : null} />
         <CountsChart title="Routes by go-live state" counts={loaded ? gateCounts : null} />
@@ -193,7 +197,7 @@ export default function Rails() {
 
       {hasData ? (
         <>
-          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rail routes.</p>
+          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rails.length} rails ({routeRows.length} routes). Rails with no corridors stay listed so they can be inspected and activated.</p>
           <div >
             <LedgerTable label="Rails and corridors">
                 <thead>
@@ -210,6 +214,15 @@ export default function Rails() {
 </thead>
                 <tbody>
                   {visible.map(({ rail, corridor }) => {
+                    if (!corridor) {
+                      return (
+                        <tr key={`${rail}:none`}>
+                          <td><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}><NameCell name={rail} /></Link></td>
+                          <td colSpan={6}><span className="text-fg-muted">No corridors configured — health unknown until a corridor is activated.</span></td>
+                          <td><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}>Inspect / activate</Link></td>
+                        </tr>
+                      )
+                    }
                     const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                     return (
                       <tr key={`${rail}:${corridor.corridor}`}>
@@ -219,7 +232,7 @@ export default function Rails() {
                           </Link>
                         </td>
                         <td>
-                          <Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link>
+                          <Link className="text-accent underline" to={`/corridors?q=${encodeURIComponent(corridor.corridor)}`}>{corridor.corridor}</Link>
                         </td>
                         <td>{plainStatus(corridor.environment)}</td>
                         <td>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
@@ -253,7 +266,7 @@ export default function Rails() {
           <p className="mt-4 text-sm text-fg-muted">
             To register a new rail, use{' '}
             <Link className="text-accent underline" to="/network">Network &amp; integrations</Link>.
-            To pause or resume a rail, select it above.
+            Inspect a rail to pause/resume it; activate its corridors under Corridors, or its integration under Network.
           </p>
         </>
       ) : null}

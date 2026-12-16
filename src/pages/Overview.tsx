@@ -21,7 +21,8 @@ import {
   fetchAnalyticsExecutive,
   fetchApprovals,
   fetchAudit,
-  fetchIncidents,
+  fetchAlerts,
+  fetchHealth,
   fetchInstitutions,
   fetchOverview,
   fetchOverviewFallback,
@@ -34,7 +35,7 @@ import {
   type AnalyticsExecutive,
   type ApprovalRecord,
   type AuditRecord,
-  type IncidentItem,
+  type AlertItem,
   type OverviewData,
   type RailStatus,
   type SettlementSummary,
@@ -315,7 +316,8 @@ export default function Overview() {
   const approvals = usePanel(() =>
     fetchApprovals({ status: 'PENDING' }, { page: 1, pageSize: 5 }),
   )
-  const alerts = usePanel(() => fetchIncidents({}, { page: 1, pageSize: 5 }).then((p) => p.items))
+  const alerts = usePanel(() => fetchAlerts({ status: 'open' }, { page: 1, pageSize: 5 }))
+  const health = usePanel(() => fetchHealth())
   const liquidity = usePanel<TreasuryData>(
     () => fetchTreasury(user?.institutionId || undefined),
     [user?.institutionId],
@@ -329,6 +331,7 @@ export default function Overview() {
     failedList.reload()
     approvals.reload()
     alerts.reload()
+    health.reload()
     liquidity.reload()
     rails.reload()
     audit.reload()
@@ -640,16 +643,16 @@ export default function Overview() {
           error={alerts.error}
           onRetry={alerts.reload}
         >
-          {(alerts.data ?? []).length === 0 ? (
-            <Empty>No open incident alerts.</Empty>
+          {(alerts.data?.items ?? []).length === 0 ? (
+            <Empty>No open alerts.</Empty>
           ) : (
             <ul className="divide-y divide-line">
-              {(alerts.data ?? []).map((row: IncidentItem) => (
+              {(alerts.data?.items ?? []).map((row: AlertItem) => (
                 <li key={row.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-fg">{row.title ?? 'Incident'}</p>
+                    <p className="truncate text-sm font-medium text-fg">{row.title ?? 'Alert'}</p>
                     <p className="truncate text-xs text-fg-muted">
-                      {row.owner ? `Owner ${personName(row.owner)}` : 'No owner yet'}
+                      {row.source ?? 'Source not recorded'}
                       {row.createdAt ? ` · ${formatLagosTime(row.createdAt) ?? ''}` : ''}
                     </p>
                   </div>
@@ -669,7 +672,14 @@ export default function Overview() {
               {overview.openBreaks.oldestAgeDays != null
                 ? ` · oldest ${overview.openBreaks.oldestAgeDays} days`
                 : ''}
-              {overview.failedEvents ? ` · ${overview.failedEvents.count} failed events` : ''}
+            </p>
+          ) : null}
+          {overview?.failedEvents ? (
+            <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{overview.failedEvents.count} failed events (all sources)</Link> — dead-letter queue count is on Events.</p>
+          ) : null}
+          {health.data?.services?.some((s) => (s.status ?? '').toLowerCase() !== 'up') ? (
+            <p role="alert" className="mt-2 rounded-lg border border-danger/40 px-3 py-2 text-sm text-fg">
+              {health.data.services.filter((s) => (s.status ?? '').toLowerCase() !== 'up').length} service(s) down — <Link to="/health" className="font-medium text-accent-text hover:underline">see System health</Link>. Settlement pause state does not mean every service is up.
             </p>
           ) : null}
         </ChartCard>

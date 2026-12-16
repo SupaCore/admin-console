@@ -183,10 +183,10 @@ export default function Events() {
       <PageHeader
         title="Events"
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadMessaging(); loadDeliveries() }} />
 
       <MetricsRow>
-        <MetricCard label="Failed events" value={page.totalItems} hint="Never reached reconciliation" />
+        <MetricCard label="Dead-letter events" value={page.totalItems} hint="Outbox DLQ only — Overview counts all failed sources" />
         <MetricCard label="On this page" value={items.length} />
         <MetricCard label="Webhook failures" value={deliveryPage.totalItems} />
         <MetricCard label="Messages waiting" value={messaging?.kafkaLag?.totals?.lagMessages ?? 'unavailable'} />
@@ -253,6 +253,7 @@ export default function Events() {
 <tr>
               <th scope="col">Event</th>
               <th scope="col">Linked settlement</th>
+              <th scope="col">Source</th>
               <th scope="col">Why it failed</th>
               <th scope="col">Attempts</th>
               <th scope="col">Failed since</th>
@@ -278,7 +279,8 @@ export default function Events() {
                       '—'
                     )}
                   </td>
-                  <td>{row.lastError || 'No error recorded'}</td>
+                  <td>{row.eventType?.split('.')[0] ? plainServiceName(row.eventType.split('.')[0]) : 'Not recorded'}</td>
+                  <td>{(row.lastError || 'No error recorded').replace(/could not resolve [^\s:]+:\d+/gi,'event broker unreachable (name resolution failed)').replace(/kafka:\d+/gi,'event broker')}</td>
                   <td>{row.attempts ?? '—'}</td>
                   <td>{formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? '—'}</td>
                   <td>

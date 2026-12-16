@@ -169,10 +169,10 @@ export default function Network() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} />
-          <MetricCard label="Active" value={summary?.countsByStatus?.active ?? 'unavailable'} />
-          <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} />
-          <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} />
+          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters, all pages" />
+          <MetricCard label="Active" value={summary?.countsByStatus?.active ?? 'unavailable'} hint="Platform total" />
+          <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total, all statuses" />
+          <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
         </MetricsRow>
         <CountsChart
           title="Integrations by status"
@@ -181,7 +181,7 @@ export default function Network() {
         />
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <CountsChart title="Integrations by category" counts={summary?.countsByCategory ?? null} />
+        <CountsChart title="Integrations by category" counts={summary?.countsByCategory ?? null} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
         <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
       </div>
 
@@ -250,7 +250,7 @@ export default function Network() {
       {hasData ? (
         <>
           <p className="mb-2 text-sm text-fg-muted">
-            Showing {visible.length} of {items.length} on this page{search.trim() ? ` matching “${search.trim()}”` : ''}.
+            Showing {visible.length} of {items.length} on this page · {page.totalItems} matching in total{search.trim() ? ` matching “${search.trim()}”` : ''}.
           </p>
           <div >
             <LedgerTable label="Integrations">
@@ -258,6 +258,7 @@ export default function Network() {
 <tr>
                   <th scope="col">Integration</th>
                   <th scope="col">Category</th>
+                  <th scope="col">Type</th>
                   <th scope="col">Network / rail</th>
                   <th scope="col">Environment</th>
                   <th scope="col">Health</th>
@@ -270,6 +271,7 @@ export default function Network() {
                     <tr key={row.integrationId}>
                       <td><NameCell name={integrationName(row)} code={row.integrationId} /></td>
                       <td>{row.category ? plainStatus(row.category) : '—'}</td>
+                      <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.networkOrRail ?? '—'}</td>
                       <td>{row.environment ? plainStatus(row.environment) : '—'}</td>
                       <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>

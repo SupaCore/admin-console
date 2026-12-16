@@ -84,8 +84,8 @@ describe('On-call escalation (A5 chunk 4)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
-    await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
-    expect(screen.getByText(/Delivery not configured — escalations are recorded only/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
+    expect(screen.getByText(/Email paging is configured/)).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     expect(screen.getByText('5m')).toBeInTheDocument()
@@ -99,7 +99,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
-    await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
     fireEvent.change(screen.getByLabelText('Contact institution ID'), { target: { value: 'inst-1' } })
     fireEvent.change(screen.getByLabelText('Contact address'), {
       target: { value: 'secondary@example.invalid' },
@@ -119,7 +119,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
-    await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Disable' }))
     await waitFor(() => {
       const calls = fetchMock.mock.calls.filter(
@@ -138,7 +138,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Oncall />, '/oncall')
-    await waitFor(() => expect(screen.getByText('primary@example.invalid')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Save policy' }))

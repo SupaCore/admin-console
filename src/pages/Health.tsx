@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Input } from '@heroui/react'
+import { Link } from 'react-router-dom'
 import {
   DataStateView,
   MetricCard,
@@ -59,7 +60,9 @@ export default function Health() {
 
   const services = data?.services ?? []
   const up = services.filter((s) => (s.status ?? '').toLowerCase() === 'up')
-  const down = services.filter((s) => (s.status ?? '').toLowerCase() !== 'up')
+  const down = services.filter((s) => ['down','unhealthy','failed'].includes((s.status ?? '').toLowerCase()))
+  const degraded = services.filter((s) => !['up','down','unhealthy','failed'].includes((s.status ?? '').toLowerCase()))
+  const sorted = [...services].sort((a,b)=>{const rank=(s:string)=>['down','unhealthy','failed'].includes(s.toLowerCase())?0:s.toLowerCase()==='up'?2:1; return rank(a.status??'')-rank(b.status??'')})
   const gatewayUp = (data?.gateway?.status ?? '').toLowerCase() === 'ok'
 
   return (
@@ -99,13 +102,13 @@ export default function Health() {
             <MetricCard
               label="Services down"
               value={services.length === 0 ? 'unavailable' : down.length}
-              hint={down.length > 0 ? 'See the table below' : 'Nothing down in this check'}
+              hint={down.length > 0 ? `${down.length} down${degraded.length?`, ${degraded.length} degraded/unknown`:''} — see below` : degraded.length ? `${degraded.length} degraded/unknown` : 'Nothing down in this check'}
               href="/alerts"
             />
           </MetricsRow>
 
-          {down.length > 0 ? (
-            <p className="mb-4 text-sm text-fg-muted">
+          {down.length > 0 || degraded.length > 0 ? (
+            <p role="alert" className="mb-4 rounded-lg border border-danger/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">
               <strong className="text-fg">
                 {down.length} service{down.length === 1 ? '' : 's'} down:
               </strong>{' '}
@@ -116,6 +119,8 @@ export default function Health() {
             <p className="mb-4 text-sm text-fg-muted">Every service reports up in this check.</p>
           ) : null}
 
+          {data.notes?.length ? <ul className="mb-4 list-disc pl-5 text-sm text-fg-muted">{data.notes.map((n,i)=><li key={i}>{n}</li>)}</ul> : null}
+          {fetchMs != null ? <p className="mb-2 text-xs text-fg-muted">Health check took {fetchMs} ms. Latency and dependency detail per service are not reported by the backend yet.</p> : null}
           {services.length === 0 ? (
             <DataStateView
               state={{
@@ -142,7 +147,7 @@ export default function Health() {
                   </tr>
 </thead>
                   <tbody>
-                    {services.filter((row) => !search.trim() || [plainServiceName(row.name), row.name, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
+                    {sorted.filter((row) => !search.trim() || [plainServiceName(row.name), row.name, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => {
                       const isUp = (row.status ?? '').toLowerCase() === 'up'
                       return (
                         <tr key={row.name}>
@@ -151,9 +156,11 @@ export default function Health() {
                             <span className="block text-xs text-fg-muted">{row.name}</span>
                           </td>
                           <td>
-                            <StatusBadge status={isUp ? 'up' : 'down'}>
-                              {isUp ? 'Up' : 'Down'}
+                            <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'}>
+                              {isUp ? 'Up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : (row.status || 'Unknown')}
                             </StatusBadge>
+                            {row.httpStatus ? <span className="block text-xs text-fg-muted">HTTP {row.httpStatus}</span> : null}
+                            {!isUp ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}
                           </td>
                           <td>
                             {row.lastSuccessfulCheckAt
