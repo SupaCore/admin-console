@@ -106,7 +106,10 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     expect(screen.getByText('not active')).toBeInTheDocument()
     expect(screen.getByText(/New settlement initiations on all rails\/corridors/)).toBeInTheDocument()
     expect(screen.getByText(/In-flight settlements \(listed, not hidden\)/)).toBeInTheDocument()
-    expect(screen.getByText(/founder\/CTO only, dual control/)).toBeInTheDocument()
+    expect(screen.getByText(/admin role, dual control/)).toBeInTheDocument()
+    expect(screen.queryByText(/founder\/CTO only/)).not.toBeInTheDocument()
+    // Release is only offered while a pause is actually active.
+    expect(screen.queryByRole('button', { name: 'Request release' })).not.toBeInTheDocument()
     expect(screen.getByText(/confirmed not paused in the engine/)).toBeInTheDocument()
     // History rows render with the table collection — wait for them rather
     // than asserting synchronously (flaked under parallel load on a slow VM).
@@ -176,8 +179,13 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
   it('release request creates a pending approval (E105, 202)', async () => {
     const user = userEvent.setup()
     mockAll()
+    const base = fetchMock.getMockImplementation() as (url: string, init?: RequestInit) => Promise<Response>
+    fetchMock.mockImplementation((url: string, init?: RequestInit) =>
+      init?.method === 'POST' ? base(url, init) : Promise.resolve(jsonResponse({ data: { ...PAUSE_STATE, globalPause: { ...PAUSE_STATE.globalPause, active: true, reason: 'Rail outage.' } } })),
+    )
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Are new settlements paused?')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Request releasing the pause')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Request kill-switch' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Kill-switch release reason'), 'Rail restored.')
     await user.type(screen.getByLabelText('Type RELEASE to confirm'), 'RELEASE')
     await user.click(screen.getByRole('button', { name: 'Request release' }))

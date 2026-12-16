@@ -73,7 +73,7 @@ function Picker({
 }
 
 export default function Settings() {
-  const { setMode } = useTheme()
+  const { mode, setMode } = useTheme()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [settings, setSettings] = useState<UserSettings | null>(null)
   const [draft, setDraft] = useState<UserSettings | null>(null)
@@ -87,14 +87,23 @@ export default function Settings() {
       .then((loaded) => {
         setSettings(loaded)
         setDraft(loaded)
+        // Saved preference wins on load — sync the live theme to it.
+        setMode(loaded.theme as ThemeMode)
         setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => setState(stateForError(error)))
-  }, [])
+  }, [setMode])
 
   useEffect(() => {
     load()
   }, [load])
+
+  // Header theme toggle syncs back into the picker (unsaved until Save).
+  useEffect(() => {
+    setDraft((current) =>
+      current && current.theme !== mode ? { ...current, theme: mode as UserSettings['theme'] } : current,
+    )
+  }, [mode])
 
   const dirty =
     draft !== null &&
@@ -164,6 +173,15 @@ export default function Settings() {
                 }}
               />
               <Picker
+                label="Density"
+                value={draft.density}
+                options={[
+                  { value: 'comfortable', label: 'Comfortable' },
+                  { value: 'compact', label: 'Compact' },
+                ]}
+                onChange={(value) => setDraft({ ...draft, density: value as UserSettings['density'] })}
+              />
+              <Picker
                 label="Open the console on"
                 value={draft.landingSection}
                 options={LANDING_SECTIONS}
@@ -180,7 +198,7 @@ export default function Settings() {
               />
             </div>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" isDisabled={!dirty || saving} onPress={save}>
+              <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50 disabled:saturate-0" isDisabled={!dirty || saving} onPress={save}>
                 {saving ? 'Saving…' : 'Save settings'}
               </Button>
               {dirty && settings ? (

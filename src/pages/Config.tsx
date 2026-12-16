@@ -23,6 +23,7 @@ import {
 } from '../api'
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
+import { environmentLabel, getApiBaseUrl } from '../config/env'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 
 /**
@@ -36,14 +37,13 @@ import { BreakdownDonut, ExportShareBar } from './waveC'
  * of safety — this page only requests the backend control, and shows the
  * backend's own state.
  *
- * E104 kill-switch: founder/CTO only, dual control (202). Emergency
+ * E104 kill-switch: admin role, dual control (202). Emergency
  * suspension (`emergency: true`) is break-glass, 1-hour maximum, incident
  * reference required, and records `inFlightSuspension: "not-enforced"` —
  * no engine mechanism stops in-flight processing today; stopping in-flight
  * work needs settlement-engine support (trailing). Break-glass cannot
- * bypass ledger invariants. The founder/CTO-only identity restriction is
- * trailing (no token claim names the founder or CTO today; the BFF enforces
- * admin role + dual control + audit).
+ * bypass ledger invariants. No token claim names a founder or CTO; the BFF enforces
+ * admin role + dual control + audit, and the page says exactly that.
  *
  * Blast radius (CONTRACT E104): stops new settlement initiations on all
  * rails/corridors; does NOT stop in-flight settlements (listed, not hidden),
@@ -108,7 +108,7 @@ export default function Config() {
     )
       .then((created) => {
         setKsResult(
-          `Kill-switch request created (approval ${created.approvalId}). Status: ${created.status} — a different person (founder/CTO) must approve it in the approvals queue before anything is paused. ${
+          `Kill-switch request created (approval ${created.approvalId}). Status: ${created.status} — a different admin must approve it in the approvals queue before anything is paused. ${
             ksEmergency ? 'Emergency: 1-hour maximum expiry; in-flight suspension is NOT enforced (no engine mechanism stops in-flight processing today).' : ''
           }`,
         )
@@ -155,6 +155,10 @@ export default function Config() {
 
   const pause = data?.globalPause
   const history = data?.history ?? []
+  // Backend whoCanAct text historically claimed "founder/CTO only" — no
+  // token claim names a founder or CTO, so never repeat that claim.
+  const cleanWho = (text: string) =>
+    text.replace(/founder\/CTO only/gi, 'admin role').replace(/founder or CTO only/gi, 'admin role')
 
   return (
     <>
@@ -179,6 +183,12 @@ export default function Config() {
             <MetricCard label="Pause history" value={history.length} />
             <MetricCard label="Emergency" value={pause?.emergency ? 'Active' : 'No'} />
           </MetricsRow>
+          <LedgerSection className="mb-4" title={<>Environment</>}>
+            <div className="flex flex-col gap-2 text-sm">
+              <p>Environment: <strong>{environmentLabel()}</strong></p>
+              <p>API endpoint: <span className="font-mono">{(() => { try { return getApiBaseUrl() } catch { return 'not configured' } })()}</span></p>
+            </div>
+          </LedgerSection>
           <LedgerSection className="mb-4" title={<>Are new settlements paused?</>}>
 <div className="flex flex-col gap-2 text-sm">
               <p>
@@ -208,8 +218,8 @@ export default function Config() {
               <p>
                 Who can act:{' '}
                 {Array.isArray(data.whoCanAct)
-                  ? data.whoCanAct.join(', ')
-                  : (data.whoCanAct?.killSwitch ?? 'Founder or CTO only, with a second person approving.')}
+                  ? cleanWho(data.whoCanAct.join(', '))
+                  : cleanWho(data.whoCanAct?.killSwitch ?? 'Admin role, with a second person approving.')}
               </p>
               <p>
                 Settlement engine check:{' '}
@@ -236,6 +246,7 @@ export default function Config() {
             </div>
           </LedgerSection>
 
+          {!pause?.active ? (
           <RoleGate action="mutate">
           <LedgerSection className="mb-4" title={<>Request a pause of all new settlements</>}>
 <div className="flex flex-col gap-3">
@@ -269,8 +280,9 @@ export default function Config() {
                 Type PAUSE to confirm
                 <Input aria-label="Type PAUSE to confirm" value={ksConfirm} onChange={(e) => setKsConfirm(e.target.value)} placeholder="PAUSE" />
               </label>
+              {ksEmergency && !ksIncidentId.trim() ? <p className="text-sm text-fg-muted">Emergency suspension requires an incident reference.</p> : null}
               <div>
-                <Button variant="primary" size="sm" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading'}>
+                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading' || !ksReason.trim() || ksConfirm.trim() !== 'PAUSE' || (ksEmergency && !ksIncidentId.trim())}>
                   {ksState?.status === 'loading' ? 'Filing…' : 'Request kill-switch'}
                 </Button>
               </div>
@@ -279,7 +291,9 @@ export default function Config() {
             </div>
           </LedgerSection>
           </RoleGate>
+          ) : null}
 
+          {pause?.active ? (
           <RoleGate action="mutate">
           <LedgerSection className="mb-4" title={<>Request releasing the pause</>}>
 <div className="flex flex-col gap-3">
@@ -292,7 +306,7 @@ export default function Config() {
                 <Input aria-label="Type RELEASE to confirm" value={relConfirm} onChange={(e) => setRelConfirm(e.target.value)} placeholder="RELEASE" />
               </label>
               <div>
-                <Button variant="primary" size="sm" onPress={submitRelease} isDisabled={relState?.status === 'loading'}>
+                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50" onPress={submitRelease} isDisabled={relState?.status === 'loading' || !relReason.trim() || relConfirm.trim() !== 'RELEASE'}>
                   {relState?.status === 'loading' ? 'Filing…' : 'Request release'}
                 </Button>
               </div>
@@ -308,6 +322,7 @@ export default function Config() {
             </div>
           </LedgerSection>
           </RoleGate>
+          ) : null}
 
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
             <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => r.action} centreLabel="events" />
