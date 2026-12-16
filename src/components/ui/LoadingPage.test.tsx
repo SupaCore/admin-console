@@ -15,6 +15,21 @@ describe('LoadingPage hard stop', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   })
 
+  it('fullPage shows logo + spinner only, and still hard-stops', () => {
+    vi.useFakeTimers()
+    window.sessionStorage.clear()
+    window.history.pushState({}, '', '/full-page-loader')
+    render(<LoadingPage fullPage timeoutMs={1000} />)
+    const loader = screen.getByTestId('full-page-loader')
+    expect(loader.className).toContain('min-h-dvh')
+    expect(loader.querySelector('img[src="/brand/mark.png"]')).not.toBeNull()
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    act(() => { vi.advanceTimersByTime(1001) })
+    expect(screen.getByText('This is taking too long')).toBeInTheDocument()
+    expect(screen.getByText('Reload page')).toBeInTheDocument()
+    window.history.pushState({}, '', '/')
+  })
+
   it('full-page cycles do not reset the hard stop (anchor survives reload)', () => {
     vi.useFakeTimers()
     window.sessionStorage.clear()

@@ -43,13 +43,20 @@ export function AreaChart({
   valueLabel?: string
 }) {
   if (data.length === 0) {
-    return <EmptyInline>{emptyText}</EmptyInline>
+    // Same height as the plotted chart: the card never collapses or
+    // jumps when the series is empty.
+    return (
+      <div className="flex h-64 min-h-64 w-full flex-1 items-center justify-center" data-testid="area-chart-empty">
+        <EmptyInline>{emptyText}</EmptyInline>
+      </div>
+    )
   }
+  const maxValue = Math.max(...data.map((point) => point.value))
 
   return (
-    <div className="h-56 w-full" role="img" aria-label={`${valueLabel} over time`}>
+    <div className="h-64 min-h-64 w-full min-w-0 flex-1" data-testid="area-chart" role="img" aria-label={`${valueLabel} over time`}>
       <ResponsiveContainer width="100%" height="100%">
-        <RechartsAreaChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
+        <RechartsAreaChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 4 }}>
           {/* Ledger graph paper, flat brand fill — no gradient. */}
           <CartesianGrid stroke="var(--line)" />
           <XAxis
@@ -58,6 +65,7 @@ export function AreaChart({
             axisLine={{ stroke: 'var(--line)' }}
             tickLine={false}
             minTickGap={24}
+            tickMargin={8}
             tickFormatter={shortDate}
           />
           <YAxis
@@ -65,6 +73,12 @@ export function AreaChart({
             axisLine={false}
             tickLine={false}
             width={56}
+            tickMargin={4}
+            allowDecimals={false}
+            // Zero/low series (e.g. settled volume today = 0) still get
+            // a real axis with headroom instead of a line crushed onto
+            // the bottom edge under a degenerate [0, 0] domain.
+            domain={[0, maxValue <= 0 ? 1 : Math.ceil(maxValue * 1.15)]}
             tickFormatter={compactTick}
           />
           <Tooltip

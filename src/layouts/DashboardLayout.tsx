@@ -142,10 +142,11 @@ export default function DashboardLayout() {
   }
 
   if (sessionError) {
+    // No partial shell on a failed session check either: the error
+    // stands alone full-page, with its Retry, until a session exists.
     return (
-      <div className="min-h-screen bg-canvas">
-        <AppHeader context={context} />
-        <div className="mx-auto w-full max-w-2xl p-4 pt-10">
+      <div className="flex min-h-dvh w-full items-center justify-center bg-canvas px-4 py-10">
+        <div className="w-full max-w-2xl">
           <DataStateView
             state={sessionError}
             onRetry={() => {
@@ -160,88 +161,75 @@ export default function DashboardLayout() {
   }
 
   if (!user) {
-    // Never blank while the session check runs: the shell frame
-    // (header + sidebar rail) paints first, content follows.
-    return (
-      <div className="flex min-h-screen bg-canvas" aria-busy="true">
-        <div
-          className="sticky top-0 hidden h-screen w-[240px] shrink-0 flex-col border-r border-line bg-sidebar px-2 pt-4 md:flex"
-          aria-hidden
-        >
-          {['Overview', 'Institutions', 'KYB / KYC', 'Approvals', 'Assets', 'Settlements', 'Ledger', 'Treasury', 'Fees & routing', 'Users & roles'].map(
-            (label) => (
-              <p key={label} className="flex h-8 items-center rounded-md px-2 text-sm text-rail-fg">
-                {label}
-              </p>
-            ),
-          )}
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <AppHeader context={context} />
-          <main className="min-w-0 flex-1 px-4 py-6 md:px-8">
-            <div className="mx-auto w-full max-w-[1280px]">
-              <LoadingPage />
-            </div>
-          </main>
-        </div>
-      </div>
-    )
+    // Founder walk 16 Dec 2026: initial load / auth check / sign-in
+    // redirect shows ONLY a full-page loader (logo + spinner). The
+    // old skeleton shell painted a sidebar first and then swapped to
+    // the real one — the shrink/flash. No header, no sidebar, no
+    // content until the session resolves; LoadingPage hard-stops
+    // with an error + Reload after 10s, so this never traps.
+    return <LoadingPage fullPage />
   }
 
   return (
-    <div className="flex min-h-screen bg-canvas">
+    // Column shell (founder walk 16 Dec 2026): the header is the
+    // first row and spans the full viewport width edge-to-edge;
+    // sidebar + content sit in the row below it. The header must
+    // never be inset to the content column beside the sidebar.
+    <div className="flex min-h-dvh w-full flex-col bg-canvas">
       <a
         href="#console-main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[70] focus:bg-canvas-elevated focus:px-3 focus:py-2 focus:text-sm focus:font-semibold"
       >
         Skip to content
       </a>
-      <div className="hidden md:block">
-        <AppSidebar roles={user.roles} />
-      </div>
-      {mobileNavOpen ? (
-        <div className="fixed inset-0 z-40 flex md:hidden">
-          <button
-            type="button"
-            className="absolute inset-0 bg-scrim"
-            aria-label="Close navigation"
-            onClick={() => setMobileNavOpen(false)}
-          />
-          <div className="relative z-10 h-full shadow-[var(--shadow)]">
-            <AppSidebar roles={user.roles} onNavigate={() => setMobileNavOpen(false)} />
-          </div>
+      <AppHeader
+        context={context}
+        onMenuPress={() => setMobileNavOpen((v) => !v)}
+        user={user}
+        onSignOut={handleSignOut}
+      />
+      <div className="flex w-full min-w-0 flex-1">
+        <div className="hidden shrink-0 md:block">
+          <AppSidebar roles={user.roles} />
         </div>
-      ) : null}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeader
-          context={context}
-          onMenuPress={() => setMobileNavOpen((v) => !v)}
-          user={user}
-          onSignOut={handleSignOut}
-        />
-        <SectionTopTabs pathname={pathname} roles={user.roles} />
-        <main id="console-main" className={cn('min-w-0 flex-1 px-4 py-6 md:px-8')}>
-          <div className="mx-auto w-full max-w-[1280px]">
-            <SessionProvider user={user}>
-              {canAccessRoute(user.roles, pathname) ? (
-                <TelemetryErrorBoundary key={pathname}>
-                  <Suspense fallback={<LoadingPage />}>
-                    <Outlet />
-                  </Suspense>
-                </TelemetryErrorBoundary>
-              ) : (
-                <div className="mx-auto w-full max-w-2xl" role="alert">
-                  <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
-                  <p className="mt-2 text-sm text-fg-muted">
-                    Your signed-in role ({consoleRoles(user.roles).join(', ') || 'none'}) does not include this
-                    screen. This is a visibility rule only — the backend independently enforces
-                    every permission.
-                  </p>
-                </div>
-              )}
-            </SessionProvider>
+        {mobileNavOpen ? (
+          <div className="fixed inset-0 z-40 flex md:hidden">
+            <button
+              type="button"
+              className="absolute inset-0 bg-scrim"
+              aria-label="Close navigation"
+              onClick={() => setMobileNavOpen(false)}
+            />
+            <div className="relative z-10 h-full shadow-[var(--shadow)]">
+              <AppSidebar roles={user.roles} onNavigate={() => setMobileNavOpen(false)} className="top-0 h-full" />
+            </div>
           </div>
-        </main>
+        ) : null}
+        <div className="flex min-w-0 flex-1 flex-col">
+          <SectionTopTabs pathname={pathname} roles={user.roles} />
+          <main id="console-main" className={cn('min-w-0 flex-1 px-4 py-6 md:px-8')}>
+            <div className="mx-auto w-full max-w-[1280px]">
+              <SessionProvider user={user}>
+                {canAccessRoute(user.roles, pathname) ? (
+                  <TelemetryErrorBoundary key={pathname}>
+                    <Suspense fallback={<LoadingPage />}>
+                      <Outlet />
+                    </Suspense>
+                  </TelemetryErrorBoundary>
+                ) : (
+                  <div className="mx-auto w-full max-w-2xl" role="alert">
+                    <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
+                    <p className="mt-2 text-sm text-fg-muted">
+                      Your signed-in role ({consoleRoles(user.roles).join(', ') || 'none'}) does not include this
+                      screen. This is a visibility rule only — the backend independently enforces
+                      every permission.
+                    </p>
+                  </div>
+                )}
+              </SessionProvider>
+            </div>
+          </main>
+        </div>
       </div>
     </div>
   )

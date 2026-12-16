@@ -63,9 +63,18 @@ function remainingMs(key: string, timeoutMs: number): number {
 export function LoadingPage({
   label = 'Loading…',
   timeoutMs = 10_000,
+  fullPage = false,
 }: {
   label?: string
   timeoutMs?: number
+  /**
+   * Initial-load variant (founder walk, 16 Dec 2026): fills the whole
+   * viewport with the original logo (on white, never altered) and a
+   * spinner, and renders NO shell — no header, no sidebar — so the
+   * first paint can never flash a partial/shrinking sidebar before
+   * the session check resolves or the sign-in redirect leaves.
+   */
+  fullPage?: boolean
 }) {
   const key = `${typeof window === 'undefined' ? '' : window.location.pathname}|${label}`
   const [timedOut, setTimedOut] = useState(() => remainingMs(key, timeoutMs) === 0)
@@ -90,7 +99,12 @@ export function LoadingPage({
     return (
       <div
         role="alert"
-        className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center text-fg-muted"
+        data-testid={fullPage ? 'full-page-loader' : undefined}
+        className={
+          fullPage
+            ? 'flex min-h-dvh w-full flex-col items-center justify-center gap-3 bg-canvas px-4 text-center text-fg-muted'
+            : 'flex min-h-[40vh] flex-col items-center justify-center gap-3 text-center text-fg-muted'
+        }
       >
         <p className="text-base font-medium text-fg">This is taking too long</p>
         <p className="max-w-md text-sm">
@@ -100,6 +114,24 @@ export function LoadingPage({
         <Button variant="primary" size="sm" onPress={() => window.location.reload()}>
           Reload page
         </Button>
+      </div>
+    )
+  }
+
+  if (fullPage) {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label={label}
+        data-testid="full-page-loader"
+        className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 bg-canvas px-4 text-fg-muted"
+      >
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-black/5">
+          <img src="/brand/mark.png" alt="" width={44} height={44} className="h-11 w-11 object-contain" />
+        </span>
+        <Spinner color="accent" aria-label={label} />
+        <p className="text-sm">{label}</p>
       </div>
     )
   }

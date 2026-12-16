@@ -77,7 +77,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
   }, [profileOpen])
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-canvas-elevated/95 px-4 backdrop-blur md:px-6">
+    <header data-testid="app-header" className="sticky top-0 z-30 flex h-14 w-full max-w-none shrink-0 items-center gap-3 border-b border-line bg-canvas-elevated/95 px-4 backdrop-blur md:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           className="md:hidden"
@@ -108,7 +108,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
           {env}
         </span>
       </div>
-      <div className="flex flex-1 justify-center px-1">
+      <div className="flex min-w-0 flex-1 justify-center px-1">
         <GlobalSearch roles={user?.roles} />
       </div>
       <div className="flex shrink-0 items-center gap-1.5">

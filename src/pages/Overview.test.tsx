@@ -79,6 +79,12 @@ describe('Overview (A1)', () => {
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
     expect(screen.getByText('By status (all time)')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
+    // Founder walk: horizontal gap was fine, cards were choked
+    // vertically — row gap is larger than the column gap.
+    const grid = screen.getByTestId('overview-grid')
+    expect(grid.className).toContain('gap-x-6')
+    expect(grid.className).toContain('gap-y-8')
+    expect(grid.className).toContain('md:gap-y-10')
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
     expect(screen.getByText('NGN 500.00')).toBeInTheDocument()
     expect(screen.getByText(/Open breaks: 2/).closest('a')).toHaveAttribute('href', '/reconciliation')

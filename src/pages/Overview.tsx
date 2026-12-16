@@ -459,7 +459,7 @@ export default function Overview() {
         </div>
       ) : null}
 
-      <div className="grid grid-cols-12 gap-x-6">
+      <div className="grid grid-cols-12 gap-x-6 gap-y-8 md:gap-y-10" data-testid="overview-grid">
         {/* Row 1 — KPIs */}
         <div className="col-span-12">
           {loading ? (

@@ -17,58 +17,37 @@
       } catch (e) {}
     </script>
     <style>
-      /* Inline boot-shell fallback: paints before the CSS bundle and
-         JS load, in the Wave A anatomy. src/styles/index.css carries
-         the same rules token-driven; this copy only guarantees the
-         shell is never blank. SupaCore purple #6b2bff is brand. */
+      /* Inline full-page boot loader: paints before the CSS bundle and
+         JS load. Founder walk 16 Dec 2026: NO shell/sidebar/header
+         before the session check resolves — only the original logo
+         (on white, never altered) and a spinner, so there is no
+         sidebar shrink/flash. src/styles/index.css carries the same
+         rules token-driven. SupaCore purple #6b2bff is brand. */
       body{margin:0;font-family:-apple-system,"Segoe UI",Inter,Roboto,ui-sans-serif,system-ui,sans-serif;background:#fafafa;color:#18181b}
       .dark body{background:#0a0a0b;color:#fafafa}
-      .boot-shell{min-height:100vh;background:#fafafa;color:#18181b}
-      .dark .boot-shell{background:#0a0a0b;color:#fafafa}
-      .boot-top{height:56px;display:flex;align-items:center;gap:10px;padding:0 20px;background:#ffffff;border-bottom:1px solid #e4e4e7;font-size:15px}
-      .dark .boot-top{background:#131316;border-color:#26262b}
-      .boot-logo{width:32px;height:32px;background:#ffffff;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}.boot-top img{width:28px;height:28px;object-fit:contain}
-      .boot-env{font-size:11px;font-weight:650;color:#6b2bff;border:1px solid #f0eaff;background:#f0eaff;border-radius:999px;padding:3px 8px}
-      .dark .boot-env{color:#9d7bff;border-color:#241547;background:#241547}
-      .boot-search{margin-left:auto;width:min(420px,45vw);height:32px;border:1px solid #e4e4e7;border-radius:6px;display:flex;align-items:center;padding:0 12px;color:#71717a;font-size:13px;background:#f4f4f5}
-      .dark .boot-search{background:#1b1b1f;border-color:#26262b;color:#a1a1aa}
-      .boot-body{display:grid;grid-template-columns:240px 1fr;min-height:calc(100vh - 56px)}
-      .boot-side{background:#fafafa;border-right:1px solid #e4e4e7;padding:16px 8px}
-      .dark .boot-side{background:#0e0e10;border-color:#26262b}
-      .boot-side p{margin:0;padding:6px 8px;font-size:14px;color:#3f3f46;border-radius:6px}
-      .dark .boot-side p{color:#d4d4d8}
-      .boot-side p.on{background:#f0eaff;color:#6b2bff;font-weight:500}
-      .dark .boot-side p.on{background:#241547;color:#9d7bff}
-      .boot-main{padding:28px 32px}
-      .boot-title{font-size:26px;font-weight:650;letter-spacing:-0.02em;margin:0 0 12px}
-      .boot-loading{color:#52525b;font-size:14px;margin:0}
-      .dark .boot-loading{color:#a1a1aa}
-      @media (max-width:767px){.boot-body{grid-template-columns:1fr}.boot-side{display:none}.boot-main{padding:20px 16px}.boot-search{display:none}}
+      .boot-loader{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#fafafa;color:#52525b;padding:16px;box-sizing:border-box;text-align:center}
+      .dark .boot-loader{background:#0a0a0b;color:#a1a1aa}
+      .boot-logo{width:56px;height:56px;background:#ffffff;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.05)}
+      .boot-logo img{width:44px;height:44px;object-fit:contain}
+      .boot-spinner{width:28px;height:28px;border-radius:50%;border:3px solid #f0eaff;border-top-color:#6b2bff;animation:boot-spin .8s linear infinite}
+      .dark .boot-spinner{border-color:#241547;border-top-color:#9d7bff}
+      @keyframes boot-spin{to{transform:rotate(360deg)}}
+      @media (prefers-reduced-motion:reduce){.boot-spinner{animation-duration:2.4s}}
+      .boot-loading{font-size:14px;margin:0}
+      .boot-reload{font:inherit;font-size:14px;font-weight:600;color:#ffffff;background:#6b2bff;border:0;border-radius:6px;padding:8px 16px;cursor:pointer}
     </style>
   </head>
   <body>
     <div id="root">
-      <!-- Static shell: visible before the app bundle loads, replaced on mount. Never blank. -->
-      <div class="boot-shell" role="status" aria-label="Loading SupaCore Admin Console">
-        <div class="boot-top">
-          <span class="boot-logo"><img src="/brand/mark.png" alt="" width="28" height="28" /></span>
-          <strong>SupaCore</strong>
-          <span class="boot-env">Admin Console</span>
-          <span class="boot-search">Search institutions, settlements, approvals… ⌘K</span>
-        </div>
-        <div class="boot-body">
-          <div class="boot-side" aria-hidden="true">
-            <p class="on">Overview</p><p>Institutions</p><p>KYB / KYC</p><p>Approvals</p>
-            <p>Assets</p><p>Settlements</p><p>Ledger</p><p>Treasury</p>
-            <p>Fees &amp; routing</p><p>Users &amp; roles</p>
-          </div>
-          <div class="boot-main">
-            <p class="boot-title">Today</p>
-            <p class="boot-loading">Loading…</p>
-          </div>
-        </div>
+      <!-- Static full-page loader: visible before the app bundle loads,
+           replaced on mount. No header, no sidebar, no partial shell. -->
+      <div class="boot-loader" role="status" aria-label="Loading SupaCore Admin Console">
+        <span class="boot-logo"><img src="/brand/mark.png" alt="" width="44" height="44" /></span>
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <p class="boot-loading">Loading…</p>
       </div>
     </div>
+    <script src="/boot-watchdog.js"></script>
     <noscript><p style="padding:24px;font-family:system-ui">SupaCore Admin Console needs JavaScript enabled.</p></noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

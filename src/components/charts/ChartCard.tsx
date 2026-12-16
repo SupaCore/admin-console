@@ -30,7 +30,7 @@ export function ChartCard({
   return (
     <section
       className={cn(
-        'rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] md:p-5',
+        'flex h-full flex-col rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] md:p-5',
         className,
       )}
     >
@@ -59,7 +59,10 @@ export function ChartCard({
           ) : null}
         </div>
       ) : (
-        children
+        // Body fills the card's full height (grid rows stretch cards
+        // to the tallest neighbour), so a chart inside fills its card
+        // instead of floating at a fixed height with dead space.
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
       )}
     </section>
   )

@@ -71,6 +71,37 @@ describe('DashboardLayout session gate (B-03)', () => {
     )
   })
 
+  it('shows only the full-page loader while the session check runs — no shell', () => {
+    // Session check never resolves: no header, no sidebar, no content
+    // may paint first (the sidebar shrink/flash from the founder walk).
+    fetchMock.mockImplementation(() => new Promise(() => {}))
+    renderLayout()
+    expect(screen.getByTestId('full-page-loader')).toBeInTheDocument()
+    expect(screen.queryByTestId('app-header')).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: 'Primary' })).not.toBeInTheDocument()
+    expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+  })
+
+  it('header spans full width above the sidebar, not inset to the content column', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: SESSION_USER }))
+    renderLayout()
+    await screen.findByText('overview content')
+    const header = screen.getByTestId('app-header')
+    expect(header.className).toContain('w-full')
+    expect(header.className).toContain('sticky')
+    expect(header.className).toContain('top-0')
+    const sidebar = screen.getByRole('navigation', { name: 'Primary' }).closest('aside')
+    expect(sidebar).not.toBeNull()
+    // Header comes before the sidebar in the shell and is not inside
+    // the sidebar/content row; the sidebar sticks below it (top-14).
+    expect(header.contains(sidebar)).toBe(false)
+    expect(
+      header.compareDocumentPosition(sidebar as Node) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(sidebar?.className).toContain('top-14')
+    expect(screen.queryByTestId('full-page-loader')).not.toBeInTheDocument()
+  })
+
   it('hides screens and nav items outside the session role', async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ data: { ...SESSION_USER, roles: ['compliance'] } }),
