@@ -15,6 +15,7 @@ import {
 import { TextField } from '../components/forms'
 import RefreshBar from '../components/RefreshBar'
 import { useSessionUser } from '../auth/session-context'
+import { useSessionInstitutionId } from './wave5-plain'
 import {
   approveKyb,
   createOnboardingCase,
@@ -52,6 +53,13 @@ export default function KybKycDetail() {
   const { institutionId = '' } = useParams()
   const user = useSessionUser()
   const actor = user?.name || user?.sub || ''
+  const sessionInstitutionId = useSessionInstitutionId()
+  // View is open to a bound admin for every institution; decisions
+  // (approve / reject / request changes / onboard) stay confined to
+  // the admin's own institution. The backend enforces the same rule.
+  const decisionConfined = Boolean(
+    sessionInstitutionId && sessionInstitutionId !== institutionId,
+  )
   const [submission, setSubmission] = useState<KybSubmission | null>(null)
   const [detail, setDetail] = useState<InstitutionDetail | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -152,7 +160,7 @@ export default function KybKycDetail() {
   }
 
   const submit = async () => {
-    if (!submission || !mode) return
+    if (!submission || !mode || decisionConfined) return
     if (!reason.trim()) {
       setFormError('A reason is required.')
       return
@@ -234,7 +242,7 @@ export default function KybKycDetail() {
         ]}
         actions={
           submission ? (
-            action === 'view' ? (
+            action === 'view' || decisionConfined ? (
               <Link className={drawerButtonClass('primary')} to={`/institutions/${institutionId}`}>
                 View
               </Link>
@@ -346,7 +354,12 @@ export default function KybKycDetail() {
               Institution page
             </Link>
           </p>
-          {action === 'approve' ? (
+          {decisionConfined ? (
+            <p className="mt-3 text-sm text-fg-muted">
+              View only — KYB decisions are only available for your own institution.
+            </p>
+          ) : null}
+          {action === 'approve' && !decisionConfined ? (
             <LedgerSection title="Decision">
               <div className="flex flex-wrap gap-2">
                 <button

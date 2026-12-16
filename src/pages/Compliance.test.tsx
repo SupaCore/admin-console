@@ -213,13 +213,22 @@ describe('Compliance oversight (A15)', () => {
     expect(screen.getByText('KYB needs attention')).toBeInTheDocument()
   })
 
-  it('bound session selecting another institution gets denied with no approve form or raw IDs', async () => {
+  it('bound admin views another institution KYB/compliance, with no approve form', async () => {
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_a', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
-    await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+    // View works: summary/screening data loads for the other institution.
+    await waitFor(() => expect(screen.getByText('Screening summary')).toBeInTheDocument())
+    expect(screen.getByText('View only')).toBeInTheDocument()
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument()
+    // Approve stays confined: no KYB approve form for another institution.
     expect(screen.queryByRole('button', { name: 'Confirm KYB approval' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/inst_a|inst_b/)).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('KYB approval reason')).not.toBeInTheDocument()
     const calls = fetchMock.mock.calls.map(([url]) => url as string)
-    expect(calls.some((url) => url.includes('/compliance/summary'))).toBe(false)
+    expect(calls.some((url) => url.includes('/compliance/summary') && url.includes('institutionId=inst_a'))).toBe(true)
+    expect(calls.some((url) => url.includes('/compliance/screening'))).toBe(true)
+    expect(calls.some((url) => url.includes('/compliance/holds'))).toBe(true)
+    expect(calls.some((url) => url.includes('/compliance/travel-rule'))).toBe(true)
+    // No KYB approve write was attempted.
+    expect(calls.some((url) => url.includes('/compliance/kyb/'))).toBe(false)
   })
 })

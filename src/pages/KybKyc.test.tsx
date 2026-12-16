@@ -4,7 +4,7 @@ configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import KybKyc from './KybKyc'
 import KybKycDetail from './KybKycDetail'
-import { installFetchMock, jsonResponse, renderAt, renderWithRouter } from '../test-helpers'
+import { TEST_SESSION_USER, installFetchMock, jsonResponse, renderAt, renderWithRouter } from '../test-helpers'
 
 const INSTITUTIONS = [
   { id: 'inst_a', name: 'Bank A', jurisdiction: 'NG', status: 'PENDING_KYB', kybStatus: 'pending', kybExpiresAt: null },
@@ -72,7 +72,7 @@ describe('KYB / KYC (Wave B)', () => {
   it('onboarded submission detail approves via the form modal', async () => {
     mockAll()
     const user = userEvent.setup()
-    renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_a')
+    renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_a', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await screen.findByRole('heading', { name: 'Bank A' })
     await user.click(screen.getAllByRole('button', { name: 'Approve' })[0])
     await screen.findByRole('dialog', { name: 'Approve KYB / KYC' })
@@ -89,7 +89,7 @@ describe('KYB / KYC (Wave B)', () => {
   it('not-onboarded submission detail onboards via the form modal', async () => {
     mockAll()
     const user = userEvent.setup()
-    renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_b')
+    renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await screen.findByRole('heading', { name: 'Bank B' })
     await user.click(screen.getByRole('button', { name: 'Onboard' }))
     await screen.findByRole('dialog', { name: 'Onboard institution' })
@@ -100,5 +100,18 @@ describe('KYB / KYC (Wave B)', () => {
     const calls = fetchMock.mock.calls.map(([url, init]) => [url as string, init as RequestInit] as [string, RequestInit])
     expect(calls.some(([url, init]) => url.endsWith('/api/v1/admin/onboarding') && init?.method === 'POST')).toBe(true)
     expect(calls.some(([url]) => url.includes('/onboarding/ob_new/submit'))).toBe(true)
+  })
+
+  it('bound admin views another institution detail with no decision buttons', async () => {
+    mockAll()
+    renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_a', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
+    await screen.findByRole('heading', { name: 'Bank A' })
+    expect(screen.getByText(/View only/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request changes' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Decision')).not.toBeInTheDocument()
+    const calls = fetchMock.mock.calls.map(([url, init]) => [url as string, init as RequestInit] as [string, RequestInit])
+    expect(calls.some(([url, init]) => url.includes('/compliance/kyb/') && init?.method === 'POST')).toBe(false)
   })
 })

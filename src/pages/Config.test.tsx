@@ -25,10 +25,10 @@ const PAUSE_STATE = {
     inFlightSuspensionNote: 'No engine mechanism stops in-flight processing today.',
   },
   blastRadius: {
-    stops: ['New settlement initiations on all rails/corridors'],
-    doesNotStop: ['In-flight settlements (listed, not hidden)', 'Ledger reads', 'Reconciliation runs', 'Webhook deliveries', 'Audit writes'],
+    stops: ['new settlement initiations (gateway POST /api/v1/settlements, Kafka InitiateSettlement commands — via the durable engine flag)'],
+    doesNotStop: ['In-flight settlements (listed, not hidden)', 'Ledger reads'],
   },
-  whoCanAct: { killSwitch: 'founder/CTO only, dual control', release: 'founder/CTO only, dual control', emergency: 'founder/CTO only, break-glass' },
+  whoCanAct: { killSwitch: 'admin role, dual control (admin role + second approver enforced in the BFF; founder/CTO identity claim is a trailing item — see pause.go)', release: 'founder/CTO only, dual control', emergency: 'founder/CTO only, break-glass' },
   enginePause: { verified: true, active: false },
   history: [
     { action: 'kill-switch', actor: 'super_carol', reason: 'Rail outage.', at: '2026-11-30T10:00:00Z', approvalId: 'ap_ks_1' },
@@ -102,15 +102,18 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     mockAll()
     renderWithRouter(<Config />, '/config')
     await waitFor(() => expect(screen.getByText('Are new settlements paused?')).toBeInTheDocument())
-    expect(screen.getByText(/Global pause:/)).toBeInTheDocument()
-    expect(screen.getByText('not active')).toBeInTheDocument()
-    expect(screen.getByText(/New settlement initiations on all rails\/corridors/)).toBeInTheDocument()
-    expect(screen.getByText(/In-flight settlements \(listed, not hidden\)/)).toBeInTheDocument()
-    expect(screen.getByText(/admin role, dual control/)).toBeInTheDocument()
-    expect(screen.queryByText(/founder\/CTO only/)).not.toBeInTheDocument()
+    expect(screen.getByText(/New settlements:/)).toBeInTheDocument()
+    expect(screen.getAllByText('Running').length).toBeGreaterThan(0)
+    expect(screen.getByText(/Who can act: an admin requests the pause; a different admin approves it\./)).toBeInTheDocument()
+    expect(screen.getByText(/This stops:/)).toBeInTheDocument()
+    expect(screen.getByText(/new settlements\./)).toBeInTheDocument()
+    expect(screen.getByText(/settlements already in progress, balances, reports or notifications\./)).toBeInTheDocument()
+    // Backend/descriptive terms are never rendered, even when the
+    // API returns them.
+    expect(screen.queryByText(/pause\.go|BFF|Kafka|\/api\/v1|durable engine|founder\/CTO/)).not.toBeInTheDocument()
     // Release is only offered while a pause is actually active.
     expect(screen.queryByRole('button', { name: 'Request release' })).not.toBeInTheDocument()
-    expect(screen.getByText(/confirmed not paused in the engine/)).toBeInTheDocument()
+    expect(screen.getByText(/confirmed running\./)).toBeInTheDocument()
     // History rows render with the table collection — wait for them rather
     // than asserting synchronously (flaked under parallel load on a slow VM).
     await waitFor(() => expect(screen.getByText('ap_ks_1')).toBeInTheDocument())
@@ -125,9 +128,9 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     await waitFor(() => expect(screen.getByText('Are new settlements paused?')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
-    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await user.click(screen.getByRole('button', { name: 'Request pause' }))
     await waitFor(() =>
-      expect(screen.getByText(/Kill-switch request created \(approval ap_ks_3\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Pause requested\. A different admin must approve/)).toBeInTheDocument(),
     )
     const ksCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).endsWith('/kill-switch') && (i as RequestInit).method === 'POST')
     expect(ksCalls).toHaveLength(1)
@@ -145,12 +148,12 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
       fetchMock.mock.calls.filter(([u, i]) => (u as string).endsWith('/kill-switch') && (i as RequestInit).method === 'POST')
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
-    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await user.click(screen.getByRole('button', { name: 'Request pause' }))
     await waitFor(() => expect(ksCalls()).toHaveLength(1))
     await user.clear(screen.getByLabelText('Kill-switch reason'))
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Second outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
-    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await user.click(screen.getByRole('button', { name: 'Request pause' }))
     await waitFor(() => expect(ksCalls()).toHaveLength(2))
     const keys = ksCalls().map(([, init]) =>
       new Headers((init as RequestInit).headers).get('Idempotency-Key'),
@@ -168,10 +171,10 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     await waitFor(() => expect(screen.getByText('Are new settlements paused?')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
-    await user.click(screen.getByLabelText('Emergency suspension (break-glass, 1-hour maximum)'))
-    await user.click(screen.getByRole('button', { name: 'Request kill-switch' }))
+    await user.click(screen.getByLabelText('Emergency pause (1 hour maximum)'))
+    await user.click(screen.getByRole('button', { name: 'Request pause' }))
     await waitFor(() =>
-      expect(screen.getByText('Emergency suspension requires an incident reference.')).toBeInTheDocument(),
+      expect(screen.getByText('Emergency pause requires an incident reference.')).toBeInTheDocument(),
     )
     expect(fetchMock.mock.calls.some(([u, i]) => (u as string).includes('/kill-switch') && (i as RequestInit).method === 'POST')).toBe(false)
   })
@@ -185,12 +188,12 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     )
     renderWithRouter(<Config />, '/config')
     await waitFor(() => expect(screen.getByText('Request releasing the pause')).toBeInTheDocument())
-    expect(screen.queryByRole('button', { name: 'Request kill-switch' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Request pause' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Kill-switch release reason'), 'Rail restored.')
     await user.type(screen.getByLabelText('Type RELEASE to confirm'), 'RELEASE')
     await user.click(screen.getByRole('button', { name: 'Request release' }))
     await waitFor(() =>
-      expect(screen.getByText(/Kill-switch release requested \(approval ap_ks_rel\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Release requested\. A different admin must approve/)).toBeInTheDocument(),
     )
   })
 
