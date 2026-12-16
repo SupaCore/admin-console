@@ -50,7 +50,7 @@ describe('Overview (A1)', () => {
       if (
         url.includes('/api/v1/admin/settlements') ||
         url.includes('/api/v1/admin/approvals') ||
-        url.includes('/api/v1/admin/incidents') ||
+        url.includes('/api/v1/admin/alerts') ||
         url.includes('/api/v1/admin/audit') ||
         url.includes('/api/v1/admin/users')
       ) {
@@ -58,6 +58,7 @@ describe('Overview (A1)', () => {
           jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }),
         )
       }
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
       if (url.includes('/api/v1/admin/institutions') || url.includes('/api/v1/admin/rails')) {
         return Promise.resolve(jsonResponse({ data: [] }))
       }
@@ -197,8 +198,10 @@ describe('Overview (A1)', () => {
         return Promise.resolve(list([{ id: 'stl-1', institutionId: 'inst-1', rail: 'swift', corridor: 'NG-KE', amountMinor: 4825000, currency: 'USD', status: 'confirmed', createdAt: '2026-12-14T09:42:00Z' }]))
       if (url.includes('/api/v1/admin/approvals'))
         return Promise.resolve(list([{ approvalId: 'ap-1', action: 'treasury.transfer', targetType: 'treasury', targetId: 'inst-1', makerId: 'maker-1', status: 'PENDING', reason: 'fund', createdAt: '2026-12-14T09:18:00Z', expiresAt: '2026-12-15T09:18:00Z', requiredSignoffs: 1, decisions: [] }], 1))
-      if (url.includes('/api/v1/admin/incidents'))
-        return Promise.resolve(list([{ id: 'inc-1', title: 'Settlement rail degraded', severity: 'critical', status: 'open', owner: 'ops-1', createdAt: '2026-12-14T08:57:00Z' }]))
+      if (url.includes('/api/v1/admin/alerts'))
+        return Promise.resolve(list([{ id: 'al-1', title: 'Settlement rail degraded', severity: 'critical', status: 'open', source: 'settlement-engine', createdAt: '2026-12-14T08:57:00Z' }]))
+      if (url.includes('/api/v1/admin/health'))
+        return Promise.resolve(jsonResponse({ data: { services: [{ name: 'api-gateway', status: 'up' }], gateway: { status: 'ok' } } }))
       if (url.includes('/api/v1/admin/treasury'))
         return Promise.resolve(jsonResponse({ data: { positions: [{ currency: 'USD', availableMinor: 84230000, reservedMinor: 120000 }] } }))
       if (url.includes('/api/v1/admin/rails'))

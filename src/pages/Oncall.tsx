@@ -58,6 +58,10 @@ import { BreakdownDonut, ExportShareBar } from './waveC'
 
 const SEVERITIES: OncallSeverity[] = ['P1', 'P2', 'P3']
 const ROLES: OncallRole[] = ['primary', 'secondary', 'incident']
+export function maskAddress(address: string): string {
+  if (address.includes('@')) { const [u,d]=address.split('@'); return `${u.slice(0,2)}•••@${d}` }
+  const digits=address.replace(/\D/g,''); return digits.length>4?`•••${digits.slice(-4)}`:'•••'
+}
 const CHANNELS: OncallChannel[] = ['email', 'sms', 'webhook']
 
 function formatSeconds(seconds: number | undefined): string {
@@ -273,7 +277,7 @@ export default function Oncall() {
     )
       .then((raised) => {
         setTestResult(
-          `Test escalation raised for ${institutionName(appliedInstitution)} (${raised.severity}, ${raised.status.replace(/_/g, ' ')}). Acknowledge it below to close the loop. Pages are recorded, not yet sent.`,
+          `Test escalation raised for ${institutionName(appliedInstitution)} (${raised.severity}, ${raised.status.replace(/_/g, ' ')}). Acknowledge it below to close the loop. Email pages send via Resend; SMS/webhook do not.`,
         )
         setTestState(null)
         loadEscalations()
@@ -390,7 +394,7 @@ export default function Oncall() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Delivery not configured — escalations are recorded only; nobody is paged.</p>
+      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured (Resend, proven by delivered test pages). SMS is not configured yet — held until SupaCore incorporation — so SMS contacts will not be paged. Webhook delivery is not configured.</p>
       <MetricsRow>
         <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
         <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} />
@@ -401,6 +405,7 @@ export default function Oncall() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" />
         <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => c.channel} centreLabel="shown" />
+        {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact(s) hold multiple tiers (single point of failure).`:''}{missing.length?` No enabled ${missing.join('/')} contact on this page.`:''} Ack/escalation timings are in Policies (P1 5/10 min, P2 15/30 min, P3 4h/next business day by default).</p>:null })()}
         <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => e.status} centreLabel="escalations" />
       </div>
       <LedgerSection className="mb-4">
@@ -473,7 +478,7 @@ export default function Oncall() {
             <DataStateView state={contactState} onRetry={loadContacts} />
           ) : (
             <>
-              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? c.id, institutionName(c.institutionId), c.severity, c.role, c.channel, c.address, c.enabled ? 'yes' : 'no'])} />
+              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? c.id, institutionName(c.institutionId), c.severity, c.role, c.channel, maskAddress(c.address), c.enabled ? 'yes' : 'no'])} />
               <LedgerTable label="On-call contacts">
                   <thead>
                     <tr>
@@ -497,7 +502,7 @@ export default function Oncall() {
                         <td>{row.severity}</td>
                         <td>{row.role}</td>
                         <td>{row.channel}</td>
-                        <td>{row.address}</td>
+                        <td title="Masked — edit (admin) to view/change">{maskAddress(row.address)}</td>
                         <td><StatusBadge status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge></td>
                         <td>
                           <RoleGate action="mutate">
