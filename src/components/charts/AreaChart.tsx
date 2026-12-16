@@ -22,6 +22,17 @@ export type AreaPoint = {
  * Token-themed area chart. Points must come from the backend; missing series
  * means the caller renders "unavailable", not an empty invented chart.
  */
+function compactTick(value: number): string {
+  return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(value)
+}
+
+function shortDate(label: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(label)
+  if (!match) return label
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
+  return `${Number(match[3])} ${months[Number(match[2]) - 1] ?? match[2]}`
+}
+
 export function AreaChart({
   data,
   emptyText = 'No time-series data to chart.',
@@ -38,7 +49,7 @@ export function AreaChart({
   return (
     <div className="h-56 w-full" role="img" aria-label={`${valueLabel} over time`}>
       <ResponsiveContainer width="100%" height="100%">
-        <RechartsAreaChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <RechartsAreaChart data={data} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
           {/* Ledger graph paper, flat brand fill — no gradient. */}
           <CartesianGrid stroke="var(--line)" />
           <XAxis
@@ -47,12 +58,14 @@ export function AreaChart({
             axisLine={{ stroke: 'var(--line)' }}
             tickLine={false}
             minTickGap={24}
+            tickFormatter={shortDate}
           />
           <YAxis
             tick={{ fill: 'var(--fg-muted)', fontSize: 11 }}
             axisLine={false}
             tickLine={false}
-            width={48}
+            width={56}
+            tickFormatter={compactTick}
           />
           <Tooltip
             contentStyle={{
@@ -69,7 +82,8 @@ export function AreaChart({
             labelFormatter={(label) => String(label)}
           />
           <Area
-            type="monotone"
+            type="linear"
+            dot={{ r: 3 }}
             dataKey="value"
             stroke="var(--accent)"
             strokeWidth={2}

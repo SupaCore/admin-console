@@ -12,7 +12,7 @@ import { ThemeToggle } from '../ui/ThemeToggle'
 import { GlobalSearch } from './GlobalSearch'
 import { environmentLabel } from '../../config/env'
 import { portalApp } from '../../config/app'
-import { canAccessRoute } from '../../auth/roles'
+import { canAccessRoute, consoleRoles } from '../../auth/roles'
 import { fetchIncidents } from '../../api'
 import { cn } from '../../lib/cn'
 import type { SessionUser } from '../../api/session'
@@ -36,7 +36,7 @@ function initials(name: string): string {
  * count cannot be read), light/dark icon toggle, profile menu.
  */
 export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
-  const primaryRole = user?.roles?.[0]
+  const primaryRole = consoleRoles(user?.roles)[0]?.replace('-', ' ')
   const env = environmentLabel()
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)

@@ -11,7 +11,7 @@ import { formatLagosTime } from '../lib/money'
  */
 export default function RefreshBar({
   lastUpdated,
-  fetchMs,
+  fetchMs: _fetchMs,
   loading,
   onRefresh,
 }: {
@@ -40,8 +40,7 @@ export default function RefreshBar({
             'mr-2 inline-block h-2 w-2 rounded-full ' + (live ? 'bg-success' : 'bg-line-strong')
           }
         />
-        Last updated: {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) ?? '—' : 'never'}
-        {fetchMs !== null && fetchMs !== undefined ? ` · ${fetchMs} ms` : ''}
+        Last updated: {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) ?? '—' : loading ? 'loading…' : '—'}
         {live ? ' · live, refreshing every 30s' : ''}
       </span>
       <span className="flex items-center gap-3">

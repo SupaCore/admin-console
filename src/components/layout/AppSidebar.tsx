@@ -116,9 +116,9 @@ export function AppSidebar({
               {pause.kind === 'checking'
                 ? 'Checking settlement status…'
                 : pause.kind === 'paused'
-                  ? 'Settlement paused'
+                  ? 'Global pause on'
                   : pause.kind === 'open'
-                    ? 'Settlement open'
+                    ? 'Global pause off'
                     : 'Pause state unconfirmed'}
             </p>
             {pause.kind === 'paused' ? (
@@ -156,7 +156,10 @@ export function AppSidebar({
                       <Link
                         key={item.href}
                         to={item.href}
-                        onClick={onNavigate}
+                        onClick={() => {
+                          if (item.href === pathname) window.scrollTo({ top: 0, behavior: 'smooth' })
+                          onNavigate?.()
+                        }}
                         aria-current={item.href === activeItem?.href ? 'page' : undefined}
                         className={cn(
                           'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-rail-fg transition-colors',
