@@ -132,4 +132,28 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     expect(closeCalls).toHaveLength(1)
     expect(new Headers((closeCalls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
   })
+
+  it('governance: legacy string signatories, daily success/failed, major units', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/month-end')) {
+        return Promise.resolve(jsonResponse({ data: [{
+          period: '2026-09', figures: {},
+          signatories: ['harness-uuid-1 (admin)', 'comp-uuid-2 (compliance)'],
+          approvalId: 'ap_me_0', closedAt: '2026-10-02T09:30:00Z',
+        }], page: PAGE }))
+      }
+      return Promise.resolve(jsonResponse({ data: {
+        ...REPORT,
+        figures: { totalVolume: 3140100, currency: 'USD', settlements: 10, succeeded: 6, failed: 3, other: 1,
+          daily: [{ date: '2026-12-04', volume: 14750000, count: 9, success: 6, failed: 3 }] },
+      }, meta: { unavailable: ['ledger reconciliation mismatch: analytics and ledger figures disagree'] } }))
+    })
+    renderWithRouter(<Reports />, '/reports')
+    await waitFor(() => expect(screen.getByText(/USD 31,401\.00/)).toBeInTheDocument())
+    expect(screen.getByText(/Other \(pending/)).toBeInTheDocument()
+    expect(screen.getByText(/mismatch/)).toBeInTheDocument()
+    expect(screen.getByText(/harness-uuid-1 \(admin\), comp-uuid-2 \(compliance\)/)).toBeInTheDocument()
+    expect(screen.queryByText(/System \(undefined\)/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/minor units, as returned/)).not.toBeInTheDocument()
+  })
 })

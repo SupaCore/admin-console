@@ -51,6 +51,7 @@ export default function Audit() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [actorFilter, setActorFilter] = useState('')
+  const [unavailable, setUnavailable] = useState<string[]>([])
   // Deep links (e.g. Treasury audit history ?action=treasury.fund) seed
   // the action filter; the operator can still change it.
   const [searchParams] = useSearchParams()
@@ -77,6 +78,7 @@ export default function Audit() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setUnavailable(result.meta?.unavailable ?? [])
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -141,13 +143,18 @@ export default function Audit() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Records matching" value={page.totalItems} />
+          <MetricCard label="Records matching" value={unavailable.some((u) => u.includes('truncated')) ? `${page.totalItems.toLocaleString()}+ (most recent window)` : page.totalItems} />
           <MetricCard label="Denied on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'denied').length} hint="Recorded, not hidden" />
           <MetricCard label="Failed on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'failed').length} />
           <MetricCard label="On this page" value={items.length} />
         </MetricsRow>
       ) : null}
 
+      {unavailable.length > 0 ? (
+        <p className="mb-3 text-sm text-fg-muted" role="note">
+          {unavailable.join(' ')} Narrow the date range or filters to reach older records.
+        </p>
+      ) : null}
       <FilterBar>
         <FilterField label="Actor (name or email)">
           <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Name or email" />
@@ -245,7 +252,7 @@ export default function Audit() {
               <th scope="col">What</th>
               <th scope="col">Institution</th>
               <th scope="col">Target</th>
-              <th scope="col">Result</th>
+              <th scope="col">Outcome</th>
               <th scope="col">When</th>
               <th scope="col">Detail</th>
             </tr>
@@ -254,10 +261,10 @@ export default function Audit() {
               {items.map((row) => (
                 <tr key={row.recordId}>
                   <td>
-                    {plainActor(row.actorId)}
+                    {row.actorName?.trim() || plainActor(row.actorId)}
                     <span className="block text-xs text-fg-muted">
-                      {row.actorRole ?? 'no role recorded'}
-                      {row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
+                      {row.actorRole ? row.actorRole.replace(/[-_]+/g, ' ') : 'no role recorded'}
+                      {row.actorEmail ? ` · ${row.actorEmail}` : row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
                     </span>
                   </td>
                   <td>
@@ -268,13 +275,19 @@ export default function Audit() {
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
                   <td>
-                    {row.targetType ? row.targetType.replace(/[-_]+/g, ' ') : '—'}
-                    {row.targetId ? (
+                    {row.targetType && row.targetType !== 'undefined'
+                      ? row.targetType.replace(/[-_]+/g, ' ')
+                      : '—'}
+                    {row.targetId && row.targetId !== 'undefined' ? (
                       <span className="font-mono" title={row.targetId}> {shortId(row.targetId)}</span>
                     ) : null}
                   </td>
                   <td>
-                    {row.result ? <StatusBadge status={row.result} /> : '—'}
+                    {row.outcome || row.result ? (
+                      <StatusBadge status={row.outcome ?? row.result} />
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                   <td>
@@ -290,23 +303,31 @@ export default function Audit() {
           {selected ? (
             <Drawer open title={`${plainAction(selected.action)} — detail`} eyebrow="Audit record" onClose={() => setSelected(null)}>
 <div className="flex flex-col gap-1 text-sm">
-                <p>Who: {plainActor(selected.actorId)} ({selected.actorRole ?? 'no role recorded'})</p>
+                <p>Who: {selected.actorName?.trim() || plainActor(selected.actorId)} ({selected.actorRole ?? 'no role recorded'})</p>
                 <p>Actor ID: <span className="font-mono">{selected.actorId ?? '—'}</span></p>
                 <p>Action code: <span className="font-mono">{selected.action}</span></p>
                 <p>
                   Target: {selected.targetType ?? '—'}{' '}
                   <span className="font-mono">{selected.targetId ?? ''}</span>
                 </p>
-                <p>Result: {selected.result}</p>
+                <p>Outcome: {selected.outcome ?? selected.result}</p>
+                <p>IP address: {selected.ipAddress ?? 'not recorded'}</p>
+                <p>Session: <span className="font-mono">{selected.sessionId ?? 'not recorded'}</span></p>
+                {selected.before !== undefined && selected.before !== null ? (
+                  <p>Before: <span className="font-mono">{JSON.stringify(selected.before)}</span></p>
+                ) : null}
+                {selected.after !== undefined && selected.after !== null ? (
+                  <p>After: <span className="font-mono">{JSON.stringify(selected.after)}</span></p>
+                ) : null}
                 {selected.reason ? <p>Reason: {selected.reason}</p> : null}
                 <p>Record ID: <span className="font-mono">{selected.recordId}</span></p>
                 <p>Request ID: <span className="font-mono">{selected.requestId ?? '—'}</span></p>
                 <p>When: {formatLagosTime(selected.createdAt) ?? '—'}</p>
                 <LedgerDl
                   rows={[
-                    { term: 'Who', value: `${plainActor(selected.actorId)} (${selected.actorRole ?? 'no role recorded'})` },
+                    { term: 'Who', value: `${selected.actorName?.trim() || plainActor(selected.actorId)} (${selected.actorRole ?? 'no role recorded'})` },
                     { term: 'Institution', value: institutionName(selected.institutionId) },
-                    { term: 'Result', value: selected.result ? <StatusBadge status={selected.result} /> : '—' },
+                    { term: 'Outcome', value: selected.outcome || selected.result ? <StatusBadge status={selected.outcome ?? selected.result} /> : '—' },
                     { term: 'When', value: formatLagosTime(selected.createdAt) ?? '—' },
                   ]}
                 />
