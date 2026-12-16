@@ -777,6 +777,8 @@ export const ADMIN_ROLES = [
 export type AdminUser = {
   id: string
   subject?: string
+  name?: string
+  email?: string
   roles?: string[]
   mfa?: boolean
   mfaAtLogin?: string | null
@@ -785,13 +787,20 @@ export type AdminUser = {
   liveSessionCount?: number
 }
 
+/** Backend wire shape: subject is the id, lastLogin/liveSessions. */
+export function normaliseUser(row: AdminUser & { lastLogin?: string; liveSessions?: number }): AdminUser {
+  return { ...row, id: row.id ?? row.subject ?? '', subject: row.subject ?? row.id,
+    lastLoginAt: row.lastLoginAt ?? row.lastLogin ?? null,
+    liveSessionCount: row.liveSessionCount ?? row.liveSessions }
+}
+
 /**
  * E80 — users derived from LIVE gateway sessions (contract). A user with no
  * live session does not appear; the backend states that in
  * `meta.unavailable`, which the page renders — it is not hidden.
  */
 export function fetchUsers(pageParams: PageParams = {}): Promise<ListPage<AdminUser>> {
-  return getList<AdminUser>(ADMIN_ENDPOINTS.users.path, buildListQuery(pageParams))
+  return getList<AdminUser>(ADMIN_ENDPOINTS.users.path, buildListQuery(pageParams)).then((r) => ({ ...r, items: r.items.map(normaliseUser) }))
 }
 
 export type UserSession = {
@@ -1271,6 +1280,12 @@ export type SecurityKeyItem = {
   id: string
   kind?: string
   name?: string
+  owner?: string
+  fingerprint?: string
+  algorithm?: string
+  source?: string
+  createdAt?: string | null
+  notBefore?: string | null
   status?: string
   /** Severity (N-04): 30 days warning, 14 days escalation, 7 days critical; expired → `expired`; revoked → `revoked`. */
   severity?: string | null
@@ -1296,10 +1311,10 @@ export function fetchSecurityKeys(
   filters: SecurityKeyFilters,
   pageParams: PageParams = {},
 ): Promise<ListPage<SecurityKeyItem>> {
-  return getList<SecurityKeyItem>(
+  return getList<SecurityKeyItem & { keyId?: string; subject?: string }>(
     ADMIN_ENDPOINTS.securityKeys.path,
     buildListQuery(pageParams, filters),
-  )
+  ).then((r) => ({ ...r, items: r.items.map((k) => ({ ...k, id: k.id ?? k.keyId ?? '', name: k.name ?? k.subject })) }))
 }
 
 /**
