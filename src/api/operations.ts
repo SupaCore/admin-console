@@ -8,9 +8,13 @@ import { createApproval, type ApprovalRecord } from './admin'
  *
  * Contracts verified against SupaCore/backend main (12eeb175, Wave 0 BFF surfaces):
  * - Assets: GET/POST /api/v1/admin/assets (Wave 0 BFF → asset-registry). Create body is the Asset record: symbol, name, assetClass,
- *   jurisdiction, issuerId, maxSupply (minor-unit cap, > 0),
+ *   jurisdiction, issuerId, denomination (ISO 4217 alpha-3, required
+ *   at registration — backend PR #239), maxSupply (minor-unit cap, > 0),
  *   representations[{blockchain, contractRef, decimals}] — decimals is
- *   the asset denomination the Issuer BFF reads back.
+ *   the representation precision the Issuer BFF reads back, distinct
+ *   from the denomination currency. Assets registered before
+ *   denomination was recorded read back with it absent/null; no value
+ *   is ever derived from the symbol or decimals.
  * - Asset suspend/resume: POST /api/v1/admin/assets/{id}/suspend|resume files
  *   a pending independent approval (202, CR-02); nothing changes until
  *   a distinct approver decides.
@@ -47,6 +51,12 @@ export type AssetRecord = {
   assetClass?: string
   jurisdiction?: string
   issuerId?: string
+  /**
+   * ISO 4217 alpha-3 denomination currency recorded in the registry.
+   * Absent/null on assets registered before it was recorded — render
+   * "not recorded", never a guessed currency.
+   */
+  denomination?: string | null
   /** Authorised supply cap in minor units. */
   maxSupply?: number
   /** Supply position in minor units, when the registry reports it. */
@@ -59,7 +69,7 @@ export type AssetRecord = {
   representations?: AssetRepresentation[] | null
 }
 
-/** Denomination (decimals) recorded on the asset, default 2. */
+/** Representation decimals recorded on the asset, default 2. */
 export function assetDecimals(asset: AssetRecord): number {
   const decimals = asset.representations?.[0]?.decimals
   return typeof decimals === 'number' && decimals >= 0 ? decimals : 2
@@ -69,6 +79,16 @@ export function fetchAssets(): Promise<AssetRecord[]> {
   return getArray<AssetRecord>(`${ADMIN_ENDPOINTS.assets.path}?pageSize=100`)
 }
 
+/**
+ * ISO 4217 alpha-3 denomination check, mirroring the registry
+ * (backend PR #239): exactly three uppercase letters. Lowercase is
+ * rejected, not silently normalised, so the stored value is exactly
+ * what the registrant declared.
+ */
+export function isValidDenomination(value: string): boolean {
+  return /^[A-Z]{3}$/.test(value)
+}
+
 export function createAsset(
   body: {
     symbol: string
@@ -76,12 +96,19 @@ export function createAsset(
     assetClass: string
     jurisdiction: string
     issuerId: string
+    /** ISO 4217 alpha-3 denomination currency, required by the registry. */
+    denomination: string
     /** Supply cap in minor units (converted from the major-unit input). */
     maxSupply: number
     decimals: number
   },
   options: { idempotencyKey?: string } = {},
 ): Promise<AssetRecord> {
+  if (!isValidDenomination(body.denomination)) {
+    return Promise.reject(
+      new Error('Denomination is required and must be an ISO 4217 alpha-3 code (e.g. USD).'),
+    )
+  }
   return post<AssetRecord>(
     ADMIN_ENDPOINTS.assets.path,
     {
@@ -90,6 +117,7 @@ export function createAsset(
       assetClass: body.assetClass,
       jurisdiction: body.jurisdiction,
       issuerId: body.issuerId,
+      denomination: body.denomination,
       maxSupply: body.maxSupply,
       representations: [
         { blockchain: 'internal-ledger', contractRef: body.symbol, decimals: body.decimals },
