@@ -134,6 +134,7 @@ describe('Assets (Wave 1 operations)', () => {
     await user.click(screen.getByLabelText('To account'))
     await user.click(screen.getByRole('button', { name: /FUNDING/ }))
     await user.type(screen.getByLabelText('Amount in JPY'), '500')
+    await user.type(screen.getByLabelText('Reason'), 'walk fix test')
     await user.click(screen.getByText('File mint'))
 
     await waitFor(() => expect(screen.getByText(/Mint filed for Japanese Yen/)).toBeInTheDocument())
@@ -182,6 +183,7 @@ describe('Assets (Wave 1 operations)', () => {
     await user.click(screen.getByLabelText('To account'))
     await user.click(screen.getByRole('button', { name: /FUNDING/ }))
     await user.type(screen.getByLabelText('Amount in JPY'), '500')
+    await user.type(screen.getByLabelText('Reason'), 'walk fix test')
     await user.click(screen.getByText('File mint'))
     await waitFor(() =>
       expect(screen.getByText(/Staff cannot mint directly/)).toBeInTheDocument(),

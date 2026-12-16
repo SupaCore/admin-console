@@ -19,7 +19,7 @@ import {
 import { RoleGate } from '../auth/session-context'
 import { MoneyInput, NamePicker, PendingToast, SelectField, TextField, usePendingToast } from '../components/forms'
 import RefreshBar from '../components/RefreshBar'
-import { BreakdownDonut, ExportShareBar } from './waveC'
+import { ExportShareBar } from './waveC'
 import {
   assetDecimals,
   createAsset,
@@ -27,7 +27,9 @@ import {
   fetchAssetApprovals,
   fetchAssets,
   fetchInstitutions,
+  fetchCorridors,
   fetchLedgerAccounts,
+  fetchReserveRatio,
   fileAssetResume,
   fileAssetSuspend,
   fileMint,
@@ -37,7 +39,9 @@ import {
   type AssetApproval,
   type AssetRecord,
   type InstitutionSummary,
+  type Corridor,
   type LedgerAccount,
+  type ReserveRatio,
 } from '../api'
 import {
   DENOMINATION_CURRENCIES,
@@ -83,6 +87,9 @@ export default function Assets() {
   const [assetApprovals, setAssetApprovals] = useState<AssetApproval[]>([])
   const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
   const [accounts, setAccounts] = useState<LedgerAccount[]>([])
+  const [corridors, setCorridors] = useState<Corridor[]>([])
+  const [ratios, setRatios] = useState<Record<string, ReserveRatio | null>>({})
+  const [filingReason, setFilingReason] = useState('')
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -117,8 +124,8 @@ export default function Assets() {
   const load = useCallback(() => {
     const started = Date.now()
     setLoading(true)
-    Promise.allSettled([fetchAssets(), fetchInstitutions(), fetchLedgerAccounts({}), fetchAssetApprovals()]).then(
-      ([assetsResult, institutionsResult, accountsResult, approvalsResult]) => {
+    Promise.allSettled([fetchAssets(), fetchInstitutions(), fetchLedgerAccounts({}), fetchAssetApprovals(), fetchCorridors({}, { pageSize: 100 })]).then(
+      ([assetsResult, institutionsResult, accountsResult, approvalsResult, corridorsResult]) => {
         setLoading(false)
         if (assetsResult.status === 'rejected') {
           setState(stateForError(assetsResult.reason))
@@ -128,6 +135,8 @@ export default function Assets() {
         if (institutionsResult.status === 'fulfilled') setInstitutions(institutionsResult.value)
         if (accountsResult.status === 'fulfilled') setAccounts(accountsResult.value.items)
         if (approvalsResult.status === 'fulfilled') setAssetApprovals(approvalsResult.value)
+        if (corridorsResult.status === 'fulfilled') setCorridors(corridorsResult.value.items)
+        assetsResult.value.forEach((a) => { fetchReserveRatio(a.symbol).then((r) => setRatios((prev) => ({ ...prev, [a.symbol]: r }))).catch(() => setRatios((prev) => ({ ...prev, [a.symbol]: null }))) })
         setLoaded(true)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
@@ -152,11 +161,16 @@ export default function Assets() {
     (id: string | undefined) => {
       if (!id) return '—'
       const match = institutions.find((row) => (row.institutionId ?? row.id) === id)
+      if (id.toLowerCase() === 'system') return 'SupaCore (system)'
       return match?.name ?? id
     },
     [institutions],
   )
 
+  const capLabel = (a: AssetRecord) => !a.maxSupply ? 'Unlimited (no cap recorded)' : (formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? 'unavailable')
+  const supplyLabel = (v: number | null | undefined, a: AssetRecord) => v === null || v === undefined ? 'Not reported' : (formatMinorWithDecimals(v, a.symbol, assetDecimals(a)) ?? 'unavailable')
+  const backingLabel = (a: AssetRecord) => { const r = ratios[a.symbol]; if (r === undefined) return 'Loading…'; if (!r || r.ratio === null || r.ratio === undefined) return 'No attestation'; return `${Number(r.ratio).toFixed(4)}×${r.sufficient === undefined ? '' : r.sufficient ? ' · sufficient' : ' · below minimum'}` }
+  const corridorCount = (a: AssetRecord) => corridors.filter((c) => [c.baseAsset, c.quoteAsset, c.settlementAsset, ...(c.supportedAssets ?? []), ...(c.supportedCurrencies ?? [])].some((x) => x?.toUpperCase() === a.symbol.toUpperCase())).length
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
     return assets.filter((asset) => {
@@ -184,7 +198,7 @@ export default function Assets() {
   }))
   const accountOptions = accounts.map((account) => ({
     id: account.accountId,
-    label: `${institutionName(account.institutionId)} · ${account.type} · ${account.currency}`,
+    label: `${institutionName(account.institutionId)} · ${account.type} · ${account.currency} · …${account.accountId.slice(-6)}`,
     detail: account.accountId,
   }))
 
@@ -236,6 +250,7 @@ export default function Assets() {
   }
 
   const submitFiling = () => {
+    if (!filingReason.trim()) { showError('Give a reason — it is recorded with the filing.'); return }
     if (!filingAsset || !fromAccountId || !toAccountId) {
       showError('Pick an asset and both accounts before filing.')
       return
@@ -260,7 +275,8 @@ export default function Assets() {
       amount: amountMinor,
       fromAccountId,
       toAccountId,
-      currency: filingAsset.symbol.length === 3 ? filingAsset.symbol : denomination,
+      currency: filingAsset.symbol,
+      reason: filingReason.trim(),
     }
     setBusy(true)
     showPending(
@@ -333,7 +349,7 @@ export default function Assets() {
 
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Assets" value={assets.length} hint="Registered by name" />
+          <MetricCard label="Assets" value={assets.length} />
           <MetricCard label="Registered" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'REGISTERED').length} />
           <MetricCard label="Suspended" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'SUSPENDED').length} />
           <MetricCard label="Waiting for a checker" value={assetApprovals.length} hint="Second approver decides" />
@@ -360,11 +376,6 @@ export default function Assets() {
               ]}
             />
           </FilterBar>
-          <div className="mb-4 grid gap-4 lg:grid-cols-3">
-            <BreakdownDonut title="Assets shown by status" rows={filtered} labelOf={(a) => (a.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
-            <BreakdownDonut title="Assets shown by issuer" rows={filtered} labelOf={(a) => institutionName(a.issuerId)} centreLabel="shown" />
-            <BreakdownDonut title="Assets shown by denomination" rows={filtered} labelOf={(a) => `${assetDecimals(a)} decimals`} centreLabel="shown" />
-          </div>
           <ExportShareBar
             filename="assets.csv"
             headers={['name','code','issuer','decimals','supply cap','status','reference']}
@@ -382,6 +393,11 @@ export default function Assets() {
                   <th scope="col">Issuer</th>
                   <th scope="col">Denomination</th>
                   <th scope="col">Supply cap</th>
+                  <th scope="col">Circulating</th>
+                  <th scope="col">Minted</th>
+                  <th scope="col">Redeemed</th>
+                  <th scope="col">Reserve backing</th>
+                  <th scope="col">Corridors</th>
                   <th scope="col">Status</th>
                   <th scope="col">Detail</th>
                   </tr>
@@ -393,13 +409,12 @@ export default function Assets() {
                       <td>{asset.symbol}</td>
                       <td>{institutionName(asset.issuerId)}</td>
                       <td>{assetDecimals(asset)} decimals</td>
-                      <td>
-                        {formatMinorWithDecimals(
-                          asset.maxSupply,
-                          asset.symbol,
-                          assetDecimals(asset),
-                        ) ?? 'unavailable'}
-                      </td>
+                      <td>{capLabel(asset)}</td>
+                      <td>{supplyLabel(asset.circulatingSupply ?? asset.totalSupply, asset)}</td>
+                      <td>{supplyLabel(asset.mintedTotal, asset)}</td>
+                      <td>{supplyLabel(asset.redeemedTotal, asset)}</td>
+                      <td>{backingLabel(asset)}</td>
+                      <td>{corridorCount(asset)}</td>
                       <td>
                         {asset.status ? <StatusBadge status={asset.status} /> : '—'}
                       </td>
@@ -464,7 +479,7 @@ export default function Assets() {
       <RoleGate action="mutate">
       <Modal open={openPanel === 'filing'} title="Mint / redeem filing" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">Staff cannot mint or redeem directly — the issuer executes in the Issuer Portal.</p>
+          <p className="text-sm text-fg-muted">Filing records the request for the issuer — it does not mint or redeem. Staff cannot execute directly; the issuer executes in the Issuer Portal.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <SelectField
               label="Filing type"
@@ -482,12 +497,13 @@ export default function Assets() {
               label="Amount"
               value={filingAmount}
               onChange={setFilingAmount}
-              currency={filingAsset?.symbol ?? denomination}
+              currency={filingAsset?.symbol ?? '—'}
               decimals={filingDecimals}
             />
+            <TextField label="Reason" value={filingReason} onChange={setFilingReason} placeholder="Why is this being filed? (recorded)" />
           </div>
           <div>
-            <Button variant="primary" size="sm" isDisabled={busy} onPress={submitFiling}>
+            <Button variant="primary" size="sm" isDisabled={busy || !filingAsset || !fromAccountId || !toAccountId || fromAccountId === toAccountId || !filingAmount.trim() || !filingReason.trim()} onPress={submitFiling}>
               File {filingKind}
             </Button>
           </div>
@@ -584,21 +600,20 @@ export default function Assets() {
         onClose={() => setSelectedAsset(null)}
       >
         {selectedAsset ? (
+          <>
           <LedgerDl
             rows={[
               { term: 'Name', value: selectedAsset.name },
               { term: 'Code', value: <span className="font-mono">{selectedAsset.symbol}</span> },
               { term: 'Issuer', value: institutionName(selectedAsset.issuerId) },
               { term: 'Denomination', value: `${assetDecimals(selectedAsset)} decimals` },
-              {
-                term: 'Supply cap',
-                value:
-                  formatMinorWithDecimals(
-                    selectedAsset.maxSupply,
-                    selectedAsset.symbol,
-                    assetDecimals(selectedAsset),
-                  ) ?? 'unavailable',
-              },
+              { term: 'Supply cap', value: capLabel(selectedAsset) },
+              { term: 'Circulating supply', value: supplyLabel(selectedAsset.circulatingSupply ?? selectedAsset.totalSupply, selectedAsset) },
+              { term: 'Minted / redeemed', value: `${supplyLabel(selectedAsset.mintedTotal, selectedAsset)} / ${supplyLabel(selectedAsset.redeemedTotal, selectedAsset)}` },
+              { term: 'Reserve backing', value: backingLabel(selectedAsset) },
+              { term: 'Corridors using it', value: corridorCount(selectedAsset) },
+              { term: 'Registered', value: selectedAsset.createdAt ?? 'Not recorded' },
+              { term: 'Pending approvals', value: assetApprovals.filter((a) => a.resourceId === selectedAsset.id).length },
               {
                 term: 'Status',
                 value: selectedAsset.status ? <StatusBadge status={selectedAsset.status} /> : '—',
@@ -606,6 +621,11 @@ export default function Assets() {
               { term: 'Reference', value: <span className="font-mono text-xs">{selectedAsset.id}</span> },
             ]}
           />
+            <div className="mt-4 flex gap-2">
+              <Button variant="secondary" size="sm" onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem</Button>
+              <Button variant="secondary" size="sm" onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>Suspend / resume</Button>
+            </div>
+          </>
         ) : null}
       </Drawer>
     </>
