@@ -23,7 +23,7 @@ import {
 } from '../api'
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
-import { environmentLabel, getApiBaseUrl } from '../config/env'
+import { environmentLabel } from '../config/env'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 
 /**
@@ -94,7 +94,7 @@ export default function Config() {
       return
     }
     if (ksEmergency && !ksIncidentId.trim()) {
-      setKsState({ status: 'error', message: 'Emergency suspension requires an incident reference.' })
+      setKsState({ status: 'error', message: 'Emergency pause requires an incident reference.' })
       return
     }
     setKsState({ status: 'loading' })
@@ -108,8 +108,8 @@ export default function Config() {
     )
       .then((created) => {
         setKsResult(
-          `Kill-switch request created (approval ${created.approvalId}). Status: ${created.status} — a different admin must approve it in the approvals queue before anything is paused. ${
-            ksEmergency ? 'Emergency: 1-hour maximum expiry; in-flight suspension is NOT enforced (no engine mechanism stops in-flight processing today).' : ''
+          `Pause requested. A different admin must approve it before anything is paused.${
+            ksEmergency ? ' Emergency pause lasts at most 1 hour and does not stop settlements already in progress.' : ''
           }`,
         )
         setKsState(null)
@@ -142,7 +142,7 @@ export default function Config() {
     requestKillSwitchRelease({ reason: relReason.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setRelResult(
-          `Kill-switch release requested (approval ${created.approvalId}). Status: ${created.status} — release is itself dual-controlled; a different person must approve it. A release while the pause is not active is a 409.`,
+          'Release requested. A different admin must approve it before settlements restart.'
         )
         setRelState(null)
         setRelReason('')
@@ -155,10 +155,6 @@ export default function Config() {
 
   const pause = data?.globalPause
   const history = data?.history ?? []
-  // Backend whoCanAct text historically claimed "founder/CTO only" — no
-  // token claim names a founder or CTO, so never repeat that claim.
-  const cleanWho = (text: string) =>
-    text.replace(/founder\/CTO only/gi, 'admin role').replace(/founder or CTO only/gi, 'admin role')
 
   return (
     <>
@@ -179,70 +175,43 @@ export default function Config() {
         <>
           <MetricsRow>
             <MetricCard label="New settlements" value={pause?.active ? 'Paused' : 'Running'} hint={pause?.active ? (pause.reason ?? 'No reason recorded') : 'No pause active'} />
-            <MetricCard label="Engine check" value={data.enginePause?.verified ? 'Confirmed' : 'Unconfirmed'} hint={data.enginePause?.verified ? undefined : 'Treat state as unconfirmed'} />
+            <MetricCard label="Pause check" value={data.enginePause?.verified ? 'Confirmed' : 'Unconfirmed'} hint={data.enginePause?.verified ? undefined : 'Treat state as unconfirmed'} />
             <MetricCard label="Pause history" value={history.length} />
             <MetricCard label="Emergency" value={pause?.emergency ? 'Active' : 'No'} />
           </MetricsRow>
           <LedgerSection className="mb-4" title={<>Environment</>}>
             <div className="flex flex-col gap-2 text-sm">
               <p>Environment: <strong>{environmentLabel()}</strong></p>
-              <p>API endpoint: <span className="font-mono">{(() => { try { return getApiBaseUrl() } catch { return 'not configured' } })()}</span></p>
             </div>
           </LedgerSection>
           <LedgerSection className="mb-4" title={<>Are new settlements paused?</>}>
 <div className="flex flex-col gap-2 text-sm">
               <p>
-                Global pause:{' '}
+                New settlements:{' '}
                 <StatusBadge status={pause?.active ? 'active' : 'inactive'}>
-                  {pause?.active ? 'Paused' : 'not active'}
+                  {pause?.active ? 'Paused' : 'Running'}
                 </StatusBadge>
-                {pause?.active ? ` — reason: ${pause.reason ?? 'unavailable'}` : ''}
+                {pause?.active && pause.reason ? ` — ${pause.reason}` : ''}
               </p>
               {pause?.active ? (
-                <>
-                  <p>
-                    Activated {formatLagosTime(pause.activatedAt) ?? '—'} by {pause.makerId ?? '—'},
-                    approved by {pause.approverId ?? '—'} (approval{' '}
-                    <span className="font-mono">{pause.approvalId ?? '—'}</span>).
-                  </p>
-                  {pause.emergency ? (
-                    <p>
-                      Emergency (break-glass): expires{' '}
-                      {formatLagosTime(pause.emergencyExpiresAt) ?? '—'} (1-hour maximum).
-                      In-flight suspension: <strong>{pause.inFlightSuspension ?? 'unavailable'}</strong>
-                      {pause.inFlightSuspensionNote ? ` — ${pause.inFlightSuspensionNote}` : ''}.
-                    </p>
-                  ) : null}
-                </>
+                <p>
+                  Paused {formatLagosTime(pause.activatedAt) ?? '—'}.
+                  {pause.emergency
+                    ? ` Emergency pause — ends ${formatLagosTime(pause.emergencyExpiresAt) ?? '—'} at the latest. Settlements already in progress are not stopped.`
+                    : ''}
+                </p>
               ) : null}
+              <p>Who can act: an admin requests the pause; a different admin approves it.</p>
               <p>
-                Who can act:{' '}
-                {Array.isArray(data.whoCanAct)
-                  ? cleanWho(data.whoCanAct.join(', '))
-                  : cleanWho(data.whoCanAct?.killSwitch ?? 'Admin role, with a second person approving.')}
-              </p>
-              <p>
-                Settlement engine check:{' '}
+                Pause check:{' '}
                 {data.enginePause?.verified
-                  ? data.enginePause.active
-                    ? 'confirmed paused in the engine as well.'
-                    : 'confirmed not paused in the engine.'
-                  : 'could not be confirmed right now — treat the state above as unconfirmed, not as “all clear”.'}
+                  ? pause?.active
+                    ? 'confirmed paused.'
+                    : 'confirmed running.'
+                  : 'could not be confirmed right now — treat the state above as unconfirmed.'}
               </p>
-              <p>
-                <strong>This stops:</strong>{' '}
-                {(data.blastRadius?.stops ?? ['New settlement initiations on all rails/corridors']).join('; ')}
-              </p>
-              <p>
-                <strong>This does not stop:</strong>{' '}
-                {(data.blastRadius?.doesNotStop ?? [
-                  'In-flight settlements (listed, not hidden)',
-                  'Ledger reads',
-                  'Reconciliation runs',
-                  'Webhook deliveries',
-                  'Audit writes',
-                ]).join('; ')}
-              </p>
+              <p><strong>This stops:</strong> new settlements.</p>
+              <p><strong>This does not stop:</strong> settlements already in progress, balances, reports or notifications.</p>
             </div>
           </LedgerSection>
 
@@ -261,7 +230,7 @@ export default function Config() {
               </Alert>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Reason (required)
-                <Input aria-label="Kill-switch reason" value={ksReason} onChange={(e) => setKsReason(e.target.value)} placeholder="Why pause all initiations?" />
+                <Input aria-label="Kill-switch reason" value={ksReason} onChange={(e) => setKsReason(e.target.value)} placeholder="Why pause new settlements?" />
               </label>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Incident reference (required for emergency)
@@ -270,20 +239,20 @@ export default function Config() {
               <label className="flex items-center gap-2 text-sm text-fg">
                 <input
                   type="checkbox"
-                  aria-label="Emergency suspension (break-glass, 1-hour maximum)"
+                  aria-label="Emergency pause (1 hour maximum)"
                   checked={ksEmergency}
                   onChange={(e) => setKsEmergency(e.target.checked)}
                 />
-                Emergency suspension (break-glass, 1-hour maximum)
+                Emergency pause (1 hour maximum)
               </label>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Type PAUSE to confirm
                 <Input aria-label="Type PAUSE to confirm" value={ksConfirm} onChange={(e) => setKsConfirm(e.target.value)} placeholder="PAUSE" />
               </label>
-              {ksEmergency && !ksIncidentId.trim() ? <p className="text-sm text-fg-muted">Emergency suspension requires an incident reference.</p> : null}
+              {ksEmergency && !ksIncidentId.trim() ? <p className="text-sm text-fg-muted">Emergency pause requires an incident reference.</p> : null}
               <div>
                 <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading' || !ksReason.trim() || ksConfirm.trim() !== 'PAUSE' || (ksEmergency && !ksIncidentId.trim())}>
-                  {ksState?.status === 'loading' ? 'Filing…' : 'Request kill-switch'}
+                  {ksState?.status === 'loading' ? 'Filing…' : 'Request pause'}
                 </Button>
               </div>
               {ksState ? <DataStateView state={ksState} /> : null}
@@ -313,7 +282,7 @@ export default function Config() {
               {relState ? <DataStateView state={relState} /> : null}
               {relResult ? <p className="text-sm text-fg">{relResult}</p> : null}
               <p className="text-sm text-fg-muted">
-                Release is itself dual-controlled and audited. Approvals are decided in the{' '}
+                A different admin must approve the release. Approvals are decided in the{' '}
                 <Link className="text-accent underline" to="/approvals">
                   approvals queue
                 </Link>

@@ -106,11 +106,12 @@ export default function Compliance() {
   const [institutions, setInstitutions] = useState<InstitutionSummary[] | null>(null)
   const [institutionsError, setInstitutionsError] = useState(false)
   const sessionInstitutionId = useSessionInstitutionId()
-  // Fail closed: a session bound to one institution must never be
-  // offered actions (or data) for another. An unbound admin session
-  // (institutionId null) is the narrower-bypass case and may proceed;
-  // the backend still enforces every call.
-  const accessDenied = Boolean(
+  // A bound admin may VIEW every institution's KYB/compliance data,
+  // but may only approve/decide for their own institution. Reads load
+  // for any selected institution; the approve form is hidden (and the
+  // backend refuses the write) when the selection is another
+  // institution. An unbound admin may approve any institution.
+  const decisionConfined = Boolean(
     institutionId && sessionInstitutionId && sessionInstitutionId !== institutionId,
   )
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
@@ -129,7 +130,7 @@ export default function Compliance() {
     setLoading(true)
     setState({ status: 'loading' })
     Promise.all([
-      institutionId && !accessDenied ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
+      institutionId ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
       fetchWatchlist(),
       fetchInstitutions().then(
         (rows) => ({ rows, failed: false }),
@@ -151,10 +152,10 @@ export default function Compliance() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [institutionId, accessDenied])
+  }, [institutionId])
 
   const loadHolds = useCallback(() => {
-    if (!institutionId || accessDenied) {
+    if (!institutionId) {
       setHoldsState(NO_INSTITUTION)
       return
     }
@@ -168,10 +169,10 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setHoldsState(stateForError(error))
       })
-  }, [holdsPageNumber, institutionId, accessDenied])
+  }, [holdsPageNumber, institutionId])
 
   const loadScreening = useCallback(() => {
-    if (!institutionId || accessDenied) {
+    if (!institutionId) {
       setScreeningState(NO_INSTITUTION)
       return
     }
@@ -185,10 +186,10 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setScreeningState(stateForError(error))
       })
-  }, [screeningPageNumber, institutionId, accessDenied])
+  }, [screeningPageNumber, institutionId])
 
   const loadTravelRule = useCallback(() => {
-    if (!institutionId || accessDenied) {
+    if (!institutionId) {
       setTravelState(NO_INSTITUTION)
       return
     }
@@ -202,7 +203,7 @@ export default function Compliance() {
       .catch((error: unknown) => {
         setTravelState(stateForError(error))
       })
-  }, [travelPageNumber, institutionId, accessDenied])
+  }, [travelPageNumber, institutionId])
 
   useEffect(() => {
     load()
@@ -240,7 +241,7 @@ export default function Compliance() {
     loadCompApprovals()
   }, [loadCompApprovals])
   const submitKyb = () => {
-    if (!institutionId || accessDenied) return
+    if (!institutionId || decisionConfined) return
     if (!kybReason.trim()) {
       setActionState({ status: 'error', message: 'Give a reason — it is recorded with the KYB approval.' })
       return
@@ -387,13 +388,12 @@ export default function Compliance() {
         </div>
       </LedgerSection>
 
-      {accessDenied ? (
-        <LedgerSection className="mb-4" title={<>Access denied</>}>
+      {decisionConfined ? (
+        <LedgerSection className="mb-4" title={<>View only</>}>
           <p className="text-sm text-fg-muted">
-            Your sign-in is bound to a different institution, so this
-            institution&apos;s compliance data and KYB approval are not
-            available to you. Pick your own institution above, or ask an
-            unbound admin to review it.
+            You can view this institution&apos;s KYB and compliance data.
+            KYB approval is only available for your own institution, so
+            no approve form is shown here.
           </p>
         </LedgerSection>
       ) : null}
@@ -410,10 +410,11 @@ export default function Compliance() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {institutionId && !accessDenied && summary ? (
+      {institutionId && summary ? (
         <RoleGate action="decideApproval">
         <LedgerSection className="mb-4" title={<>Compliance actions</>}>
 <div className="flex flex-col gap-4">
+            {!decisionConfined ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Approve identity check (KYB) for this institution</p>
               <p className="text-sm text-fg-muted">
@@ -440,6 +441,7 @@ export default function Compliance() {
                 </Button>
               </div>
             </div>
+            ) : null}
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Decisions waiting</p>
               {compApprovals.length === 0 ? (
