@@ -98,6 +98,37 @@ describe('Reconciliation breaks (A9)', () => {
     expect(calls.some((url) => url.includes('/api/v1/admin/reconciliation/variances/brk_1/resolve'))).toBe(true)
   })
 
+  it('scope banner, side-joined currency/refs, and all-institution overview count', async () => {
+    const resolved = [{
+      breakId: 'brk_9', varianceMinor: 100, ageDays: 1, status: 'resolved',
+      railSide: { amountMinor: 10100, currency: 'NGN', reference: 'rail_ref_1' },
+      ledgerSide: { amountMinor: 10000, currency: 'NGN', settlementId: 'st_9' },
+    }]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { openBreaks: { count: 1, oldestAgeDays: 2 } } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'TEST Institution A' }] }))
+      return Promise.resolve(jsonResponse({ data: resolved, page: PAGE }))
+    })
+    renderWithRouter(<Reconciliation />, '/reconciliation')
+    await waitFor(() => expect(screen.getByText('brk_9')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Scope: TEST Institution A only')).toBeInTheDocument())
+    expect(screen.getByText(/your session institution, which is why this page opens pre-filtered/)).toBeInTheDocument()
+    expect(screen.getByText(/no all-institutions list here/)).toBeInTheDocument()
+    // This institution: 0 open / 1 resolved. All institutions (Overview): 1 open.
+    expect(screen.getByText('Open — this institution, this page').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Resolved — this institution, this page').parentElement?.textContent).toContain('1')
+    await waitFor(() => expect(screen.getByText('Open breaks — all institutions (Overview)').parentElement?.textContent).toContain('1'))
+    // Currency joined from the break sides: chart says NGN, never Unknown.
+    expect(screen.getAllByText('NGN').length).toBeGreaterThanOrEqual(1) // chart legend badge keeps the NGN acronym
+    expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
+    expect(screen.queryByText('unknown')).not.toBeInTheDocument()
+    expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
+    expect(screen.getByText('st_9')).toBeInTheDocument()
+    expect(screen.getByText('rail_ref_1')).toBeInTheDocument()
+    // Batch genuinely absent: honest label, not a dash.
+    expect(screen.getByText('Not reported')).toBeInTheDocument()
+  })
+
   it('shows the empty and 403 states', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     const { unmount } = renderWithRouter(<Reconciliation />, '/reconciliation')

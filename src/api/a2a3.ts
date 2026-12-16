@@ -190,6 +190,45 @@ export type ReconciliationBreak = {
   status: 'open' | 'explained' | 'resolved'
   railSide?: BreakSide | null
   ledgerSide?: BreakSide | null
+  // Alternate wire names seen on list rows; normalised into the
+  // canonical fields above by normaliseBreak, never rendered raw.
+  settlementReference?: string
+  railRef?: string
+  batchReference?: string
+  currencyCode?: string
+  asset?: string
+}
+
+/**
+ * Join a break's identifying fields from wherever the wire put them.
+ * Live list rows have arrived with the currency only on a comparison
+ * side (chart read "Unknown" while the variance was NGN) and with
+ * settlement/rail/batch under alternate names or on a side. A field
+ * that is genuinely absent stays undefined so pages say
+ * "Not reported" instead of inventing a value.
+ */
+function normaliseBreak<T extends ReconciliationBreak>(row: T): T {
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined
+  const railSide = row.railSide ?? undefined
+  const ledgerSide = row.ledgerSide ?? undefined
+  return {
+    ...row,
+    currency:
+      text(row.currency) ?? text(row.currencyCode) ?? text(row.asset) ??
+      text(railSide?.currency) ?? text(ledgerSide?.currency) ??
+      text(railSide?.currencyCode) ?? text(ledgerSide?.currencyCode),
+    settlementId:
+      text(row.settlementId) ?? text(row.settlementReference) ??
+      text(ledgerSide?.settlementId) ?? text(ledgerSide?.settlementReference),
+    railReference:
+      text(row.railReference) ?? text(row.railRef) ??
+      text(railSide?.railReference) ?? text(railSide?.reference),
+    batchId:
+      text(row.batchId) ?? text(row.batchReference) ??
+      text(railSide?.batchId) ?? text(ledgerSide?.batchId) ??
+      text(railSide?.batchReference) ?? text(ledgerSide?.batchReference),
+  }
 }
 
 export type BreakFilters = {
@@ -208,7 +247,7 @@ export function fetchBreaks(
   return getList<ReconciliationBreak>(
     ADMIN_ENDPOINTS.reconciliationBreaks.path,
     buildListQuery(pageParams, filters),
-  )
+  ).then((page) => ({ ...page, items: page.items.map(normaliseBreak) }))
 }
 
 export type ReconciliationBreakDetail = ReconciliationBreak & {
@@ -218,7 +257,7 @@ export type ReconciliationBreakDetail = ReconciliationBreak & {
 }
 
 export function fetchBreakDetail(id: string): Promise<ReconciliationBreakDetail> {
-  return get<ReconciliationBreakDetail>(ADMIN_ENDPOINTS.reconciliationBreakDetail(id).path)
+  return get<ReconciliationBreakDetail>(ADMIN_ENDPOINTS.reconciliationBreakDetail(id).path).then(normaliseBreak)
 }
 
 /** E30 — resolve a variance (BFF). Writes an audit record. */
@@ -243,6 +282,10 @@ export type ReconciliationRun = {
   ledgerBalance?: number
   externalBalance?: number
   variance?: number
+  /** Denomination of the balances, when the run record states one. */
+  currency?: string
+  currencyCode?: string
+  asset?: string
   status?: string
   rail?: string | null
   batchId?: string | null
@@ -264,7 +307,13 @@ export function fetchReconciliationRuns(
   return getList<ReconciliationRun>(
     ADMIN_ENDPOINTS.reconciliationRuns.path,
     buildListQuery(pageParams, filters),
-  )
+  ).then((page) => ({
+    ...page,
+    items: page.items.map((row) => ({
+      ...row,
+      currency: row.currency?.trim() || row.currencyCode?.trim() || row.asset?.trim() || undefined,
+    })),
+  }))
 }
 
 /** E36 — network summary (BFF). Shape CONTRACT. */
@@ -1238,6 +1287,12 @@ export type Corridor = {
   corridorId: string
   originJurisdiction?: string
   destinationJurisdiction?: string
+  fromCurrency?: string
+  toCurrency?: string
+  sourceCurrency?: string
+  destinationCurrency?: string
+  assets?: string[]
+  rails?: string[]
   baseAsset?: string
   quoteAsset?: string
   settlementAsset?: string
@@ -1258,7 +1313,10 @@ export type Corridor = {
   settlementLimits?: Array<{ currency?: string; minAmount?: number; maxAmount?: number }> | Record<string, unknown>
   operatingHours?: string | null
   finalityWindow?: string | null
-  activationStatus: 'planned' | 'active' | 'suspended' | 'deprecated'
+  // Registry state as returned (e.g. 'planned', 'active',
+  // 'not-activated'); pages label it configured status, which is a
+  // different scope from settled volume counted from settlements.
+  activationStatus: string
 }
 
 export type CorridorFilters = {
