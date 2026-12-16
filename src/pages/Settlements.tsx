@@ -24,8 +24,11 @@ import RefreshBar from '../components/RefreshBar'
 import {
   fetchCorridors,
   fetchRails,
+  feeAbsenceLabel,
   fetchSettlements,
+  fxAbsenceLabel,
   initiateSettlement,
+  isInternalSettlement,
   isUuid,
   newIdempotencyKey,
   type SettlementFilters,
@@ -665,8 +668,8 @@ export default function Settlements() {
                     </Link>
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
-                  <td>{row.rail ? railLabel(row.rail) : <span className="text-fg-muted">Not reported</span>}</td>
-                  <td>{row.corridor || <span className="text-fg-muted">Not reported</span>}</td>
+                  <td>{row.rail ? railLabel(row.rail) : <span className="text-fg-muted">{isInternalSettlement(row) ? 'No rail — internal' : 'Not reported'}</span>}</td>
+                  <td>{row.corridor || <span className="text-fg-muted">{isInternalSettlement(row) ? 'No corridor — internal' : 'Not reported'}</span>}</td>
                   <td>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
                   </td>
@@ -681,7 +684,7 @@ export default function Settlements() {
                         {row.fx.quoteId ? ` (${row.fx.quoteId})` : ''}
                       </span>
                     ) : (
-                      <span className="block text-xs text-fg-muted">FX not reported</span>
+                      <span className="block text-xs text-fg-muted">{fxAbsenceLabel(row)}</span>
                     )}
                     {row.fees && row.fees.amountMinor != null ? (
                       <span className="block text-xs">
@@ -689,7 +692,7 @@ export default function Settlements() {
                         {row.fees.scheduleId ? ` (${row.fees.scheduleId})` : ''}
                       </span>
                     ) : (
-                      <span className="block text-xs text-fg-muted">Fee not reported</span>
+                      <span className="block text-xs text-fg-muted">{feeAbsenceLabel(row)}</span>
                     )}
                   </td>
                   <td>

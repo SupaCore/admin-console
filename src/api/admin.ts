@@ -172,6 +172,8 @@ export type FeeBreakdown = {
   amountMinor?: number
   currency?: string
   scheduleId?: string
+  /** Fee assessment ID when recorded but the amount is unavailable. */
+  assessmentId?: string
 } | null | undefined
 
 export type SettlementSummary = {
@@ -184,6 +186,12 @@ export type SettlementSummary = {
   corridor: string
   amountMinor: number
   currency: string
+  /** Target (buy-leg) currency; absent/equal means same-currency. */
+  targetCurrency?: string
+  /** Present from the BFF on every row; false+false = internal
+   * settlement (no rail dispatch, no corridor). Absent on old data. */
+  crossBorder?: boolean
+  crossChain?: boolean
   fx?: FxBreakdown
   fees?: FeeBreakdown
   status: string
@@ -280,6 +288,9 @@ export function normaliseSettlement<T extends SettlementSummary>(row: T): T {
           scheduleId:
             (typeof feesRaw?.scheduleId === 'string' ? feesRaw.scheduleId : undefined) ??
             text('feeScheduleId', 'scheduleId'),
+          assessmentId:
+            (typeof feesRaw?.assessmentId === 'string' ? feesRaw.assessmentId : undefined) ??
+            text('feeAssessmentId', 'assessmentId'),
         }
       : (row.fees ?? undefined)
   return {
@@ -300,6 +311,28 @@ export function normaliseSettlement<T extends SettlementSummary>(row: T): T {
     settledAt: row.settledAt ?? text('settled_at'),
     failedAt: row.failedAt ?? text('failed_at'),
   }
+}
+
+/**
+ * Honest absence labels (founder screenshot 16 Dec 2026): a
+ * same-currency internal settlement never quotes FX, never
+ * dispatches a rail and declares no corridor — that is "none", not
+ * "not reported". Only claim "none" when the backend said so
+ * (crossBorder/crossChain false, or an equal target currency);
+ * unknown stays "not reported".
+ */
+export function isInternalSettlement(row: SettlementSummary): boolean {
+  return row.crossBorder === false && row.crossChain === false
+}
+
+export function fxAbsenceLabel(row: SettlementSummary): string {
+  if (row.targetCurrency && row.targetCurrency !== row.currency) return 'FX not reported'
+  if (row.targetCurrency || isInternalSettlement(row)) return 'No FX — same currency'
+  return 'FX not reported'
+}
+
+export function feeAbsenceLabel(row: SettlementSummary): string {
+  return row.fees?.assessmentId ? 'Fee assessed — amount unavailable' : 'Fee not reported'
 }
 
 export async function fetchSettlements(

@@ -402,4 +402,29 @@ describe('Settlements list (A2)', () => {
     expect(within(corridorBox).getByText('NG-US')).toBeInTheDocument()
     expect(within(corridorBox).getByText('NG-KE')).toBeInTheDocument()
   })
+
+  it('labels a same-currency internal row as no FX/rail/corridor, not "not reported"', async () => {
+    // Founder screenshot 16 Dec 2026: completed USD 100 internal rows
+    // read FX/Fee/Corridor "not reported". Internal same-currency
+    // rows never quote or dispatch — say so. A recorded fee with an
+    // unavailable amount is named as assessed, not missing.
+    const rows = [
+      {
+        id: 'st_internal', institutionId: 'inst_a', rail: '', corridor: '',
+        amountMinor: 10000, currency: 'USD', crossBorder: false, crossChain: false,
+        fx: null, fees: { assessmentId: 'fee-9' },
+        status: 'completed', createdAt: '2026-11-27T07:00:00Z',
+      },
+    ]
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ data: rows, page: PAGE })),
+    )
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('st_internal')).toBeInTheDocument(), { timeout: 10000 })
+    expect(screen.getByText('No FX — same currency')).toBeInTheDocument()
+    expect(screen.getByText('No rail — internal')).toBeInTheDocument()
+    expect(screen.getByText('No corridor — internal')).toBeInTheDocument()
+    expect(screen.getByText('Fee assessed — amount unavailable')).toBeInTheDocument()
+    expect(screen.queryByText('FX not reported')).not.toBeInTheDocument()
+  })
 })

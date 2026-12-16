@@ -18,7 +18,10 @@ import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   cancelSettlement,
+  feeAbsenceLabel,
   fetchSettlement,
+  fxAbsenceLabel,
+  isInternalSettlement,
   requestSettlementRetry,
   requestSettlementReverse,
   newIdempotencyKey,
@@ -235,8 +238,8 @@ export default function SettlementDetail() {
               Status: <StatusBadge status={detail.status} />
             </p>
             <p>Institution: {institutionName(detail.institutionId)}</p>
-            <p>Rail: {detail.rail || 'Not reported'}</p>
-            <p>Corridor: {detail.corridor || 'Not reported'}</p>
+            <p>Rail: {detail.rail || (isInternalSettlement(detail) ? 'No rail — internal' : 'Not reported')}</p>
+            <p>Corridor: {detail.corridor || (isInternalSettlement(detail) ? 'No corridor — internal' : 'Not reported')}</p>
             <p>Created: {formatLagosTime(detail.createdAt) ?? 'Not reported'}</p>
             <p>Updated: {formatLagosTime(detail.updatedAt) ?? 'Not reported'}</p>
             {detail.submittedAt ? <p>Submitted: {formatLagosTime(detail.submittedAt) ?? 'Not reported'}</p> : null}
@@ -255,7 +258,7 @@ export default function SettlementDetail() {
                 {detail.fx.expiresAt ? `, expires ${formatLagosTime(detail.fx.expiresAt)}` : ''}
               </p>
             ) : (
-              <p className="text-fg-muted">FX: not reported.</p>
+              <p className="text-fg-muted">{fxAbsenceLabel(detail) === 'FX not reported' ? 'FX: not reported.' : `${fxAbsenceLabel(detail)}.`}</p>
             )}
             {detail.fees && detail.fees.amountMinor != null ? (
               <p>
@@ -263,7 +266,7 @@ export default function SettlementDetail() {
                 {detail.fees.scheduleId ? ` (schedule ${detail.fees.scheduleId})` : ''}
               </p>
             ) : (
-              <p className="text-fg-muted">Fees: not reported.</p>
+              <p className="text-fg-muted">{feeAbsenceLabel(detail) === 'Fee not reported' ? 'Fees: not reported.' : `${feeAbsenceLabel(detail)}.`}</p>
             )}
             <p>
               Rail reference: {detail.railReference ? <span className="font-mono">{detail.railReference}</span> : 'not reported'}
