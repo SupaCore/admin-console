@@ -13,9 +13,10 @@ const PAGE = { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 }
 
 const KEYS = [
   {
-    id: 'key_ta_1',
-    kind: 'trust-anchor',
-    name: 'Federation trust anchor 1',
+    keyId: 'key_ta_1',
+    kind: 'federation-trust-anchor',
+    subject: 'Federation trust anchor 1',
+    owner: 'Issuer A', fingerprint: 'abcdef0123456789abcdef0123456789', createdAt: '2026-01-01T08:00:00Z',
     status: 'ACTIVE',
     severity: 'warning',
     expiresAt: '2027-01-03T08:00:00Z',
@@ -23,9 +24,10 @@ const KEYS = [
     rotationState: 'current',
   },
   {
-    id: 'key_wh_1',
-    kind: 'webhook-secret',
-    name: null,
+    keyId: 'key_wh_1',
+    kind: 'webhook-subscription-secret',
+    subject: 'key_wh_1',
+    owner: 'Platform-wide', algorithm: 'hmac-sha256', createdAt: '2026-02-01T08:00:00Z',
     status: 'ACTIVE',
     severity: 'critical',
     expiresAt: '2026-12-11T08:00:00Z',
@@ -49,9 +51,9 @@ describe('Keys & certificates (A23, E107/E108)', () => {
   it('lists keys with status, severity and expiry; no secret value is rendered', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: KEYS, page: PAGE }))
     renderWithRouter(<SecurityKeys />, '/security/keys')
-    await waitFor(() => expect(screen.getByText('key_ta_1')).toBeInTheDocument())
-    expect(screen.getByText('key_wh_1')).toBeInTheDocument()
-    expect(screen.getByText('trust-anchor')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('key_ta_1').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('key_wh_1').length).toBeGreaterThan(0)
+    expect(screen.getByText('federation trust anchor')).toBeInTheDocument()
     expect(screen.getByText('Warning')).toBeInTheDocument()
     expect(screen.getByText('Critical')).toBeInTheDocument()
     // Severity meaning (N-04) is stated on the page.
@@ -96,7 +98,7 @@ describe('Keys & certificates (A23, E107/E108)', () => {
       return Promise.resolve(jsonResponse({ data: KEYS, page: PAGE }))
     })
     renderWithRouter(<SecurityKeys />, '/security/keys')
-    await waitFor(() => expect(screen.getByText('key_wh_1')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('key_wh_1').length).toBeGreaterThan(0))
     await user.click(screen.getAllByRole('button', { name: 'Request rotation' })[1])
     // Single change event, not per-keystroke typing (see Events.test.tsx).
     fireEvent.change(screen.getByLabelText('Rotation reason'), { target: { value: 'Expiring in 7 days.' } })
