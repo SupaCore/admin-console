@@ -112,9 +112,12 @@ export function normaliseAnalyticsExecutive(
   data: AnalyticsExecutive | null | undefined,
 ): AnalyticsExecutive | undefined {
   if (!data || typeof data !== 'object') return undefined
+  // AnalyticsExecutive has no nested analyticsExecutive of its own;
+  // drop the overview-level field normaliseOverview adds.
+  const overview: OverviewData = normaliseOverview(data)
+  delete overview.analyticsExecutive
   return {
-    ...normaliseOverview(data),
-    analyticsExecutive: undefined,
+    ...overview,
     dailyVolume: typeof data.dailyVolume === 'number' ? data.dailyVolume : undefined,
     settlementSuccessRate:
       typeof data.settlementSuccessRate === 'number' ? data.settlementSuccessRate : undefined,
