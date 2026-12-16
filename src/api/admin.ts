@@ -9,7 +9,7 @@
  * can render "unavailable" instead of a fake zero.
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
-import { get, getList, post, put } from './client'
+import { get, getList, post, put, requestEnvelope } from './client'
 import { errorFromResponse } from './errors'
 import { newRequestId } from './ids'
 import { buildListQuery } from './pagination'
@@ -687,8 +687,15 @@ export function fetchRbacMatrix(): Promise<RbacMatrix> {
 
 export type AuditRecord = {
   recordId: string
-  actorId: string
-  actorRole?: string
+  actorId: string | null
+  actorName?: string | null
+  actorEmail?: string | null
+  actorRole?: string | null
+  ipAddress?: string | null
+  sessionId?: string | null
+  before?: unknown
+  after?: unknown
+  outcome?: string
   institutionId?: string | null
   action: string
   targetType?: string
@@ -915,6 +922,9 @@ export function fetchHealth(): Promise<HealthData> {
 export type ReportDay = {
   date: string
   volume?: number
+  count?: number
+  success?: number
+  failed?: number
   completedCount?: number
   failedCount?: number
 }
@@ -926,10 +936,13 @@ export type PeriodReport = {
   institutionId?: string | null
   figures?: {
     totalVolume?: number
+    currency?: string
+    volumeByCurrency?: Record<string, number> | null
     days?: number
     settlements?: number
     succeeded?: number
     failed?: number
+    other?: number
     daily?: ReportDay[] | null
     [key: string]: unknown
   } | null
@@ -939,6 +952,8 @@ export type PeriodReport = {
   reconciliation?: Record<string, unknown> | null
   treasuryReports?: unknown
   monthEndClose?: MonthEndClose | null
+  /** meta.unavailable from the envelope — mismatch/unverified notes. */
+  unavailable?: string[]
 }
 
 export type ReportFilters = {
@@ -959,7 +974,10 @@ export function fetchReport(filters: ReportFilters): Promise<PeriodReport> {
     if (value !== undefined && value !== '') query.set(key, value)
   }
   const suffix = query.toString()
-  return get<PeriodReport>(`${ADMIN_ENDPOINTS.reports.path}${suffix ? `?${suffix}` : ''}`)
+  return requestEnvelope<PeriodReport>(
+    `${ADMIN_ENDPOINTS.reports.path}${suffix ? `?${suffix}` : ''}`,
+    'GET',
+  ).then((env) => ({ ...env.data, unavailable: env.meta?.unavailable ?? [] }))
 }
 
 export type MonthEndClose = {
@@ -967,7 +985,9 @@ export type MonthEndClose = {
   figures?: Record<string, number | string | null>
   figureSources?: Record<string, string>
   reconciliationSignoff?: string
-  signatories?: Array<{ by: string; role: string; at: string }>
+  signOffState?: Record<string, { by?: string; at?: string }>
+  signatoryDetails?: Array<{ by: string; role: string; at: string }>
+  signatories?: Array<{ by: string; role: string; at: string } | string>
   approvalId?: string | null
   closedAt?: string
 }

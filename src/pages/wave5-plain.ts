@@ -199,7 +199,8 @@ export function plainServiceName(service: string | null | undefined): string {
 }
 
 const FIGURE_LABELS: Record<string, string> = {
-  totalVolume: 'Total settled volume (minor units)',
+  totalVolume: 'Total settled volume',
+  other: 'Other (pending/cancelled/reversed)',
   settlements: 'Settlements',
   succeeded: 'Succeeded',
   failed: 'Failed',

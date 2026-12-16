@@ -26,7 +26,7 @@ import {
   type PageInfo,
   type PeriodReport,
 } from '../api'
-import { formatLagosTime } from '../lib/money'
+import { formatLagosTime, formatMinor } from '../lib/money'
 import { formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import { ListBox, Select } from '../components/ui/Select'
 
@@ -42,6 +42,35 @@ import { ListBox, Select } from '../components/ui/Select'
 function currentPeriod(): string {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+type Signatory = { by: string; role: string; at?: string }
+
+/** Signatories from details, legacy objects, legacy "id (role)"
+ * strings, or signOffState — never "System (undefined)". */
+function signatoriesOf(row: MonthEndClose): Signatory[] {
+  if (row.signatoryDetails?.length) return row.signatoryDetails
+  const out: Signatory[] = []
+  for (const s of row.signatories ?? []) {
+    if (typeof s === 'string') {
+      const m = s.match(/^(.*) \(([^)]+)\)$/)
+      out.push(m ? { by: m[1], role: m[2] } : { by: s, role: 'signatory' })
+    } else if (s?.by) {
+      out.push(s)
+    }
+  }
+  if (out.length === 0 && row.signOffState) {
+    for (const [role, v] of Object.entries(row.signOffState)) {
+      if (v?.by) out.push({ by: v.by, role, at: v.at })
+    }
+  }
+  return out
+}
+
+function reconciliationSignoffOf(row: MonthEndClose): string {
+  if (row.reconciliationSignoff) return row.reconciliationSignoff
+  const comp = signatoriesOf(row).find((s) => s.role.toLowerCase().includes('compliance'))
+  return comp ? `${plainActor(comp.by)} (${comp.role.replace(/[-_]+/g, ' ')})` : 'not recorded'
 }
 
 export default function Reports() {
@@ -134,19 +163,33 @@ export default function Reports() {
   }, [loadMonthEnds])
 
   const figureEntries = report
-    ? Object.entries(report.figures ?? {}).filter(([key]) => key !== 'daily')
+    ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency'].includes(key))
     : []
   const daily = report?.figures?.daily ?? []
+  const currency = report?.figures?.currency
+  const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
+  const formatVolume = (minor: unknown): string => {
+    if (typeof minor !== 'number') return formatFigureValue(minor)
+    if (currency && currency !== 'MIXED') return formatMinor(minor, currency) ?? 'unavailable'
+    if (volumeByCurrency && Object.keys(volumeByCurrency).length > 0) {
+      return Object.entries(volumeByCurrency)
+        .map(([cur, v]) => formatMinor(v, cur) ?? `${cur} unavailable`)
+        .join(' · ')
+    }
+    return `${minor.toLocaleString('en-GB')} minor units · currency not reported`
+  }
+  const figureValue = (key: string, value: unknown): string =>
+    key === 'totalVolume' ? formatVolume(value) : formatFigureValue(value)
 
   const downloadCsv = () => {
     if (!report) return
     const lines = ['figure,value']
     for (const [key, value] of figureEntries) {
-      lines.push(`${plainFigureLabel(key)},${formatFigureValue(value).replace(/,/g, '')}`)
+      lines.push(`${plainFigureLabel(key)},${figureValue(key, value).replace(/,/g, '')}`)
     }
-    lines.push('', 'date,volumeMinor,completed,failed')
+    lines.push('', 'date,volume,completed,failed')
     for (const day of daily) {
-      lines.push(`${day.date},${day.volume ?? ''},${day.completedCount ?? ''},${day.failedCount ?? ''}`)
+      lines.push(`${day.date},${formatVolume(day.volume).replace(/,/g, '')},${day.completedCount ?? day.success ?? ''},${day.failedCount ?? day.failed ?? ''}`)
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
@@ -221,7 +264,12 @@ export default function Reports() {
               {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
 <p className="mb-3 text-sm text-fg-muted">
               {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
-              {report.figureSource ? `Figures: ${report.figureSource}.` : 'Figure source not stated by the backend.'}
+              {report.figureSource ? `Figures: ${report.figureSource}. ` : 'Figure source not stated by the backend. '}
+              Settlements = succeeded + failed + other (pending/cancelled/reversed).
+              {(report.unavailable ?? []).length > 0 ? ` ${(report.unavailable ?? []).join(' ')}` : ''}
+              {typeof report.ledgerReconciliation?.detail === 'string'
+                ? ` ${report.ledgerReconciliation.detail}`
+                : ''}
             </p>
 <div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
@@ -242,7 +290,7 @@ export default function Reports() {
                     {figureEntries.map(([key, value]) => (
                       <tr key={key}>
                         <td>{plainFigureLabel(key)}</td>
-                        <td>{formatFigureValue(value)}</td>
+                        <td>{figureValue(key, value)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -261,7 +309,7 @@ export default function Reports() {
                   <thead>
 <tr>
                     <th scope="col">Date</th>
-                    <th scope="col" className="num">Volume (minor units, as returned)</th>
+                    <th scope="col" className="num">Volume{currency && currency !== 'MIXED' ? ` (${currency})` : ''}</th>
                     <th scope="col">Completed</th>
                     <th scope="col">Failed</th>
                   </tr>
@@ -270,9 +318,9 @@ export default function Reports() {
                     {daily.map((day) => (
                       <tr key={day.date}>
                         <td>{day.date}</td>
-                        <td>{formatFigureValue(day.volume)}</td>
-                        <td>{formatFigureValue(day.completedCount)}</td>
-                        <td>{formatFigureValue(day.failedCount)}</td>
+                        <td>{formatVolume(day.volume)}</td>
+                        <td>{formatFigureValue(day.completedCount ?? day.success)}</td>
+                        <td>{formatFigureValue(day.failedCount ?? day.failed)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -358,9 +406,11 @@ export default function Reports() {
                         <span className="font-mono">{row.period}</span>
                       </td>
                       <td>
-                        {(row.signatories ?? []).map((s) => `${plainActor(s.by)} (${s.role})`).join(', ') || '—'}
+                        {signatoriesOf(row)
+                          .map((s) => `${plainActor(s.by)} (${s.role.replace(/[-_]+/g, ' ')})`)
+                          .join(', ') || 'not recorded'}
                       </td>
-                      <td>{row.reconciliationSignoff ?? '—'}</td>
+                      <td>{reconciliationSignoffOf(row)}</td>
                       <td>
                         <span className="font-mono">{row.approvalId ? shortId(row.approvalId) : '—'}</span>
                       </td>
