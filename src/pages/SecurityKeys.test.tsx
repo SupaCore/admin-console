@@ -54,8 +54,8 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     await waitFor(() => expect(screen.getAllByText('key_ta_1').length).toBeGreaterThan(0))
     expect(screen.getAllByText('key_wh_1').length).toBeGreaterThan(0)
     expect(screen.getByText('federation trust anchor')).toBeInTheDocument()
-    expect(screen.getByText('warning')).toBeInTheDocument()
-    expect(screen.getByText('critical')).toBeInTheDocument()
+    expect(screen.getByText('Warning')).toBeInTheDocument()
+    expect(screen.getByText('Critical')).toBeInTheDocument()
     // Severity meaning (N-04) is stated on the page.
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
     // No secret material anywhere on the page (PEM blocks, private keys).

@@ -119,7 +119,7 @@ describe('Reconciliation breaks (A9)', () => {
     expect(screen.getByText('Resolved — this institution, this page').parentElement?.textContent).toContain('1')
     await waitFor(() => expect(screen.getByText('Open breaks — all institutions (Overview)').parentElement?.textContent).toContain('1'))
     // Currency joined from the break sides: chart says NGN, never Unknown.
-    expect(screen.getAllByText('ngn').length).toBeGreaterThanOrEqual(1) // chart legend badge lowercases the label
+    expect(screen.getAllByText('NGN').length).toBeGreaterThanOrEqual(1) // chart legend badge keeps the NGN acronym
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
     expect(screen.queryByText('unknown')).not.toBeInTheDocument()
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()

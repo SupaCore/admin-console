@@ -40,7 +40,9 @@ export default function RefreshBar({
             'mr-2 inline-block h-2 w-2 rounded-full ' + (live ? 'bg-success' : 'bg-line-strong')
           }
         />
-        Last updated: {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) ?? '—' : loading ? 'loading…' : '—'}
+        {loading && !lastUpdated
+          ? 'Loading…'
+          : `Last updated: ${lastUpdated ? (formatLagosTime(lastUpdated.toISOString()) ?? '—') : '—'}`}
         {live ? ' · live, refreshing every 30s' : ''}
       </span>
       <span className="flex items-center gap-3">

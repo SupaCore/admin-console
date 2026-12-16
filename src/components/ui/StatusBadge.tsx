@@ -47,7 +47,41 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
 }
 
 export function statusVariantFor(status: string): StatusBadgeVariant {
-  return STATUS_MAP[status.toLowerCase()] ?? 'neutral'
+  const key = status.toLowerCase()
+  const direct = STATUS_MAP[key] ?? STATUS_MAP[key.replace(/_+/g, ' ')]
+  if (direct) return direct
+  // Compound states take the colour of their leading word:
+  // PENDING_KYB is pending (amber), IN_REVIEW is in progress.
+  const head = key.split(/[_\s-]+/)[0]
+  if (head === 'in') return 'warning'
+  return STATUS_MAP[head] ?? 'neutral'
+}
+
+const STATUS_ACRONYMS = new Set([
+  'KYB',
+  'KYC',
+  'XRPL',
+  'API',
+  'EMI',
+  'PSP',
+  'MFI',
+  'AML',
+  'FX',
+  'USD',
+  'NGN',
+])
+
+/** Human status label: PENDING_KYB → "Pending KYB", never "Pending Kyb". */
+export function statusLabel(status: string): string {
+  return status
+    .split(/[_\s-]+/)
+    .filter(Boolean)
+    .map((word) =>
+      STATUS_ACRONYMS.has(word.toUpperCase())
+        ? word.toUpperCase()
+        : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
+    )
+    .join(' ')
 }
 
 export function StatusBadge({
@@ -65,13 +99,13 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold capitalize',
+        'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold',
         statusBadgeVariants[resolved],
         className,
       )}
     >
       <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-current" />
-      {children ?? (status ? status.replace(/_+/g, ' ').toLowerCase() : status)}
+      {children ?? (status ? statusLabel(status) : status)}
     </span>
   )
 }

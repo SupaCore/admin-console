@@ -43,6 +43,39 @@ describe('Institutions directory (Wave B)', () => {
     expect(screen.getByRole('link', { name: 'Bank B' })).toBeInTheDocument()
   })
 
+  it('derives KYB from status when the backend field is absent, with counts and filter options', async () => {
+    const rows = [
+      { id: 'inst_p', name: 'Pending Bank', jurisdiction: 'TEST SANDBOX', status: 'PENDING_KYB', institutionType: 'bank', createdAt: '2026-11-01T00:00:00Z' },
+      { id: 'inst_a2', name: 'Active Bank', jurisdiction: 'NG', status: 'ACTIVE', institutionType: 'fintech', createdAt: '2026-11-02T00:00:00Z' },
+      { id: 'inst_s', name: 'Held Bank', jurisdiction: 'GH', status: 'SUSPENDED', createdAt: '2026-11-03T00:00:00Z' },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: rows }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Institutions />, '/institutions')
+    await screen.findByRole('link', { name: 'Pending Bank' })
+    // KYB column is never blank: Pending / Approved / Suspended derived.
+    expect(screen.getByText('Pending')).toBeInTheDocument()
+    expect(screen.getByText('Approved')).toBeInTheDocument()
+    expect(screen.getByText(/3 institutions · 1 active · 1 pending KYB · 1 suspended/)).toBeInTheDocument()
+    expect(screen.getByText('Bank')).toBeInTheDocument()
+    expect(screen.getByText('Fintech')).toBeInTheDocument()
+    // Odd stored jurisdiction displays as-is; known codes are human.
+    expect(screen.getByText('TEST SANDBOX')).toBeInTheDocument()
+    expect(screen.getByText('Nigeria (NG)')).toBeInTheDocument()
+    // Status label keeps the acronym.
+    expect(screen.getByText('Pending KYB')).toBeInTheDocument()
+    // KYB filter offers the derived states, human-labelled.
+    await user.click(screen.getByLabelText('KYB filter'))
+    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Approved' })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Active Bank' })).not.toBeInTheDocument())
+    expect(screen.getByRole('link', { name: 'Pending Bank' })).toBeInTheDocument()
+  })
+
   it('shows the 403 state', async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)),

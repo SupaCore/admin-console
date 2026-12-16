@@ -29,6 +29,8 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { shortId } from './wave5-plain'
+import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
+import { deriveKybStatus, kybExpiryState } from './kybShared'
 
 /**
  * Institution detail page (`/institutions/:id`) — Wave B.
@@ -141,6 +143,28 @@ export default function InstitutionDetail() {
   )
   const movements = treasury?.movements ?? []
   const positions = treasury?.positions ?? []
+  // Rails/corridors: the detail arrays when present, otherwise the
+  // unique values the institution's own settlements actually used.
+  const detailRails = detail?.rails?.filter(Boolean) ?? []
+  const detailCorridors = detail?.corridors?.filter(Boolean) ?? []
+  const rails =
+    detailRails.length > 0
+      ? detailRails
+      : [...new Set(settlements.map((row) => row.rail).filter(Boolean))]
+  const corridors =
+    detailCorridors.length > 0
+      ? detailCorridors
+      : [...new Set(settlements.map((row) => row.corridor).filter(Boolean))]
+  const balanceTotals = useMemo(() => {
+    const totals = new Map<string, number>()
+    for (const row of accounts) {
+      if (typeof row.availableMinor !== 'number') continue
+      totals.set(row.currency, (totals.get(row.currency) ?? 0) + row.availableMinor)
+    }
+    return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b))
+  }, [accounts])
+  const kybStatus = detail ? deriveKybStatus(detail) : undefined
+  const kybExpiry = detail ? kybExpiryState(detail.kybExpiresAt, detail.kybExpired) : null
 
   return (
     <>
@@ -178,33 +202,52 @@ export default function InstitutionDetail() {
                 rows={[
                   { term: 'Name', value: detail.name ?? '—' },
                   { term: 'Legal name', value: detail.legalName ?? '—' },
-                  { term: 'Jurisdiction', value: detail.jurisdiction ?? '—' },
+                  { term: 'Institution type', value: institutionTypeLabel(detail.institutionType) },
+                  { term: 'Jurisdiction', value: jurisdictionLabel(detail.jurisdiction) },
+                  { term: 'Registration number', value: detail.registrationNumber ?? '—' },
                   {
                     term: 'Status',
                     value: detail.status ? <StatusBadge status={detail.status} /> : '—',
                   },
                   {
                     term: 'KYB',
+                    value: kybStatus ? <StatusBadge status={kybStatus} /> : '—',
+                  },
+                  {
+                    term: 'KYB expiry',
                     value: (
                       <>
-                        {detail.kybStatus ?? '—'}
-                        {detail.kybExpired ? ' (expired)' : ''}
-                        {detail.kybExpiresAt
-                          ? ` · expires ${formatLagosTime(detail.kybExpiresAt) ?? detail.kybExpiresAt}`
-                          : ''}
+                        {formatLagosTime(detail.kybExpiresAt) ?? '—'}
+                        {kybExpiry === 'expired'
+                          ? ' (expired)'
+                          : kybExpiry === 'expiring'
+                            ? ' (expires within 30 days)'
+                            : ''}
                       </>
                     ),
                   },
-                  { term: 'Contact', value: detail.contact ?? '—' },
+                  {
+                    term: 'Onboarding',
+                    value: detail.onboardingStatus ? (
+                      <StatusBadge status={detail.onboardingStatus} />
+                    ) : (
+                      '—'
+                    ),
+                  },
+                  { term: 'Contact name', value: detail.contactName ?? detail.contact ?? '—' },
+                  { term: 'Contact email', value: detail.contactEmail ?? '—' },
                   {
                     term: 'Rails',
-                    value: detail.rails && detail.rails.length > 0 ? detail.rails.join(', ') : '—',
+                    value:
+                      rails.length > 0
+                        ? `${rails.join(', ')}${detailRails.length === 0 ? ' (from settlements)' : ''}`
+                        : '—',
                   },
                   {
                     term: 'Corridors',
                     value:
-                      detail.corridors && detail.corridors.length > 0
-                        ? detail.corridors.join(', ')
+                      corridors.length > 0
+                        ? `${corridors.join(', ')}${detailCorridors.length === 0 ? ' (from settlements)' : ''}`
                         : '—',
                   },
                   { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
@@ -255,6 +298,11 @@ export default function InstitutionDetail() {
                   <Button
                     variant="primary"
                     size="sm"
+                    className={
+                      !statusTarget || saveState?.status === 'loading'
+                        ? 'cursor-not-allowed opacity-50'
+                        : undefined
+                    }
                     isDisabled={!statusTarget || saveState?.status === 'loading'}
                     onPress={save}
                   >
@@ -322,6 +370,7 @@ export default function InstitutionDetail() {
                 <thead>
                   <tr>
                     <th scope="col">Corridor</th>
+                    <th scope="col">Rail</th>
                     <th scope="col">Amount</th>
                     <th scope="col">Status</th>
                     <th scope="col">Created</th>
@@ -331,14 +380,8 @@ export default function InstitutionDetail() {
                 <tbody>
                   {visibleSettlements.map((row) => (
                     <tr key={row.id}>
-                      <td>
-                        <Link
-                          className="font-semibold text-accent-text underline"
-                          to={`/settlements/${row.id}`}
-                        >
-                          {row.corridor || row.rail || 'Settlement'}
-                        </Link>
-                      </td>
+                      <td>{row.corridor || '—'}</td>
+                      <td>{row.rail || '—'}</td>
                       <td>
                         <Money amountMinor={row.amountMinor} currency={row.currency} />
                       </td>
@@ -346,7 +389,14 @@ export default function InstitutionDetail() {
                         <StatusBadge status={row.status} />
                       </td>
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
-                      <td className="font-mono text-xs">{shortId(row.id)}</td>
+                      <td>
+                        <Link
+                          className="font-mono text-xs font-semibold text-accent-text underline"
+                          to={`/settlements/${row.id}`}
+                        >
+                          {shortId(row.id)}
+                        </Link>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -365,6 +415,17 @@ export default function InstitutionDetail() {
           {moneyState.status === 'empty' ? (
             <>
               <LedgerSection title="Balances" className="mt-0 border-t-0">
+                {balanceTotals.length > 0 ? (
+                  <p className="mb-3 text-sm text-fg" aria-live="polite">
+                    Totals:{' '}
+                    {balanceTotals.map(([currency, total], index) => (
+                      <span key={currency}>
+                        {index > 0 ? ' · ' : ''}
+                        {currency} <Money amountMinor={total} currency={currency} />
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 {accounts.length === 0 ? (
                   <p className="text-sm text-fg-muted">No accounts.</p>
                 ) : (
@@ -381,7 +442,7 @@ export default function InstitutionDetail() {
                       {accounts.map((row) => (
                         <tr key={row.accountId}>
                           <td>
-                            {row.type || 'Account'}
+                            {`${row.type || 'Account'} · ${row.currency}`}
                             <span className="block font-mono text-[11.5px] text-fg-muted">
                               {shortId(row.accountId)}
                             </span>
@@ -399,7 +460,11 @@ export default function InstitutionDetail() {
               </LedgerSection>
               <LedgerSection title="Movements">
                 {movements.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No movements.</p>
+                  <p className="text-sm text-fg-muted">
+                    {accounts.length > 0
+                      ? 'No movements yet — balances above.'
+                      : 'No movements yet.'}
+                  </p>
                 ) : (
                   <LedgerTable label="Institution transactions">
                     <thead>
