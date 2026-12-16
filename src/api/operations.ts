@@ -49,6 +49,10 @@ export type AssetRecord = {
   issuerId?: string
   /** Authorised supply cap in minor units. */
   maxSupply?: number
+  circulatingSupply?: number | null
+  totalSupply?: number | null
+  mintedTotal?: number | null
+  redeemedTotal?: number | null
   status?: string
   createdAt?: string
   representations?: AssetRepresentation[] | null
@@ -142,6 +146,7 @@ export type IssuanceFiling = {
   fromAccountId: string
   toAccountId: string
   currency: string
+  reason?: string
 }
 
 export function fileMint(

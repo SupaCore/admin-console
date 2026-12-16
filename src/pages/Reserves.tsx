@@ -66,12 +66,12 @@ export default function Reserves() {
     fetchAssets()
       .then((rows) => {
         if (cancelled) return
-        setAssetOptions(
-          rows
-            .filter((row) => row.symbol)
-            .map((row) => ({ id: row.symbol, label: `${row.name} (${row.symbol})` }))
-            .sort((a, b) => a.label.localeCompare(b.label)),
-        )
+        const options = rows.filter((row) => row.symbol).map((row) => ({ id: row.symbol, label: `${row.name} (${row.symbol})` })).sort((a, b) => a.label.localeCompare(b.label))
+        setAssetOptions(options)
+        if (!searchParams.get('assetId') && options.length > 0) {
+          const first = options.find((o) => o.id === 'USD') ?? options[0]
+          setAssetInput(first.id); load(first.id)
+        }
       })
       .catch(() => {
         // Picker falls back to typing the asset code.
@@ -169,7 +169,7 @@ export default function Reserves() {
 
       <div>
           <FilterBar>
-            <FilterField label="Asset (by name)">
+            <FilterField label="Asset">
               {assetOptions.length > 0 ? (
                 <Select
                   aria-label="Asset"
@@ -196,8 +196,8 @@ export default function Reserves() {
             </FilterField>
           </FilterBar>
           <div className="mb-4">
-            <Button variant="primary" size="sm" isDisabled={loading} onPress={() => load(assetInput)}>
-              {loading ? 'Loading…' : 'Show reserves'}
+            <Button variant="primary" size="sm" isDisabled={loading || !assetInput.trim()} onPress={() => load(assetInput)}>
+              Show reserves
             </Button>
           </div>
       </div>
@@ -254,7 +254,7 @@ export default function Reserves() {
             {verifyConfirm ? (
               <Modal open title="Confirm verification" eyebrow="Reserve evidence" onClose={() => setVerifyConfirm(false)}>
               <div className="flex flex-col gap-2">
-                <p className="text-sm">Confirm verification for asset {assetId}.</p>
+                <p className="text-sm">Confirm verification for asset {assetId} against {items.length} attestation(s), ratio {ratioText}. This marks the evidence verified in the audit trail.</p>
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" isDisabled={verifyPending} onPress={submitVerify}>
                     {verifyPending ? 'Verifying…' : 'Confirm verification'}
@@ -268,7 +268,7 @@ export default function Reserves() {
                 <Button
                   variant="primary"
                   size="sm"
-                  isDisabled={!assetId}
+                  isDisabled={!assetId || loading || items.length === 0 || ratio?.ratio === null || ratio?.ratio === undefined}
                   onPress={() => {
                     setVerifyState(null)
                     setVerifyConfirm(true)
@@ -276,7 +276,7 @@ export default function Reserves() {
                 >
                   Review &amp; verify
                 </Button>
-                {!assetId ? <span className="ml-2 text-sm text-fg-muted">Choose an asset first.</span> : null}
+                {!assetId ? <span className="ml-2 text-sm text-fg-muted">Choose an asset first.</span> : items.length === 0 ? <span className="ml-2 text-sm text-fg-muted">No attestation recorded — there is nothing to verify, so verification is disabled.</span> : ratio?.ratio === null || ratio?.ratio === undefined ? <span className="ml-2 text-sm text-fg-muted">Reserve ratio unavailable — verification is disabled until evidence exists.</span> : null}
               </div>
             )}
             {verifyState ? <DataStateView state={verifyState} /> : null}
