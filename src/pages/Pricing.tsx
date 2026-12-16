@@ -83,11 +83,17 @@ export default function Pricing() {
           setRefreshKey((k) => k + 1)
         }}
       />
+      <div className="mb-4 grid gap-3 md:grid-cols-2">
+        <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution scope (fees)" />
+        <p className="self-end text-sm text-fg-muted">
+          {institutionId ? `Fees below are ${institutionName}'s only. Exchange rates and routing are platform-wide.` : 'Pick an institution to see its fees. Exchange rates and routing are platform-wide.'}
+        </p>
+      </div>
       <MetricsRow>
-        <MetricCard label="Exchange rates" value={fx.data?.length ?? '—'} hint={fx.data?.some(isStale) ? 'Some rates are stale' : undefined} />
-        <MetricCard label="Fee schedules" value={fees.data?.length ?? '—'} hint={institutionName || undefined} />
-        <MetricCard label="Routing rules" value={routing.data?.length ?? '—'} />
-        <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
+        <MetricCard label="Exchange rates (platform)" value={fx.state ? 'Unavailable' : fx.data?.length ?? '—'} hint={fx.state ? 'Could not be read — not zero' : fx.data?.length === 0 ? 'None configured' : fx.data?.some(isStale) ? 'Some rates are stale' : 'Current'} />
+        <MetricCard label="Fee schedules" value={fees.state ? 'Unavailable' : fees.data?.length ?? '—'} hint={fees.state ? 'Could not be read — not zero' : fees.data?.length === 0 ? `None configured for ${institutionName}` : institutionName} />
+        <MetricCard label="Routing rules (platform)" value={routing.state ? 'Unavailable' : routing.data?.length ?? '—'} hint={routing.state ? 'Could not be read — not zero' : routing.data?.length === 0 ? 'None configured' : undefined} />
+        <MetricCard label="Stale rates" value={fx.state ? 'Unavailable' : fx.data?.filter(isStale).length ?? '—'} hint="Expired — do not use" />
       </MetricsRow>
       <FilterBar>
         <FilterField label="Search fees and routes by name">
@@ -95,17 +101,19 @@ export default function Pricing() {
         </FilterField>
       </FilterBar>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => isStale(q) ? 'expired' : 'current'} centreLabel="shown" />
-        <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" />
-        <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'unknown'} centreLabel="shown" />
-      </div>
+      {(visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
+        <div className="mb-4 grid gap-4 lg:grid-cols-3">
+          {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => isStale(q) ? 'expired' : 'current'} centreLabel="shown" /> : null}
+          {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" /> : null}
+          {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'unknown'} centreLabel="shown" /> : null}
+        </div>
+      ) : null}
       <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
       <SectionCard
         title="Exchange rates"
         section={fx}
         isEmpty={(fx.data ?? []).length === 0}
-        emptyText="No exchange rates were returned. That means no rate is available — it is not a zero rate."
+        emptyText="No exchange rates are configured. That is a real zero — not a failed read, and not a zero rate. Settlements needing FX cannot be priced until a rate is configured."
       >
         <LedgerTable label="Exchange rates">
             <thead>
@@ -151,20 +159,8 @@ export default function Pricing() {
         title="Fees"
         section={fees}
         isEmpty={Boolean(institutionId) && (fees.data ?? []).length === 0}
-        emptyText={`No fee schedules for ${institutionName || 'this institution'} yet. You can file the first one below.`}
+        emptyText={`No fee schedules are configured for ${institutionName || 'this institution'} — a real zero, not a failed read. Create the first one below; a checker must approve it.`}
       >
-        <div className="mb-3 max-w-sm">
-          <InstitutionPicker
-            institutions={institutions.data ?? []}
-            value={institutionId}
-            onChange={setInstitutionId}
-          />
-          {institutions.state && !institutions.loading ? (
-            <p className="mt-1 text-xs text-fg-muted">
-              The institution list could not be loaded, so type the reference instead.
-            </p>
-          ) : null}
-        </div>
         {!institutionId ? (
           <p className="text-sm text-fg-muted">Pick an institution to see its fees.</p>
         ) : (fees.data ?? []).length > 0 ? (
@@ -219,7 +215,7 @@ export default function Pricing() {
         title="Routing"
         section={routing}
         isEmpty={(routing.data ?? []).length === 0}
-        emptyText="No routing rules were returned. You can file a routing change below; it takes effect only after checker approval."
+        emptyText="No routing rules are configured — a real zero, not a failed read. Create one below; a checker must approve it before it takes effect."
       >
         <LedgerTable label="Routing rules">
             <thead>
@@ -249,7 +245,7 @@ export default function Pricing() {
 
       <RuleChangeForm
         presentation="modal"
-        triggerLabel="File a fee or routing change"
+        triggerLabel="Create fee or routing rule"
         kinds={['fee', 'routing']}
         defaultKind="fee"
         institutions={institutions.data ?? []}

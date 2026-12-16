@@ -65,7 +65,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'File a fee or routing change' }))
+    await user.click(screen.getByRole('button', { name: 'Create fee or routing rule' }))
     await user.click(screen.getByLabelText('Fee rate percent'))
     await user.paste('0.25')
     await user.clear(screen.getByLabelText('Currency'))
@@ -95,5 +95,25 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await waitFor(() => expect(screen.getAllByText('Access denied').length).toBeGreaterThan(0))
+  })
+})
+
+describe('Pricing zero vs unavailable', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+  it('real zeros say none configured, selector stays visible, no filler metric', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText(/No exchange rates are configured/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/No fee schedules are configured for Acme Bank/)).toBeInTheDocument())
+    expect(screen.getByText(/No routing rules are configured/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Institution scope (fees)')).toBeInTheDocument()
+    expect(screen.queryByText('Institutions')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nothing shown to chart')).not.toBeInTheDocument()
   })
 })
