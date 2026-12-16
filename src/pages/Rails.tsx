@@ -136,7 +136,9 @@ export default function Rails() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <MetricsRow className="lg:col-span-1">
+        {/* 2x2 inside the third-width column: 4-across here squeezed each
+            card until labels truncated ("Live rou…", "Down r…"). */}
+        <MetricsRow className="lg:col-span-1 lg:grid-cols-2">
           <MetricCard label="Rails" value={loaded ? rails.length : '—'} />
           <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint="Rail × corridor" />
           <MetricCard label="Live routes" value={loaded ? liveCount : '—'} />

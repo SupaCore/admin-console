@@ -171,8 +171,8 @@ export default function Institutions() {
       ) : (
         <>
           <p className="py-2 text-sm text-fg" aria-live="polite">
-            {counts.total} institutions · {counts.active} active · {counts.pendingKyb} pending
-            KYB · {counts.suspended} suspended
+            {counts.total} institutions · {counts.active} active · {counts.pendingKyb} of{' '}
+            {counts.total} pending KYB · {counts.suspended} suspended
           </p>
           <FilterBar>
             <FilterField label="Search by name">

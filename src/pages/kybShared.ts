@@ -7,16 +7,28 @@ import type { InstitutionSummary, OnboardingCase } from '../api'
  * so the list, filter and detail agree instead of showing blank:
  * PENDING_KYB → PENDING, ACTIVE → APPROVED, SUSPENDED → SUSPENDED.
  * Expiry is never derived — it only comes from a real field.
+ *
+ * An explicit value is canonicalised the same way: a row whose
+ * explicit `kybStatus` is `"PENDING_KYB"` (the institution-status
+ * spelling) would otherwise show a "Pending KYB" row badge while
+ * the summary count and the KYB filter (which match PENDING) miss the
+ * row entirely. Every consumer — row, filter, summary — must go
+ * through this one derivation so they can never disagree.
  */
+function canonicalKybStatus(value: string): string {
+  const normalised = value.trim().toUpperCase().replace(/[\s-]+/g, '_')
+  return normalised === 'PENDING_KYB' ? 'PENDING' : normalised
+}
 export function deriveKybStatus(row: {
   kybStatus?: string | null
   status?: string | null
   institutionStatus?: string | null
 }): string | undefined {
   const explicit = row.kybStatus?.trim()
-  if (explicit) return explicit.toUpperCase()
+  if (explicit) return canonicalKybStatus(explicit)
   switch ((row.status ?? row.institutionStatus ?? '').trim().toUpperCase()) {
     case 'PENDING_KYB':
+    case 'PENDING':
       return 'PENDING'
     case 'ACTIVE':
       return 'APPROVED'

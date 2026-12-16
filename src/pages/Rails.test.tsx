@@ -21,6 +21,13 @@ describe('Rails (Wave 3)', () => {
     expect(screen.getAllByText('sandbox')[0]).toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
     expect(screen.getAllByText('Routes by health')[0]).toBeInTheDocument()
+    // Stat-card labels are fully visible, never truncated
+    // ("Live rou…", "Down r…", "Need att…").
+    for (const text of ['Live routes', 'Down routes', 'Need attention']) {
+      const el = screen.getByText(text)
+      expect(el).toBeInTheDocument()
+      expect(el.className).not.toContain('truncate')
+    }
   })
   it('search filters routes', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
