@@ -19,6 +19,10 @@ import type { ListPage, PageParams } from './types'
 /* ------------------------------------------------------------------ E01 */
 
 export type OverviewData = {
+  /** Analytics executive embedded by the BFF in /admin/overview
+   * (server-to-service fetch). Null/absent when analytics was
+   * unavailable to the BFF — never a fabricated zero. */
+  analyticsExecutive?: AnalyticsExecutive
   settlementsByStatus?: Record<string, number>
   valueByRail?: Array<{ rail: string; currency: string; amountMinor: number }>
   valueByCorridor?: Array<{ corridor: string; currency: string; amountMinor: number }>
@@ -55,6 +59,9 @@ function normaliseOverview<T extends OverviewData>(data: T | null | undefined): 
       : byStatus
   return {
     ...(data ?? ({} as T)),
+    analyticsExecutive: normaliseAnalyticsExecutive(
+      (data as OverviewData | null | undefined)?.analyticsExecutive,
+    ),
     settlementsByStatus,
     valueByRail: rows(data?.valueByRail),
     valueByCorridor: rows(data?.valueByCorridor),
@@ -94,14 +101,33 @@ export type AnalyticsExecutive = {
   railHealth?: { up: number; down: number; unknown: number }
 }
 
-export function fetchAnalyticsExecutive(): Promise<AnalyticsExecutive> {
-  return get<AnalyticsExecutive>(ADMIN_ENDPOINTS.analyticsExecutive.path).then((data) => ({
+/**
+ * Normalise an analytics-executive body from either source: the BFF
+ * embeds it in /admin/overview (analyticsExecutive, fetched
+ * server-to-service) and the direct proxy returns it bare. A null /
+ * non-object body is unavailable (undefined), never zeros; numeric
+ * fields the backend did not return stay undefined.
+ */
+export function normaliseAnalyticsExecutive(
+  data: AnalyticsExecutive | null | undefined,
+): AnalyticsExecutive | undefined {
+  if (!data || typeof data !== 'object') return undefined
+  return {
     ...normaliseOverview(data),
-    dailyVolume: typeof data?.dailyVolume === 'number' ? data.dailyVolume : undefined,
-    daily: Array.isArray(data?.daily)
+    analyticsExecutive: undefined,
+    dailyVolume: typeof data.dailyVolume === 'number' ? data.dailyVolume : undefined,
+    settlementSuccessRate:
+      typeof data.settlementSuccessRate === 'number' ? data.settlementSuccessRate : undefined,
+    daily: Array.isArray(data.daily)
       ? data.daily.filter((point) => point !== null && typeof point === 'object')
       : undefined,
-  }))
+  }
+}
+
+export function fetchAnalyticsExecutive(): Promise<AnalyticsExecutive> {
+  return get<AnalyticsExecutive>(ADMIN_ENDPOINTS.analyticsExecutive.path).then(
+    (data) => normaliseAnalyticsExecutive(data) ?? {},
+  )
 }
 
 /**
