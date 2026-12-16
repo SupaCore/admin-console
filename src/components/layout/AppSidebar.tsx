@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { HiOutlineChevronDown, HiOutlinePlus } from 'react-icons/hi2'
 import { cn } from '../../lib/cn'
 import { groupedNav, primaryNav } from '../../config/navigation'
@@ -186,7 +186,7 @@ export function AppSidebar({
           </p>
           <div className="flex flex-col gap-1">
             {quickActions.map((action) => (
-              <NavLink
+              <Link
                 key={action.href}
                 to={action.href}
                 onClick={onNavigate}
@@ -194,7 +194,7 @@ export function AppSidebar({
               >
                 <HiOutlinePlus className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
                 {action.label}
-              </NavLink>
+              </Link>
             ))}
           </div>
         </div>

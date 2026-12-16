@@ -7,8 +7,8 @@ import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from 
 
 const PAGE = { page: 1, pageSize: 25, totalItems: 2, totalPages: 1 }
 const USERS = [
-  { id: 'u_alice', subject: 'ops_alice', roles: ['admin', 'ops'], mfa: true, lastLoginAt: '2026-12-04T07:00:00Z', lastSeenAt: '2026-12-04T08:00:00Z', liveSessionCount: 2 },
-  { id: 'u_bob', subject: 'treasury_bob', roles: ['treasury'], mfa: false, lastLoginAt: '2026-12-03T10:00:00Z', lastSeenAt: '2026-12-03T11:00:00Z', liveSessionCount: 1 },
+  { subject: 'u_alice', name: 'Alice Ops', roles: ['admin', 'ops', 'offline_access', 'uma_authorization', 'default-roles-supacore-staging'], mfa: true, lastLogin: '2026-12-04T07:00:00Z', lastSeenAt: '2026-12-04T08:00:00Z', liveSessions: 2 },
+  { subject: 'u_bob', name: 'Bob Treasury', roles: ['treasury'], mfa: false, lastLogin: '2026-12-03T10:00:00Z', lastSeenAt: '2026-12-03T11:00:00Z', liveSessions: 1 },
 ]
 const SESSIONS = [
   { sessionId: 'sess_1', subject: 'ops_alice', roles: ['admin', 'ops'], mfa: true, createdAt: '2026-12-04T07:00:00Z', lastSeenAt: '2026-12-04T08:00:00Z', expiresAt: '2026-12-04T15:00:00Z' },
@@ -33,20 +33,20 @@ describe('Users & roles (Wave B)', () => {
     mockUsers()
     const user = userEvent.setup()
     renderWithRouter(<Users />, '/users')
-    await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
-    expect(screen.getByText('treasury_bob')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Alice Ops')).toBeInTheDocument())
+    expect(screen.getByText('Bob Treasury')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Who can do what')).toBeInTheDocument())
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
-    await user.type(screen.getByLabelText('Search people'), 'bob')
-    await waitFor(() => expect(screen.queryByText('ops_alice')).not.toBeInTheDocument())
-    expect(screen.getByText('treasury_bob')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Search people'), 'u_bob')
+    await waitFor(() => expect(screen.queryByText('Alice Ops')).not.toBeInTheDocument())
+    expect(screen.getByText('Bob Treasury')).toBeInTheDocument()
   })
 
   it('role change files via the form modal with the person picked by name', async () => {
     mockUsers()
     const user = userEvent.setup()
     renderWithRouter(<Users />, '/users')
-    await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Alice Ops')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Change role' })[1])
     await screen.findByRole('dialog', { name: 'Change role' })
     await user.click(screen.getByLabelText('New role'))
@@ -64,7 +64,7 @@ describe('Users & roles (Wave B)', () => {
     mockUsers()
     const user = userEvent.setup()
     renderWithRouter(<Users />, '/users')
-    await waitFor(() => expect(screen.getByText('ops_alice')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Alice Ops')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'View sessions' })[0])
     await waitFor(() => expect(screen.getByText('sess_1')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Revoke' }))

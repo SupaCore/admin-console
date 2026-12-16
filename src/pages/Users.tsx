@@ -17,7 +17,7 @@ import {
   type DataState,
 } from '../components/ui'
 import { NamePicker, TextField } from '../components/forms'
-import { RoleGate } from '../auth/session-context'
+import { RoleGate, useSessionUser } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   ADMIN_ROLES,
@@ -42,7 +42,14 @@ import { plainAction } from './wave5-plain'
  * role matrix as a table when the backend returns it. No
  * descriptive, planned or backend cards.
  */
+const INTERNAL = /^(offline_access|uma_authorization|default-roles.*|account|profile|email|openid)$/i
+export const businessRoles = (roles?: string[]) => (roles ?? []).filter((r) => !INTERNAL.test(r.trim()))
+const ROLE_LABEL: Record<string,string> = { admin:'Super Admin', ops:'Operations', operator:'Operations', treasury:'Treasury', compliance:'Compliance Officer', auditor:'Auditor', audit:'Auditor', 'read-only':'Read Only', issuer:'Issuer', developer:'Developer' }
+export const roleLabel = (r:string) => ROLE_LABEL[r.toLowerCase()] ?? r.replace(/[-_]+/g,' ').replace(/\b\w/g,(c)=>c.toUpperCase())
+const ROLE_PERMS: Record<string,string> = { 'Super Admin':'Full console access and dual-control filings.', 'Operations Admin':'Operations and administration.', 'Settlement Operator':'Settlement operations.', 'Treasury Operator':'Treasury operations.', 'Compliance Officer':'Compliance review and approval decisions.', Auditor:'Read-only audit access.', 'Read-only':'View only, no changes.' }
+
 export default function Users() {
+  const sessionUser = useSessionUser()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AdminUser[]>([])
@@ -57,8 +64,7 @@ export default function Users() {
 
   const load = useCallback(() => {
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
+    if (!loaded) setState({ status: 'loading' })
     fetchUsers({ page: pageNumber, pageSize })
       .then((result) => {
         setItems(result.items)
@@ -74,7 +80,7 @@ export default function Users() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [pageNumber, pageSize])
+  }, [pageNumber, pageSize, loaded])
 
   useEffect(() => {
     load()
@@ -128,13 +134,13 @@ export default function Users() {
   }
 
   // Sessions inline.
-  const [sessionUser, setSessionUser] = useState<AdminUser | null>(null)
+  const [sessionTarget, setSessionTarget] = useState<AdminUser | null>(null)
   const [sessions, setSessions] = useState<UserSession[]>([])
   const [sessionState, setSessionState] = useState<DataState | null>(null)
   const [sessionResult, setSessionResult] = useState<string | null>(null)
 
   const loadSessions = useCallback((user: AdminUser, clearResult = true) => {
-    setSessionUser(user)
+    setSessionTarget(user)
     setSessionState({ status: 'loading' })
     if (clearResult) setSessionResult(null)
     fetchUserSessions(user.id)
@@ -150,17 +156,17 @@ export default function Users() {
   }, [])
 
   const revoke = (sessionId: string) => {
-    if (!sessionUser) return
-    revokeSession(sessionUser.id, sessionId, { idempotencyKey: newIdempotencyKey() })
+    if (!sessionTarget) return
+    revokeSession(sessionTarget.id, sessionId, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
         setSessionResult(`Session ${sessionId} revoked — it fails on its next gateway call.`)
-        loadSessions(sessionUser, false)
+        loadSessions(sessionTarget, false)
       })
       .catch((error: unknown) => setSessionState(stateForError(error)))
   }
 
   const roles = useMemo(
-    () => [...new Set(items.flatMap((u) => u.roles ?? []))].sort(),
+    () => [...new Set(items.flatMap((u) => businessRoles(u.roles)))].sort(),
     [items],
   )
   const filtered = useMemo(
@@ -169,7 +175,7 @@ export default function Users() {
         const q = query.trim().toLowerCase()
         if (q && !`${row.subject ?? ''} ${(row.roles ?? []).join(' ')}`.toLowerCase().includes(q))
           return false
-        if (roleFilter && !(row.roles ?? []).includes(roleFilter)) return false
+        if (roleFilter && !businessRoles(row.roles).includes(roleFilter)) return false
         if (mfaFilter === 'yes' && row.mfa !== true) return false
         if (mfaFilter === 'no' && row.mfa !== false) return false
         return true
@@ -177,6 +183,8 @@ export default function Users() {
     [items, query, roleFilter, mfaFilter],
   )
   const hasData = loaded && items.length > 0
+  const displayName = (u: AdminUser) => u.name || (sessionUser && u.id === sessionUser.sub ? sessionUser.name : '') || (u.subject && !/^[0-9a-f-]{36}$/i.test(u.subject) ? u.subject : 'Name not recorded')
+  const selectedUser = items.find((u) => u.id === roleUserId)
 
   return (
     <>
@@ -242,7 +250,7 @@ export default function Users() {
                     </ListBox.Item>
                     {roles.map((role) => (
                       <ListBox.Item key={role} id={role}>
-                        {role}
+                        {roleLabel(role)}
                       </ListBox.Item>
                     ))}
                   </ListBox>
@@ -293,19 +301,19 @@ export default function Users() {
               <tbody>
                 {filtered.map((row) => (
                   <tr key={row.id}>
-                    <td className="font-semibold text-fg">{row.subject ?? row.id}</td>
+                    <td className="font-semibold text-fg">{displayName(row)}{row.email ? <span className="block text-xs font-normal text-fg-muted">{row.email}</span> : null}<span className="block font-mono text-xs font-normal text-fg-muted">{row.id}</span></td>
                     <td>
-                      {(row.roles ?? []).length === 0 ? (
+                      {businessRoles(row.roles).length === 0 ? (
                         '—'
                       ) : (
                         <span className="flex flex-wrap gap-1">
-                          {(row.roles ?? []).map((role) => (
-                            <StatusBadge key={role} status={role} />
+                          {businessRoles(row.roles).map((role) => (
+                            <StatusBadge key={role} status={role}>{roleLabel(role)}</StatusBadge>
                           ))}
                         </span>
                       )}
                     </td>
-                    <td>{row.mfa ? 'yes' : row.mfa === false ? 'no' : '—'}</td>
+                    <td>{row.mfa ? 'Yes' : row.mfa === false ? 'No' : '—'}</td>
                     <td>{formatLagosTime(row.lastLoginAt) ?? '—'}</td>
                     <td>{formatLagosTime(row.lastSeenAt) ?? '—'}</td>
                     <td>{row.liveSessionCount ?? '—'}</td>
@@ -343,13 +351,13 @@ export default function Users() {
             }}
           />
           <p className="py-2 text-xs text-fg-muted" aria-live="polite">
-            {filtered.length} of {page.totalItems} signed in
+            {filtered.length} of {page.totalItems} people with a live session · Invite, disable and MFA reset are managed in the identity service — no backend endpoint exists here yet.
           </p>
         </>
       )}
 
-      {sessionUser ? (
-        <LedgerSection title={`Sessions for ${sessionUser.subject ?? sessionUser.id}`}>
+      {sessionTarget ? (
+        <LedgerSection title={`Sessions for ${displayName(sessionTarget)}`}>
           {sessionState ? <DataStateView state={sessionState} /> : null}
           {sessionResult ? (
             <p className="mb-3 text-sm text-fg" role="status">
@@ -357,7 +365,7 @@ export default function Users() {
             </p>
           ) : null}
           {sessions.length > 0 ? (
-            <LedgerTable label={`Sessions for ${sessionUser.subject ?? sessionUser.id}`}>
+            <LedgerTable label={`Sessions for ${displayName(sessionTarget)}`}>
               <thead>
                 <tr>
                   <th scope="col">Session</th>
@@ -373,8 +381,8 @@ export default function Users() {
                 {sessions.map((s) => (
                   <tr key={s.sessionId}>
                     <td className="font-mono text-xs">{s.sessionId}</td>
-                    <td>{(s.roles ?? []).join(', ') || '—'}</td>
-                    <td>{s.mfa ? 'yes' : s.mfa === false ? 'no' : '—'}</td>
+                    <td>{businessRoles(s.roles).map(roleLabel).join(', ') || '—'}</td>
+                    <td>{s.mfa ? 'Yes' : s.mfa === false ? 'No' : '—'}</td>
                     <td>{formatLagosTime(s.createdAt) ?? '—'}</td>
                     <td>{formatLagosTime(s.lastSeenAt) ?? '—'}</td>
                     <td>{formatLagosTime(s.expiresAt) ?? '—'}</td>
@@ -450,10 +458,12 @@ export default function Users() {
         <div className="flex flex-col gap-4">
           <NamePicker
             label="Person"
-            options={items.map((u) => ({ id: u.id, label: u.subject ?? u.id }))}
+            options={items.map((u) => ({ id: u.id, label: displayName(u) }))}
             value={roleUserId}
             onChange={setRoleUserId}
           />
+          {selectedUser ? <p className="text-sm text-fg-muted">Current roles: {businessRoles(selectedUser.roles).map(roleLabel).join(', ') || 'none recorded'}</p> : null}
+          {selectedUser && sessionUser && selectedUser.id === sessionUser.sub ? <p className="text-sm font-medium text-danger-text" role="alert">This is your own account — on approval your sessions are revoked and you must sign in again. A different person must approve.</p> : null}
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold text-fg">New role</span>
             <Select
@@ -476,6 +486,7 @@ export default function Users() {
               </Select.Popover>
             </Select>
           </label>
+          {roleChoice ? <p className="text-sm text-fg-muted">{roleChoice}: {ROLE_PERMS[roleChoice] ?? ''}</p> : null}
           <TextField
             label="Reason"
             value={roleReason}

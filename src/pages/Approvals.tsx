@@ -15,9 +15,11 @@ import {
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
+import { useSessionUser } from '../auth/session-context'
 import {
   APPROVAL_ACTIONS,
   fetchApprovals,
+  fetchUsers,
   type ApprovalRecord,
   type PageInfo,
 } from '../api'
@@ -30,6 +32,9 @@ import { plainAction, plainActor, shortId } from './wave5-plain'
  * detail page. No drawer, no descriptive cards.
  */
 export default function Approvals() {
+  const sessionUser = useSessionUser()
+  const [queue, setQueue] = useState<'pending'|'mine'|'all'>('pending')
+  const [names, setNames] = useState<Map<string,string>>(new Map())
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<ApprovalRecord[]>([])
@@ -39,13 +44,12 @@ export default function Approvals() {
   const [loaded, setLoaded] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('PENDING')
   const [actionFilter, setActionFilter] = useState('')
 
   const load = useCallback(() => {
     setLoading(true)
-    setState({ status: 'loading' })
-    setLoaded(false)
+    if (!loaded) setState({ status: 'loading' })
     fetchApprovals(
       {
         status: statusFilter || undefined,
@@ -67,22 +71,23 @@ export default function Approvals() {
         setLoading(false)
         setState(stateForError(error))
       })
-  }, [statusFilter, actionFilter, pageNumber, pageSize])
+  }, [statusFilter, actionFilter, pageNumber, pageSize, loaded])
 
-  useEffect(() => {
-    load()
-  }, [load])
+  useEffect(() => { load() }, [load])
+  useEffect(() => { fetchUsers({page:1,pageSize:100}).then((r)=>setNames(new Map(r.items.map((u)=>[u.id, u.name || u.subject || u.id])))).catch(()=>{}) }, [])
+  const actorName = (id?: string|null) => !id ? 'System' : id === sessionUser?.sub ? (sessionUser.name || 'You') : (names.get(id) && !/^[0-9a-f-]{36}$/i.test(names.get(id)!) ? names.get(id)! : plainActor(id))
 
   const filtered = useMemo(
     () =>
       items.filter((row) => {
+        if (queue === 'mine' && !(row.status === 'PENDING' && row.makerId !== sessionUser?.sub)) return false
         const q = query.trim().toLowerCase()
         if (!q) return true
         return `${plainAction(row.action)} ${row.reason} ${row.targetType} ${plainActor(row.makerId)} ${row.approvalId} ${row.targetId}`
           .toLowerCase()
           .includes(q)
       }),
-    [items, query],
+    [items, query, queue, sessionUser],
   )
   const hasData = loaded && items.length > 0
 
@@ -90,6 +95,11 @@ export default function Approvals() {
     <>
       <PageHeader title="Approvals" breadcrumbs={[{ label: 'Identity' }, { label: 'Approvals' }]} />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
+      <div className="flex gap-2 py-2" role="group" aria-label="Approval queue">
+        {([['pending','Pending queue'],['mine','Waiting for my decision'],['all','All history']] as const).map(([k,label]) => (
+          <Button key={k} variant={queue===k?'primary':'secondary'} size="sm" onPress={() => { setQueue(k); setStatusFilter(k==='all'?'':'PENDING'); setPageNumber(1) }}>{label}</Button>
+        ))}
+      </div>
       <FilterBar>
         <FilterField label="Search by name">
           <Input
@@ -156,7 +166,7 @@ export default function Approvals() {
             size="sm"
             onPress={() => {
               setQuery('')
-              setStatusFilter('')
+              setStatusFilter('PENDING'); setQueue('pending')
               setActionFilter('')
               setPageNumber(1)
             }}
@@ -184,7 +194,7 @@ export default function Approvals() {
                 <th scope="col">Requested by</th>
                 <th scope="col">Sign-offs</th>
                 <th scope="col">Status</th>
-                <th scope="col">Expires</th>
+                <th scope="col">Requested</th><th scope="col">Expires</th>
               </tr>
             </thead>
             <tbody>
@@ -200,17 +210,17 @@ export default function Approvals() {
                         {plainAction(row.action)}
                       </Link>
                       <span className="block text-xs text-fg-muted">
-                        {row.targetType.replace(/[-_]+/g, ' ')}{' '}
+                        {String((row.payload as any)?.name ?? (row.payload as any)?.legalName ?? row.targetType.replace(/[-_]+/g, ' '))}{' '}
                         <span className="font-mono">{shortId(row.targetId)}</span> · Request{' '}
                         <span className="font-mono">{shortId(row.approvalId)}</span>
                       </span>
                     </td>
                     <td>{row.reason || '—'}</td>
-                    <td>{plainActor(row.makerId)}</td>
+                    <td>{actorName(row.makerId)}</td>
                     <td>
                       {decisions.length} / {row.requiredSignoffs ?? 0}
                       {decisions.length > 0
-                        ? ` (${decisions.map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')})`
+                        ? ` (${decisions.map((d) => `${actorName(d.by)} (${d.role})`).join(', ')})`
                         : ''}
                     </td>
                     <td>
@@ -221,7 +231,7 @@ export default function Approvals() {
                         </span>
                       ) : null}
                     </td>
-                    <td>{formatLagosTime(row.expiresAt) ?? '—'}</td>
+                    <td>{formatLagosTime(row.createdAt) ?? '—'}</td><td>{row.status === 'PENDING' ? (formatLagosTime(row.expiresAt) ?? '—') : '—'}</td>
                   </tr>
                 )
               })}
