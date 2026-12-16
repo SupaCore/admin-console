@@ -2,17 +2,27 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { sessionInstitutionDefault } from './pages/wave5-plain'
 
-describe('static shell never blank', () => {
+describe('static boot loader (no shell flash)', () => {
   const html = readFileSync('index.html', 'utf8')
-  it('renders logo, name, purple, nav and loading before JS', () => {
+  it('renders only logo + spinner before JS — no header, sidebar or nav', () => {
     expect(html).toContain('/brand/mark.png')
     expect(html).toContain('boot-logo')
     expect(html).toContain('background:#ffffff')
-    expect(html).toContain('SupaCore')
+    expect(html).toContain('boot-spinner')
     expect(html).toContain('#6b2bff')
-    expect(html).toContain('KYB / KYC')
     expect(html).toContain('Loading…')
     expect(html).not.toContain('<div id="root"></div>')
+    // Founder walk 16 Dec 2026: the old static shell painted a fake
+    // sidebar/header that then swapped to the real shell (shrink flash).
+    expect(html).not.toContain('boot-side')
+    expect(html).not.toContain('boot-top')
+    expect(html).not.toContain('KYB / KYC')
+  })
+  it('hard-stops via the external watchdog (CSP script-src self)', () => {
+    expect(html).toContain('/boot-watchdog.js')
+    const watchdog = readFileSync('public/boot-watchdog.js', 'utf8')
+    expect(watchdog).toContain('10000')
+    expect(watchdog).toContain('Reload page')
   })
 })
 

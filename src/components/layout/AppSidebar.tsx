@@ -24,9 +24,12 @@ type PauseView =
 export function AppSidebar({
   roles,
   onNavigate,
+  className,
 }: {
   roles?: string[]
   onNavigate?: () => void
+  /** Layout override (mobile overlay passes top-0 h-full). */
+  className?: string
 }) {
   const { pathname } = useLocation()
   const visibleNav = primaryNav.filter((item) => canAccessRoute(roles, item.href))
@@ -94,7 +97,13 @@ export function AppSidebar({
   ].filter((a): a is { label: string; href: string } => a !== null)
 
   return (
-    <aside className="sticky top-0 flex h-screen w-[240px] shrink-0 flex-col border-r border-line bg-sidebar">
+    <aside
+      className={cn(
+        // Below the full-width header (h-14): stick under it, not over it.
+        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col border-r border-line bg-sidebar',
+        className,
+      )}
+    >
       <div className="shrink-0 px-4 pb-3 pt-4">
         {canSeePause ? (
           <div

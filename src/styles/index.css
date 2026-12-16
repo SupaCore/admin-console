@@ -148,18 +148,16 @@
 }
 
 @layer components {
-  /* Static boot shell (index.html) — styled by the same stylesheet
-     Vite links in <head>, so it paints before the JS bundle runs.
+  /* Static full-page boot loader (index.html) — styled by the same
+     stylesheet Vite links in <head>, so it paints before the JS
+     bundle runs. No header/sidebar/shell before the session check
+     resolves (founder walk 16 Dec 2026: sidebar shrink/flash).
      If CSS itself fails, the markup text still shows: never blank. */
-  .boot-shell { min-height: 100vh; background: var(--canvas); color: var(--fg); font-family: var(--font-sans); }
-  .boot-top { height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 20px; background: var(--canvas-elevated); border-bottom: 1px solid var(--line); font-size: 15px; }
-  .boot-logo { width: 32px; height: 32px; background: #ffffff; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .boot-top img { width: 28px; height: 28px; object-fit: contain; }
-  .boot-env { font-size: 11px; font-weight: 650; color: var(--accent-text); border: 1px solid var(--accent-soft); background: var(--accent-soft); border-radius: 999px; padding: 3px 8px; }
-  .boot-body { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 56px); }
-  .boot-side { background: var(--sidebar); border-right: 1px solid var(--line); }
-  .boot-main { padding: 28px 32px; }
-  .boot-title { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 12px; }
+  .boot-loader { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--canvas); color: var(--fg-muted); font-family: var(--font-sans); padding: 16px; box-sizing: border-box; text-align: center; }
+  .boot-logo { width: 56px; height: 56px; background: #ffffff; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.05); }
+  .boot-logo img { width: 44px; height: 44px; object-fit: contain; }
+  .boot-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: boot-spin 0.8s linear infinite; }
+  @keyframes boot-spin { to { transform: rotate(360deg); } }
   .boot-loading { color: var(--fg-muted); font-size: 14px; margin: 0; }
-  @media (max-width: 767px) { .boot-body { grid-template-columns: 1fr; } .boot-side { display: none; } .boot-main { padding: 20px 16px; } }
+  .boot-reload { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent-fg, #ffffff); background: var(--accent); border: 0; border-radius: var(--radius-control); padding: 8px 16px; cursor: pointer; }
 }
