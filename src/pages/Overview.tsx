@@ -118,6 +118,23 @@ function shortId(id: string | null | undefined): string {
   return id.length > 13 ? `${id.slice(0, 8)}…` : id
 }
 
+const RAIL_NAMES: Record<string, string> = {
+  xrpl: 'XRPL', swift: 'SWIFT', sandbox: 'Sandbox', stellar: 'Stellar',
+  circle: 'Circle', mastercard: 'Mastercard', visa: 'Visa',
+}
+function railName(rail: string | null | undefined): string {
+  if (!rail) return 'Rail not reported'
+  const key = rail.trim().toLowerCase()
+  return RAIL_NAMES[key] ?? rail.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+}
+/** XXX is the ISO placeholder for "no currency" — never show it as money. */
+function valueText(amountMinor: number, currency: string): string {
+  if (!currency || currency.toUpperCase() === 'XXX') {
+    return `${amountMinor.toLocaleString('en-US')} minor units · currency not reported`
+  }
+  return formatMinor(amountMinor, currency) ?? 'unavailable'
+}
+
 function plainAction(action: string): string {
   if (APPROVAL_LABELS[action]) return APPROVAL_LABELS[action]
   const words = action.replace(/[._-]+/g, ' ').trim()
@@ -198,14 +215,11 @@ export default function Overview() {
   const [executive, setExecutive] = useState<AnalyticsExecutive | null>(null)
   const [seriesUnavailable, setSeriesUnavailable] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
-  const [fetchMs, setFetchMs] = useState<number | null>(null)
 
   const load = useCallback(() => {
-    setState({ status: 'loading' })
-    setOverview(null)
-    setExecutive(null)
-    setSeriesUnavailable(false)
-    const started = performance.now()
+    // Keep last-loaded figures visible during a refresh: a reload must
+    // never flash partial/unavailable panels over good data.
+    setState((prev) => (prev.status === 'empty' ? prev : { status: 'loading' }))
 
     const loadSeries = () =>
       fetchAnalyticsExecutive()
@@ -214,7 +228,6 @@ export default function Overview() {
           setSeriesUnavailable(false)
         })
         .catch(() => {
-          setExecutive(null)
           setSeriesUnavailable(true)
         })
 
@@ -223,7 +236,6 @@ export default function Overview() {
         setOverview(data)
         setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
         await loadSeries()
-        setFetchMs(Math.round(performance.now() - started))
         setLastUpdated(new Date())
       })
       .catch((error: unknown) => {
@@ -252,8 +264,7 @@ export default function Overview() {
             setOverview(data)
             setState({ status: 'empty', title: 'No overview data', description: 'The overview endpoint returned no figures.' })
             await loadSeries()
-            setFetchMs(Math.round(performance.now() - started))
-            setLastUpdated(new Date())
+                setLastUpdated(new Date())
           })
           .catch((fallbackError: unknown) => {
             setState(stateForError(fallbackError))
@@ -333,7 +344,8 @@ export default function Overview() {
     )
   }
 
-  const loading = state.status === 'loading'
+  const loading = state.status === 'loading' && !overview
+  const refreshing = state.status === 'loading' && !!overview
   const byStatus = overview?.settlementsByStatus
   const confirmed = byStatus?.confirmed
   const failed = byStatus?.failed
@@ -376,11 +388,15 @@ export default function Overview() {
   const settlementRow = (row: SettlementSummary) => (
     <tr key={row.id}>
       <td>
-        <Link to={`/settlements/${encodeURIComponent(row.id)}`} className="font-medium text-fg hover:text-accent-text">
+        <Link
+          to={`/settlements/${encodeURIComponent(row.id)}`}
+          title={institutionName(row.institutionId)}
+          className="block max-w-[280px] truncate font-medium text-fg hover:text-accent-text"
+        >
           {institutionName(row.institutionId)}
         </Link>
         <div className="text-xs text-fg-muted">
-          {row.corridor || '—'} · Ref {shortId(row.id)}
+          {row.corridor || 'Corridor not reported'} · {railName(row.rail)} · Ref {shortId(row.id)}
         </div>
       </td>
       <td className="num">
@@ -400,11 +416,18 @@ export default function Overview() {
       <PageHeader
         title="Today"
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
+      <RefreshBar lastUpdated={lastUpdated} loading={loading || refreshing} onRefresh={refreshAll} />
 
-      {state.status !== 'loading' && state.status !== 'empty' && !overview ? (
+      {state.status !== 'loading' && state.status !== 'empty' ? (
         <div className="mb-4">
-          <DataStateView state={state} onRetry={load} />
+          {overview ? (
+            <p role="alert" className="flex flex-wrap items-center gap-3 text-sm text-fg">
+              Refresh failed — showing figures from {lastUpdated ? formatLagosTime(lastUpdated.toISOString()) : 'the last load'}.
+              <button type="button" onClick={load} className="font-medium text-accent-text hover:underline">Retry</button>
+            </p>
+          ) : (
+            <DataStateView state={state} onRetry={load} />
+          )}
         </div>
       ) : null}
 
@@ -416,25 +439,25 @@ export default function Overview() {
           ) : (
             <div className="grid grid-cols-2 border-b border-line-strong lg:grid-cols-4">
               <MetricCard
-                label="Settled today"
+                label="Settled volume today"
                 value={settledToday == null ? <Unavailable /> : settledToday.toLocaleString('en-US')}
-                hint="Volume as reported today (UTC)"
+                hint="Today (UTC) · as reported by analytics"
                 href="/settlements"
               />
               <MetricCard
-                label="Completed settlements"
+                label="Completed settlements (all time)"
                 value={confirmed == null ? <Unavailable /> : confirmed.toLocaleString('en-US')}
-                hint={pending != null ? `${pending} pending` : 'All time, as reported'}
+                hint={pending != null ? `${pending} pending (all time)` : 'All time, as reported'}
                 href="/settlements?status=confirmed"
               />
               <MetricCard
-                label="Success rate"
+                label="Success rate (analytics)"
                 value={successText ?? <Unavailable />}
-                hint={failed != null ? `${failed} failed` : 'As reported by analytics'}
+                hint={failed != null ? `All time · ${failed} failed in status counts below` : 'All time, as reported by analytics'}
                 href="/settlements?status=failed"
               />
               <MetricCard
-                label="Needs attention"
+                label="Needs attention (all time)"
                 value={needsAttention == null ? <Unavailable /> : needsAttention.toLocaleString('en-US')}
                 hint={`${failed ?? '—'} failed · ${pendingApprovals ?? '—'} awaiting approval`}
                 href="/approvals"
@@ -446,7 +469,7 @@ export default function Overview() {
         {/* Row 2 — volume chart + status donut */}
         <ChartCard
           className="col-span-12 xl:col-span-8"
-          title="Settlement volume"
+          title="Settlement volume by day"
           actions={
             seriesUnavailable ? (
               <span className="text-sm text-fg-muted">Daily series unavailable</span>
@@ -461,12 +484,12 @@ export default function Overview() {
           {seriesUnavailable ? (
             <Empty>unavailable</Empty>
           ) : (
-            <AreaChart data={areaData} valueLabel="Volume" emptyText="No daily volume points returned." />
+            <AreaChart data={areaData} valueLabel="Volume (as reported)" emptyText="No daily volume points returned." />
           )}
         </ChartCard>
         <ChartCard
           className="col-span-12 xl:col-span-4"
-          title="By status"
+          title="By status (all time)"
           loading={loading}
         >
           {byStatus ? (
@@ -490,7 +513,7 @@ export default function Overview() {
         {/* Row 3 — corridor + rail value */}
         <ChartCard
           className="col-span-12 xl:col-span-8"
-          title="Value by corridor"
+          title="Value by corridor (all time)"
           actions={<ViewAll href="/corridors" />}
           loading={loading}
         >
@@ -499,7 +522,7 @@ export default function Overview() {
               bars={overview.valueByCorridor.filter((row) => row != null).map((row) => ({
                 label: row.corridor,
                 value: row.amountMinor,
-                valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                valueText: valueText(row.amountMinor, row.currency),
                 href: `/settlements?corridor=${encodeURIComponent(row.corridor)}`,
               }))}
               emptyText="No settlement value reported by corridor."
@@ -508,13 +531,13 @@ export default function Overview() {
             <Unavailable />
           )}
         </ChartCard>
-        <ChartCard className="col-span-12 xl:col-span-4" title="Value by rail" loading={loading}>
+        <ChartCard className="col-span-12 xl:col-span-4" title="Value by rail (all time)" loading={loading}>
           {overview?.valueByRail ? (
             <HorizontalBars
               bars={overview.valueByRail.filter((row) => row != null).map((row) => ({
-                label: row.rail,
+                label: railName(row.rail),
                 value: row.amountMinor,
-                valueText: formatMinor(row.amountMinor, row.currency) ?? 'unavailable',
+                valueText: valueText(row.amountMinor, row.currency),
                 href: `/settlements?rail=${encodeURIComponent(row.rail)}`,
               }))}
               emptyText="No settlement value reported by rail."
@@ -556,7 +579,7 @@ export default function Overview() {
           title="Pending approvals"
           actions={
             pendingApprovals != null ? (
-              <StatusBadge status="pending">{pendingApprovals} waiting</StatusBadge>
+              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting</StatusBadge>
             ) : undefined
           }
           loading={approvals.loading}
@@ -618,7 +641,7 @@ export default function Overview() {
           onRetry={alerts.reload}
         >
           {(alerts.data ?? []).length === 0 ? (
-            <Empty>No open alerts.</Empty>
+            <Empty>No open incident alerts.</Empty>
           ) : (
             <ul className="divide-y divide-line">
               {(alerts.data ?? []).map((row: IncidentItem) => (
@@ -654,7 +677,7 @@ export default function Overview() {
         {/* Row 6 — liquidity + rail health */}
         <ChartCard
           className="col-span-12 xl:col-span-6"
-          title="Liquidity"
+          title="Liquidity — your institution"
           actions={<ViewAll href="/treasury" label="Treasury" />}
           loading={liquidity.loading}
           error={liquidity.error}
@@ -666,16 +689,19 @@ export default function Overview() {
             <ul className="divide-y divide-line">
               {liquidityByCurrency.map((row) => (
                 <li key={row.currency} className="flex items-center justify-between gap-3 py-2.5">
-                  <span className="text-sm font-medium text-fg">{row.currency} available</span>
+                  <span className="text-sm font-medium text-fg">
+                    {row.currency} available
+                    <span className="block text-xs font-normal text-fg-muted">
+                      Treasury position{user?.institutionId ? ` · ${institutionName(user.institutionId)}` : ''}
+                    </span>
+                  </span>
                   <span className="text-right">
                     <span className="block tabular-nums text-sm font-semibold text-fg">
                       {row.known ? (formatMinor(row.available, row.currency) ?? <Unavailable />) : <Unavailable />}
                     </span>
-                    {row.reserved !== 0 ? (
-                      <span className="block text-xs text-fg-muted">
-                        {formatMinor(row.reserved, row.currency)} reserved
-                      </span>
-                    ) : null}
+                    <span className="block text-xs text-fg-muted">
+                      {formatMinor(row.reserved, row.currency)} reserved
+                    </span>
                   </span>
                 </li>
               ))}
@@ -718,10 +744,10 @@ export default function Overview() {
                         to={`/rails/${encodeURIComponent(rail.rail)}`}
                         className="truncate text-sm font-medium capitalize text-fg hover:text-accent-text"
                       >
-                        {rail.rail.replace(/[-_]+/g, ' ')}
+                        {railName(rail.rail)}
                       </Link>
                       <p className="truncate text-xs text-fg-muted">
-                        {corridors.length} corridor{corridors.length === 1 ? '' : 's'}
+                        {corridors.length === 0 ? 'No corridors configured' : `${corridors.length} corridor${corridors.length === 1 ? '' : 's'}`}
                         {corridors[0]?.environment ? ` · ${corridors[0].environment}` : ''}
                       </p>
                     </div>
@@ -729,7 +755,11 @@ export default function Overview() {
                       {gate && gate !== 'live' ? (
                         <StatusBadge status="planned">{gate.replace(/-/g, ' ')}</StatusBadge>
                       ) : null}
-                      <StatusBadge status={worst} />
+                      {corridors.length === 0 ? (
+                        <StatusBadge status="unknown" variant="neutral">No corridors</StatusBadge>
+                      ) : (
+                        <StatusBadge status={worst} />
+                      )}
                     </span>
                   </li>
                 )
@@ -764,7 +794,7 @@ export default function Overview() {
                   {(audit.data ?? []).map((row: AuditRecord) => (
                     <tr key={row.recordId}>
                       <td className="font-semibold text-fg">
-                        {personName(row.actorId)}
+                        {row.actorId ? personName(row.actorId) : 'Not recorded'}
                         {row.actorRole ? (
                           <span className="block text-xs font-normal text-fg-muted">{row.actorRole}</span>
                         ) : null}

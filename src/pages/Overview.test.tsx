@@ -72,12 +72,12 @@ describe('Overview (A1)', () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
     expect(screen.getByLabelText('Loading metrics')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Completed settlements (all time)')).toBeInTheDocument())
 
-    const confirmed = screen.getByText('Completed settlements').closest('a')
+    const confirmed = screen.getByText('Completed settlements (all time)').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
-    expect(screen.getByText('By status')).toBeInTheDocument()
-    expect(screen.getByText('Settlement volume')).toBeInTheDocument()
+    expect(screen.getByText('By status (all time)')).toBeInTheDocument()
+    expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
     expect(screen.getByText('NGN 500.00')).toBeInTheDocument()
     expect(screen.getByText(/Open breaks: 2/).closest('a')).toHaveAttribute('href', '/reconciliation')
@@ -89,22 +89,22 @@ describe('Overview (A1)', () => {
   it('renders horizontal status bars linked to filtered lists', async () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
 
-    const byStatus = screen.getByText('By status').closest('section')
+    const byStatus = screen.getByText('By status (all time)').closest('section')
     expect(byStatus).not.toBeNull()
     expect(within(byStatus as HTMLElement).getByRole('link', { name: /failed/i })).toHaveAttribute(
       'href',
       '/settlements?status=failed',
     )
 
-    const byRail = screen.getByText('Value by rail').closest('section')
+    const byRail = screen.getByText('Value by rail (all time)').closest('section')
     expect(within(byRail as HTMLElement).getByRole('link', { name: /swift/i })).toHaveAttribute(
       'href',
       '/settlements?rail=swift',
     )
 
-    const byCorridor = screen.getByText('Value by corridor').closest('section')
+    const byCorridor = screen.getByText('Value by corridor (all time)').closest('section')
     expect(within(byCorridor as HTMLElement).getByRole('link', { name: /NG-KE/i })).toHaveAttribute(
       'href',
       '/settlements?corridor=NG-KE',
@@ -114,7 +114,7 @@ describe('Overview (A1)', () => {
   it('renders unavailable — never a fake zero — for figures with no backend source', async () => {
     mockOverviewAndExecutive({ settlementsByStatus: { pending: 3 } })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
     expect(screen.queryByText('NGN 0.00')).not.toBeInTheDocument()
   })
@@ -143,7 +143,7 @@ describe('Overview (A1)', () => {
       return Promise.resolve(errorResponse('not found', 'missing', 404))
     })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Completed settlements (all time)')).toBeInTheDocument())
     expect(screen.queryByText(/analytics fallback/i)).not.toBeInTheDocument()
   })
 
@@ -216,11 +216,11 @@ describe('Overview (A1)', () => {
     expect(screen.getByText('Settlement rail degraded')).toBeInTheDocument()
     expect(screen.getByText('USD 842,300.00')).toBeInTheDocument()
     expect(screen.getByText(/USD 1,200\.00 reserved/)).toBeInTheDocument()
-    expect(screen.getByText('stellar testnet')).toBeInTheDocument()
+    expect(screen.getByText('Stellar Testnet')).toBeInTheDocument()
     expect(screen.getByText('Institution suspension')).toBeInTheDocument()
     expect(screen.getByText('Recent settlements')).toBeInTheDocument()
     expect(screen.getByText('Failed settlements')).toBeInTheDocument()
-    expect(screen.getByText('Liquidity')).toBeInTheDocument()
+    expect(screen.getByText('Liquidity — your institution')).toBeInTheDocument()
     expect(screen.getByText('Recent audit activity')).toBeInTheDocument()
   })
 
@@ -241,5 +241,38 @@ describe('Overview (A1)', () => {
     })
     renderWithRouter(<Overview />)
     await waitFor(() => expect(screen.queryByLabelText('Loading metrics')).not.toBeInTheDocument())
+  })
+
+  it('labels scopes, hides XXX, names rails, and records unknown audit actors honestly', async () => {
+    const list = (items: unknown[]) =>
+      jsonResponse({ data: items, page: { page: 1, pageSize: 6, totalItems: items.length, totalPages: 1 } })
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview'))
+        return Promise.resolve(jsonResponse({ data: {
+          ...OVERVIEW_BODY,
+          valueByCorridor: [{ corridor: 'NGN-USD', currency: 'XXX', amountMinor: 10000 }],
+          valueByRail: [{ rail: 'xrpl', currency: 'USD', amountMinor: 500 }],
+        } }))
+      if (url.includes('/api/v1/analytics/executive'))
+        return Promise.resolve(jsonResponse({ data: { ...EXECUTIVE_BODY, settlementSuccessRate: 0.601 } }))
+      if (url.includes('/api/v1/admin/rails'))
+        return Promise.resolve(jsonResponse({ data: [{ rail: 'xrpl', corridors: [] }] }))
+      if (url.includes('/api/v1/admin/audit'))
+        return Promise.resolve(list([{ recordId: 'a1', actorId: '', action: 'issuer.access.denied', result: 'denied', createdAt: '2026-12-16T00:10:00Z' }]))
+      if (url.includes('/api/v1/admin/treasury'))
+        return Promise.resolve(jsonResponse({ data: { positions: [{ currency: 'USD', availableMinor: 3002200, reservedMinor: 0 }] } }))
+      return Promise.resolve(list([]))
+    })
+    renderWithRouter(<Overview />)
+    expect(await screen.findByText('Settled volume today')).toBeInTheDocument()
+    expect(screen.getByText('Success rate (analytics)')).toBeInTheDocument()
+    expect(screen.getByText(/currency not reported/)).toBeInTheDocument()
+    expect(screen.queryByText(/XXX/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('XRPL').length).toBeGreaterThan(0)
+    expect(screen.getByText('No corridors configured')).toBeInTheDocument()
+    expect(screen.getByText('Not recorded')).toBeInTheDocument()
+    expect(screen.queryByText(/\d+ ms/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument()
   })
 })

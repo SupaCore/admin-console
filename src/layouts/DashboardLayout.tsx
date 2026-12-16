@@ -16,7 +16,7 @@ import {
   logout,
   type SessionUser,
 } from '../api'
-import { canAccessRoute } from '../auth/roles'
+import { canAccessRoute, consoleRoles } from '../auth/roles'
 import { SessionProvider } from '../auth/session-context'
 import { TelemetryErrorBoundary } from '../telemetry/TelemetryErrorBoundary'
 
@@ -132,6 +132,7 @@ export default function DashboardLayout() {
 
   useEffect(() => {
     setMobileNavOpen(false)
+    window.scrollTo({ top: 0 })
   }, [pathname])
 
   const handleSignOut = () => {
@@ -232,7 +233,7 @@ export default function DashboardLayout() {
                 <div className="mx-auto w-full max-w-2xl" role="alert">
                   <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
                   <p className="mt-2 text-sm text-fg-muted">
-                    Your signed-in role ({(user.roles ?? []).join(', ') || 'none'}) does not include this
+                    Your signed-in role ({consoleRoles(user.roles).join(', ') || 'none'}) does not include this
                     screen. This is a visibility rule only — the backend independently enforces
                     every permission.
                   </p>
