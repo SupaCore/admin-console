@@ -465,7 +465,7 @@ export default function Overview() {
           {loading ? (
             <SkeletonMetrics count={4} />
           ) : (
-            <div className="grid grid-cols-2 border-b border-line-strong lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
               <MetricCard
                 label="Settled volume today"
                 value={settledToday == null ? <Unavailable /> : settledToday.toLocaleString('en-US')}
