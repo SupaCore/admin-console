@@ -80,8 +80,8 @@ describe('Assets (Wave 1 operations)', () => {
     await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
     expect(screen.getByText('Kuwaiti Dinar')).toBeInTheDocument()
     expect(screen.getAllByText('Bank A').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('0 decimals').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('3 decimals').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Not recorded · 0 decimals/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Not recorded · 3 decimals/).length).toBeGreaterThan(0)
     expect(screen.getByText('JPY 1,000,000')).toBeInTheDocument()
     expect(screen.getByText('KWD 500.000')).toBeInTheDocument()
   })
@@ -221,5 +221,54 @@ describe('Assets (Wave 1 operations)', () => {
       expect(screen.getByText(/Staff cannot mint directly/)).toBeInTheDocument(),
     )
     expect(screen.queryByText(/Mint filed/)).not.toBeInTheDocument()
+  })
+
+  it('maker files denomination update on existing asset via PUT, creating nothing', async () => {
+    let filed = false
+    mockAssets((url, init) => {
+      if (url.includes('/api/v1/admin/assets/asset_jpy') && init?.method === 'PUT') {
+        filed = true
+        return Promise.resolve(jsonResponse({ id: 'appr_1', kind: 'asset-update', status: 'PENDING' }, 202))
+      }
+      if (url.includes('/api/v1/admin/assets/approvals')) {
+        return Promise.resolve(jsonResponse({ data: filed ? [{ id: 'appr_1', kind: 'asset-update', action: 'update', resourceId: 'asset_jpy', maker: 'maker-op', status: 'PENDING', payload: { denomination: 'JPY' } }] : [] }))
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+    await user.click(screen.getAllByRole('button', { name: 'Details' })[0])
+    await user.click(await screen.findByRole('button', { name: 'Edit denomination' }))
+    await user.selectOptions(screen.getByLabelText('Denomination currency'), 'JPY')
+    await user.click(screen.getByRole('button', { name: 'File denomination change' }))
+    await waitFor(() => expect(screen.getByText(/Denomination change filed for Japanese Yen.*no new asset was created/)).toBeInTheDocument())
+    const putCall = fetchMock.mock.calls.find(([url, init]) => (url as string).includes('/api/v1/admin/assets/asset_jpy') && init?.method === 'PUT')
+    expect(putCall).toBeDefined()
+    expect(JSON.parse((putCall as [string, RequestInit])[1].body as string)).toEqual({ denomination: 'JPY' })
+    expect(fetchMock.mock.calls.some(([url, init]) => (url as string).endsWith('/api/v1/admin/assets') && init?.method === 'POST')).toBe(false)
+    // Reactive: pending checker row appears without refresh.
+    await waitFor(() => expect(screen.getByText(/Denomination change to JPY — Japanese Yen \(JPY\) \(currently not recorded\)/)).toBeInTheDocument())
+  })
+
+  it('checker approves pending denomination change from approvals', async () => {
+    const decided: string[] = []
+    mockAssets((url, init) => {
+      if (url.includes('/assets/approvals/appr_1/') && init?.method === 'POST') {
+        decided.push(url)
+        return Promise.resolve(jsonResponse({ id: 'appr_1', status: url.endsWith('/approve') ? 'APPROVED' : 'REJECTED' }))
+      }
+      if (url.includes('/api/v1/admin/assets/approvals')) {
+        return Promise.resolve(jsonResponse({ data: decided.length ? [] : [{ id: 'appr_1', kind: 'asset-update', action: 'update', resourceId: 'asset_kwd', maker: 'maker-op', status: 'PENDING', payload: { denomination: 'KWD' } }] }))
+      }
+      return null
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText(/Denomination change to KWD — Kuwaiti Dinar/)).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    await waitFor(() => expect(screen.getByText(/Asset change approved and applied/)).toBeInTheDocument())
+    expect(decided[0]).toContain('/assets/approvals/appr_1/approve')
+    await waitFor(() => expect(screen.getByText('Nothing is waiting for a second approver.')).toBeInTheDocument())
   })
 })
