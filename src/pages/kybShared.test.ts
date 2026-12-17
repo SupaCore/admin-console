@@ -16,6 +16,24 @@ describe('deriveKybStatus', () => {
     expect(deriveKybStatus({ status: 'PENDING' })).toBe('PENDING')
   })
 
+  it('canonicalises undecided onboarding states to PENDING', () => {
+    // Regression (live, 16 Dec 2026): header said "2 of 25 pending
+    // KYB" above 22 Pending KYB rows. The backend BFF derives
+    // kybStatus from the latest onboarding case verbatim
+    // (kybStatusFor), so undecided cases arrive as DRAFT /
+    // IN_REVIEW / CHANGES_REQUESTED — only the 2 rows with no case
+    // (derived PENDING) were counted. Undecided is pending KYB;
+    // the onboarding state itself stays available separately
+    // (onboardingStatus), so no information is lost.
+    for (const kybStatus of ['DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'in-review', ' changes requested ']) {
+      expect(deriveKybStatus({ kybStatus, status: 'PENDING_KYB' })).toBe('PENDING')
+    }
+    // Decided states are never folded into pending.
+    expect(deriveKybStatus({ kybStatus: 'APPROVED', status: 'PENDING_KYB' })).toBe('APPROVED')
+    expect(deriveKybStatus({ kybStatus: 'REJECTED', status: 'PENDING_KYB' })).toBe('REJECTED')
+    expect(deriveKybStatus({ kybStatus: 'EXPIRED', status: 'ACTIVE' })).toBe('EXPIRED')
+  })
+
   it('falls back to institution status when the backend field is absent', () => {
     expect(deriveKybStatus({ status: 'PENDING_KYB' })).toBe('PENDING')
     expect(deriveKybStatus({ status: 'ACTIVE' })).toBe('APPROVED')

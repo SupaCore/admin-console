@@ -118,6 +118,55 @@ describe('Institutions directory (Wave B)', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('live shape: 22 pending-KYB rows count as 22, not 2', async () => {
+    // Regression (live, 16 Dec 2026): "2 of 25 pending KYB" above
+    // 22 rows with Status "Pending KYB" (3 active). Only 2 rows
+    // carried kybStatus PENDING (no onboarding case yet); the
+    // other 20 carried their undecided onboarding state verbatim
+    // from the BFF derivation (DRAFT / IN_REVIEW /
+    // CHANGES_REQUESTED), which the summary did not count.
+    const undecided = ['IN_REVIEW', 'DRAFT', 'CHANGES_REQUESTED']
+    const rows = [
+      ...Array.from({ length: 22 }, (_, i) => ({
+        id: `inst_p${i}`,
+        name: `Pending Bank ${i}`,
+        jurisdiction: 'NG',
+        status: 'PENDING_KYB',
+        kybStatus: i < 2 ? 'PENDING' : undecided[i % undecided.length],
+        onboardingStatus: i < 2 ? undefined : undecided[i % undecided.length],
+      })),
+      ...Array.from({ length: 3 }, (_, i) => ({
+        id: `inst_a${i}`,
+        name: `Active Bank ${i}`,
+        jurisdiction: 'NG',
+        status: 'ACTIVE',
+        kybStatus: 'APPROVED',
+      })),
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: rows }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Institutions />, '/institutions')
+    await screen.findByRole('link', { name: 'Pending Bank 0' })
+    expect(
+      screen.getByText(/25 institutions · 3 active · 22 of 25 pending KYB · 0 suspended/),
+    ).toBeInTheDocument()
+    // KYB column agrees with the header: 22 Pending badges.
+    expect(screen.getAllByText('Pending')).toHaveLength(22)
+    expect(screen.getAllByText('Pending KYB')).toHaveLength(22)
+    // One canonical KYB filter state matching the same 22 rows.
+    await user.click(screen.getByLabelText('KYB filter'))
+    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'In review' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Active Bank 0' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByText(/22 of 25 institutions/)).toBeInTheDocument()
+  })
+
   it('shows the 403 state', async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)),
