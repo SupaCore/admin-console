@@ -23,6 +23,7 @@ import { ExportShareBar } from './waveC'
 import {
   assetDecimals,
   createAsset,
+  approvalDenomination,
   decideAssetApproval,
   fetchAssetApprovals,
   fetchAssets,
@@ -30,6 +31,7 @@ import {
   fetchCorridors,
   fetchLedgerAccounts,
   fetchReserveRatio,
+  fileAssetDenominationUpdate,
   fileAssetResume,
   fileAssetSuspend,
   fileMint,
@@ -56,7 +58,9 @@ import {
  * Assets (`/assets`) — Wave 1 operations.
  *
  * Directory by name, structured create form (issuer name picker,
- * denomination picker, major-unit supply cap), mint/redeem filing
+ * denomination picker, major-unit supply cap), denomination edit on
+ * an existing asset from its detail (maker files, checker decides in
+ * Pending asset approvals — no duplicate asset is created), mint/redeem filing
  * (asset/account name pickers, major-unit amount converted by the
  * asset's own denomination), and suspend/resume filing.
  *
@@ -100,7 +104,7 @@ export default function Assets() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [busy, setBusy] = useState(false)
   const [selectedAsset, setSelectedAsset] = useState<AssetRecord | null>(null)
-  const [openPanel, setOpenPanel] = useState<'create' | 'filing' | 'lifecycle' | null>(null)
+  const [openPanel, setOpenPanel] = useState<'create' | 'filing' | 'lifecycle' | 'denomination' | null>(null)
 
   // Create form
   const [name, setName] = useState('')
@@ -117,6 +121,9 @@ export default function Assets() {
   const [fromAccountId, setFromAccountId] = useState('')
   const [toAccountId, setToAccountId] = useState('')
   const [filingAmount, setFilingAmount] = useState('')
+
+  // Denomination edit on an existing asset (maker-checker filing)
+  const [editDenomination, setEditDenomination] = useState<string>('USD')
 
   // Suspend/resume filing
   const [lifecycleAssetId, setLifecycleAssetId] = useState('')
@@ -332,6 +339,41 @@ export default function Assets() {
       .finally(() => setBusy(false))
   }
 
+  const pendingDenominationFor = (assetId: string) =>
+    assetApprovals.find((a) => a.resourceId === assetId && a.kind === 'asset-update')
+
+  const submitDenomination = () => {
+    const asset = selectedAsset
+    if (!asset) return
+    if (!isValidDenomination(editDenomination)) {
+      showError('Denomination currency must be an ISO 4217 code (e.g. USD).')
+      return
+    }
+    if (asset.denomination === editDenomination) {
+      showError(`${asset.name} is already denominated in ${editDenomination}.`)
+      return
+    }
+    if (pendingDenominationFor(asset.id)) {
+      showError('A denomination change for this asset is already waiting for a checker.')
+      return
+    }
+    setBusy(true)
+    showPending(`Filing denomination change for ${asset.name} to ${editDenomination}…`)
+    fileAssetDenominationUpdate(asset.id, editDenomination, { idempotencyKey: newIdempotencyKey() })
+      .then(() => {
+        showSuccess(
+          `Denomination change filed for ${asset.name} (${asset.symbol}) to ${editDenomination}. A second approver must decide before anything changes — no new asset was created.`,
+        )
+        setOpenPanel(null)
+        setSelectedAsset(null)
+        load()
+      })
+      .catch((error: unknown) => {
+        showError(errorMessage(error, 'The denomination filing failed. Nothing changed.'))
+      })
+      .finally(() => setBusy(false))
+  }
+
   return (
     <>
       <PageHeader
@@ -414,7 +456,7 @@ export default function Assets() {
                       <td>{asset.name}</td>
                       <td>{asset.symbol}</td>
                       <td>{institutionName(asset.issuerId)}</td>
-                      <td>{assetDecimals(asset)} decimals</td>
+                      <td>{asset.denomination ? `${asset.denomination} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals</td>
                       <td>{capLabel(asset)}</td>
                       <td>{supplyLabel(asset.circulatingSupply ?? asset.totalSupply, asset)}</td>
                       <td>{supplyLabel(asset.mintedTotal, asset)}</td>
@@ -525,11 +567,13 @@ export default function Assets() {
           ) : (
             assetApprovals.map((approval) => {
               const asset = assets.find((row) => row.id === approval.resourceId)
+              const proposed = approval.kind === 'asset-update' ? approvalDenomination(approval) : null
+              const label = proposed
+                ? `Denomination change to ${proposed} — ${asset ? `${asset.name} (${asset.symbol})` : 'asset'} (currently ${asset?.denomination ?? 'not recorded'})`
+                : `${approval.action ?? 'change'} — ${asset ? `${asset.name} (${asset.symbol})` : 'asset'}`
               return (
                 <div key={approval.id} className="flex flex-wrap items-center gap-3 text-sm">
-                  <span className="text-fg">
-                    {approval.action ?? 'change'} — {asset ? `${asset.name} (${asset.symbol})` : 'asset'}
-                  </span>
+                  <span className="text-fg">{label}</span>
                   {approval.status ? <StatusBadge status={approval.status} /> : null}
                   <span className="text-fg-muted">Filed by {approval.maker ?? 'unknown'}</span>
                   <RoleGate action="decideApproval">
@@ -539,7 +583,7 @@ export default function Assets() {
                     isDisabled={busy}
                     onPress={() => {
                       setBusy(true)
-                      showPending(`Approving ${approval.action ?? 'asset change'}…`)
+                      showPending(`Approving ${label}…`)
                       decideAssetApproval(approval.id, 'approve', { idempotencyKey: newIdempotencyKey() })
                         .then(() => { showSuccess('Asset change approved and applied.'); load() })
                         .catch((error: unknown) => showError(errorMessage(error, 'Approval failed. Nothing changed.')))
@@ -554,7 +598,7 @@ export default function Assets() {
                     isDisabled={busy}
                     onPress={() => {
                       setBusy(true)
-                      showPending(`Rejecting ${approval.action ?? 'asset change'}…`)
+                      showPending(`Rejecting ${label}…`)
                       decideAssetApproval(approval.id, 'reject', { idempotencyKey: newIdempotencyKey() })
                         .then(() => { showSuccess('Asset change rejected.'); load() })
                         .catch((error: unknown) => showError(errorMessage(error, 'Rejection failed. Nothing changed.')))
@@ -600,6 +644,34 @@ export default function Assets() {
         </div>
       </Modal>
       </RoleGate>
+      <RoleGate action="mutate">
+      <Modal open={openPanel === 'denomination' && selectedAsset !== null} title="Edit denomination" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
+        {selectedAsset ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-fg-muted">
+            {selectedAsset.name} ({selectedAsset.symbol}) is currently{' '}
+            {selectedAsset.denomination ? `denominated in ${selectedAsset.denomination}` : 'without a recorded denomination'}.
+            Filing sends this existing asset for a second approver to decide — nothing changes yet and no new asset is created.
+          </p>
+          <SelectField
+            label="Denomination currency"
+            required
+            value={editDenomination}
+            onChange={setEditDenomination}
+            options={DENOMINATION_CURRENCIES.map((code) => ({
+              value: code,
+              label: `${code} — ${decimalsFor(code)} decimals`,
+            }))}
+          />
+          <div>
+            <Button variant="primary" size="sm" isDisabled={busy || editDenomination === selectedAsset.denomination} onPress={submitDenomination}>
+              File denomination change
+            </Button>
+          </div>
+        </div>
+        ) : null}
+      </Modal>
+      </RoleGate>
       <Drawer
         open={selectedAsset !== null}
         title={selectedAsset ? `${selectedAsset.name} (${selectedAsset.symbol})` : 'Asset'}
@@ -633,7 +705,15 @@ export default function Assets() {
               { term: 'Reference', value: <span className="font-mono text-xs">{selectedAsset.id}</span> },
             ]}
           />
-            <div className="mt-4 flex gap-2">
+            {pendingDenominationFor(selectedAsset.id) ? (
+              <p className="mt-4 text-sm text-fg-muted">
+                A denomination change to {approvalDenomination(pendingDenominationFor(selectedAsset.id)!) ?? 'a new currency'} is waiting for a checker in Pending asset approvals.
+              </p>
+            ) : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <RoleGate action="mutate">
+                <Button variant="secondary" size="sm" isDisabled={Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? 'USD'); setOpenPanel('denomination') }}>Edit denomination</Button>
+              </RoleGate>
               <Button variant="secondary" size="sm" onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem</Button>
               <Button variant="secondary" size="sm" onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>Suspend / resume</Button>
             </div>

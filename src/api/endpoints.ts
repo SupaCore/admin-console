@@ -266,6 +266,10 @@ export const ADMIN_ENDPOINTS = {
   /** Wave 0 BFF asset surface (backend 12eeb175). List/create exist;
    * suspend/resume file a pending independent approval (202, CR-02). */
   assets: bff('/assets', '—', 'Wave 0', 'exists'),
+  /** PUT files a maker-checker asset update (202, kind asset-update);
+   * nothing changes until a distinct checker approves. */
+  assetUpdate: (id: string) =>
+    bff(`/assets/${encodeURIComponent(id)}`, '—', 'Wave 0', 'exists'),
   assetSuspend: (id: string) =>
     bff(`/assets/${encodeURIComponent(id)}/suspend`, '—', 'Wave 0', 'exists'),
   assetResume: (id: string) =>

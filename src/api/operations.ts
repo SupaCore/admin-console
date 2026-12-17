@@ -1,4 +1,4 @@
-import { getArray, post } from './client'
+import { getArray, post, put } from './client'
 import { ADMIN_ENDPOINTS } from './endpoints'
 import { createApproval, type ApprovalRecord } from './admin'
 
@@ -15,6 +15,13 @@ import { createApproval, type ApprovalRecord } from './admin'
  *   from the denomination currency. Assets registered before
  *   denomination was recorded read back with it absent/null; no value
  *   is ever derived from the symbol or decimals.
+ * - Asset denomination update (existing asset): PUT
+ *   /api/v1/admin/assets/{id} with {denomination} only — partial
+ *   mutable-field update, symbol/issuer/status preserved server-side,
+ *   never a new asset. Files a pending approval (202, kind
+ *   `asset-update`, action `update`, payload = proposed asset record);
+ *   a distinct checker decides via the asset approvals queue below.
+ *   Empty denomination never clears a recorded one.
  * - Asset suspend/resume: POST /api/v1/admin/assets/{id}/suspend|resume files
  *   a pending independent approval (202, CR-02); nothing changes until
  *   a distinct approver decides.
@@ -127,6 +134,24 @@ export function createAsset(
   )
 }
 
+/**
+ * File a denomination change on an EXISTING asset (maker step).
+ * PUT partial update — no asset is created and nothing changes until
+ * a distinct checker approves the pending `asset-update` approval.
+ */
+export function fileAssetDenominationUpdate(
+  id: string,
+  denomination: string,
+  options: { idempotencyKey?: string } = {},
+): Promise<unknown> {
+  if (!isValidDenomination(denomination)) {
+    return Promise.reject(
+      new Error('Denomination must be an ISO 4217 alpha-3 code (e.g. USD).'),
+    )
+  }
+  return put(ADMIN_ENDPOINTS.assetUpdate(id).path, { denomination }, options)
+}
+
 /** Files a pending approval (202); the asset is NOT suspended yet. */
 export function fileAssetSuspend(
   id: string,
@@ -153,6 +178,14 @@ export type AssetApproval = {
   maker?: string
   status?: string
   createdAt?: string
+  /** Proposed record for `asset-update` filings (full asset shape). */
+  payload?: { denomination?: string; name?: string; symbol?: string } | null
+}
+
+/** Proposed denomination on a pending asset-update filing, if stated. */
+export function approvalDenomination(approval: AssetApproval): string | null {
+  const value = approval.payload?.denomination
+  return typeof value === 'string' && isValidDenomination(value) ? value : null
 }
 
 export function fetchAssetApprovals(): Promise<AssetApproval[]> {
