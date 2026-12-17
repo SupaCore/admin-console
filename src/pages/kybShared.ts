@@ -14,10 +14,22 @@ import type { InstitutionSummary, OnboardingCase } from '../api'
  * the summary count and the KYB filter (which match PENDING) miss the
  * row entirely. Every consumer — row, filter, summary — must go
  * through this one derivation so they can never disagree.
+ *
+ * The same applies to the undecided onboarding states. The BFF
+ * derives kybStatus from the latest onboarding case, and older
+ * backends pass that state through verbatim (DRAFT / IN_REVIEW /
+ * CHANGES_REQUESTED): live, that made the header say "2 of 25
+ * pending KYB" above 22 Pending KYB rows — only the rows with no
+ * onboarding case yet derived PENDING. Undecided onboarding is
+ * pending KYB; the onboarding state itself is carried separately
+ * (`onboardingStatus`), so canonicalising loses nothing. Decided
+ * states (APPROVED / REJECTED / EXPIRED / SUSPENDED) never fold
+ * into pending.
  */
+const PENDING_KYB_STATES = new Set(['PENDING_KYB', 'DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED'])
 function canonicalKybStatus(value: string): string {
   const normalised = value.trim().toUpperCase().replace(/[\s-]+/g, '_')
-  return normalised === 'PENDING_KYB' ? 'PENDING' : normalised
+  return PENDING_KYB_STATES.has(normalised) ? 'PENDING' : normalised
 }
 export function deriveKybStatus(row: {
   kybStatus?: string | null
@@ -29,6 +41,7 @@ export function deriveKybStatus(row: {
   switch ((row.status ?? row.institutionStatus ?? '').trim().toUpperCase()) {
     case 'PENDING_KYB':
     case 'PENDING':
+    case 'IN_REVIEW':
       return 'PENDING'
     case 'ACTIVE':
       return 'APPROVED'
