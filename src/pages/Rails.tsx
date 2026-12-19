@@ -16,6 +16,7 @@ import {
   LedgerTable,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
+import { RoleGate } from '../auth/session-context'
 import { fetchRails, type GoLiveGate, type RailCorridorStatus, type RailStatus } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { CountsChart, NameCell } from './wave3'
@@ -132,6 +133,13 @@ export default function Rails() {
     <>
       <PageHeader
         title="Rails"
+        actions={
+          <RoleGate action="mutate" label="Register rail">
+            <Link className="text-accent underline" to="/network">
+              Register rail
+            </Link>
+          </RoleGate>
+        }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 

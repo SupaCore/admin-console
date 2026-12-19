@@ -32,6 +32,7 @@ import {
   fetchRails,
   fileCorridorLifecycle,
   newIdempotencyKey,
+  updateCorridor,
   requestCorridorPause,
   requestCorridorResume,
   type Corridor,
@@ -45,10 +46,9 @@ import { corridorName, listText, plainStatus } from './wave3-helpers'
 /**
  * Corridors — Wave 3 admin.
  * List/search/filter by name and route, create (dual control, starts
- * planned), activate/suspend (dual control), pause/resume new
- * settlements (dual control). Editing a corridor's fields has no admin
- * endpoint yet, so no edit form is offered — the detail says so plainly
- * instead of faking one.
+ * planned), edit (notes apply at once; material fields dual control
+ * via PATCH /admin/corridors/{id}), activate/suspend (dual control),
+ * pause/resume new settlements (dual control).
  */
 const STATUS_OPTIONS = ['', 'planned', 'active', 'suspended', 'deprecated']
 
@@ -289,7 +289,7 @@ export default function Corridors() {
         <CountsChart title="Corridors by configured status" counts={loaded ? statusCounts : null} />
       </div>
 
-      <RoleGate action="mutate">
+      <RoleGate action="mutate" label="Create corridor">
         <div className="mb-4">
           <Button variant="primary" size="sm" onPress={() => setShowCreate((v) => !v)}>
             {showCreate ? 'Close create form' : 'Create corridor'}
@@ -528,7 +528,14 @@ export default function Corridors() {
                   <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor))}.</p>
                 )}
 
-                <RoleGate action="mutate">
+                <RoleGate action="mutate" label="Edit corridor">
+                  <EditCorridorForm
+                    detail={detail}
+                    onApplied={(corridor) => setDetail((current) => (current ? { ...current, ...corridor } : current))}
+                    onFiled={load}
+                  />
+                </RoleGate>
+                <RoleGate action="mutate" label="Corridor activate / suspend / pause / resume">
                   <div className="flex flex-col gap-4">
                     {corridorStatus(detail) !== 'active' ? (
                       <ReasonAction
@@ -635,5 +642,95 @@ function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
         </div>
       </ReasonAction>
     </div>
+  )
+}
+
+function EditCorridorForm({
+  detail,
+  onApplied,
+  onFiled,
+}: {
+  detail: CorridorDetail
+  onApplied: (corridor: Corridor) => void
+  onFiled: () => void
+}) {
+  const [form, setForm] = useState({
+    notes: detail.notes ?? '',
+    origin: detail.originJurisdiction ?? '',
+    destination: detail.destinationJurisdiction ?? '',
+    currencies: (detail.supportedCurrencies ?? []).join(', '),
+    assets: (detail.supportedAssets ?? []).join(', '),
+    sourceRails: (detail.sourceRails ?? []).join(', '),
+    destinationRails: (detail.destinationRails ?? []).join(', '),
+    methods: (detail.settlementMethods ?? []).join(', '),
+    institutions: (detail.participatingInstitutions ?? []).join(', '),
+    hours: detail.operatingHours ?? '',
+    finality: detail.finalityWindow ?? '',
+  })
+  const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const sameList = (value: string, current?: string[]) =>
+    csvList(value).join(',') === (current ?? []).join(',')
+  return (
+    <ReasonAction
+      title="Edit corridor"
+      description="Notes apply at once. Changing the route, currencies, assets, rails, settlement methods, institutions, hours or time to final files a request for a second admin — the receipt will say which happened. Only fields you change are sent."
+      buttonLabel="Review & save edit"
+      confirmLabel={`edit corridor ${detail.corridorId}`}
+      onSubmit={async (reason) => {
+        const patch: Parameters<typeof updateCorridor>[1] = { reason }
+        if (form.notes.trim() !== (detail.notes ?? '')) patch.notes = form.notes.trim()
+        if (form.origin.trim().toUpperCase() !== (detail.originJurisdiction ?? ''))
+          patch.originJurisdiction = form.origin.trim().toUpperCase()
+        if (form.destination.trim().toUpperCase() !== (detail.destinationJurisdiction ?? ''))
+          patch.destinationJurisdiction = form.destination.trim().toUpperCase()
+        if (!sameList(form.currencies.toUpperCase(), detail.supportedCurrencies))
+          patch.supportedCurrencies = csvList(form.currencies.toUpperCase())
+        if (!sameList(form.assets, detail.supportedAssets))
+          patch.supportedAssets = csvList(form.assets)
+        if (!sameList(form.sourceRails, detail.sourceRails))
+          patch.sourceRails = csvList(form.sourceRails)
+        if (!sameList(form.destinationRails, detail.destinationRails))
+          patch.destinationRails = csvList(form.destinationRails)
+        if (!sameList(form.methods, detail.settlementMethods))
+          patch.settlementMethods = csvList(form.methods)
+        if (!sameList(form.institutions, detail.participatingInstitutions))
+          patch.participatingInstitutions = csvList(form.institutions)
+        if (form.hours.trim() !== (detail.operatingHours ?? ''))
+          patch.operatingHours = form.hours.trim()
+        if (form.finality.trim() !== (detail.finalityWindow ?? ''))
+          patch.finalityWindow = form.finality.trim()
+        if (Object.keys(patch).length === 1) {
+          throw new Error('Change at least one field first — nothing was sent.')
+        }
+        const result = await updateCorridor(detail.corridorId, patch, {
+          idempotencyKey: newIdempotencyKey(),
+        })
+        if (result.kind === 'approval') {
+          onFiled()
+          return <ApprovalReceipt approval={result.approval} what={`Editing corridor ${detail.corridorId}`} />
+        }
+        onApplied(result.corridor)
+        onFiled()
+        return (
+          <p className="text-sm text-fg" role="status">
+            Edit applied to corridor {detail.corridorId} and written to the audit trail.
+          </p>
+        )
+      }}
+    >
+      <div className="grid gap-3 md:grid-cols-2">
+        <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
+        <FormField label="From country code (needs second admin)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
+        <FormField label="To country code (needs second admin)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />
+        <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} placeholder="NGN, USD" hint="Comma separated." />
+        <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} placeholder="USDC" hint="Comma separated." />
+        <FormField label="Rails at the start (needs second admin)" value={form.sourceRails} onChange={set('sourceRails')} hint="Comma separated rail names." />
+        <FormField label="Rails at the end (needs second admin)" value={form.destinationRails} onChange={set('destinationRails')} hint="Comma separated rail names." />
+        <FormField label="How it settles (needs second admin)" value={form.methods} onChange={set('methods')} placeholder="instant" hint="Comma separated." />
+        <FormField label="Institutions taking part (needs second admin)" value={form.institutions} onChange={set('institutions')} hint="Comma separated institution references." />
+        <FormField label="Operating hours (needs second admin)" value={form.hours} onChange={set('hours')} placeholder="e.g. 00:00–23:59 WAT" />
+        <FormField label="Time to final (needs second admin)" value={form.finality} onChange={set('finality')} placeholder="e.g. same day" />
+      </div>
+    </ReasonAction>
   )
 }

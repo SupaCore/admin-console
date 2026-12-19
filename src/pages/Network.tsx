@@ -43,9 +43,11 @@ import { integrationName, listText, plainStatus } from './wave3-helpers'
 
 /**
  * Network & integrations — Wave 3 admin.
- * Register (starts planned), edit (material fields dual-controlled),
- * activate/suspend (dual control). Planned is shown as planned, never
- * as live; registering creates no connection and no credential.
+ * Register (dual control; the row starts planned once a second admin
+ * approves), edit (name/notes/version direct, material fields —
+ * including supported scope — dual-controlled), activate/suspend
+ * (dual control). Planned is shown as planned, never as live;
+ * registering creates no connection and no credential.
  */
 const STATUS_OPTIONS = [
   '', 'planned', 'under-development', 'configured', 'connected',
@@ -185,7 +187,7 @@ export default function Network() {
         <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
       </div>
 
-      <RoleGate action="mutate">
+      <RoleGate action="mutate" label="Register integration">
         <div className="mb-4">
           <Button variant="primary" size="sm" onPress={() => setShowCreate((v) => !v)}>
             {showCreate ? 'Close register form' : 'Register integration'}
@@ -365,9 +367,15 @@ export default function Network() {
                   </div>
                 ) : null}
 
-                <RoleGate action="mutate">
+                <RoleGate action="mutate" label="Edit / activate / suspend integration">
                   <div className="flex flex-col gap-4">
-                    <EditIntegrationForm detail={detail} onDone={() => { load(); openDetail(detail.integrationId) }} />
+                    <EditIntegrationForm
+                      detail={detail}
+                      onApplied={(integration) =>
+                        setDetail((current) => (current ? { ...current, ...integration } : current))
+                      }
+                      onDone={load}
+                    />
                     {detail.activationStatus !== 'active' ? (
                       <ReasonAction
                         title="Activate integration"
@@ -412,14 +420,14 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
     <div className="mb-4">
       <ReasonAction
         title="Register integration"
-        description="Creates a catalogue entry only. Activation is a separate dual-control filing."
-        buttonLabel="Review & register"
+        description="Files a registration request for a second admin to approve. The catalogue entry (planned, never live) exists only after approval; activation is a separate filing."
+        buttonLabel="Review & file registration"
         confirmLabel={`register ${form.name || form.id || '(name needed)'}`}
-        onSubmit={async () => {
+        onSubmit={async (reason) => {
           if (!form.id.trim() || !form.name.trim() || !form.category.trim() || !form.networkOrRail.trim()) {
             throw new Error('Code, name, category and network/rail are required.')
           }
-          const created = await createIntegration(
+          const approval = await createIntegration(
             {
               id: form.id.trim(),
               name: form.name.trim(),
@@ -432,20 +440,16 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
               supportedCorridors: csvList(form.corridors),
               supportedJurisdictions: csvList(form.jurisdictions.toUpperCase()),
               notes: form.notes.trim() || undefined,
+              reason,
             },
             { idempotencyKey: newIdempotencyKey() },
           )
           onDone()
           return (
-            <Alert>
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Title>Registered</Alert.Title>
-                <Alert.Description>
-                  {integrationName(created)} is in the catalogue.
-                </Alert.Description>
-              </Alert.Content>
-            </Alert>
+            <ApprovalReceipt
+              approval={approval}
+              what={`Registering ${form.name.trim()} (${form.id.trim()})`}
+            />
           )
         }}
       >
@@ -467,39 +471,60 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
   )
 }
 
-function EditIntegrationForm({ detail, onDone }: { detail: IntegrationDetail; onDone: () => void }) {
+function EditIntegrationForm({
+  detail,
+  onApplied,
+  onDone,
+}: {
+  detail: IntegrationDetail
+  onApplied: (integration: Integration) => void
+  onDone: () => void
+}) {
   const [form, setForm] = useState({
     name: detail.name ?? '',
+    notes: detail.notes ?? '',
     category: detail.category ?? '',
     networkOrRail: detail.networkOrRail ?? '',
     type: detail.type ?? '',
     version: detail.version ?? '',
+    assets: (detail.supportedAssets ?? []).join(', '),
     currencies: (detail.supportedCurrencies ?? []).join(', '),
     corridors: (detail.supportedCorridors ?? []).join(', '),
     jurisdictions: (detail.supportedJurisdictions ?? []).join(', '),
   })
   const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
+  const sameList = (value: string, current?: string[]) =>
+    csvList(value).join(',') === (current ?? []).join(',')
   return (
     <ReasonAction
       title="Edit integration"
-      description="Name, version, currencies, corridors and countries apply at once. Changing category, network/rail or type files a request for a second admin — the receipt will say which happened."
+      description="Name, notes and version apply at once. Changing category, network/rail, type, assets, currencies, corridors or countries files a request for a second admin — the receipt will say which happened. Only fields you change are sent."
       buttonLabel="Review & save edit"
       confirmLabel={`edit ${integrationName(detail)}`}
       onSubmit={async (reason) => {
         const patch: Parameters<typeof updateIntegration>[1] = { reason }
         if (form.name.trim() && form.name.trim() !== (detail.name ?? '')) patch.name = form.name.trim()
+        if (form.notes.trim() !== (detail.notes ?? '')) patch.notes = form.notes.trim()
         if (form.category.trim() !== (detail.category ?? '')) patch.category = form.category.trim()
         if (form.networkOrRail.trim() !== (detail.networkOrRail ?? '')) patch.networkOrRail = form.networkOrRail.trim()
         if (form.type.trim() !== (detail.type ?? '')) patch.type = form.type.trim()
         if (form.version.trim() !== (detail.version ?? '')) patch.version = form.version.trim()
-        patch.supportedCurrencies = csvList(form.currencies.toUpperCase())
-        patch.supportedCorridors = csvList(form.corridors)
-        patch.supportedJurisdictions = csvList(form.jurisdictions.toUpperCase())
+        if (!sameList(form.assets, detail.supportedAssets)) patch.supportedAssets = csvList(form.assets)
+        if (!sameList(form.currencies.toUpperCase(), detail.supportedCurrencies))
+          patch.supportedCurrencies = csvList(form.currencies.toUpperCase())
+        if (!sameList(form.corridors, detail.supportedCorridors))
+          patch.supportedCorridors = csvList(form.corridors)
+        if (!sameList(form.jurisdictions.toUpperCase(), detail.supportedJurisdictions))
+          patch.supportedJurisdictions = csvList(form.jurisdictions.toUpperCase())
+        if (Object.keys(patch).length === 1) {
+          throw new Error('Change at least one field first — nothing was sent.')
+        }
         const result = await updateIntegration(detail.integrationId, patch, { idempotencyKey: newIdempotencyKey() })
         onDone()
         if (result.kind === 'approval') {
           return <ApprovalReceipt approval={result.approval} what={`Editing ${integrationName(detail)}`} />
         }
+        onApplied(result.integration)
         return (
           <Alert>
             <Alert.Indicator />
@@ -512,14 +537,16 @@ function EditIntegrationForm({ detail, onDone }: { detail: IntegrationDetail; on
       }}
     >
       <div className="grid gap-3 md:grid-cols-2">
-        <FormField label="Name" value={form.name} onChange={set('name')} />
-        <FormField label="Version" value={form.version} onChange={set('version')} />
+        <FormField label="Name (applies at once)" value={form.name} onChange={set('name')} />
+        <FormField label="Version (applies at once)" value={form.version} onChange={set('version')} />
+        <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
         <FormField label="Category (needs second admin)" value={form.category} onChange={set('category')} />
         <FormField label="Network / rail (needs second admin)" value={form.networkOrRail} onChange={set('networkOrRail')} />
         <FormField label="Type (needs second admin)" value={form.type} onChange={set('type')} />
-        <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} hint="Comma separated." />
-        <FormField label="Corridor codes" value={form.corridors} onChange={set('corridors')} hint="Comma separated." />
-        <FormField label="Countries" value={form.jurisdictions} onChange={set('jurisdictions')} hint="Comma separated." />
+        <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} hint="Comma separated." />
+        <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} hint="Comma separated." />
+        <FormField label="Corridor codes (needs second admin)" value={form.corridors} onChange={set('corridors')} hint="Comma separated." />
+        <FormField label="Countries (needs second admin)" value={form.jurisdictions} onChange={set('jurisdictions')} hint="Comma separated." />
       </div>
     </ReasonAction>
   )

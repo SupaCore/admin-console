@@ -23,6 +23,14 @@ describe('Corridors (Wave 3)', () => {
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === 'POST') return Promise.resolve(jsonResponse({ data: APPROVAL }, 202))
+      if (init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body))
+        return Promise.resolve(
+          body.supportedCurrencies
+            ? jsonResponse({ data: { ...APPROVAL, action: 'corridor.update' } }, 202)
+            : jsonResponse({ data: { ...ROW, notes: body.notes } }),
+        )
+      }
       if (url.includes('/corridors/NG-US/rails')) return Promise.resolve(jsonResponse({ data: [{ rail: 'circle', activationStatus: 'active', health: 'up', corridorsServed: ['NG-US'] }] }))
       if (url.includes('/corridors/NG-US')) return Promise.resolve(jsonResponse({ data: { ...ROW, linkedSettlementsCount: 0 } }))
       if (url.includes('/admin/corridors')) return Promise.resolve(jsonResponse({ data: [ROW], page: PAGE }))
@@ -44,7 +52,7 @@ describe('Corridors (Wave 3)', () => {
     await user.type(screen.getByLabelText('Search corridors'), 'zzz')
     await waitFor(() => expect(screen.getByText(/Showing 0 of 1/)).toBeInTheDocument())
   })
-  it('detail offers activate/pause/resume filings and honest no-edit note', async () => {
+  it('detail offers activate/pause/resume filings and the edit form', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('View detail')).toBeInTheDocument())
     await user.click(screen.getByText('View detail'))
@@ -70,6 +78,36 @@ describe('Corridors (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText(/Filed — waiting for a second admin/)).toBeInTheDocument())
     const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'POST')
     expect(JSON.parse(String((post?.[1] as RequestInit).body))).toMatchObject({ id: 'GH-GB', originJurisdiction: 'GH', destinationJurisdiction: 'GB' })
+  })
+  it('edit: material change files dual approval, only changed fields sent', async () => {
+    mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
+    await waitFor(() => expect(screen.getByText('View detail')).toBeInTheDocument())
+    await user.click(screen.getByText('View detail'))
+    await waitFor(() => expect(screen.getByText('Edit corridor')).toBeInTheDocument())
+    const currencies = screen.getByLabelText('Currencies (needs second admin)')
+    await user.clear(currencies)
+    await user.type(currencies, 'NGN, USD, EUR')
+    await user.type(screen.getByLabelText('Edit corridor reason'), 'widen route')
+    await user.click(screen.getByText('Review & save edit'))
+    await user.click(screen.getByText('Confirm'))
+    await waitFor(() => expect(screen.getByText(/Filed — waiting for a second admin/)).toBeInTheDocument())
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'PATCH')
+    expect(String(patch?.[0])).toContain('/admin/corridors/NG-US')
+    const body = JSON.parse(String((patch?.[1] as RequestInit).body))
+    expect(body).toEqual({ reason: 'widen route', supportedCurrencies: ['NGN', 'USD', 'EUR'] })
+  })
+  it('edit: notes-only applies at once, no approval claimed', async () => {
+    mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
+    await waitFor(() => expect(screen.getByText('View detail')).toBeInTheDocument())
+    await user.click(screen.getByText('View detail'))
+    await waitFor(() => expect(screen.getByText('Edit corridor')).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Notes (applies at once)'), 'reviewed')
+    await user.type(screen.getByLabelText('Edit corridor reason'), 'note')
+    await user.click(screen.getByText('Review & save edit'))
+    await user.click(screen.getByText('Confirm'))
+    await waitFor(() => expect(screen.getByText(/Edit applied to corridor NG-US/)).toBeInTheDocument())
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'PATCH')
+    expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ reason: 'note', notes: 'reviewed' })
   })
   it('live registry shape: route/assets/rails/settled value joined, status scoped as configured', async () => {
     const liveRow = {

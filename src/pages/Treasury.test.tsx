@@ -130,7 +130,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.getByText('Total exposure')).toBeInTheDocument()
     expect(screen.getByText('USD 30,022.00')).toBeInTheDocument()
     expect(screen.queryByText(/totalExposure:/)).not.toBeInTheDocument()
-    expect(screen.getAllByText('completed').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Completed').length).toBeGreaterThan(0)
   })
 
   it('a movement with no journal link shows "unlinked — investigate", never as funded', async () => {

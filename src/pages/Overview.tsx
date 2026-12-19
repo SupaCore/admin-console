@@ -96,6 +96,13 @@ const APPROVAL_LABELS: Record<string, string> = {
   'treasury.fund': 'Treasury funding',
   'treasury.transfer': 'Treasury transfer',
   'attestation.create': 'Reserve attestation',
+  'corridor.create': 'New corridor',
+  'corridor.update': 'Corridor edit',
+  'integration.create': 'New integration / rail',
+  'integration.update': 'Integration edit',
+  'user.invite': 'User invite',
+  'user.disable': 'Disable user account',
+  'user.mfa-reset': 'Reset user MFA',
 }
 
 function Unavailable() {
