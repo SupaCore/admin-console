@@ -1214,6 +1214,7 @@ export type Integration = {
   health?: RailHealth
   capabilities?: AdapterCapabilities
   complianceRequirements?: string[]
+  notes?: string
   /** Planned is shown as planned, never as live. */
   activationStatus: IntegrationStatus
   environment?: 'sandbox' | 'production' | string
@@ -1313,6 +1314,10 @@ export type Corridor = {
   settlementLimits?: Array<{ currency?: string; minAmount?: number; maxAmount?: number }> | Record<string, unknown>
   operatingHours?: string | null
   finalityWindow?: string | null
+  notes?: string
+  supportedPvp?: boolean
+  supportedDvp?: boolean
+  supportedAtomic?: boolean
   // Registry state as returned (e.g. 'planned', 'active',
   // 'not-activated'); pages label it configured status, which is a
   // different scope from settled volume counted from settlements.
@@ -1407,6 +1412,53 @@ export function fileCorridorLifecycle(
   return post<ApprovalRecord>(endpoint.path, body, { idempotencyKey: options.idempotencyKey }).then(normaliseApproval)
 }
 
+export type CorridorPatchBody = {
+  /** Notes-only applies at once; every other field here is material. */
+  notes?: string
+  originJurisdiction?: string
+  destinationJurisdiction?: string
+  baseAsset?: string
+  quoteAsset?: string
+  settlementAsset?: string
+  mode?: string
+  participatingInstitutions?: string[]
+  supportedAssets?: string[]
+  supportedCurrencies?: string[]
+  sourceRails?: string[]
+  destinationRails?: string[]
+  settlementMethods?: string[]
+  liquidityProviders?: string[]
+  complianceRequirements?: string[]
+  operatingHours?: string
+  finalityWindow?: string
+  reason: string
+}
+
+/**
+ * Edit a corridor (PATCH /admin/corridors/{id}, admin-backend-
+ * leftovers). A notes-only patch applies directly (200, audited);
+ * any material field files a dual-control `corridor.update`
+ * approval (202) and nothing changes until a second admin approves.
+ * Send ONLY changed fields — an unchanged material field in the
+ * body would file an approval for an edit that changes nothing.
+ * The return tells the page which happened; it must never claim an
+ * approval-filed edit is live.
+ */
+export function updateCorridor(
+  id: string,
+  body: CorridorPatchBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<{ kind: 'applied'; corridor: Corridor } | { kind: 'approval'; approval: ApprovalRecord }> {
+  return patch<Corridor & Partial<ApprovalRecord>>(ADMIN_ENDPOINTS.corridorPatch(id).path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then((result) => {
+    if (result && typeof result === 'object' && 'approvalId' in result && result.approvalId) {
+      return { kind: 'approval' as const, approval: normaliseApproval(result as ApprovalRecord) }
+    }
+    return { kind: 'applied' as const, corridor: result as Corridor }
+  })
+}
+
 export type IntegrationCreateBody = {
   id: string
   name: string
@@ -1421,16 +1473,35 @@ export type IntegrationCreateBody = {
   supportedJurisdictions?: string[]
   supportedCorridors?: string[]
   notes?: string
+  /** Written to the audit trail with the filing. */
+  reason: string
 }
 
-/** Register an integration (E117): direct create, always starts planned. */
+/**
+ * Register an integration/rail (E117): DUAL control since
+ * admin-backend-leftovers — files an `integration.create` approval
+ * (202) and returns the PENDING record; the catalogue row (always
+ * `planned`, never live) exists only after a second admin approves.
+ * A duplicate id is 409 with no approval filed. Callers must show
+ * the approval receipt, never "registered".
+ */
 export function createIntegration(
   body: IntegrationCreateBody,
   options: { idempotencyKey?: string } = {},
-): Promise<Integration> {
-  return post<Integration>(ADMIN_ENDPOINTS.integrationCreate.path, body, {
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.integrationCreate.path, body, {
     idempotencyKey: options.idempotencyKey,
-  })
+  }).then(normaliseApproval)
+}
+
+/** Register a rail: POST /admin/rails, the integration-create alias. */
+export function createRail(
+  body: IntegrationCreateBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.railCreate.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(normaliseApproval)
 }
 
 export type IntegrationPatchBody = {
@@ -1449,25 +1520,49 @@ export type IntegrationPatchBody = {
   reason: string
 }
 
+type IntegrationPatchResult =
+  | { kind: 'applied'; integration: Integration }
+  | { kind: 'approval'; approval: ApprovalRecord }
+
+function integrationPatchResult(
+  result: Integration & Partial<ApprovalRecord>,
+): IntegrationPatchResult {
+  if (result && typeof result === 'object' && 'approvalId' in result && result.approvalId) {
+    return { kind: 'approval', approval: normaliseApproval(result as ApprovalRecord) }
+  }
+  return { kind: 'applied', integration: result as Integration }
+}
+
 /**
- * Edit an integration (E118). Material fields (category, network/rail,
- * type, adapter IDs, compliance requirements) file a dual-control
- * approval (202); the rest apply at once. The return tells the page
- * which happened — it must never claim an approval-filed edit is live.
+ * Edit an integration (E118). Only name/notes/version apply at once;
+ * category, network/rail, type, adapter IDs, compliance
+ * requirements AND the supported scope (assets/currencies/
+ * jurisdictions/corridors, go-live gates, credential state) are
+ * material and file a dual-control approval (202) — the scope/gate
+ * fields were direct edits before admin-backend-leftovers. Send
+ * ONLY changed fields, or an unchanged scope list would file an
+ * approval for a name-only edit. The return tells the page which
+ * happened — it must never claim an approval-filed edit is live.
  */
 export function updateIntegration(
   id: string,
   body: IntegrationPatchBody,
   options: { idempotencyKey?: string } = {},
-): Promise<{ kind: 'applied'; integration: Integration } | { kind: 'approval'; approval: ApprovalRecord }> {
+): Promise<IntegrationPatchResult> {
   return patch<Integration & Partial<ApprovalRecord>>(ADMIN_ENDPOINTS.integrationPatch(id).path, body, {
     idempotencyKey: options.idempotencyKey,
-  }).then((result) => {
-    if (result && typeof result === 'object' && 'approvalId' in result && result.approvalId) {
-      return { kind: 'approval' as const, approval: normaliseApproval(result as ApprovalRecord) }
-    }
-    return { kind: 'applied' as const, integration: result as Integration }
-  })
+  }).then(integrationPatchResult)
+}
+
+/** Edit a rail: PATCH /admin/rails/{rail}, the integration-patch alias. */
+export function updateRail(
+  rail: string,
+  body: IntegrationPatchBody,
+  options: { idempotencyKey?: string } = {},
+): Promise<IntegrationPatchResult> {
+  return patch<Integration & Partial<ApprovalRecord>>(ADMIN_ENDPOINTS.railPatch(rail).path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(integrationPatchResult)
 }
 
 /** Activate / suspend an integration (E119/E120): dual control filings. */

@@ -119,6 +119,16 @@ export const ADMIN_ENDPOINTS = {
   users: bff('/users', 'E80', 'B-27', 'exists'),
   /** E81 role change — dual control via E22 (`role-change`), returns 202. */
   userRoles: (id: string) => bff(`/users/${encodeURIComponent(id)}/roles`, 'E81', 'B-27/B-23', 'exists'),
+  /**
+   * User lifecycle (admin-backend-leftovers patch, 19 Dec 2026) —
+   * invite / disable / MFA reset, all dual control (202). Filing
+   * fails closed 503 naming the missing KEYCLOAK_ADMIN_* config
+   * until the Keycloak Admin service account is provisioned.
+   * 'unverified' until that backend patch merges and deploys.
+   */
+  userInvite: bff('/users/invite', '—', 'Admin leftovers', 'unverified'),
+  userDisable: (id: string) => bff(`/users/${encodeURIComponent(id)}/disable`, '—', 'Admin leftovers', 'unverified'),
+  userMfaReset: (id: string) => bff(`/users/${encodeURIComponent(id)}/mfa-reset`, '—', 'Admin leftovers', 'unverified'),
   userSessions: (id: string) => bff(`/users/${encodeURIComponent(id)}/sessions`, 'E82', 'B-27', 'exists'),
   sessionRevoke: (id: string, sessionId: string) =>
     bff(`/users/${encodeURIComponent(id)}/sessions/${encodeURIComponent(sessionId)}/revoke`, 'E83', 'B-27', 'exists'),
@@ -194,6 +204,15 @@ export const ADMIN_ENDPOINTS = {
   corridorCreate: bff('/corridors', 'E128', 'B-47', 'exists'),
   /* --- A2+A3 additions (W2, Phase A2+A3) --- */
   /** E25/E26 — rail pause / resume (MISSING until B-15/B-23). Dual control. */
+  /**
+   * Rail create/edit aliases (admin-backend-leftovers patch): a rail
+   * row IS an integration-registry row, so POST /rails and
+   * PATCH /rails/{rail} are the integration handlers under rail
+   * names — create is dual control (202), material edits dual,
+   * name/notes/version direct. 'unverified' until merge+deploy.
+   */
+  railCreate: bff('/rails', 'E117', 'Admin leftovers', 'unverified'),
+  railPatch: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}`, 'E118', 'Admin leftovers', 'unverified'),
   railPause: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/pause`, 'E25', 'B-15/B-23', 'exists'),
   railResume: (rail: string) => bff(`/rails/${encodeURIComponent(rail)}/resume`, 'E26', 'B-15/B-23', 'exists'),
   /** E27 — corridor pause / resume (MISSING until B-15/B-23). Dual control. */
@@ -261,6 +280,9 @@ export const ADMIN_ENDPOINTS = {
   integrationSuspend: (id: string) => bff(`/integrations/${encodeURIComponent(id)}/suspend`, 'E120', 'B-46', 'exists'),
   /** E127/E131 — Corridor Registry reads (MISSING until B-47). */
   corridorDetail: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, 'E127', 'B-47', 'exists'),
+  /** Corridor edit PATCH (admin-backend-leftovers): notes-only applies
+   * at once; any material field files corridor.update (202). */
+  corridorPatch: (id: string) => bff(`/corridors/${encodeURIComponent(id)}`, '—', 'Admin leftovers', 'unverified'),
   corridorRails: (id: string) => bff(`/corridors/${encodeURIComponent(id)}/rails`, 'E131', 'B-47', 'exists'),
   /* --- Wave 1 operations (assets / institutions create / KYB / onboarding) --- */
   /** Wave 0 BFF asset surface (backend 12eeb175). List/create exist;

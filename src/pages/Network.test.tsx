@@ -21,8 +21,15 @@ describe('Network (Wave 3)', () => {
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === 'POST' && url.includes('/activate')) return Promise.resolve(jsonResponse({ data: APPROVAL }, 202))
-      if (init?.method === 'POST') return Promise.resolve(jsonResponse({ data: ROW }, 201))
-      if (init?.method === 'PATCH') return Promise.resolve(jsonResponse({ data: APPROVAL }, 202))
+      if (init?.method === 'POST') return Promise.resolve(jsonResponse({ data: { ...APPROVAL, action: 'integration.create' } }, 202))
+      if (init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body))
+        return Promise.resolve(
+          body.supportedCurrencies || body.category
+            ? jsonResponse({ data: { ...APPROVAL, action: 'integration.update' } }, 202)
+            : jsonResponse({ data: { ...ROW, name: body.name ?? ROW.name } }),
+        )
+      }
       if (url.includes('/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
       if (url.includes('/integrations/circle-usdc/health')) return Promise.resolve(jsonResponse({ data: { integrationId: 'circle-usdc', getStatus: 'stored-only', credential: { present: false, missingCredentialName: 'CIRCLE_API_KEY' }, goLiveGate: 'not-started' } }))
       if (url.includes('/integrations/circle-usdc/capabilities')) return Promise.resolve(jsonResponse({ data: { retry: true, reversal: false } }))
@@ -38,7 +45,7 @@ describe('Network (Wave 3)', () => {
     expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.getAllByText('Integrations by status')[0]).toBeInTheDocument()
   })
-  it('register creates catalogue entry', async () => {
+  it('register files dual-control approval (202), not a created entry', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('Register integration')).toBeInTheDocument())
     await user.click(screen.getByText('Register integration'))
@@ -47,9 +54,12 @@ describe('Network (Wave 3)', () => {
     await user.type(screen.getByLabelText('Category (new integration)'), 'banking')
     await user.type(screen.getByLabelText('Network / rail'), 'NewRail')
     await user.type(screen.getByLabelText('Register integration reason'), 'catalogue')
-    await user.click(screen.getByText('Review & register'))
+    await user.click(screen.getByText('Review & file registration'))
     await user.click(screen.getByText('Confirm'))
-    await waitFor(() => expect(screen.getByText('Registered')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Filed — waiting for a second admin/)).toBeInTheDocument())
+    expect(screen.queryByText('Registered')).not.toBeInTheDocument()
+    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'POST')
+    expect(JSON.parse(String((post?.[1] as RequestInit).body))).toMatchObject({ id: 'new-rail', reason: 'catalogue' })
   })
   it('detail: edit material field files approval, activate files approval', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
@@ -61,6 +71,21 @@ describe('Network (Wave 3)', () => {
     await user.click(screen.getByText('Review & file activation'))
     await user.click(screen.getByText('Confirm'))
     await waitFor(() => expect(screen.getByText(/Filed — waiting for a second admin/)).toBeInTheDocument())
+  })
+  it('edit: scope change files approval; name-only edit applies and sends no scope fields', async () => {
+    mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
+    await waitFor(() => expect(screen.getByText('View detail')).toBeInTheDocument())
+    await user.click(screen.getByText('View detail'))
+    await waitFor(() => expect(screen.getByText('Edit integration')).toBeInTheDocument())
+    const name = screen.getByLabelText('Name (applies at once)')
+    await user.clear(name)
+    await user.type(name, 'Circle USDC renamed')
+    await user.type(screen.getByLabelText('Edit integration reason'), 'rename')
+    await user.click(screen.getByText('Review & save edit'))
+    await user.click(screen.getByText('Confirm'))
+    await waitFor(() => expect(screen.getByText('Edit applied')).toBeInTheDocument())
+    const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'PATCH')
+    expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ reason: 'rename', name: 'Circle USDC renamed' })
   })
   it('403 state', async () => {
     fetchMock.mockResolvedValue(errorResponse('insufficient role', 'no', 403))

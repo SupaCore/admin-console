@@ -165,6 +165,14 @@ export default function Assets() {
     load()
   }, [load])
 
+  // Denomination live state: the detail drawer must never show a stale
+  // snapshot after a reload (e.g. a checker just approved a change).
+  useEffect(() => {
+    setSelectedAsset((current) =>
+      current ? (assets.find((row) => row.id === current.id) ?? current) : current,
+    )
+  }, [assets])
+
   const institutionName = useCallback(
     (id: string | undefined) => {
       if (!id) return '—'
@@ -379,7 +387,7 @@ export default function Assets() {
       <PageHeader
         title="Assets"
         actions={
-          <RoleGate action="mutate">
+          <RoleGate action="mutate" label="New asset / mint-redeem / suspend-resume">
             <span className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" onPress={() => setOpenPanel('filing')}>Mint / redeem</Button>
               <Button variant="secondary" size="sm" onPress={() => setOpenPanel('lifecycle')}>Suspend / resume</Button>
@@ -426,8 +434,8 @@ export default function Assets() {
           </FilterBar>
           <ExportShareBar
             filename="assets.csv"
-            headers={['name','code','issuer','decimals','supply cap','status','reference']}
-            rows={filtered.map((a) => [a.name, a.symbol, institutionName(a.issuerId), assetDecimals(a), formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? '', a.status ?? '', a.id])}
+            headers={['name','code','issuer','denomination','decimals','supply cap','status','reference']}
+            rows={filtered.map((a) => [a.name, a.symbol, institutionName(a.issuerId), a.denomination ?? 'Not recorded', assetDecimals(a), formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? '', a.status ?? '', a.id])}
           />
           <p className="mb-2 text-sm text-fg-muted">
             {filtered.length} of {assets.length} assets
@@ -456,7 +464,7 @@ export default function Assets() {
                       <td>{asset.name}</td>
                       <td>{asset.symbol}</td>
                       <td>{institutionName(asset.issuerId)}</td>
-                      <td>{asset.denomination ? `${asset.denomination} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals</td>
+                      <td>{asset.denomination ? `${asset.denomination} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals{pendingDenominationFor(asset.id) ? <span className="block text-xs text-fg-muted">Change to {approvalDenomination(pendingDenominationFor(asset.id)!) ?? 'a new currency'} waiting for a checker</span> : null}</td>
                       <td>{capLabel(asset)}</td>
                       <td>{supplyLabel(asset.circulatingSupply ?? asset.totalSupply, asset)}</td>
                       <td>{supplyLabel(asset.mintedTotal, asset)}</td>

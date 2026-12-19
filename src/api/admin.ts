@@ -723,8 +723,12 @@ export const APPROVAL_ACTIONS = [
   'ledger-correction.approve',
   'rail.pause',
   'rail.resume',
+  'corridor.create',
+  'corridor.update',
   'corridor.activate',
   'corridor.suspend',
+  'integration.create',
+  'integration.update',
   'integration.activate',
   'integration.suspend',
   'institution.suspend',
@@ -732,6 +736,9 @@ export const APPROVAL_ACTIONS = [
   'institution.create',
   'treasury.fund',
   'treasury.transfer',
+  'user.invite',
+  'user.disable',
+  'user.mfa-reset',
   'attestation.create',
 ] as const
 
@@ -888,9 +895,11 @@ export function fetchUserSessions(
 /**
  * E81 — request a role change. Dual control: creates a PENDING approval
  * (E22, action `role-change`, 202). On approval the grant is recorded in
- * the BFF role-grant ledger and ALL of the subject's live sessions are
- * revoked. The IdP/Keycloak grant itself is trailing (no Keycloak Admin
- * client wired) and must be applied in Keycloak by an operator.
+ * the BFF role-grant ledger, ALL of the subject's live sessions are
+ * revoked, and — when the Keycloak Admin client is configured
+ * (admin-backend-leftovers) — the subject's Keycloak realm roles are
+ * set to the approved set, so the change takes effect in the directory
+ * of record. Unconfigured, the effect stays ledger-only and says so.
  */
 export function requestRoleChange(
   userId: string,
@@ -900,7 +909,59 @@ export function requestRoleChange(
   return post<ApprovalRecord>(ADMIN_ENDPOINTS.userRoles(userId).path, body, {
     idempotencyKey: options.idempotencyKey,
     correlationId: options.correlationId,
-  })
+  }).then(normaliseApproval)
+}
+
+/**
+ * Invite a user (admin-backend-leftovers). Dual control
+ * (`user.invite`, 202): on approval Keycloak creates the user with
+ * set-password + set-up-MFA required actions and emails them. Only
+ * read-only may be granted at invite — privileged roles need the
+ * compliance screening against the created subject, so they are
+ * granted afterwards via requestRoleChange. Filing fails closed
+ * 503 (naming the missing KEYCLOAK_ADMIN_* config, no approval
+ * filed) until the Keycloak Admin service account is provisioned;
+ * the error message carries that detail and must be shown as-is.
+ */
+export function inviteUser(
+  body: { email: string; roles?: string[]; reason: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.userInvite.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(normaliseApproval)
+}
+
+/**
+ * Disable an account (dual control `user.disable`, 202): on approval
+ * Keycloak sets enabled=false and the subject is logged out
+ * everywhere. The maker cannot target themselves. Same 503
+ * fail-closed contract as inviteUser.
+ */
+export function disableUser(
+  userId: string,
+  body: { reason: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.userDisable(userId).path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(normaliseApproval)
+}
+
+/**
+ * Reset MFA (dual control `user.mfa-reset`, 202): on approval the
+ * subject's OTP credentials are deleted, re-enrolment is required at
+ * next login, and live sessions are revoked. The maker cannot target
+ * themselves. Same 503 fail-closed contract as inviteUser.
+ */
+export function resetUserMfa(
+  userId: string,
+  body: { reason: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<ApprovalRecord> {
+  return post<ApprovalRecord>(ADMIN_ENDPOINTS.userMfaReset(userId).path, body, {
+    idempotencyKey: options.idempotencyKey,
+  }).then(normaliseApproval)
 }
 
 /**
