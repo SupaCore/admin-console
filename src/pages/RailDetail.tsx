@@ -81,6 +81,13 @@ export default function RailDetail() {
     <>
       <PageHeader
         title={`Rail: ${rail || '—'}`}
+        actions={
+          <RoleGate action="mutate" label="Edit rail">
+            <Link className="text-accent underline" to="/network">
+              Edit rail
+            </Link>
+          </RoleGate>
+        }
       />
       <p className="mb-4 text-sm text-fg-muted">
         <Link className="text-accent underline" to="/rails">← Back to Rails</Link>

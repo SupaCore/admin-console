@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import JournalDetail from './JournalDetail'
 import { errorResponse, installFetchMock, jsonResponse, renderAt } from '../test-helpers'
 
@@ -31,11 +31,13 @@ describe('Journal detail (A5)', () => {
   it('renders lines, hash, linked settlement, and no edit UI of any kind', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: JOURNAL }))
     renderAt(<JournalDetail />, '/ledger/journals/:id', '/ledger/journals/j_1')
-    await waitFor(() => expect(screen.getByText('Debit')).toBeInTheDocument())
-    expect(screen.getByText('Journal j_1')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Journal j_1')).toBeInTheDocument())
     expect(screen.getByText('sha256:abc123')).toBeInTheDocument()
-    expect(screen.getByText('Debit')).toBeInTheDocument()
-    expect(screen.getByText('Credit')).toBeInTheDocument()
+    // 'Debit'/'Credit' also appear in the Lines-by-side chart legend, so
+    // scope the side assertions to the journal lines table.
+    const linesTable = within(screen.getByRole('table', { name: 'Journal lines' }))
+    expect(linesTable.getByText('Debit')).toBeInTheDocument()
+    expect(linesTable.getByText('Credit')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'acct_1' })).toHaveAttribute('href', '/ledger?accountId=acct_1')
     // Two lines plus the debits/credits summary metrics.
     expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(4)

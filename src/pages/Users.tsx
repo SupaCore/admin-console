@@ -21,11 +21,14 @@ import { RoleGate, useSessionUser } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
 import {
   ADMIN_ROLES,
+  disableUser,
   fetchRbacMatrix,
   fetchUserSessions,
   fetchUsers,
+  inviteUser,
   newIdempotencyKey,
   requestRoleChange,
+  resetUserMfa,
   revokeSession,
   type AdminUser,
   type PageInfo,
@@ -37,10 +40,12 @@ import { plainAction } from './wave5-plain'
 
 /**
  * Users & roles (`/users`) — Wave B redesign. Name-first
- * reactive search with role/MFA filters, role change in a form
- * modal (dual control), sessions inline per person, and the
- * role matrix as a table when the backend returns it. No
- * descriptive, planned or backend cards.
+ * reactive search with role/MFA filters, invite / disable /
+ * MFA-reset / role change in form modals (all dual control; the
+ * lifecycle filings fail closed 503 until the Keycloak Admin
+ * service account is configured, and that message is shown
+ * as-is), sessions inline per person, and the role matrix as a
+ * table when the backend returns it.
  */
 const INTERNAL = /^(offline_access|uma_authorization|default-roles.*|account|profile|email|openid)$/i
 export const businessRoles = (roles?: string[]) => (roles ?? []).filter((r) => !INTERNAL.test(r.trim()))
@@ -133,6 +138,76 @@ export default function Users() {
       .finally(() => setRoleBusy(false))
   }
 
+  // Invite / disable / MFA reset (dual control filings).
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteReason, setInviteReason] = useState('')
+  const [lifecycle, setLifecycle] = useState<null | 'disable' | 'mfa-reset'>(null)
+  const [lifecycleUserId, setLifecycleUserId] = useState('')
+  const [lifecycleReason, setLifecycleReason] = useState('')
+  const [lifecycleBusy, setLifecycleBusy] = useState(false)
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null)
+  const [lifecycleResult, setLifecycleResult] = useState<string | null>(null)
+
+  const errorText = (error: unknown): string => {
+    const mapped = stateForError(error)
+    if (mapped.status === 'unavailable') return mapped.detail
+    if (mapped.status === 'error' || mapped.status === 'forbidden' || mapped.status === 'not-found')
+      return mapped.message ?? 'The request failed. Nothing changed.'
+    return 'The request failed. Nothing changed.'
+  }
+
+  const submitInvite = () => {
+    if (!inviteEmail.trim() || !inviteReason.trim()) {
+      setLifecycleError('Email and a reason are both required.')
+      return
+    }
+    setLifecycleBusy(true)
+    setLifecycleError(null)
+    inviteUser(
+      { email: inviteEmail.trim(), roles: ['read-only'], reason: inviteReason.trim() },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((created) => {
+        setLifecycleResult(
+          `Invite request created for ${inviteEmail.trim()} (approval ${created.approvalId}). A different admin must approve it in Approvals; only then is the account created and the set-password / set-up-MFA email sent.`,
+        )
+        setInviteOpen(false)
+        setInviteEmail('')
+        setInviteReason('')
+      })
+      .catch((error: unknown) => setLifecycleError(errorText(error)))
+      .finally(() => setLifecycleBusy(false))
+  }
+
+  const lifecycleTarget = items.find((u) => u.id === lifecycleUserId)
+  const submitLifecycle = () => {
+    if (!lifecycle || !lifecycleUserId || !lifecycleReason.trim()) {
+      setLifecycleError('Person and a reason are both required.')
+      return
+    }
+    if (sessionUser && lifecycleUserId === sessionUser.sub) {
+      setLifecycleError('You cannot file this against your own account — another admin must file it.')
+      return
+    }
+    setLifecycleBusy(true)
+    setLifecycleError(null)
+    const file = lifecycle === 'disable' ? disableUser : resetUserMfa
+    file(lifecycleUserId, { reason: lifecycleReason.trim() }, { idempotencyKey: newIdempotencyKey() })
+      .then((created) => {
+        const who = lifecycleTarget ? displayName(lifecycleTarget) : lifecycleUserId
+        setLifecycleResult(
+          lifecycle === 'disable'
+            ? `Disable request created for ${who} (approval ${created.approvalId}). A different admin must approve it in Approvals; only then is the account disabled and logged out everywhere.`
+            : `MFA reset request created for ${who} (approval ${created.approvalId}). A different admin must approve it in Approvals; only then must they set up MFA again at next login.`,
+        )
+        setLifecycle(null)
+        setLifecycleReason('')
+      })
+      .catch((error: unknown) => setLifecycleError(errorText(error)))
+      .finally(() => setLifecycleBusy(false))
+  }
+
   // Sessions inline.
   const [sessionTarget, setSessionTarget] = useState<AdminUser | null>(null)
   const [sessions, setSessions] = useState<UserSession[]>([])
@@ -192,7 +267,15 @@ export default function Users() {
         title="Users & roles"
         breadcrumbs={[{ label: 'Identity' }, { label: 'Users & roles' }]}
         actions={
-          <RoleGate action="mutate">
+          <span className="flex flex-wrap items-center gap-2">
+          <RoleGate action="mutate" label="Invite user / disable account / reset MFA">
+            <span className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" onPress={() => { setLifecycleError(null); setInviteOpen(true) }}>Invite user</Button>
+              <Button variant="secondary" size="sm" onPress={() => { setLifecycleError(null); setLifecycle('disable') }}>Disable account</Button>
+              <Button variant="secondary" size="sm" onPress={() => { setLifecycleError(null); setLifecycle('mfa-reset') }}>Reset MFA</Button>
+            </span>
+          </RoleGate>
+          <RoleGate action="mutate" label="Change role">
             <button
               type="button"
               className={drawerButtonClass('primary')}
@@ -204,9 +287,18 @@ export default function Users() {
               Change role
             </button>
           </RoleGate>
+          </span>
         }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
+      {lifecycleResult ? (
+        <p className="mb-3 text-sm text-fg" role="status">
+          {lifecycleResult}{' '}
+          <Link className="font-semibold text-accent-text underline" to="/approvals">
+            Open Approvals
+          </Link>
+        </p>
+      ) : null}
       {roleResult ? (
         <p className="mb-3 text-sm text-fg" role="status">
           {roleResult}{' '}
@@ -334,6 +426,28 @@ export default function Users() {
                           >
                             Change role
                           </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => {
+                              setLifecycleUserId(row.id)
+                              setLifecycleError(null)
+                              setLifecycle('disable')
+                            }}
+                          >
+                            Disable
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onPress={() => {
+                              setLifecycleUserId(row.id)
+                              setLifecycleError(null)
+                              setLifecycle('mfa-reset')
+                            }}
+                          >
+                            Reset MFA
+                          </Button>
                         </RoleGate>
                       </span>
                     </td>
@@ -351,7 +465,7 @@ export default function Users() {
             }}
           />
           <p className="py-2 text-xs text-fg-muted" aria-live="polite">
-            {filtered.length} of {page.totalItems} people with a live session · Invite, disable and MFA reset are managed in the identity service — no backend endpoint exists here yet.
+            {filtered.length} of {page.totalItems} people with a live session · Revoking a session cuts that person's access at once. Invite, disable and MFA reset are dual-control filings: nothing happens until a different admin approves in Approvals.
           </p>
         </>
       )}
@@ -496,6 +610,110 @@ export default function Users() {
           {roleError ? (
             <p className="text-sm font-medium text-danger-text" role="alert">
               {roleError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={inviteOpen}
+        title="Invite user"
+        eyebrow="Users & roles"
+        onClose={() => setInviteOpen(false)}
+        footer={
+          <>
+            <button type="button" className={drawerButtonClass()} onClick={() => setInviteOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={drawerButtonClass('primary')}
+              disabled={lifecycleBusy}
+              onClick={submitInvite}
+            >
+              {lifecycleBusy ? 'Filing…' : 'Request invite'}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-fg-muted">
+            Files a request for a second admin to approve. On approval the account is
+            created read-only and the person is emailed to set a password and set up
+            MFA. A stronger role is granted afterwards with Change role, once the
+            account exists and can be screened.
+          </p>
+          <TextField
+            label="Email"
+            value={inviteEmail}
+            onChange={setInviteEmail}
+            placeholder="name@company.com"
+          />
+          <TextField
+            label="Invite reason"
+            value={inviteReason}
+            onChange={setInviteReason}
+            placeholder="Why invite this person?"
+          />
+          {lifecycleError ? (
+            <p className="text-sm font-medium text-danger-text" role="alert">
+              {lifecycleError}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      <Modal
+        open={lifecycle !== null}
+        title={lifecycle === 'disable' ? 'Disable account' : 'Reset MFA'}
+        eyebrow="Users & roles"
+        onClose={() => setLifecycle(null)}
+        footer={
+          <>
+            <button type="button" className={drawerButtonClass()} onClick={() => setLifecycle(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={drawerButtonClass('primary')}
+              disabled={lifecycleBusy}
+              onClick={submitLifecycle}
+            >
+              {lifecycleBusy
+                ? 'Filing…'
+                : lifecycle === 'disable'
+                  ? 'Request disable'
+                  : 'Request MFA reset'}
+            </button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <p className="text-sm text-fg-muted">
+            {lifecycle === 'disable'
+              ? 'Files a request for a second admin to approve. On approval the account is disabled and logged out everywhere. The account is not deleted.'
+              : 'Files a request for a second admin to approve. On approval their MFA is removed, live sessions are revoked, and they must set up MFA again at next login.'}
+          </p>
+          <NamePicker
+            label="Person"
+            options={items.map((u) => ({ id: u.id, label: displayName(u) }))}
+            value={lifecycleUserId}
+            onChange={setLifecycleUserId}
+          />
+          {lifecycleTarget && sessionUser && lifecycleTarget.id === sessionUser.sub ? (
+            <p className="text-sm font-medium text-danger-text" role="alert">
+              This is your own account — another admin must file this.
+            </p>
+          ) : null}
+          <TextField
+            label={lifecycle === 'disable' ? 'Disable reason' : 'MFA reset reason'}
+            value={lifecycleReason}
+            onChange={setLifecycleReason}
+            placeholder="Why is this being done?"
+          />
+          {lifecycleError ? (
+            <p className="text-sm font-medium text-danger-text" role="alert">
+              {lifecycleError}
             </p>
           ) : null}
         </div>
