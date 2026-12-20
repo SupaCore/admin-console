@@ -105,6 +105,10 @@ export const ROUTE_ROLES: ReadonlyArray<{ prefix: string; roles: ConsoleRole[] }
   { prefix: '/assets', roles: ASSETS },
   { prefix: '/audit', roles: ADMIN_READONLY_COMPLIANCE },
   { prefix: '/approvals', roles: ADMIN_READONLY_AUDITOR },
+  // Approver queue: backend requires admin+MFA on every route, but the
+  // screen stays visible to every Admin role and explains the role it
+  // needs — never silently hidden (founder rule).
+  { prefix: '/developer-go-live', roles: ANY_ADMIN_ROLE },
   { prefix: '/network', roles: NETWORK },
   { prefix: '/corridors', roles: NETWORK },
   { prefix: '/settings', roles: ANY_ADMIN_ROLE },

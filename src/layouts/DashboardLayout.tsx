@@ -27,6 +27,8 @@ function titleForPathname(pathname: string): string {
   if (pathname.startsWith('/rails/')) return routeTitles['/rails/:rail']
   if (pathname.startsWith('/institutions/')) return routeTitles['/institutions/:id']
   if (pathname.startsWith('/kyb/')) return routeTitles['/kyb/:institutionId']
+  if (pathname.startsWith('/developer-go-live/revocation-approvals/')) return routeTitles['/developer-go-live/revocation-approvals/:approvalId']
+  if (pathname.startsWith('/developer-go-live/')) return routeTitles['/developer-go-live/:requestId']
   if (pathname.startsWith('/approvals/')) return routeTitles['/approvals/:id']
   return 'Dashboard'
 }
