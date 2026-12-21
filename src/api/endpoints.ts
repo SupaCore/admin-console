@@ -299,6 +299,34 @@ export const ADMIN_ENDPOINTS = {
   assetApprovals: bff('/assets/approvals?status=pending', '—', 'Wave 0', 'exists'),
   assetApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
     bff(`/assets/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
+  /**
+   * Issuer authorisation for one asset. GET returns the record, or
+   * 404 when none has been filed. POST files a maker-checker
+   * approval (202, kind `issuer-authorisation`, action `file`);
+   * the record lands as ISSUER_PENDING only after a different
+   * checker approves it in Pending asset approvals. Each lifecycle
+   * transition below likewise files an approval (202) — nothing
+   * changes on filing. 'unverified' until the paired BFF routes
+   * merge and deploy; the UI surfaces failures honestly and never
+   * treats an unavailable readback as "none filed".
+   */
+  issuerAuthorisation: (id: string) =>
+    bff(`/assets/${encodeURIComponent(id)}/issuer-authorisation`, '—', 'Issuer authorisation', 'unverified'),
+  issuerAuthorisationTransition: (
+    id: string,
+    action:
+      | 'approve-issuer'
+      | 'activate-issuer'
+      | 'suspend-issuer'
+      | 'resume-issuer'
+      | 'retire-issuer',
+  ) =>
+    bff(
+      `/assets/${encodeURIComponent(id)}/issuer-authorisation/${action}`,
+      '—',
+      'Issuer authorisation',
+      'unverified',
+    ),
   /** Issuance mint/redeem filing. Gateway group is issuer-role only and the
    * service matrix denies staff direct mint/redeem (B2) — a staff filing is
    * rejected 403 and the page says so plainly; the issuer executes. */
