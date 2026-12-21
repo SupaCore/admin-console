@@ -36,7 +36,7 @@ import { createApproval, type ApprovalRecord } from './admin'
  *   {name, legalName, jurisdiction}; the BFF effect creates the
  *   institution after a second admin approves. Nothing is created by
  *   the filing itself.
- * - KYB approve: POST /api/v1/admin/compliance/kyb/{institutionId}/approve
+ * - KYB approve: retired in Admin (Compliance Console dual-control decision is canonical)
  *   with optional {expiresAt} (RFC 3339). BFF admits admin or
  *   compliance; compliance-engine re-checks its own RBAC.
  * - Onboarding: create {institutionId}, submit, decide
@@ -273,18 +273,6 @@ export function fileInstitutionCreate(
           : {}),
       },
     },
-    options,
-  )
-}
-
-export function approveKyb(
-  institutionId: string,
-  expiresAt: string | null,
-  options: { idempotencyKey?: string } = {},
-): Promise<unknown> {
-  return post(
-    ADMIN_ENDPOINTS.kybApprove(institutionId).path,
-    expiresAt ? { expiresAt } : {},
     options,
   )
 }

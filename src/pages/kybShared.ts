@@ -26,7 +26,7 @@ import type { InstitutionSummary, OnboardingCase } from '../api'
  * states (APPROVED / REJECTED / EXPIRED / SUSPENDED) never fold
  * into pending.
  */
-const PENDING_KYB_STATES = new Set(['PENDING_KYB', 'DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED'])
+const PENDING_KYB_STATES = new Set(['PENDING_KYB', 'DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'UNDER_REVIEW', 'PENDING_APPROVAL', 'SUBMITTED'])
 function canonicalKybStatus(value: string): string {
   const normalised = value.trim().toUpperCase().replace(/[\s-]+/g, '_')
   return PENDING_KYB_STATES.has(normalised) ? 'PENDING' : normalised
@@ -43,8 +43,13 @@ export function deriveKybStatus(row: {
     case 'PENDING':
     case 'IN_REVIEW':
       return 'PENDING'
+    case 'KYB_APPROVED':
+      return 'KYB_APPROVED'
     case 'ACTIVE':
-      return 'APPROVED'
+      // ACTIVE is lifecycle, not a KYB decision: with no explicit
+      // KYB record the institution is backfill-waiting. Approval
+      // is never invented from ACTIVE.
+      return 'WAITING'
     case 'SUSPENDED':
       return 'SUSPENDED'
     default:
@@ -52,7 +57,7 @@ export function deriveKybStatus(row: {
   }
 }
 
-export type KybAction = 'view' | 'approve' | 'onboard'
+export type KybAction = 'view' | 'onboard' | 'activate'
 
 /**
  * The one next action for a submission: an active institution
@@ -66,11 +71,12 @@ export function kybAction(row: {
   onboarded: boolean
 }): KybAction {
   const status = (row.institutionStatus ?? '').trim().toUpperCase()
-  const kyb = deriveKybStatus(row)
-  if (status === 'ACTIVE' && kyb === 'APPROVED') return 'view'
-  if (row.onboarded) return 'approve'
-  if (status !== 'ACTIVE') return 'onboard'
-  return 'approve'
+  if (status === 'ACTIVE') return 'view'
+  if (canActivateInstitution({ status, kybStatus: row.kybStatus })) return 'activate'
+  // KYB approval is the Compliance Console dual-control decision;
+  // Admin never approves KYB. Onboarded = decision lives there.
+  if (row.onboarded) return 'view'
+  return 'onboard'
 }
 
 /** Expiry warning state from a real expiry date only. */
@@ -171,4 +177,57 @@ export function defaultKybExpiry(): string {
   const date = new Date()
   date.setDate(date.getDate() + 365)
   return date.toISOString().slice(0, 10)
+}
+
+/**
+ * Plain lifecycle labels — the only wording KYB/institution screens show.
+ * Raw codes (KYB_APPROVED, CHANGES_REQUESTED, approved_sync_failed…) never
+ * reach the page; unknown codes say so instead of leaking backend terms.
+ */
+const LIFECYCLE_LABELS: Record<string, string> = {
+  NOT_STARTED: 'Not started', NOT_ONBOARDED: 'Not started', NONE: 'Not started',
+  DRAFT: 'Not submitted yet',
+  PENDING: 'Waiting for review', PENDING_KYB: 'Pending KYB',
+  SUBMITTED: 'Waiting for review',
+  IN_REVIEW: 'In review',
+  INFO_REQUESTED: 'More information needed',
+  INFORMATION_REQUESTED: 'More information needed',
+  CHANGES_REQUESTED: 'More information needed',
+  EDD: 'Extra checks needed (EDD)', EDD_REQUIRED: 'Extra checks needed (EDD)',
+  ENHANCED_DUE_DILIGENCE: 'Extra checks needed (EDD)',
+  WAITING: 'Waiting — no KYB decision yet',
+  ADDITIONAL_INFO_REQUIRED: 'More information needed',
+  UNDER_REVIEW: 'In review', PENDING_APPROVAL: 'Waiting for approval',
+  APPROVED: 'KYB approved', KYB_APPROVED: 'KYB approved — ready to activate',
+  APPROVED_SYNC_FAILED: 'KYB approved — sync failed',
+  REJECTED: 'Rejected', EXPIRED: 'Expired', SUSPENDED: 'Suspended',
+  ACTIVE: 'Active',
+}
+export function lifecycleLabel(status: string | null | undefined): string {
+  const key = (status ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+  return LIFECYCLE_LABELS[key] ?? 'Status unknown'
+}
+
+/**
+ * Activation gate: an institution may be activated only from KYB_APPROVED
+ * (institution lifecycle state, or the KYB record carrying that state) and
+ * never when already ACTIVE. The backend enforces the same gate; this stops
+ * the button offering what the lifecycle cannot take. Reinstatement from
+ * SUSPENDED is a separate path and is not activation.
+ */
+export function canActivateInstitution(row: {
+  status?: string | null; institutionStatus?: string | null; kybStatus?: string | null
+}): boolean {
+  const status = (row.status ?? row.institutionStatus ?? '').trim().toUpperCase()
+  const kyb = (row.kybStatus ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+  if (status === 'ACTIVE') return false
+  return status === 'KYB_APPROVED' || kyb === 'KYB_APPROVED'
+}
+export function activationReason(row: {
+  status?: string | null; institutionStatus?: string | null; kybStatus?: string | null
+}): string {
+  const status = (row.status ?? row.institutionStatus ?? '').trim().toUpperCase()
+  if (status === 'ACTIVE') return 'Already active.'
+  if (canActivateInstitution(row)) return ''
+  return `Activation needs KYB approved first — now ${lifecycleLabel(status || row.kybStatus).toLowerCase()}.`
 }

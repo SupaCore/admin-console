@@ -296,7 +296,7 @@ export const ADMIN_ENDPOINTS = {
     bff(`/assets/${encodeURIComponent(id)}/suspend`, '—', 'Wave 0', 'exists'),
   assetResume: (id: string) =>
     bff(`/assets/${encodeURIComponent(id)}/resume`, '—', 'Wave 0', 'exists'),
-  assetApprovals: bff('/assets/approvals?status=pending', '—', 'Wave 0', 'exists'),
+  assetApprovals: bff('/assets/approvals?status=PENDING', '—', 'Wave 0', 'exists'),
   assetApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
     bff(`/assets/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
   /** Issuance mint/redeem filing. Gateway group is issuer-role only and the
@@ -304,9 +304,11 @@ export const ADMIN_ENDPOINTS = {
    * rejected 403 and the page says so plainly; the issuer executes. */
   issuanceMint: proxy('/api/v1/issuance/mint', '—', 'Wave 1'),
   issuanceRedeem: proxy('/api/v1/issuance/redeem', '—', 'Wave 1'),
-  /** KYB approval (Wave 0 BFF, admin or compliance). */
+  /** KYB approval — RETIRED in Admin: the Compliance Console
+   * dual-control decision is canonical; this route now answers
+   * 409 and the console never calls it. */
   kybApprove: (institutionId: string) =>
-    bff(`/compliance/kyb/${encodeURIComponent(institutionId)}/approve`, '—', 'Wave 0', 'exists'),
+    bff(`/compliance/kyb/${encodeURIComponent(institutionId)}/approve`, '—', 'Onboarding flow', 'missing'),
   /** Onboarding cases via the Wave 0 BFF surface (backend 12eeb175):
    * create / submit / decide / step-complete, admin session. */
   onboardingCreate: bff('/onboarding', '—', 'Wave 0', 'exists'),

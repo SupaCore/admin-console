@@ -6,6 +6,7 @@ import {
   LedgerDl,
   LedgerSection,
   LedgerTable,
+  Modal,
   Money,
   PageHeader,
   SectionTabs,
@@ -30,7 +31,7 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { shortId } from './wave5-plain'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { deriveKybStatus, kybExpiryState } from './kybShared'
+import { activationReason, canActivateInstitution, deriveKybStatus, kybExpiryState, lifecycleLabel } from './kybShared'
 
 /**
  * Institution detail page (`/institutions/:id`) — Wave B.
@@ -63,6 +64,8 @@ export default function InstitutionDetail() {
 
   const [statusTarget, setStatusTarget] = useState('')
   const [statusReason, setStatusReason] = useState('')
+  const [activateOpen, setActivateOpen] = useState(false)
+  const [activateReason, setActivateReason] = useState('')
   const [saveState, setSaveState] = useState<DataState | null>(null)
   const [saveResult, setSaveResult] = useState<string | null>(null)
 
@@ -165,6 +168,37 @@ export default function InstitutionDetail() {
   }, [accounts])
   const kybStatus = detail ? deriveKybStatus(detail) : undefined
   const kybExpiry = detail ? kybExpiryState(detail.kybExpiresAt, detail.kybExpired) : null
+  // Activation is gated on KYB_APPROVED only (backend enforces it too).
+  // Reinstatement from Suspended stays in the status dropdown below.
+  const canActivate = detail
+    ? canActivateInstitution({ status: detail.status, kybStatus: detail.kybStatus ?? kybStatus })
+    : false
+  const activateBlocked = detail
+    ? activationReason({ status: detail.status, kybStatus: detail.kybStatus ?? kybStatus })
+    : ''
+  const activate = () => {
+    if (!canActivate) return
+    if (!activateReason.trim()) {
+      setSaveState({ status: 'error', message: 'A reason is required.' })
+      return
+    }
+    setSaveState({ status: 'loading' })
+    setSaveResult(null)
+    updateInstitutionStatus(
+      id,
+      { status: 'active', reason: activateReason.trim() },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((approval) => {
+        setSaveState(null)
+        setActivateOpen(false)
+        setActivateReason('')
+        setSaveResult(
+          `Activation filed for approval (${shortId(approval.approvalId)}). A second admin decides in Approvals — the institution is not active yet.`,
+        )
+      })
+      .catch((error: unknown) => setSaveState(stateForError(error)))
+  }
 
   return (
     <>
@@ -175,7 +209,7 @@ export default function InstitutionDetail() {
           { label: detail?.name ?? shortId(id) },
         ]}
         actions={
-          detail?.status ? <StatusBadge status={detail.status} /> : undefined
+          detail?.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : undefined
         }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
@@ -207,11 +241,11 @@ export default function InstitutionDetail() {
                   { term: 'Registration number', value: detail.registrationNumber ?? '—' },
                   {
                     term: 'Status',
-                    value: detail.status ? <StatusBadge status={detail.status} /> : '—',
+                    value: detail.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : '—',
                   },
                   {
                     term: 'KYB',
-                    value: kybStatus ? <StatusBadge status={kybStatus} /> : '—',
+                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus)}</StatusBadge> : '—',
                   },
                   {
                     term: 'KYB expiry',
@@ -229,7 +263,7 @@ export default function InstitutionDetail() {
                   {
                     term: 'Onboarding',
                     value: detail.onboardingStatus ? (
-                      <StatusBadge status={detail.onboardingStatus} />
+                      <StatusBadge status={detail.onboardingStatus}>{lifecycleLabel(detail.onboardingStatus)}</StatusBadge>
                     ) : (
                       '—'
                     ),
@@ -260,6 +294,22 @@ export default function InstitutionDetail() {
                 </Link>
               </p>
               <LedgerSection title="Actions">
+                <div className="mb-4 flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    title={canActivate ? 'KYB approved — file activation for second approval' : activateBlocked}
+                    aria-describedby={canActivate ? undefined : 'activation-gate-reason'}
+                    className={canActivate ? undefined : 'cursor-not-allowed opacity-50'}
+                    isDisabled={!canActivate}
+                    onPress={() => setActivateOpen(true)}
+                  >
+                    Activate institution
+                  </Button>
+                  {!canActivate && activateBlocked ? (
+                    <span id="activation-gate-reason" className="text-sm text-fg-muted">{activateBlocked}</span>
+                  ) : null}
+                </div>
                 <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1 text-sm text-fg-muted">
                     New status
@@ -277,9 +327,11 @@ export default function InstitutionDetail() {
                           <ListBox.Item key="suspended" id="suspended">
                             Suspended
                           </ListBox.Item>
-                          <ListBox.Item key="active" id="active">
-                            Active (reinstate)
-                          </ListBox.Item>
+                          {(detail.status ?? '').toUpperCase() === 'SUSPENDED' ? (
+                            <ListBox.Item key="active" id="active">
+                              Active (reinstate)
+                            </ListBox.Item>
+                          ) : null}
                         </ListBox>
                       </Select.Popover>
                     </Select>
@@ -321,6 +373,44 @@ export default function InstitutionDetail() {
                   </p>
                 ) : null}
               </LedgerSection>
+              <Modal
+                open={activateOpen}
+                title="Activate institution"
+                eyebrow={detail.name}
+                onClose={() => setActivateOpen(false)}
+                footer={
+                  <>
+                    <Button size="sm" onPress={() => setActivateOpen(false)}>Cancel</Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      isDisabled={saveState?.status === 'loading'}
+                      onPress={activate}
+                    >
+                      {saveState?.status === 'loading' ? 'Saving…' : 'Activate institution'}
+                    </Button>
+                  </>
+                }
+              >
+                <div className="flex flex-col gap-4">
+                  <p className="text-sm text-fg">
+                    KYB is approved. Activation files a dual-control approval — a second
+                    admin decides in Approvals, and the institution is not active until then.
+                  </p>
+                  <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                    Reason
+                    <Input
+                      aria-label="Activation reason"
+                      value={activateReason}
+                      onChange={(e) => setActivateReason(e.target.value)}
+                      placeholder="Why is this activating now?"
+                    />
+                  </label>
+                  {saveState && saveState.status !== 'loading' ? (
+                    <DataStateView state={saveState} />
+                  ) : null}
+                </div>
+              </Modal>
             </>
           ) : null}
         </>
