@@ -96,7 +96,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     await waitFor(() => expect(screen.getByText('inc_1')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
     await waitFor(() => expect(screen.getByText('Settlement failed')).toBeInTheDocument())
-    expect(screen.getByText('ops@supacore.example')).toBeInTheDocument()
+    expect(screen.getByText('o***@supacore.example')).toBeInTheDocument()
   })
 
   it('shows Not found for the alert list while E92 is missing, but incidents still load', async () => {

@@ -21,6 +21,7 @@ import {
 } from '../api/developerApprover'
 import { formatLagosTime } from '../lib/money'
 import { useSessionUser } from '../auth/session-context'
+import { maskPii, plainActor, useInstitutionNames } from './wave5-plain'
 import {
   DecisionModal,
   EntitlementBadge,
@@ -43,6 +44,7 @@ type ModalKind = 'approve' | 'reject' | 'grant' | 'revoke' | null
 export default function DeveloperGoLiveDetail() {
   const { requestId = '' } = useParams()
   const user = useSessionUser()
+  const institutionName = useInstitutionNames()
   const { canDecide, reason: roleReason } = useApproverAuthority()
   const [row, setRow] = useState<GoLiveRequest | null>(null)
   const [entitlement, setEntitlementRead] = useState<EntitlementRead | null>(null)
@@ -124,7 +126,7 @@ export default function DeveloperGoLiveDetail() {
         title="Go-live request"
         breadcrumbs={[
           { label: 'Developer go-live', href: '/developer-go-live' },
-          { label: row.institution_id },
+          { label: institutionName(row.institution_id) },
         ]}
       />
       <RefreshBar lastUpdated={lastUpdated} loading={loading} onRefresh={load} />
@@ -139,16 +141,16 @@ export default function DeveloperGoLiveDetail() {
 
       <LedgerSection title="The request">
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-          <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold">{row.institution_id}</dd></div>
+          <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold">{institutionName(row.institution_id)}</dd></div>
           <div><dt className="text-fg-muted">Status</dt><dd><GoLiveBadge status={row.status} /></dd></div>
-          <div><dt className="text-fg-muted">Asked by</dt><dd>{row.requested_by}</dd></div>
-          <div><dt className="text-fg-muted">Support contact</dt><dd>{row.support_contact || '—'}</dd></div>
+          <div><dt className="text-fg-muted">Asked by</dt><dd>{plainActor(row.requested_by)}</dd></div>
+          <div><dt className="text-fg-muted">Support contact</dt><dd>{row.support_contact ? maskPii(row.support_contact) : 'Not reported'}</dd></div>
           <div><dt className="text-fg-muted">Asked</dt><dd>{formatLagosTime(row.created_at) ?? row.created_at}</dd></div>
           <div>
             <dt className="text-fg-muted">Decided</dt>
             <dd>
               {row.decided_at
-                ? `${formatLagosTime(row.decided_at) ?? row.decided_at} by ${row.decided_by ?? '—'}`
+                ? `${formatLagosTime(row.decided_at) ?? row.decided_at} by ${plainActor(row.decided_by)}`
                 : 'Not decided yet'}
             </dd>
           </div>
@@ -214,7 +216,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'approve'}
         title="Approve go-live?"
-        eyebrow={row.institution_id}
+        eyebrow={institutionName(row.institution_id)}
         consequence={
           <p>
             This approves the request and grants production access in the same step, so the
@@ -233,7 +235,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'reject'}
         title="Reject go-live?"
-        eyebrow={row.institution_id}
+        eyebrow={institutionName(row.institution_id)}
         consequence={
           <p>
             The institution stays locked out of production keys and is told your reason, so they
@@ -253,7 +255,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'grant'}
         title="Grant production access?"
-        eyebrow={row.institution_id}
+        eyebrow={institutionName(row.institution_id)}
         consequence={
           <p>
             The latest go-live request is approved, so granting unlocks production API key
@@ -272,7 +274,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'revoke'}
         title="Revoke production access?"
-        eyebrow={row.institution_id}
+        eyebrow={institutionName(row.institution_id)}
         consequence={
           <p>
             Creating new production API keys locks again at once. Keys already created are{' '}

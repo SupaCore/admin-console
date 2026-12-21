@@ -454,14 +454,14 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
         }}
       >
         <div className="grid gap-3 md:grid-cols-3">
-          <FormField label="Name" value={form.name} onChange={set('name')} placeholder="e.g. Circle USDC" />
+          <FormField label="Name" value={form.name} onChange={set('name')} placeholder="Provider name" />
           <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" hint="Short code you choose." />
           <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. stablecoins" />
           <FormField label="Network / rail" value={form.networkOrRail} onChange={set('networkOrRail')} placeholder="e.g. Circle" />
           <FormField label="Type" value={form.type} onChange={set('type')} placeholder="e.g. api" />
           <FormField label="Environment" value={form.environment} onChange={set('environment')} placeholder="sandbox" />
           <FormField label="Adapter names" value={form.adapterIds} onChange={set('adapterIds')} placeholder="e.g. circle" hint="Comma separated." />
-          <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="USD, NGN" hint="Comma separated." />
+          <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="Currency codes, comma separated" hint="Comma separated." />
           <FormField label="Corridor codes" value={form.corridors} onChange={set('corridors')} placeholder="NG-US" hint="Comma separated." />
           <FormField label="Countries" value={form.jurisdictions} onChange={set('jurisdictions')} placeholder="NG, US" hint="Comma separated." />
           <FormField label="Notes" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />

@@ -23,7 +23,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { approvalDiff } from './approvalDiff'
-import { plainAction, plainActor, shortId } from './wave5-plain'
+import { cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
 
 /**
  * Approval detail page (`/approvals/:id`) — Wave B. Dedicated
@@ -33,6 +33,7 @@ import { plainAction, plainActor, shortId } from './wave5-plain'
 export default function ApprovalDetail() {
   const { id = '' } = useParams()
   const sessionUser = useSessionUser()
+  const institutionName = useInstitutionNames()
   const [record, setRecord] = useState<ApprovalRecord | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
@@ -120,7 +121,7 @@ export default function ApprovalDetail() {
                 term: 'Target',
                 value: (
                   <>
-                    {record.targetType === 'institution' ? <Link className="font-semibold text-accent-text underline" to={`/institutions/${record.targetId}`}>{String((record.payload as any)?.name ?? 'Institution')}</Link> : String((record.payload as any)?.name ?? (record.payload as any)?.legalName ?? record.targetType.replace(/[-_]+/g, ' '))}{' '}
+                    {record.targetType === 'institution' ? <Link className="font-semibold text-accent-text underline" to={`/institutions/${record.targetId}`}>{cleanText((record.payload as any)?.name) ?? institutionName(record.targetId)}</Link> : (cleanText((record.payload as any)?.name) ?? cleanText((record.payload as any)?.legalName) ?? cleanText((record.payload as any)?.email) ?? cleanText(record.targetType)?.replace(/[-_]+/g, ' ') ?? 'Target not reported')}{' '}
                     <span className="font-mono text-xs">{record.targetId}</span>
                   </>
                 ),
@@ -128,16 +129,12 @@ export default function ApprovalDetail() {
               { term: 'Reason for the request', value: record.reason || '—' },
               { term: 'Requested by', value: record.makerId === sessionUser?.sub ? (sessionUser.name || 'You') : plainActor(record.makerId) },
               { term: 'Filed', value: formatLagosTime(record.createdAt) ?? '—' },
-              { term: 'Expires', value: record.status === 'PENDING' ? (formatLagosTime(record.expiresAt) ?? '—') : '—' },
+              { term: 'Expires', value: expiryLabel(record.expiresAt, record.status) },
               { term: 'Decided', value: formatLagosTime(record.decidedAt) ?? '—' },
               { term: 'Executed', value: formatLagosTime(record.executedAt) ?? '—' },
               {
                 term: 'Sign-offs',
-                value: `${decisions.length} / ${record.requiredSignoffs ?? 0}${
-                  decisions.length > 0
-                    ? ` (${decisions.map((d) => `${plainActor(d.by)} (${d.role})`).join(', ')})`
-                    : ' — none yet'
-                }`,
+                value: signoffLabel(decisions, record.requiredSignoffs, record.requiredSignoffRoles),
               },
               { term: 'Reference', value: <span className="font-mono text-xs">{record.approvalId}</span> },
             ]}
@@ -150,9 +147,9 @@ export default function ApprovalDetail() {
           <LedgerSection title="Timeline">
             <ol className="flex flex-col gap-1 text-sm text-fg">
               <li>Filed {formatLagosTime(record.createdAt) ?? '—'} by {record.makerId === sessionUser?.sub ? (sessionUser.name || 'You') : plainActor(record.makerId)}</li>
-              {decisions.map((d, i) => <li key={i}>{d.role} sign-off {formatLagosTime(d.at) ?? '—'} by {plainActor(d.by)}</li>)}
+              {decisions.map((d, i) => <li key={i}>{cleanText(d.role)?.replace(/[-_]+/g, ' ') ?? 'Role not reported'} sign-off {formatLagosTime(d.at) ?? 'time not reported'} by {plainActor(d.by)}</li>)}
               {record.executedAt ? <li>Executed {formatLagosTime(record.executedAt)}</li> : null}
-              {record.status === 'PENDING' ? <li>Waiting — expires {formatLagosTime(record.expiresAt) ?? '—'}</li> : null}
+              {record.status === 'PENDING' ? <li>Waiting — expires {expiryLabel(record.expiresAt, record.status)}</li> : null}
             </ol>
           </LedgerSection>
           <LedgerSection title="What changes">
@@ -183,7 +180,7 @@ export default function ApprovalDetail() {
                   <button
                     type="button"
                     className={drawerButtonClass('primary')}
-                    disabled={isMaker || formState?.status === 'loading'}
+                    disabled={isMaker || !reason.trim() || formState?.status === 'loading'}
                     onClick={() => decide('approve')}
                   >
                     Approve
@@ -191,7 +188,7 @@ export default function ApprovalDetail() {
                   <button
                     type="button"
                     className={drawerButtonClass('danger')}
-                    disabled={formState?.status === 'loading'}
+                    disabled={isMaker || !reason.trim() || formState?.status === 'loading'}
                     onClick={() => decide('reject')}
                   >
                     Reject

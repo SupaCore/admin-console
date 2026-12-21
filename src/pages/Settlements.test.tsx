@@ -141,6 +141,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     // Paste the long UUIDs (one input event each) instead of typing them
     // character by character — typing 36 chars through the heavy form is
     // slow enough to trip the test timeout when the suite runs in parallel.
@@ -188,6 +190,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     // findByRole (not getByRole): under parallel load a pending re-render
     // can leave the button momentarily absent; wait for it to appear.
     // Validation now runs at Review, so the error appears here and the
@@ -209,6 +213,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'From Account ID' }), { target: { value: 'not-a-uuid' } })
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
     await user.paste('1c629b6a-a1a9-481e-a09c-0cd836903a01')
@@ -246,6 +252,8 @@ describe('Settlements list (A2)', () => {
     // name "harness" and the backend rejected it server-side.
     fireEvent.change(screen.getByRole('textbox', { name: 'Institution ID' }), { target: { value: 'harness' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
@@ -268,6 +276,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('button', { name: /Initiate settlement \(sandbox\)/ }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Institution ID' }), { target: { value: 'inst_a' } })
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))
@@ -301,6 +311,8 @@ describe('Settlements list (A2)', () => {
     await user.click(screen.getByRole('textbox', { name: 'Institution ID' }))
     await user.paste('22222222-2222-4222-8222-222222222222')
     fireEvent.change(screen.getByRole('textbox', { name: 'Amount' }), { target: { value: '1250.00' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Currency' }), { target: { value: 'NGN' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Asset class' }), { target: { value: 'fiat' } })
     await user.click(screen.getByRole('textbox', { name: 'From Account ID' }))
     await user.paste('66a09501-0674-4891-9078-bd1454f8cc16')
     await user.click(screen.getByRole('textbox', { name: 'To Account ID' }))

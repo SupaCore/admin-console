@@ -149,7 +149,7 @@ export function AppSidebar({
                 type="button"
                 aria-expanded={open}
                 onClick={() => toggle(group.section)}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted transition-colors hover:text-fg"
+                className="flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-rail-muted transition-colors hover:text-fg"
               >
                 {group.section}
                 <HiOutlineChevronDown
@@ -190,7 +190,7 @@ export function AppSidebar({
       </nav>
       {quickActions.length > 0 ? (
         <div className="shrink-0 border-t border-line px-4 py-3">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-fg-muted">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-rail-muted">
             Quick actions
           </p>
           <div className="flex flex-col gap-1">

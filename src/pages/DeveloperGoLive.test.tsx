@@ -61,7 +61,7 @@ describe('Developer go-live approver UI', () => {
   it('lists the pending queue and links to the nested detail page', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [ROW], page: PAGE })))
     renderWithRouter(<DeveloperGoLive />, '/developer-go-live')
-    const link = await screen.findByRole('link', { name: 'inst-alpha' })
+    const link = await screen.findByRole('link', { name: /Institution not reported/ })
     expect(link).toHaveAttribute('href', '/developer-go-live/gl_1')
     expect(screen.getAllByText('Waiting for a decision').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Production keys locked')).toBeInTheDocument()
@@ -72,7 +72,7 @@ describe('Developer go-live approver UI', () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [ROW], page: PAGE })))
     renderWithRouter(<DeveloperGoLive />, '/developer-go-live')
-    await screen.findByRole('link', { name: 'inst-alpha' })
+    await screen.findByRole('link', { name: /Institution not reported/ })
     await user.type(screen.getByLabelText(/Search by institution/), 'alpha')
     await waitFor(() => expect(fetchCallsTo(fetchMock, 'q=alpha').length).toBeGreaterThanOrEqual(1))
   })

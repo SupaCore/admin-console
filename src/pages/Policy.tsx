@@ -52,7 +52,7 @@ export default function Policy() {
 
   const institutionName =
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
-    institutionId
+    (institutionId ? `Institution not reported (ref ${institutionId.slice(0, 8)}…)` : '')
 
   const REGION_NAMES: Record<string, string> = {
     NG: 'Nigeria', GH: 'Ghana', KE: 'Kenya', ZA: 'South Africa',
@@ -83,6 +83,10 @@ export default function Policy() {
         <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
         <MetricCard label={`Active policies in ${region}`} value={policies.loading ? '—' : (policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? 'unavailable')} />
       </MetricsRow>
+      <p className="mb-3 text-sm text-fg-muted">
+        Scope: policies are for region {REGION_NAMES[region] ?? region} ({region}) only; risk limits are for{' '}
+        {institutionId ? institutionName : 'no institution yet — pick one below'}. Changing either scope reloads only that section.
+      </p>
       <FilterBar>
         <FilterField label="Region">
           <Select aria-label="Region" selectedKey={region} onSelectionChange={(key) => { if (key != null) setRegion(String(key)) }}>
@@ -148,7 +152,7 @@ export default function Policy() {
                                   {' · from '}
                                   <Money
                                     amountMinor={limit.minAmountMinor}
-                                    currency={limit.currency ?? 'USD'}
+                                    currency={limit.currency}
                                   />
                                 </>
                               ) : null}
@@ -157,7 +161,7 @@ export default function Policy() {
                                   {' · up to '}
                                   <Money
                                     amountMinor={limit.maxAmountMinor}
-                                    currency={limit.currency ?? 'USD'}
+                                    currency={limit.currency}
                                   />
                                 </>
                               ) : null}
@@ -215,7 +219,7 @@ export default function Policy() {
                         {max === null || max === undefined ? (
                           <span className="text-fg-muted">unavailable</span>
                         ) : (
-                          <Money amountMinor={max} currency={row.currency ?? 'USD'} />
+                          <Money amountMinor={max} currency={row.currency} />
                         )}
                       </td>
                       <td>{formatLagosTime(row.updatedAt) ?? '—'}</td>

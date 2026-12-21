@@ -17,11 +17,12 @@ export type MetricCardProps = {
  * never hide part of its label ("Live rou…") in a narrow column.
  */
 export function MetricCard({ label, value, hint, href, className }: MetricCardProps) {
+  const displayValue = typeof value === 'number' ? value.toLocaleString('en-GB') : value
   const body = (
     <>
       <p className="text-[13px] font-medium leading-snug text-fg-muted [overflow-wrap:anywhere]">{label}</p>
-      <div className="mt-1 truncate text-[28px] font-semibold leading-tight tracking-[-0.01em] text-fg">
-        {value}
+      <div className="mt-1 break-words text-[28px] font-semibold leading-tight tracking-[-0.01em] text-fg">
+        {displayValue}
       </div>
       {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{hint}</div> : null}
     </>

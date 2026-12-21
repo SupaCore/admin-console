@@ -27,7 +27,7 @@ import {
   type PeriodReport,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
-import { formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
 import { ListBox, Select } from '../components/ui/Select'
 
 /**
@@ -44,17 +44,26 @@ function currentPeriod(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
 
+function periodError(value: string, opts: { allowCurrent: boolean }): string | null {
+  const v = value.trim()
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return 'Enter a period as YYYY-MM (month 01–12).'
+  const now = currentPeriod()
+  if (v > now) return 'That period is in the future — reports and month-end close only cover months that have started.'
+  if (!opts.allowCurrent && v === now) return 'The current month has not ended yet — month-end close is for a finished month.'
+  return null
+}
+
 type Signatory = { by: string; role: string; at?: string }
 
 /** Signatories from details, legacy objects, legacy "id (role)"
  * strings, or signOffState — never "System (undefined)". */
 function signatoriesOf(row: MonthEndClose): Signatory[] {
-  if (row.signatoryDetails?.length) return row.signatoryDetails
+  if (row.signatoryDetails?.length) return row.signatoryDetails.map((s) => ({ by: cleanText(s.by) ?? 'Name not reported', role: cleanText(s.role) ?? 'role not reported', at: s.at }))
   const out: Signatory[] = []
   for (const s of row.signatories ?? []) {
     if (typeof s === 'string') {
       const m = s.match(/^(.*) \(([^)]+)\)$/)
-      out.push(m ? { by: m[1], role: m[2] } : { by: s, role: 'signatory' })
+      out.push(m ? { by: cleanText(m[1]) ?? 'Name not reported', role: cleanText(m[2]) ?? 'role not reported' } : { by: cleanText(s) ?? 'Name not reported', role: 'signatory' })
     } else if (s?.by) {
       out.push(s)
     }
@@ -83,7 +92,13 @@ export default function Reports() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
 
+  const reportPeriodError = periodError(period, { allowCurrent: true })
   const load = useCallback(() => {
+    if (periodError(period, { allowCurrent: true })) {
+      setReport(null)
+      setState({ status: 'empty', title: 'Choose a valid period', description: periodError(period, { allowCurrent: true }) ?? '' })
+      return
+    }
     const started = Date.now()
     setState({ status: 'loading' })
     fetchReport({ period: period || undefined, institutionId: institutionId || undefined })
@@ -107,9 +122,10 @@ export default function Reports() {
   const [closeState, setCloseState] = useState<DataState | null>(null)
   const [closeResult, setCloseResult] = useState<string | null>(null)
 
+  const closePeriodError = closePeriod.trim() ? periodError(closePeriod, { allowCurrent: false }) : 'A period (YYYY-MM) is required.'
   const submitClose = () => {
-    if (!closePeriod.trim()) {
-      setCloseState({ status: 'error', message: 'A period (YYYY-MM) is required.' })
+    if (closePeriodError) {
+      setCloseState({ status: 'error', message: closePeriodError })
       return
     }
     setCloseState({ status: 'loading' })
@@ -165,7 +181,10 @@ export default function Reports() {
   const figureEntries = report
     ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency'].includes(key))
     : []
-  const daily = report?.figures?.daily ?? []
+  const allDaily = report?.figures?.daily ?? []
+  const today = new Date().toISOString().slice(0, 10)
+  const daily = allDaily.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) && String(d.date) <= today)
+  const droppedDaily = allDaily.length - daily.length
   const currency = report?.figures?.currency
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
@@ -207,7 +226,7 @@ export default function Reports() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
       <MetricsRow>
-        <MetricCard label="Period" value={period || '—'} hint={institutionId ? institutionName(institutionId) : 'All institutions'} />
+        <MetricCard label="Period" value={period || 'Not reported'} hint={`${period === currentPeriod() ? 'Month to date · ' : ''}${institutionId ? institutionName(institutionId) : 'All institutions'}`} />
         <MetricCard label="Figures returned" value={report ? figureEntries.length : '—'} />
         <MetricCard label="Days with activity" value={report ? daily.length : '—'} />
         <MetricCard label="Closed periods" value={closedPage.totalItems} />
@@ -215,7 +234,8 @@ export default function Reports() {
 
       <FilterBar>
         <FilterField label="Period (YYYY-MM)">
-          <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="2026-11" />
+          <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="YYYY-MM" />
+          {reportPeriodError ? <span className="block text-sm text-danger-text">{reportPeriodError}</span> : null}
         </FilterField>
         <FilterField label="Institution (optional)">
           {institutionOptions.length > 0 ? (
@@ -264,9 +284,9 @@ export default function Reports() {
               {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
 <p className="mb-3 text-sm text-fg-muted">
               {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
-              {report.figureSource ? `Figures: ${report.figureSource}. ` : 'Figure source not stated by the backend. '}
+              {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated by the backend. '}
               Settlements = succeeded + failed + other (pending/cancelled/reversed).
-              {(report.unavailable ?? []).length > 0 ? ` ${(report.unavailable ?? []).join(' ')}` : ''}
+              {(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).length > 0 ? ` ${(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).join(' ')}` : ''}
               {typeof report.ledgerReconciliation?.detail === 'string'
                 ? ` ${report.ledgerReconciliation.detail}`
                 : ''}
@@ -302,6 +322,7 @@ export default function Reports() {
                 </div>
               </>
             )}
+            {droppedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{droppedDaily} future or invalid daily row(s) were returned and are not counted below or in the CSV.</p> : null}
             {daily.length > 0 ? (
               <>
                 <p className="text-sm font-medium">Day by day</p>
@@ -361,12 +382,15 @@ export default function Reports() {
           </Alert>
           <label className="flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
             Period (YYYY-MM)
-            <Input aria-label="Month-end close period" value={closePeriod} onChange={(e) => setClosePeriod(e.target.value)} placeholder="2026-11" />
+            <Input aria-label="Month-end close period" value={closePeriod} onChange={(e) => setClosePeriod(e.target.value)} placeholder="YYYY-MM" />
+            {closePeriod.trim() && closePeriodError ? <span className="text-sm text-danger-text">{closePeriodError}</span> : null}
           </label>
-          <div>
-            <Button variant="primary" size="sm" onPress={submitClose}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" isDisabled={Boolean(closePeriodError)} onPress={submitClose}>
               Request month-end close
             </Button>
+            <Button variant="secondary" size="sm" onPress={() => { setClosePeriod(''); setCloseState(null) }}>Cancel</Button>
+            {closePeriodError ? <span className="self-center text-sm text-fg-muted">{closePeriodError}</span> : null}
           </div>
           {closeState ? <DataStateView state={closeState} /> : null}
           {closeResult ? <p className="text-sm text-fg">{closeResult}</p> : null}

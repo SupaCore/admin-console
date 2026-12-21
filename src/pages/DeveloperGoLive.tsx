@@ -22,6 +22,7 @@ import {
 import type { PageInfo } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { ApproverTabs, EntitlementBadge, GoLiveBadge, KeysBadge, RoleNotice } from './developerApproverShared'
+import { maskPii, plainActor, useInstitutionNames } from './wave5-plain'
 
 /**
  * Developer go-live queue (`/developer-go-live`) — institutions asking
@@ -31,12 +32,14 @@ import { ApproverTabs, EntitlementBadge, GoLiveBadge, KeysBadge, RoleNotice } fr
  * Row opens the nested detail page where the decision happens.
  */
 export default function DeveloperGoLive() {
+  const institutionName = useInstitutionNames()
   const [searchParams, setSearchParams] = useSearchParams()
   const status = (searchParams.get('status') as GoLiveStatusFilter | null) ?? 'pending_review'
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
   const [items, setItems] = useState<GoLiveRequest[]>([])
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -45,7 +48,7 @@ export default function DeveloperGoLive() {
 
   const load = useCallback(() => {
     setLoading(true)
-    fetchGoLiveQueue({ status, q: query, page: pageNumber, pageSize: 25 })
+    fetchGoLiveQueue({ status, q: query, page: pageNumber, pageSize })
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
@@ -65,7 +68,7 @@ export default function DeveloperGoLive() {
       })
       .catch((error: unknown) => setState(stateForError(error)))
       .finally(() => setLoading(false))
-  }, [status, query, pageNumber])
+  }, [status, query, pageNumber, pageSize])
 
   // Reactive: typing searches (debounced), filters refetch at once.
   useEffect(() => {
@@ -169,13 +172,13 @@ export default function DeveloperGoLive() {
                       className="font-semibold text-accent-text underline"
                       to={`/developer-go-live/${encodeURIComponent(row.request_id)}`}
                     >
-                      {row.institution_id}
+                      {institutionName(row.institution_id)}
                     </Link>
                     <span className="block text-xs text-fg-muted">
-                      Support: {row.support_contact || '—'}
+                      Support: {row.support_contact ? maskPii(row.support_contact) : 'Not reported'}
                     </span>
                   </td>
-                  <td>{row.requested_by}</td>
+                  <td>{plainActor(row.requested_by)}</td>
                   <td><GoLiveBadge status={row.status} /></td>
                   <td>
                     <span className="flex flex-col items-start gap-1">
@@ -188,7 +191,7 @@ export default function DeveloperGoLive() {
               ))}
             </tbody>
           </LedgerTable>
-          <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={() => setPageNumber(1)} />
+          <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />
         </>
       )}
     </>

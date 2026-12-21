@@ -20,6 +20,7 @@ import { formatLagosTime } from '../lib/money'
 import { DecisionModal, RoleNotice, useApproverAuthority } from './developerApproverShared'
 import { useSessionUser } from '../auth/session-context'
 import { REVOCATION_LABELS } from './DeveloperRevocationApprovals'
+import { plainActor, useInstitutionNames } from './wave5-plain'
 
 /**
  * One revocation approval (`/developer-go-live/revocation-approvals/:id`).
@@ -33,6 +34,7 @@ export default function DeveloperRevocationApprovalDetail() {
   const { approvalId = '' } = useParams()
   const { canDecide, reason: roleReason } = useApproverAuthority()
   const user = useSessionUser()
+  const institutionName = useInstitutionNames()
   const [row, setRow] = useState<RevocationApproval | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
@@ -116,8 +118,8 @@ export default function DeveloperRevocationApprovalDetail() {
           </div>
           <div><dt className="text-fg-muted">Key prefix</dt><dd className="font-mono">{row.key_prefix ? `${row.key_prefix}…` : '—'}</dd></div>
           <div><dt className="text-fg-muted">Environment</dt><dd>{row.key_environment || '—'}</dd></div>
-          <div><dt className="text-fg-muted">Institution</dt><dd>{row.institution_id}</dd></div>
-          <div><dt className="text-fg-muted">Filed by</dt><dd>{row.maker_subject}</dd></div>
+          <div><dt className="text-fg-muted">Institution</dt><dd>{institutionName(row.institution_id)}</dd></div>
+          <div><dt className="text-fg-muted">Filed by</dt><dd>{plainActor(row.maker_subject)}</dd></div>
           <div><dt className="text-fg-muted">Filed</dt><dd>{formatLagosTime(row.created_at) ?? row.created_at}</dd></div>
           <div><dt className="text-fg-muted">Expires</dt><dd>{formatLagosTime(row.expires_at) ?? row.expires_at}</dd></div>
           <div className="sm:col-span-2">
@@ -127,7 +129,7 @@ export default function DeveloperRevocationApprovalDetail() {
           {row.decided_at ? (
             <div>
               <dt className="text-fg-muted">Decided</dt>
-              <dd>{formatLagosTime(row.decided_at) ?? row.decided_at} by {row.approver || '—'}</dd>
+              <dd>{formatLagosTime(row.decided_at) ?? row.decided_at} by {plainActor(row.approver)}</dd>
             </div>
           ) : null}
         </dl>
@@ -157,7 +159,7 @@ export default function DeveloperRevocationApprovalDetail() {
       <DecisionModal
         open={modal === 'approve'}
         title="Revoke this key?"
-        eyebrow={row.key_name || row.institution_id}
+        eyebrow={row.key_name || institutionName(row.institution_id)}
         consequence={<p>The key stops working at once and cannot be brought back. Anything using it will start failing.</p>}
         noteLabel="Approval note"
         noteRequired={false}
@@ -173,7 +175,7 @@ export default function DeveloperRevocationApprovalDetail() {
       <DecisionModal
         open={modal === 'reject'}
         title="Keep this key active?"
-        eyebrow={row.key_name || row.institution_id}
+        eyebrow={row.key_name || institutionName(row.institution_id)}
         consequence={<p>The filing is closed and the key keeps working. A fresh revocation can be filed later if needed.</p>}
         noteLabel="Rejection note"
         noteRequired={false}

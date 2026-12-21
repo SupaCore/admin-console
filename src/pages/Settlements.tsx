@@ -219,7 +219,7 @@ export default function Settlements() {
 
   // Initiate form (sandbox only, E08) — confirm-gated, a fresh idempotency key per submission.
   const [showInitiate, setShowInitiate] = useState(false)
-  const [initForm, setInitForm] = useState({ institutionId: '', amount: '', currency: 'NGN', assetClass: 'fiat', assetId: '', fromAccountId: '', toAccountId: '' })
+  const [initForm, setInitForm] = useState({ institutionId: '', amount: '', currency: '', assetClass: '', assetId: '', fromAccountId: '', toAccountId: '' })
   const [initConfirm, setInitConfirm] = useState(false)
   const [initState, setInitState] = useState<DataState | null>(null)
   const [initResult, setInitResult] = useState<string | null>(null)
@@ -236,7 +236,7 @@ export default function Settlements() {
   const amountMinor = (): number | null => {
     const text = initForm.amount.trim()
     if (!/^\d+(\.\d+)?$/.test(text)) return null
-    const digits = minorDigitsFor(initForm.currency || 'NGN')
+    const digits = minorDigitsFor(initForm.currency.trim().toUpperCase())
     const [major, minor = ''] = text.split('.')
     if (minor.length > digits) return null
     const value = Number(major) * 10 ** digits + Number(minor.padEnd(digits, '0') || '0')
@@ -244,8 +244,8 @@ export default function Settlements() {
   }
 
   const validateInitiate = (): string | null => {
-    if (!initForm.institutionId || amountMinor() === null || !initForm.currency) {
-      return `Institution, a positive amount (in ${initForm.currency || 'NGN'}, e.g. 1,250.00 without the comma), and a currency are required.`
+    if (!initForm.institutionId || amountMinor() === null || !initForm.currency.trim() || !initForm.assetClass.trim()) {
+      return 'Institution, currency, asset class and a positive amount (e.g. 1,250.00 without the comma) are required.'
     }
     if (!isUuid(initForm.institutionId)) {
       return 'Institution ID must be a valid UUID — an institution name such as "harness" is not an institution ID. Copy the UUID from the Institutions page.'
@@ -286,7 +286,7 @@ export default function Settlements() {
         // field `amount` (store.go:20). `amountMinor` here is the form's
         // local name for the same minor-unit integer — see GAP-1.
         amount: minor,
-        currency: initForm.currency,
+        currency: initForm.currency.trim().toUpperCase(),
         assetClass: initForm.assetClass,
         assetId: initForm.assetId || undefined,
         fromAccountId: initForm.fromAccountId,
@@ -392,7 +392,7 @@ export default function Settlements() {
                 label="Amount"
                 ariaLabel="Amount"
                 value={initForm.amount}
-                currency={initForm.currency || 'NGN'}
+                currency={initForm.currency.trim().toUpperCase()}
                 onChange={(amount) => setInitForm({ ...initForm, amount })}
               />
               <FilterField label="Currency">
@@ -415,7 +415,7 @@ export default function Settlements() {
               <div className="flex flex-col gap-2">
                 <p className="text-sm">
                   Confirm sandbox initiation: <span className="font-mono">{initForm.institutionId}</span> —{' '}
-                  <Money amountMinor={amountMinor() ?? 0} currency={initForm.currency || 'NGN'} /> —{' '}
+                  <Money amountMinor={amountMinor() ?? 0} currency={initForm.currency.trim().toUpperCase()} /> —{' '}
                   {initForm.assetClass}
                   {initForm.assetId ? ` (${initForm.assetId})` : ''}.
                 </p>
@@ -429,8 +429,10 @@ export default function Settlements() {
                 </div>
               </div>
             ) : (
-              <div>
-                <Button variant="primary" size="sm" onPress={reviewInitiate}>Review &amp; confirm</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" size="sm" isDisabled={Boolean(validateInitiate())} onPress={reviewInitiate}>Review &amp; confirm</Button>
+                <Button variant="secondary" size="sm" onPress={() => { setShowInitiate(false); setInitConfirm(false) }}>Cancel</Button>
+                {validateInitiate() ? <span className="self-center text-sm text-fg-muted">{validateInitiate()}</span> : null}
               </div>
             )}
             {initState ? <DataStateView state={initState} /> : null}
@@ -593,14 +595,14 @@ export default function Settlements() {
             hint={`Page ${page.page} of ${page.totalPages || 1} · this page only`}
           />
           <MetricCard
-            label={statusCounts ? 'Failed (all matching)' : 'Failed on this page'}
-            value={(statusCounts?.failed ?? failedOnPage).toLocaleString('en-US')}
-            hint={statusCounts ? 'All pages · other filters applied · need action' : 'This page only · need action'}
+            label="Failed (all matching)"
+            value={statusCounts ? statusCounts.failed.toLocaleString('en-GB') : '—'}
+            hint={statusCounts ? `All pages · other filters applied · ${failedOnPage} on this page · need action` : 'Counting across all pages…'}
           />
           <MetricCard
-            label={statusCounts ? 'Completed (all matching)' : 'Completed on this page'}
-            value={(statusCounts?.completed ?? completedOnPage).toLocaleString('en-US')}
-            hint={statusCounts ? 'All pages · other filters applied' : 'This page only'}
+            label="Completed (all matching)"
+            value={statusCounts ? statusCounts.completed.toLocaleString('en-GB') : '—'}
+            hint={statusCounts ? `All pages · other filters applied · ${completedOnPage} on this page` : 'Counting across all pages…'}
           />
         </MetricsRow>
       ) : null}

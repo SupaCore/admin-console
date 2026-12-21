@@ -695,6 +695,7 @@ export type ApprovalRecord = {
   decidedAt?: string | null
   expiresAt: string
   requiredSignoffs: number
+  requiredSignoffRoles?: string[]
   decisions: ApprovalDecision[]
   executedAt?: string | null
   executeError?: string | null
@@ -768,6 +769,7 @@ export function normaliseApproval(record: ApprovalRecord): ApprovalRecord {
     ...record,
     decisions: record.decisions ?? [],
     requiredSignoffs: Array.isArray(signoffs) ? signoffs.length : ((signoffs as number | null) ?? 0),
+    requiredSignoffRoles: Array.isArray(signoffs) ? signoffs.map(String) : record.requiredSignoffRoles,
   }
 }
 
@@ -854,6 +856,8 @@ export type AdminUser = {
   lastLoginAt?: string | null
   lastSeenAt?: string | null
   liveSessionCount?: number
+  status?: string
+  enabled?: boolean
 }
 
 /** Backend wire shape: subject is the id, lastLogin/liveSessions. */

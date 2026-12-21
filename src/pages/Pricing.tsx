@@ -24,10 +24,17 @@ import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from '
  * name, because the fee service requires an institution. Changes use
  * structured plain fields with a checker diff; nothing edits live.
  */
-function isStale(quote: FxQuote): boolean {
-  if (!quote.expiresAt) return false
+function freshness(quote: FxQuote): 'expired' | 'expiring-soon' | 'unknown' | 'current' {
+  if (!quote.expiresAt) return 'unknown'
   const expiry = new Date(quote.expiresAt)
-  return !Number.isNaN(expiry.getTime()) && expiry.getTime() < Date.now()
+  if (Number.isNaN(expiry.getTime())) return 'unknown'
+  const ms = expiry.getTime() - Date.now()
+  if (ms < 0) return 'expired'
+  if (ms < 60 * 60 * 1000) return 'expiring-soon'
+  return 'current'
+}
+function isStale(quote: FxQuote): boolean {
+  return freshness(quote) === 'expired'
 }
 
 export default function Pricing() {
@@ -64,7 +71,7 @@ export default function Pricing() {
 
   const institutionName =
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
-    institutionId
+    (institutionId ? `Institution not reported (ref ${institutionId.slice(0, 8)}…)` : '')
 
   const needle = search.trim().toLowerCase()
   const visibleFx = (fx.data ?? []).filter((q) => !needle || [q.pair, q.fromCurrency, q.toCurrency, q.source].filter(Boolean).join(' ').toLowerCase().includes(needle))
@@ -90,7 +97,7 @@ export default function Pricing() {
         </p>
       </div>
       <MetricsRow>
-        <MetricCard label="Exchange rates (platform)" value={fx.state ? 'Unavailable' : fx.data?.length ?? '—'} hint={fx.state ? 'Could not be read — not zero' : fx.data?.length === 0 ? 'None configured' : fx.data?.some(isStale) ? 'Some rates are stale' : 'Current'} />
+        <MetricCard label="Exchange rates (platform)" value={fx.state ? 'Unavailable' : fx.data?.length ?? '—'} hint={fx.state ? 'Could not be read — not zero' : fx.data?.length === 0 ? 'None configured' : fx.data?.some(isStale) ? 'Some rates are stale' : fx.data?.some((q) => freshness(q) === 'unknown') ? 'Some rates have no expiry reported — freshness unknown' : fx.data?.some((q) => freshness(q) === 'expiring-soon') ? 'Some rates expire within an hour' : 'Current'} />
         <MetricCard label="Fee schedules" value={fees.state ? 'Unavailable' : fees.data?.length ?? '—'} hint={fees.state ? 'Could not be read — not zero' : fees.data?.length === 0 ? `None configured for ${institutionName}` : institutionName} />
         <MetricCard label="Routing rules (platform)" value={routing.state ? 'Unavailable' : routing.data?.length ?? '—'} hint={routing.state ? 'Could not be read — not zero' : routing.data?.length === 0 ? 'None configured' : undefined} />
         <MetricCard label="Stale rates" value={fx.state ? 'Unavailable' : fx.data?.filter(isStale).length ?? '—'} hint="Expired — do not use" />
@@ -103,9 +110,9 @@ export default function Pricing() {
 
       {(visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
-          {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => isStale(q) ? 'expired' : 'current'} centreLabel="shown" /> : null}
-          {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="shown" /> : null}
-          {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'unknown'} centreLabel="shown" /> : null}
+          {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => freshness(q) === 'unknown' ? 'expiry not reported' : freshness(q)} centreLabel="shown" /> : null}
+          {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'currency not reported'} centreLabel="shown" /> : null}
+          {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'rail not reported'} centreLabel="shown" /> : null}
         </div>
       ) : null}
       <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
@@ -135,13 +142,21 @@ export default function Pricing() {
                   <td>
                     <span className="font-mono">{quote.rate ?? 'unavailable'}</span>
                   </td>
-                  <td>{quote.source ?? 'unavailable'}</td>
-                  <td>{formatLagosTime(quote.quotedAt) ?? '—'}</td>
-                  <td>{formatLagosTime(quote.expiresAt) ?? '—'}</td>
+                  <td>{quote.source ?? 'Source not reported'}</td>
+                  <td>{formatLagosTime(quote.quotedAt) ?? 'Not reported'}</td>
+                  <td>{formatLagosTime(quote.expiresAt) ?? 'Expiry not reported'}</td>
                   <td>
-                    {isStale(quote) ? (
+                    {freshness(quote) === 'expired' ? (
                       <StatusBadge status="expired" variant="danger">
                         expired — stale rate, do not use
+                      </StatusBadge>
+                    ) : freshness(quote) === 'unknown' ? (
+                      <StatusBadge status="unknown" variant="warning">
+                        expiry not reported — freshness unknown
+                      </StatusBadge>
+                    ) : freshness(quote) === 'expiring-soon' ? (
+                      <StatusBadge status="expiring" variant="warning">
+                        expires within an hour — stale soon
                       </StatusBadge>
                     ) : (
                       <StatusBadge status="current" variant="success">
@@ -189,14 +204,14 @@ export default function Pricing() {
                     </td>
                     <td>
                       {row.minFee != null ? (
-                        <Money amountMinor={row.minFee} currency={row.currency ?? 'USD'} />
+                        <Money amountMinor={row.minFee} currency={row.currency} />
                       ) : (
                         '—'
                       )}
                     </td>
                     <td>
                       {row.capFee ? (
-                        <Money amountMinor={row.capFee} currency={row.currency ?? 'USD'} />
+                        <Money amountMinor={row.capFee} currency={row.currency} />
                       ) : (
                         'No cap'
                       )}

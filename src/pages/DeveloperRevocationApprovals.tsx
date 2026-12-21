@@ -23,6 +23,7 @@ import {
 import type { PageInfo } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { ApproverTabs, RoleNotice } from './developerApproverShared'
+import { plainActor, useInstitutionNames } from './wave5-plain'
 
 export const REVOCATION_LABELS: Record<RevocationApprovalStatus, string> = {
   pending: 'Waiting for a second person',
@@ -40,11 +41,13 @@ export const REVOCATION_LABELS: Record<RevocationApprovalStatus, string> = {
  * filed key revocation; the maker cannot approve their own.
  */
 export default function DeveloperRevocationApprovals() {
+  const institutionName = useInstitutionNames()
   const [status, setStatus] = useState<RevocationApprovalStatus | 'all'>('pending')
   const [query, setQuery] = useState('')
   const [items, setItems] = useState<RevocationApproval[]>([])
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
   const [loading, setLoading] = useState(true)
   const [loaded, setLoaded] = useState(false)
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -53,7 +56,7 @@ export default function DeveloperRevocationApprovals() {
 
   const load = useCallback(() => {
     setLoading(true)
-    fetchRevocationApprovals({ status, q: query, page: pageNumber, pageSize: 25 })
+    fetchRevocationApprovals({ status, q: query, page: pageNumber, pageSize })
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
@@ -71,7 +74,7 @@ export default function DeveloperRevocationApprovals() {
       })
       .catch((error: unknown) => setState(stateForError(error)))
       .finally(() => setLoading(false))
-  }, [status, query, pageNumber])
+  }, [status, query, pageNumber, pageSize])
 
   useEffect(() => {
     window.clearTimeout(debounce.current)
@@ -168,8 +171,8 @@ export default function DeveloperRevocationApprovals() {
                       {row.key_prefix ? `${row.key_prefix}… · ` : ''}{row.key_environment || ''}{row.reason ? ` · ${row.reason}` : ''}
                     </span>
                   </td>
-                  <td>{row.institution_id}</td>
-                  <td>{row.maker_subject}</td>
+                  <td>{institutionName(row.institution_id)}</td>
+                  <td>{plainActor(row.maker_subject)}</td>
                   <td>
                     <StatusBadge status={row.status === 'pending' ? 'pending' : row.status}>
                       {REVOCATION_LABELS[row.status]}
@@ -180,7 +183,7 @@ export default function DeveloperRevocationApprovals() {
               ))}
             </tbody>
           </LedgerTable>
-          <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={() => setPageNumber(1)} />
+          <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />
         </>
       )}
     </>

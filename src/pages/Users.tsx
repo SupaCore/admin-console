@@ -36,7 +36,7 @@ import {
   type UserSession,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { plainAction } from './wave5-plain'
+import { cleanText, isValidEmail, plainAction } from './wave5-plain'
 
 /**
  * Users & roles (`/users`) — Wave B redesign. Name-first
@@ -157,9 +157,14 @@ export default function Users() {
     return 'The request failed. Nothing changed.'
   }
 
+  const inviteValid = isValidEmail(inviteEmail) && Boolean(inviteReason.trim())
   const submitInvite = () => {
-    if (!inviteEmail.trim() || !inviteReason.trim()) {
-      setLifecycleError('Email and a reason are both required.')
+    if (!isValidEmail(inviteEmail)) {
+      setLifecycleError('Enter a valid email address.')
+      return
+    }
+    if (!inviteReason.trim()) {
+      setLifecycleError('A reason is required.')
       return
     }
     setLifecycleBusy(true)
@@ -248,7 +253,7 @@ export default function Users() {
     () =>
       items.filter((row) => {
         const q = query.trim().toLowerCase()
-        if (q && !`${row.subject ?? ''} ${(row.roles ?? []).join(' ')}`.toLowerCase().includes(q))
+        if (q && !`${row.name ?? ''} ${row.email ?? ''} ${row.subject ?? ''} ${(row.roles ?? []).join(' ')}`.toLowerCase().includes(q))
           return false
         if (roleFilter && !businessRoles(row.roles).includes(roleFilter)) return false
         if (mfaFilter === 'yes' && row.mfa !== true) return false
@@ -322,7 +327,7 @@ export default function Users() {
                 aria-label="Search people"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Name or role…"
+                placeholder="Name, email or role…"
               />
             </FilterField>
             <FilterField label="Role">
@@ -383,6 +388,7 @@ export default function Users() {
                 <tr>
                   <th scope="col">User</th>
                   <th scope="col">Roles</th>
+                  <th scope="col">Status</th>
                   <th scope="col">MFA</th>
                   <th scope="col">Last login</th>
                   <th scope="col">Last seen</th>
@@ -393,7 +399,7 @@ export default function Users() {
               <tbody>
                 {filtered.map((row) => (
                   <tr key={row.id}>
-                    <td className="font-semibold text-fg">{displayName(row)}{row.email ? <span className="block text-xs font-normal text-fg-muted">{row.email}</span> : null}<span className="block font-mono text-xs font-normal text-fg-muted">{row.id}</span></td>
+                    <td className="font-semibold text-fg">{displayName(row)}<span className="block text-xs font-normal text-fg-muted">{cleanText(row.email) ?? 'Email not reported'}</span><span className="block font-mono text-xs font-normal text-fg-muted">{row.id}</span></td>
                     <td>
                       {businessRoles(row.roles).length === 0 ? (
                         '—'
@@ -405,7 +411,8 @@ export default function Users() {
                         </span>
                       )}
                     </td>
-                    <td>{row.mfa ? 'Yes' : row.mfa === false ? 'No' : '—'}</td>
+                    <td>{row.enabled === false || /disabled|inactive/i.test(row.status ?? '') ? <StatusBadge status="disabled">Disabled</StatusBadge> : row.enabled === true || row.status ? <StatusBadge status={row.status ?? 'active'}>{row.status ?? 'Enabled'}</StatusBadge> : <span className="text-fg-muted">Status not reported</span>}</td>
+                    <td>{row.mfa ? 'Yes' : row.mfa === false ? 'No' : 'Not reported'}</td>
                     <td>{formatLagosTime(row.lastLoginAt) ?? '—'}</td>
                     <td>{formatLagosTime(row.lastSeenAt) ?? '—'}</td>
                     <td>{row.liveSessionCount ?? '—'}</td>
@@ -429,6 +436,7 @@ export default function Users() {
                           <Button
                             variant="secondary"
                             size="sm"
+                            isDisabled={Boolean(sessionUser && row.id === sessionUser.sub)}
                             onPress={() => {
                               setLifecycleUserId(row.id)
                               setLifecycleError(null)
@@ -440,6 +448,7 @@ export default function Users() {
                           <Button
                             variant="secondary"
                             size="sm"
+                            isDisabled={Boolean(sessionUser && row.id === sessionUser.sub)}
                             onPress={() => {
                               setLifecycleUserId(row.id)
                               setLifecycleError(null)
@@ -448,6 +457,9 @@ export default function Users() {
                           >
                             Reset MFA
                           </Button>
+                          {sessionUser && row.id === sessionUser.sub ? (
+                            <span className="block text-xs text-fg-muted">Your account — another admin must file disable / MFA reset.</span>
+                          ) : null}
                         </RoleGate>
                       </span>
                     </td>
@@ -561,7 +573,7 @@ export default function Users() {
             <button
               type="button"
               className={drawerButtonClass('primary')}
-              disabled={roleBusy}
+              disabled={roleBusy || !roleUserId || !roleChoice || !roleReason.trim()}
               onClick={submitRoleChange}
             >
               {roleBusy ? 'Filing…' : 'Request role change'}
@@ -628,7 +640,7 @@ export default function Users() {
             <button
               type="button"
               className={drawerButtonClass('primary')}
-              disabled={lifecycleBusy}
+              disabled={lifecycleBusy || !inviteValid}
               onClick={submitInvite}
             >
               {lifecycleBusy ? 'Filing…' : 'Request invite'}
@@ -638,10 +650,11 @@ export default function Users() {
       >
         <div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">
-            Files a request for a second admin to approve. On approval the account is
-            created read-only and the person is emailed to set a password and set up
-            MFA. A stronger role is granted afterwards with Change role, once the
-            account exists and can be screened.
+            Files a request for a second admin to approve. There is no role to
+            choose here: on approval the account is created read-only first and
+            the person is emailed to set a password and set up MFA. Only after
+            that, once the account exists and screening is done, grant a stronger
+            role with Change role (also dual control).
           </p>
           <TextField
             label="Email"
@@ -676,7 +689,7 @@ export default function Users() {
             <button
               type="button"
               className={drawerButtonClass('primary')}
-              disabled={lifecycleBusy}
+              disabled={lifecycleBusy || !lifecycleUserId || !lifecycleReason.trim() || Boolean(sessionUser && lifecycleUserId === sessionUser.sub)}
               onClick={submitLifecycle}
             >
               {lifecycleBusy

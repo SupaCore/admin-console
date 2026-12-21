@@ -44,7 +44,7 @@ export function SectionTabs({
           >
             {tab.label}
             {tab.count !== undefined ? (
-              <span className="ml-1.5 tabular-nums text-fg-muted">({tab.count})</span>
+              <span className="ml-1.5 tabular-nums text-fg-muted">({tab.count.toLocaleString('en-GB')})</span>
             ) : null}
             {active ? (
               <span className="absolute inset-x-0 -bottom-px h-0.5 bg-accent" aria-hidden />

@@ -28,8 +28,8 @@ export function PaginationControls({
         Previous
       </Button>
       <span className="text-sm text-fg-muted" aria-live="polite">
-        Page {current} of {Math.max(totalPages, 1)}
-        {totalItems > 0 ? ` — ${totalItems} item${totalItems === 1 ? '' : 's'}` : ' — no items'}
+        Page {current.toLocaleString('en-GB')} of {Math.max(totalPages, 1).toLocaleString('en-GB')}
+        {totalItems > 0 ? ` — showing ${((current - 1) * pageSize + 1).toLocaleString('en-GB')}–${Math.min(current * pageSize, totalItems).toLocaleString('en-GB')} of ${totalItems.toLocaleString('en-GB')} items` : ' — no items'}
       </span>
       <Button
         variant="secondary"

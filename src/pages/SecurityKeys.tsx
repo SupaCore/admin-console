@@ -26,6 +26,7 @@ import {
   type SecurityKeyItem,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { cleanText } from './wave5-plain'
 
 /**
  * A23 Keys & certificates (`/security/keys`) — Phase A4.
@@ -61,6 +62,7 @@ export default function SecurityKeys() {
   const [statusFilter, setStatusFilter] = useState('')
   const [severityFilter, setSeverityFilter] = useState('')
   const [kindFilter, setKindFilter] = useState('')
+  const [unavailable, setUnavailable] = useState<string[]>([])
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -77,6 +79,7 @@ export default function SecurityKeys() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setUnavailable(result.meta?.unavailable ?? [])
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -150,8 +153,14 @@ export default function SecurityKeys() {
         title="Keys & certificates"
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      {unavailable.length > 0 ? (
+        <p className="mb-3 text-sm text-fg-muted" role="note">
+          Some key sources could not be read ({unavailable.join(' ')}). Counts below cover only
+          the sources that answered — a missing source is not zero keys.
+        </p>
+      ) : null}
       <MetricsRow>
-        <MetricCard label="Keys matching" value={page.totalItems} />
+        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Sources that answered only' : 'All pages'} />
         <MetricCard label="Expiring within 30 days" value={items.filter((k) => { const d = daysLeft(k.expiresAt); return d !== null && d >= 0 && d <= 30 }).length} hint="On this page" />
         <MetricCard label="Critical or expired" value={items.filter((k) => ['critical', 'expired'].includes((k.severity ?? '').toLowerCase())).length} hint="On this page" />
         <MetricCard label="Revoked" hint="On this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
@@ -221,7 +230,7 @@ export default function SecurityKeys() {
               <Input aria-label="Rotation reason" value={rotateReason} onChange={(e) => setRotateReason(e.target.value)} placeholder="Why rotate this key?" />
             </label>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" onPress={submitRotate} isDisabled={rotateState?.status === 'loading'}>
+              <Button variant="primary" size="sm" onPress={submitRotate} isDisabled={rotateState?.status === 'loading' || !rotateReason.trim()}>
                 {rotateState?.status === 'loading' ? 'Filing…' : 'Request rotation'}
               </Button>
               <Button variant="secondary" size="sm" onPress={() => setRotateTarget(null)}>
@@ -259,6 +268,7 @@ export default function SecurityKeys() {
               <th scope="col">Kind</th>
               <th scope="col">Owner</th>
               <th scope="col">Fingerprint / algorithm</th>
+              <th scope="col">Valid from</th>
               <th scope="col">Created</th>
               <th scope="col">Status</th>
               <th scope="col">Severity</th>
@@ -272,13 +282,14 @@ export default function SecurityKeys() {
               {visibleItems.map((row) => (
                 <tr key={row.id}>
                   <td>
-                    {row.name ?? row.id}
+                    {cleanText(row.name) ?? 'Name not reported'}
                     <span className="block font-mono text-xs text-fg-muted">{row.id}</span>
                   </td>
-                  <td>{(row.kind ?? '—').replace(/[-_]+/g, ' ')}</td>
-                  <td>{row.owner ?? row.source ?? 'Not recorded'}</td>
-                  <td>{row.fingerprint ? <span className="font-mono text-xs">{row.fingerprint.slice(0, 24)}…</span> : '—'}{row.algorithm ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : null}</td>
-                  <td>{formatLagosTime(row.createdAt) ?? 'Not recorded'}</td>
+                  <td>{cleanText(row.kind)?.replace(/[-_]+/g, ' ') ?? 'Kind not reported'}</td>
+                  <td>{cleanText(row.owner) ?? cleanText(row.source) ?? 'Owner not reported'}</td>
+                  <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
+                  <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
+                  <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
                   <td>
                     {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge> : '—'}
                   </td>
@@ -286,7 +297,7 @@ export default function SecurityKeys() {
                     {row.severity ? <><StatusBadge status={row.severity} />{(row.status ?? '').toLowerCase() === 'unhealthy' ? <span className="block text-xs text-fg-muted">Secret health check failing</span> : null}</> : '—'}
                   </td>
                   <td>
-                    {formatLagosTime(row.expiresAt) ?? '—'}
+                    {formatLagosTime(row.expiresAt) ?? 'Expiry not reported'}
                     {daysLeft(row.expiresAt) !== null ? (
                       <span className="block text-xs text-fg-muted">
                         {daysLeft(row.expiresAt)! < 0
@@ -295,8 +306,8 @@ export default function SecurityKeys() {
                       </span>
                     ) : null}
                   </td>
-                  <td>{formatLagosTime(row.lastRotatedAt) ?? '—'}</td>
-                  <td>{row.rotationState ?? '—'}</td>
+                  <td>{formatLagosTime(row.lastRotatedAt) ?? 'Not reported'}</td>
+                  <td>{cleanText(row.rotationState) ?? 'Not reported'}</td>
                   <td>
                     <RoleGate action="mutate">
                       <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>

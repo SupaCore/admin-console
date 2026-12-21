@@ -43,11 +43,10 @@ describe('Rail detail (Wave 3)', () => {
     expect(String(post?.[0])).toContain('/admin/rails/circle/pause')
   })
   it('pause without reason refused', async () => {
-    mockAll(); const user = userEvent.setup()
+    mockAll()
     renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')
     await waitFor(() => expect(screen.getByText('Review & file pause')).toBeInTheDocument())
-    await user.click(screen.getByText('Review & file pause'))
-    await waitFor(() => expect(screen.getByText(/Give a reason/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Review & file pause' })).toBeDisabled()
   })
   it('404 state', async () => {
     fetchMock.mockResolvedValue(errorResponse('not found', 'no such rail', 404))

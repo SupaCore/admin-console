@@ -32,28 +32,31 @@ export function MoneyInput({
   /** Opening-balance fields may legitimately be exactly zero. */
   allowZero?: boolean
 }) {
+  const code = currency.trim().toUpperCase()
+  const noCurrency = code === '' || code === '—'
   const resolvedDecimals = decimals ?? decimalsFor(currency)
-  const parsed = value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals, { allowZero })
+  const parsed = noCurrency || value.trim() === '' ? null : parseMajorToMinor(value, resolvedDecimals, { allowZero })
   const preview =
     parsed?.ok === true
       ? `${formatMinorWithDecimals(parsed.minor, currency, resolvedDecimals)} — files as ${Number(parsed.minor).toLocaleString('en-US')} minor units; you never type minor units.`
       : null
-  const hint =
-    resolvedDecimals === 0
-      ? `${currency.toUpperCase()} has no minor unit — whole amounts only.`
+  const hint = noCurrency
+    ? 'Choose a currency first — decimal places depend on it.'
+    : resolvedDecimals === 0
+      ? `${code} has no minor unit — whole amounts only.`
       : `Up to ${resolvedDecimals} decimal place${resolvedDecimals === 1 ? '' : 's'}.`
 
   return (
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-semibold text-fg">
-        {label} ({currency.toUpperCase()})
+        {noCurrency ? label : `${label} (${code})`}
       </span>
       <input
-        aria-label={ariaLabel ?? `${label} in ${currency.toUpperCase()}`}
+        aria-label={ariaLabel ?? (noCurrency ? label : `${label} in ${code}`)}
         className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 font-mono text-fg disabled:opacity-50"
-        disabled={disabled}
+        disabled={disabled || noCurrency}
         inputMode="decimal"
-        placeholder={resolvedDecimals === 0 ? '500' : `10.${'0'.repeat(resolvedDecimals)}`}
+        placeholder={noCurrency ? 'Choose currency first' : resolvedDecimals === 0 ? '500' : `10.${'0'.repeat(resolvedDecimals)}`}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />

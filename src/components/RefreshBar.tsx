@@ -21,6 +21,10 @@ export default function RefreshBar({
   onRefresh: () => void
 }) {
   const [live, setLive] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t) }, [])
+  const ageMinutes = lastUpdated ? Math.floor((now - lastUpdated.getTime()) / 60_000) : null
+  const stale = !live && ageMinutes !== null && ageMinutes >= 5
   const refreshRef = useRef(onRefresh)
   useEffect(() => {
     refreshRef.current = onRefresh
@@ -37,13 +41,13 @@ export default function RefreshBar({
         <span
           aria-hidden
           className={
-            'mr-2 inline-block h-2 w-2 rounded-full ' + (live ? 'bg-success' : 'bg-line-strong')
+            'mr-2 inline-block h-2 w-2 rounded-full ' + (live ? 'bg-success' : stale ? 'bg-warning' : 'bg-line-strong')
           }
         />
         {loading && !lastUpdated
           ? 'Loading…'
           : `Last updated: ${lastUpdated ? (formatLagosTime(lastUpdated.toISOString()) ?? '—') : '—'}`}
-        {live ? ' · live, refreshing every 30s' : ''}
+        {live ? ' · live, refreshing every 30s' : stale ? ` · stale — ${ageMinutes} min old, refresh before acting` : ''}
       </span>
       <span className="flex items-center gap-3">
         <label className="flex cursor-pointer items-center gap-1.5 font-sans text-[13px] font-medium text-fg">

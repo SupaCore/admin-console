@@ -103,11 +103,16 @@ export function ReasonAction({
   confirmLabel,
   onSubmit,
   children,
+  disabledReason,
+  onCancel,
 }: {
   title: string
   description: string
   buttonLabel: string
   confirmLabel: string
+  /** Why submit is disabled (empty/invalid form fields), shown beside it. */
+  disabledReason?: string | null
+  onCancel?: () => void
   /** Resolve with the receipt to show; throw to show the error. */
   onSubmit: (reason: string) => Promise<ReactNode>
   children?: ReactNode
@@ -149,13 +154,14 @@ export function ReasonAction({
             placeholder="Why is this being done?"
           />
         </label>
+        {disabledReason && !confirming ? <p className="text-sm text-fg-muted">{disabledReason}</p> : null}
         {confirming ? (
           <div className="flex flex-col gap-2">
             <p className="text-sm">
               Confirm: {confirmLabel} — “{reason}”
             </p>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" isDisabled={pending} onPress={submit}>
+              <Button variant="primary" size="sm" isDisabled={pending || !reason.trim() || Boolean(disabledReason)} onPress={submit}>
                 {pending ? 'Filing…' : 'Confirm'}
               </Button>
               <Button variant="secondary" size="sm" isDisabled={pending} onPress={() => setConfirming(false)}>
@@ -164,11 +170,11 @@ export function ReasonAction({
             </div>
           </div>
         ) : (
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button
               variant="primary"
               size="sm"
-              isDisabled={pending}
+              isDisabled={pending || !reason.trim() || Boolean(disabledReason)}
               onPress={() => {
                 if (!reason.trim()) {
                   setState({ status: 'error', message: 'Give a reason — it is written to the audit trail.' })
@@ -180,6 +186,11 @@ export function ReasonAction({
             >
               {buttonLabel}
             </Button>
+            {onCancel ? (
+              <Button variant="secondary" size="sm" isDisabled={pending} onPress={onCancel}>
+                Cancel
+              </Button>
+            ) : null}
           </div>
         )}
         {state ? <DataStateView state={state} /> : null}

@@ -97,6 +97,8 @@ describe('Assets (Wave 1 operations)', () => {
     await user.type(screen.getByLabelText('Asset code'), 'TESTUSD')
     await user.click(screen.getByLabelText('Issuer institution'))
     await user.click(screen.getByRole('button', { name: /Bank A/ }))
+    await user.selectOptions(screen.getByLabelText('Asset type'), 'STABLECOIN')
+    await user.selectOptions(screen.getByLabelText('Denomination currency'), 'USD')
     await user.type(screen.getByLabelText('Authorised supply cap in USD'), '10.50')
     await user.click(screen.getByRole('button', { name: 'Create asset' }))
 
@@ -127,6 +129,7 @@ describe('Assets (Wave 1 operations)', () => {
     await user.type(screen.getByLabelText('Asset code'), 'TESTJPY')
     await user.click(screen.getByLabelText('Issuer institution'))
     await user.click(screen.getByRole('button', { name: /Bank A/ }))
+    await user.selectOptions(screen.getByLabelText('Asset type'), 'STABLECOIN')
     await user.selectOptions(screen.getByLabelText('Denomination currency'), 'JPY')
     await user.type(screen.getByLabelText('Authorised supply cap in JPY'), '1000')
     await user.click(screen.getByRole('button', { name: 'Create asset' }))
