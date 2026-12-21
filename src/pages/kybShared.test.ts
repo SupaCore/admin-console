@@ -36,7 +36,7 @@ describe('deriveKybStatus', () => {
 
   it('falls back to institution status when the backend field is absent', () => {
     expect(deriveKybStatus({ status: 'PENDING_KYB' })).toBe('PENDING')
-    expect(deriveKybStatus({ status: 'ACTIVE' })).toBe('APPROVED')
+    expect(deriveKybStatus({ status: 'ACTIVE' })).toBe('WAITING') // approval never invented from ACTIVE
     expect(deriveKybStatus({ status: 'SUSPENDED' })).toBe('SUSPENDED')
     expect(deriveKybStatus({ status: 'DRAFT' })).toBeUndefined()
     expect(deriveKybStatus({})).toBeUndefined()
@@ -49,8 +49,8 @@ describe('kybAction', () => {
     expect(kybAction({ institutionStatus: 'ACTIVE', onboarded: false })).toBe('view')
   })
 
-  it('onboarded but not approved is Approve; not onboarded and not active is Onboard', () => {
-    expect(kybAction({ institutionStatus: 'PENDING_KYB', onboarded: true })).toBe('approve')
+  it('onboarded but not approved is View (KYB decision in Compliance Console); not onboarded is Onboard', () => {
+    expect(kybAction({ institutionStatus: 'PENDING_KYB', onboarded: true })).toBe('view')
     expect(kybAction({ institutionStatus: 'PENDING_KYB', onboarded: false })).toBe('onboard')
   })
 })
@@ -105,5 +105,27 @@ describe('kybExpiryState', () => {
     expect(kybExpiryState('2027-06-01T00:00:00Z', false, now)).toBeNull()
     expect(kybExpiryState(null, false, now)).toBeNull()
     expect(kybExpiryState(null, true, now)).toBe('expired')
+  })
+})
+
+describe('plain lifecycle + activation gate (onboarding flow)', () => {
+  it('labels are plain, never raw codes', async () => {
+    const { lifecycleLabel } = await import('./kybShared')
+    expect(lifecycleLabel('KYB_APPROVED')).toBe('KYB approved — ready to activate')
+    expect(lifecycleLabel('PENDING_KYB')).toBe('Pending KYB')
+    expect(lifecycleLabel('CHANGES_REQUESTED')).toBe('More information needed')
+    expect(lifecycleLabel('EDD_REQUIRED')).toBe('Extra checks needed (EDD)')
+    expect(lifecycleLabel('approved_sync_failed')).toBe('KYB approved — sync failed')
+    expect(lifecycleLabel('WHATEVER')).toBe('Status unknown')
+  })
+  it('activation only from KYB_APPROVED, never when active/pending', async () => {
+    const { canActivateInstitution, activationReason, kybAction } = await import('./kybShared')
+    expect(canActivateInstitution({ status: 'KYB_APPROVED' })).toBe(true)
+    expect(canActivateInstitution({ status: 'PENDING_KYB', kybStatus: 'KYB_APPROVED' })).toBe(true)
+    expect(canActivateInstitution({ status: 'PENDING_KYB', kybStatus: 'APPROVED' })).toBe(false)
+    expect(canActivateInstitution({ status: 'ACTIVE', kybStatus: 'KYB_APPROVED' })).toBe(false)
+    expect(canActivateInstitution({ status: 'SUSPENDED' })).toBe(false)
+    expect(activationReason({ status: 'PENDING_KYB' })).toContain('KYB approved first')
+    expect(kybAction({ institutionStatus: 'KYB_APPROVED', kybStatus: 'KYB_APPROVED', onboarded: true })).toBe('activate')
   })
 })

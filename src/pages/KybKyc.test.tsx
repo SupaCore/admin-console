@@ -38,14 +38,15 @@ describe('KYB / KYC (Wave B)', () => {
     })
   }
 
-  it('list shows Approve for onboarded and Onboard for not onboarded', async () => {
+  it('list shows View for onboarded (KYB decision in Compliance Console) and Onboard for not onboarded', async () => {
     mockAll()
     renderWithRouter(<KybKyc />, '/kyb')
     await screen.findByRole('link', { name: 'Bank A' })
-    expect(screen.getByRole('link', { name: 'Approve' })).toHaveAttribute('href', '/kyb/inst_a')
+    expect(screen.getAllByRole('link', { name: 'View' })[0]).toHaveAttribute('href', '/kyb/inst_a')
+    expect(screen.queryByRole('link', { name: 'Approve' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Onboard' })).toHaveAttribute('href', '/kyb/inst_b')
     expect(screen.getByText('Not onboarded')).toBeInTheDocument()
-    expect(screen.getByText(/3 submissions · 1 approved · 2 pending KYB/)).toBeInTheDocument()
+    expect(screen.getByText(/3 submissions · 0 approved · 3 pending KYB/)).toBeInTheDocument()
     expect(screen.getByText('checker-1')).toBeInTheDocument()
   })
 
@@ -53,8 +54,8 @@ describe('KYB / KYC (Wave B)', () => {
     mockAll()
     renderWithRouter(<KybKyc />, '/kyb')
     await screen.findByRole('link', { name: 'Bank C' })
-    expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', '/kyb/inst_c')
-    expect(screen.getAllByRole('link', { name: 'Approve' })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'View' }).some((l) => l.getAttribute('href') === '/kyb/inst_c')).toBe(true)
+    expect(screen.queryByRole('link', { name: 'Approve' })).not.toBeInTheDocument()
   })
 
   it('active + approved detail has no Approve/Onboard decision', async () => {
@@ -64,26 +65,19 @@ describe('KYB / KYC (Wave B)', () => {
     expect(screen.getByRole('link', { name: 'View' })).toHaveAttribute('href', '/institutions/inst_c')
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Onboard' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Decision')).not.toBeInTheDocument()
+    expect(screen.queryByText('KYB decision')).not.toBeInTheDocument()
     expect(screen.getByText('checker-2')).toBeInTheDocument()
     expect(screen.getByText('Documents verified')).toBeInTheDocument()
   })
 
-  it('onboarded submission detail approves via the form modal', async () => {
+  it('onboarded submission detail shows KYB decision lives in Compliance Console, no Admin approve', async () => {
     mockAll()
-    const user = userEvent.setup()
     renderAt(<KybKycDetail />, '/kyb/:institutionId', '/kyb/inst_a', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
     await screen.findByRole('heading', { name: 'Bank A' })
-    await user.click(screen.getAllByRole('button', { name: 'Approve' })[0])
-    await screen.findByRole('dialog', { name: 'Approve KYB / KYC' })
-    await user.click(screen.getByLabelText('I confirm the documents were checked'))
-    await user.type(screen.getByLabelText('Reason'), 'Documents verified')
-    const buttons = screen.getAllByRole('button', { name: 'Approve' })
-    await user.click(buttons[buttons.length - 1])
-    await waitFor(() => expect(screen.getByText(/KYB approved for Bank A/)).toBeInTheDocument())
+    expect(screen.getByText(/KYB is decided in the Compliance Console/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
     const urls = fetchMock.mock.calls.map(([url]) => url as string)
-    expect(urls.some((u) => u.includes('/api/v1/admin/compliance/kyb/inst_a/approve'))).toBe(true)
-    expect(urls.some((u) => u.includes('/api/v1/admin/onboarding/ob_1/approve'))).toBe(true)
+    expect(urls.some((u) => u.includes('/compliance/kyb/'))).toBe(false)
   })
 
   it('not-onboarded submission detail onboards via the form modal', async () => {

@@ -22,7 +22,6 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
-  approveKyb,
   decideComplianceApproval,
   fetchComplianceApprovals,
   fetchComplianceHolds,
@@ -216,9 +215,6 @@ export default function Compliance() {
   // institution and the compliance approvals queue. Casework beyond
   // these real endpoints (clearing a screening, releasing a hold)
   // is deliberately not offered here.
-  const [kybExpiry, setKybExpiry] = useState('')
-  const [kybConfirm, setKybConfirm] = useState(false)
-  const [kybReason, setKybReason] = useState('')
   const [actionState, setActionState] = useState<DataState | null>(null)
   const [actionResult, setActionResult] = useState<string | null>(null)
   const [compApprovals, setCompApprovals] = useState<ComplianceApproval[]>([])
@@ -226,7 +222,7 @@ export default function Compliance() {
   const [deciding, setDeciding] = useState<string | null>(null)
   const loadCompApprovals = useCallback(() => {
     setCompApprovalsState({ status: 'loading' })
-    fetchComplianceApprovals('pending')
+    fetchComplianceApprovals('PENDING')
       .then((items) => {
         setCompApprovals(items)
         setCompApprovalsState(
@@ -240,36 +236,6 @@ export default function Compliance() {
   useEffect(() => {
     loadCompApprovals()
   }, [loadCompApprovals])
-  const submitKyb = () => {
-    if (!institutionId || decisionConfined) return
-    if (!kybReason.trim()) {
-      setActionState({ status: 'error', message: 'Give a reason — it is recorded with the KYB approval.' })
-      return
-    }
-    if (!kybConfirm) {
-      setActionState({ status: 'error', message: 'Tick the confirmation first — this records a real KYB approval.' })
-      return
-    }
-    let expiresAt: string | undefined
-    if (kybExpiry.trim()) {
-      const parsed = new Date(kybExpiry.trim())
-      if (Number.isNaN(parsed.getTime())) {
-        setActionState({ status: 'error', message: 'Expiry must be a valid date, for example 2027-12-31.' })
-        return
-      }
-      expiresAt = parsed.toISOString()
-    }
-    setActionState({ status: 'loading' })
-    approveKyb(institutionId, expiresAt ?? null, { idempotencyKey: newIdempotencyKey() })
-      .then(() => {
-        setActionState(null)
-        setKybConfirm(false)
-        setKybReason('')
-        setActionResult(`KYB approved for ${institutionName(institutionId)}${expiresAt ? ` until ${kybExpiry.trim()}` : ' with no expiry recorded'}.`)
-        load()
-      })
-      .catch((error: unknown) => setActionState(stateForError(error)))
-  }
   const decide = (row: ComplianceApproval, decision: 'approve' | 'reject') => {
     setDeciding(row.id)
     decideComplianceApproval(row.id, decision, { idempotencyKey: newIdempotencyKey() })
@@ -295,10 +261,10 @@ export default function Compliance() {
   const queue = (institutions ?? []).filter((row) => {
     const kyb = kybStateOf(row)
     const expired = row.kybExpiresAt ? new Date(row.kybExpiresAt).getTime() < Date.now() : false
-    return kyb !== 'APPROVED' || expired
+    return (kyb !== 'APPROVED' && kyb !== 'KYB_APPROVED') || expired
   })
   const approvedCount = (institutions ?? []).filter(
-    (row) => kybStateOf(row) === 'APPROVED' && !(row.kybExpiresAt && new Date(row.kybExpiresAt).getTime() < Date.now()),
+    (row) => ['APPROVED','KYB_APPROVED'].includes(kybStateOf(row)) && !(row.kybExpiresAt && new Date(row.kybExpiresAt).getTime() < Date.now()),
   ).length
 
   const screeningVolume =
@@ -392,8 +358,7 @@ export default function Compliance() {
         <LedgerSection className="mb-4" title={<>View only</>}>
           <p className="text-sm text-fg-muted">
             You can view this institution&apos;s KYB and compliance data.
-            KYB approval is only available for your own institution, so
-            no approve form is shown here.
+            KYB decisions are made in the Compliance Console.
           </p>
         </LedgerSection>
       ) : null}
@@ -414,34 +379,16 @@ export default function Compliance() {
         <RoleGate action="decideApproval">
         <LedgerSection className="mb-4" title={<>Compliance actions</>}>
 <div className="flex flex-col gap-4">
-            {!decisionConfined ? (
             <div className="flex flex-col gap-2">
-              <p className="text-sm font-medium">Approve identity check (KYB) for this institution</p>
+              <p className="text-sm font-medium">KYB decision</p>
               <p className="text-sm text-fg-muted">
-                Only do this once the institution&apos;s documents have actually been checked.
-                A suspended institution cannot be brought back this way.
+                KYB is decided in the Compliance Console — evidence, maker
+                submit, then a second compliance approver with step-up
+                sign-in. Approval there makes the institution ready to
+                activate; it does not activate it. Admin activates from
+                the institution page after KYB approval.
               </p>
-              <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Reason (required, recorded with the approval)
-                <Input aria-label="KYB approval reason" value={kybReason} onChange={(e) => setKybReason(e.target.value)} placeholder="e.g. CAC certificate and director IDs checked" />
-              </label>
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                  Expiry date (optional)
-                  <Input aria-label="KYB expiry date" value={kybExpiry} onChange={(e) => setKybExpiry(e.target.value)} placeholder="e.g. 2027-12-31" />
-                </label>
-                <label className="flex items-center gap-2 self-end text-sm text-fg">
-                  <input type="checkbox" aria-label="I confirm the documents were checked" checked={kybConfirm} onChange={(e) => setKybConfirm(e.target.checked)} />
-                  I confirm the documents were checked
-                </label>
-              </div>
-              <div>
-                <Button variant="primary" size="sm" onPress={submitKyb} isDisabled={actionState?.status === 'loading' || !kybConfirm || !kybReason.trim()}>
-                  {actionState?.status === 'loading' ? 'Saving…' : 'Confirm KYB approval'}
-                </Button>
-              </div>
             </div>
-            ) : null}
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Decisions waiting</p>
               {compApprovals.length === 0 ? (

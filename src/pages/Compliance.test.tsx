@@ -186,23 +186,19 @@ describe('Compliance oversight (A15)', () => {
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 
-  it('KYB approve requires confirmation and compliance approvals can be decided', async () => {
+  it('KYB decision lives in Compliance Console (no Admin approve form); compliance approvals can be decided', async () => {
     const user = (await import('@testing-library/user-event')).default.setup()
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('Compliance actions')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Confirm KYB approval' })).toBeDisabled()
-    await user.click(screen.getByLabelText('KYB approval reason'))
-    await user.paste('Documents checked')
-    expect(screen.getByRole('button', { name: 'Confirm KYB approval' })).toBeDisabled()
-    await user.click(screen.getByLabelText('I confirm the documents were checked'))
-    await user.click(screen.getByRole('button', { name: 'Confirm KYB approval' }))
-    await waitFor(() => expect(screen.getByText(/KYB approved for Beta Bank/)).toBeInTheDocument())
+    expect(screen.getByText(/KYB is decided in the Compliance Console/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confirm KYB approval' })).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('/compliance/approvals/ca_1/approve') && (i as RequestInit).method === 'POST')).toBe(true),
     )
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/compliance/kyb/'))).toBe(false)
   })
 
   it('shows a platform queue from the institution directory', async () => {

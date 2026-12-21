@@ -17,7 +17,7 @@ import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutions, fetchOnboarding } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { jurisdictionLabel } from './institutionShared'
-import { kybAction, kybExpiryState, mergeSubmissions, type KybSubmission } from './kybShared'
+import { kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, type KybSubmission } from './kybShared'
 
 /**
  * KYB / KYC (`/kyb`) — Wave B. Its own page: every submission
@@ -96,8 +96,8 @@ export default function KybKyc() {
   const counts = useMemo(
     () => ({
       total: items.length,
-      approved: items.filter((r) => r.kybStatus === 'APPROVED').length,
-      pending: items.filter((r) => r.kybStatus === 'PENDING').length,
+      approved: items.filter((r) => r.kybStatus === 'APPROVED' || r.kybStatus === 'KYB_APPROVED').length,
+      pending: items.filter((r) => ['PENDING', 'WAITING', 'ADDITIONAL_INFO_REQUIRED'].includes(r.kybStatus ?? '')).length,
       expiryAttention: items.filter(
         (r) => kybExpiryState(r.kybExpiresAt, r.kybExpired, now) !== null,
       ).length,
@@ -220,7 +220,7 @@ export default function KybKyc() {
                         ) : null}
                       </td>
                       <td>
-                        {row.kybStatus ? <StatusBadge status={row.kybStatus} /> : '—'}
+                        {row.kybStatus ? <StatusBadge status={row.kybStatus}>{lifecycleLabel(row.kybStatus)}</StatusBadge> : '—'}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? '—'}
@@ -253,12 +253,13 @@ export default function KybKyc() {
                       <td>
                         <Link
                           className="font-semibold text-accent-text underline"
-                          to={`/kyb/${row.institutionId}`}
+                          title={action === 'activate' ? 'KYB approved — activate on the institution page' : undefined}
+                          to={action === 'activate' ? `/institutions/${row.institutionId}` : `/kyb/${row.institutionId}`}
                         >
                           {action === 'view'
                             ? 'View'
-                            : action === 'approve'
-                              ? 'Approve'
+                            : action === 'activate'
+                              ? 'Activate'
                               : 'Onboard'}
                         </Link>
                       </td>

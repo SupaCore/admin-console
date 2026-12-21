@@ -17,7 +17,6 @@ import RefreshBar from '../components/RefreshBar'
 import { useSessionUser } from '../auth/session-context'
 import { useSessionInstitutionId } from './wave5-plain'
 import {
-  approveKyb,
   createOnboardingCase,
   decideOnboardingCase,
   fetchInstitutionDetail,
@@ -31,10 +30,12 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
 import {
-  defaultKybExpiry,
+  activationReason,
+  canActivateInstitution,
   deriveKybStatus,
   kybAction,
   kybExpiryState,
+  lifecycleLabel,
   mergeSubmissions,
   type KybSubmission,
 } from './kybShared'
@@ -66,9 +67,7 @@ export default function KybKycDetail() {
   const [loading, setLoading] = useState(true)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [mode, setMode] = useState<Mode | null>(null)
-  const [expiry, setExpiry] = useState(defaultKybExpiry)
   const [reason, setReason] = useState('')
-  const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [result, setResult] = useState<string | null>(null)
@@ -149,24 +148,18 @@ export default function KybKycDetail() {
   }, [load])
 
   const action = submission ? kybAction(submission) : 'onboard'
-  const primaryLabel = action === 'view' ? 'View' : action === 'approve' ? 'Approve' : 'Onboard'
+  const primaryLabel = action === 'view' ? 'View' : action === 'activate' ? 'Activate' : 'Onboard'
 
   const openMode = (next: Mode) => {
     setMode(next)
     setFormError(null)
-    setConfirmed(false)
     setReason('')
-    setExpiry(defaultKybExpiry())
   }
 
   const submit = async () => {
     if (!submission || !mode || decisionConfined) return
     if (!reason.trim()) {
       setFormError('A reason is required.')
-      return
-    }
-    if (mode === 'primary' && action === 'approve' && !confirmed) {
-      setFormError('Confirm the documents were checked.')
       return
     }
     if (!actor) {
@@ -185,24 +178,6 @@ export default function KybKycDetail() {
           await submitOnboardingCase(caseId, { idempotencyKey: newIdempotencyKey() })
         }
         setResult(`Onboarding started for ${submission.name}.`)
-      } else if (mode === 'primary' && action === 'approve') {
-        const expiresAt = expiry ? `${expiry}T00:00:00Z` : null
-        await approveKyb(institutionId, expiresAt, {
-          idempotencyKey: newIdempotencyKey(),
-        })
-        const caseId = submission.onboarding ? onboardingCaseId(submission.onboarding) : ''
-        const caseStatus = (submission.onboarding?.status ?? '').toUpperCase()
-        if (caseId && !['APPROVED', 'COMPLETED', 'CERTIFIED'].includes(caseStatus)) {
-          await decideOnboardingCase(
-            caseId,
-            'approve',
-            { actor, reason: reason.trim() },
-            { idempotencyKey: newIdempotencyKey() },
-          )
-        }
-        setResult(
-          `KYB approved for ${submission.name}${expiry ? ` until ${expiry}` : ''}.`,
-        )
       } else {
         const caseId = submission.onboarding ? onboardingCaseId(submission.onboarding) : ''
         if (!caseId) throw new Error('No onboarding case to decide.')
@@ -215,7 +190,7 @@ export default function KybKycDetail() {
         setResult(
           mode === 'reject'
             ? `Submission rejected for ${submission.name}.`
-            : `Changes requested for ${submission.name}.`,
+            : `More information requested for ${submission.name}.`,
         )
       }
       setMode(null)
@@ -242,9 +217,10 @@ export default function KybKycDetail() {
         ]}
         actions={
           submission ? (
-            action === 'view' || decisionConfined ? (
-              <Link className={drawerButtonClass('primary')} to={`/institutions/${institutionId}`}>
-                View
+            action === 'view' || action === 'activate' || decisionConfined ? (
+              <Link className={drawerButtonClass('primary')} to={`/institutions/${institutionId}`}
+                title={action === 'activate' ? 'KYB approved — activate on the institution page' : undefined}>
+                {action === 'activate' ? 'Activate' : 'View'}
               </Link>
             ) : (
               <button
@@ -294,7 +270,7 @@ export default function KybKycDetail() {
               {
                 term: 'Institution status',
                 value: submission.institutionStatus ? (
-                  <StatusBadge status={submission.institutionStatus} />
+                  <StatusBadge status={submission.institutionStatus}>{lifecycleLabel(submission.institutionStatus)}</StatusBadge>
                 ) : (
                   '—'
                 ),
@@ -302,7 +278,7 @@ export default function KybKycDetail() {
               {
                 term: 'KYB',
                 value: submission.kybStatus ? (
-                  <StatusBadge status={submission.kybStatus} />
+                  <StatusBadge status={submission.kybStatus}>{lifecycleLabel(submission.kybStatus)}</StatusBadge>
                 ) : (
                   '—'
                 ),
@@ -325,7 +301,7 @@ export default function KybKycDetail() {
               {
                 term: 'Onboarding',
                 value: submission.onboardingStatus ? (
-                  <StatusBadge status={submission.onboardingStatus} />
+                  <StatusBadge status={submission.onboardingStatus}>{lifecycleLabel(submission.onboardingStatus)}</StatusBadge>
                 ) : (
                   'Not onboarded'
                 ),
@@ -359,31 +335,18 @@ export default function KybKycDetail() {
               View only — KYB decisions are only available for your own institution.
             </p>
           ) : null}
-          {action === 'approve' && !decisionConfined ? (
-            <LedgerSection title="Decision">
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={drawerButtonClass('primary')}
-                  onClick={() => openMode('primary')}
-                >
-                  Approve
-                </button>
-                <button
-                  type="button"
-                  className={drawerButtonClass()}
-                  onClick={() => openMode('request-changes')}
-                >
-                  Request changes
-                </button>
-                <button
-                  type="button"
-                  className={drawerButtonClass('danger')}
-                  onClick={() => openMode('reject')}
-                >
-                  Reject
-                </button>
-              </div>
+          {submission && !canActivateInstitution({ status: submission.institutionStatus, kybStatus: submission.kybStatus })
+            && (submission.institutionStatus ?? '').toUpperCase() !== 'ACTIVE' ? (
+            <p className="mt-3 text-sm text-fg-muted">{activationReason({ status: submission.institutionStatus, kybStatus: submission.kybStatus })}</p>
+          ) : null}
+          {action === 'view' && (submission.institutionStatus ?? '').toUpperCase() !== 'ACTIVE' ? (
+            <LedgerSection title="KYB decision">
+              <p className="text-sm text-fg-muted">
+                KYB is decided in the Compliance Console — evidence, maker
+                submit, then a second compliance approver. Once KYB is
+                approved, Admin activates the institution from its page.
+                Approval alone never activates it.
+              </p>
             </LedgerSection>
           ) : null}
         </>
@@ -395,10 +358,8 @@ export default function KybKycDetail() {
           mode === 'reject'
             ? 'Reject submission'
             : mode === 'request-changes'
-              ? 'Request changes'
-              : primaryLabel === 'Approve'
-                ? 'Approve KYB / KYC'
-                : 'Onboard institution'
+              ? 'Request information'
+              : 'Onboard institution'
         }
         eyebrow={submission?.name}
         onClose={() => setMode(null)}
@@ -422,36 +383,13 @@ export default function KybKycDetail() {
                 : mode === 'reject'
                   ? 'Reject'
                   : mode === 'request-changes'
-                    ? 'Request changes'
+                    ? 'Request information'
                     : primaryLabel}
             </button>
           </>
         }
       >
         <div className="flex flex-col gap-4">
-          {mode === 'primary' && action === 'approve' ? (
-            <>
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-semibold text-fg">KYB expiry date</span>
-                <input
-                  aria-label="KYB expiry date"
-                  type="date"
-                  className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg"
-                  value={expiry}
-                  onChange={(e) => setExpiry(e.target.value)}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm text-fg">
-                <input
-                  type="checkbox"
-                  aria-label="I confirm the documents were checked"
-                  checked={confirmed}
-                  onChange={(e) => setConfirmed(e.target.checked)}
-                />
-                I confirm the documents were checked
-              </label>
-            </>
-          ) : null}
           <TextField
             label="Reason"
             value={reason}

@@ -17,6 +17,16 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
   healthy: 'success',
   active: 'success',
   approved: 'success',
+  kyb_approved: 'success',
+  waiting: 'warning',
+  additional_info_required: 'warning',
+  under_review: 'warning',
+  pending_approval: 'warning',
+  info_requested: 'warning',
+  changes_requested: 'warning',
+  edd: 'warning',
+  edd_required: 'warning',
+  approved_sync_failed: 'danger',
   resolved: 'success',
   accepted: 'info',
   sandbox: 'info',
@@ -72,7 +82,17 @@ const STATUS_ACRONYMS = new Set([
 ])
 
 /** Human status label: PENDING_KYB → "Pending KYB", never "Pending Kyb". */
+const PLAIN_LIFECYCLE: Record<string, string> = {
+  KYB_APPROVED: 'KYB approved — ready to activate',
+  PENDING_KYB: 'Pending KYB',
+  CHANGES_REQUESTED: 'More information needed',
+  INFO_REQUESTED: 'More information needed',
+  EDD_REQUIRED: 'Extra checks needed (EDD)',
+  APPROVED_SYNC_FAILED: 'KYB approved — sync failed',
+}
 export function statusLabel(status: string): string {
+  const plain = PLAIN_LIFECYCLE[status.trim().toUpperCase().replace(/[\s-]+/g, '_')]
+  if (plain) return plain
   return status
     .split(/[_\s-]+/)
     .filter(Boolean)
