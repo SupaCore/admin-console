@@ -54,6 +54,7 @@ export const Approvals = lazy(() => import('../pages/Approvals'))
 export const Network = lazy(() => import('../pages/Network'))
 export const Corridors = lazy(() => import('../pages/Corridors'))
 
+export const IssuerExecutionQueue = lazy(() => import('../pages/IssuerExecutionQueue'))
 export const DeveloperGoLive = lazy(() => import('../pages/DeveloperGoLive'))
 export const DeveloperGoLiveDetail = lazy(() => import('../pages/DeveloperGoLiveDetail'))
 export const DeveloperRevocationApprovals = lazy(() => import('../pages/DeveloperRevocationApprovals'))
