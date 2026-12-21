@@ -36,6 +36,7 @@ import {
   fileAssetSuspend,
   fileMint,
   fileRedeem,
+  humanErrorMessage,
   isApiError,
   isValidDenomination,
   newIdempotencyKey,
@@ -84,8 +85,7 @@ const ASSET_CLASSES = [
 ]
 
 function errorMessage(error: unknown, fallback: string): string {
-  if (isApiError(error)) return error.message || fallback
-  return fallback
+  return humanErrorMessage(error, fallback)
 }
 
 export default function Assets() {
@@ -400,10 +400,13 @@ export default function Assets() {
         title="Assets"
         actions={
           <RoleGate action="mutate" label="New asset / mint-redeem / suspend-resume">
-            <span className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onPress={() => setOpenPanel('filing')}>Mint / redeem</Button>
-              <Button variant="secondary" size="sm" onPress={() => setOpenPanel('lifecycle')}>Suspend / resume</Button>
-              <Button variant="primary" size="sm" onPress={() => setOpenPanel('create')}>New asset</Button>
+            <span className="flex flex-wrap items-center gap-2">
+              <Button variant="secondary" size="sm" isDisabled={!loaded} onPress={() => setOpenPanel('filing')}>Mint / redeem</Button>
+              <Button variant="secondary" size="sm" isDisabled={!loaded} onPress={() => setOpenPanel('lifecycle')}>Suspend / resume</Button>
+              <Button variant="primary" size="sm" isDisabled={!loaded} onPress={() => setOpenPanel('create')}>New asset</Button>
+              {!loaded && !loading ? (
+                <span className="text-sm text-fg-muted">Actions are disabled while the assets service is unavailable.</span>
+              ) : null}
             </span>
           </RoleGate>
         }
@@ -492,7 +495,7 @@ export default function Assets() {
                       <td>{asset.name}</td>
                       <td>{asset.symbol}</td>
                       <td>{institutionName(asset.issuerId)}</td>
-                      <td>{asset.denomination ? `${asset.denomination} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals{pendingDenominationFor(asset.id) ? <span className="block text-xs text-fg-muted">Change to {approvalDenomination(pendingDenominationFor(asset.id)!) ?? 'a new currency'} waiting for a checker</span> : null}</td>
+                      <td>{asset.denomination ? `${asset.denomination.toUpperCase()} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals{pendingDenominationFor(asset.id) ? <span className="block text-xs text-fg-muted">Change to {approvalDenomination(pendingDenominationFor(asset.id)!) ?? 'a new currency'} waiting for a checker</span> : null}</td>
                       <td>{capLabel(asset)}</td>
                       <td>{supplyLabel(asset.circulatingSupply ?? asset.totalSupply, asset)}</td>
                       <td>{supplyLabel(asset.mintedTotal, asset)}</td>
@@ -519,22 +522,23 @@ export default function Assets() {
       <Modal open={openPanel === 'create'} title="Create asset" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
           <div className="grid gap-3 md:grid-cols-2">
-            <TextField label="Asset name" value={name} onChange={setName} placeholder="e.g. Test Dollar" />
+            <TextField label="Asset name" required value={name} onChange={setName} placeholder="e.g. Test Dollar" />
             <TextField
               label="Asset code"
+              required
               value={symbol}
               onChange={setSymbol}
               placeholder="e.g. TESTUSD"
               hint="Short code shown everywhere the asset appears."
             />
-            <SelectField label="Asset type" value={assetClass} onChange={setAssetClass} options={[{ value: '', label: 'Choose asset type…' }, ...ASSET_CLASSES]} />
+            <SelectField label="Asset type" required value={assetClass} onChange={setAssetClass} options={[{ value: '', label: 'Choose asset type…' }, ...ASSET_CLASSES]} />
             <TextField
               label="Jurisdiction"
               value={jurisdiction}
               onChange={setJurisdiction}
               placeholder="e.g. NG"
             />
-            <NamePicker label="Issuer institution" options={institutionOptions} value={issuerId} onChange={setIssuerId} />
+            <NamePicker label="Issuer institution" required options={institutionOptions} value={issuerId} onChange={setIssuerId} />
             <SelectField
               label="Denomination currency"
               required
@@ -576,9 +580,9 @@ export default function Assets() {
                 { value: 'redeem', label: 'Redeem' },
               ]}
             />
-            <NamePicker label="Asset" options={assetOptions} value={filingAssetId} onChange={setFilingAssetId} />
-            <NamePicker label="From account" options={accountOptions} value={fromAccountId} onChange={setFromAccountId} />
-            <NamePicker label="To account" options={accountOptions} value={toAccountId} onChange={setToAccountId} />
+            <NamePicker label="Asset" required options={assetOptions} value={filingAssetId} onChange={setFilingAssetId} />
+            <NamePicker label="From account" required options={accountOptions} value={fromAccountId} onChange={setFromAccountId} />
+            <NamePicker label="To account" required options={accountOptions} value={toAccountId} onChange={setToAccountId} />
             <MoneyInput
               label="Amount"
               value={filingAmount}
@@ -586,7 +590,7 @@ export default function Assets() {
               currency={filingAsset?.symbol ?? '—'}
               decimals={filingDecimals}
             />
-            <TextField label="Reason" value={filingReason} onChange={setFilingReason} placeholder="Why is this being filed? (recorded)" />
+            <TextField label="Reason" required value={filingReason} onChange={setFilingReason} placeholder="Why is this being filed? (recorded)" />
           </div>
           <div>
             <Button variant="primary" size="sm" isDisabled={busy || !filingAsset || !fromAccountId || !toAccountId || fromAccountId === toAccountId || !filingAmount.trim() || !filingReason.trim()} onPress={submitFiling}>
@@ -664,13 +668,14 @@ export default function Assets() {
           <p className="text-sm text-fg-muted">A second approver must decide before the status changes.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <NamePicker
-              label="Asset to suspend or resume"
+              label="Asset to suspend or resume" required
               options={assetOptions}
               value={lifecycleAssetId}
               onChange={setLifecycleAssetId}
             />
             <TextField
               label="Reason"
+              required
               value={lifecycleReason}
               onChange={setLifecycleReason}
               placeholder="Why is this changing? (audit trail)"
@@ -759,15 +764,15 @@ export default function Assets() {
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <RoleGate action="mutate">
-                <Button variant="secondary" size="sm" isDisabled={Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? ''); setOpenPanel('denomination') }}>Edit denomination</Button>
+                <Button variant="secondary" size="sm" isDisabled={!loaded || Boolean(approvalsError) || Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? ''); setOpenPanel('denomination') }}>Edit denomination</Button>
               </RoleGate>
               <RoleGate action="mutate">
-                <Button variant="secondary" size="sm" onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem for {selectedAsset.symbol}</Button>
+                <Button variant="secondary" size="sm" isDisabled={!loaded} onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem for {selectedAsset.symbol}</Button>
               </RoleGate>
               <RoleGate action="mutate">
-                <Button variant="secondary" size="sm" onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>{(selectedAsset.status ?? '').toUpperCase() === 'SUSPENDED' ? `Resume ${selectedAsset.symbol}` : `Suspend ${selectedAsset.symbol}`}</Button>
+                <Button variant="secondary" size="sm" isDisabled={!loaded} onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>{(selectedAsset.status ?? '').toUpperCase() === 'SUSPENDED' ? `Resume ${selectedAsset.symbol}` : `Suspend ${selectedAsset.symbol}`}</Button>
               </RoleGate>
-              {pendingDenominationFor(selectedAsset.id) ? <span className="self-center text-sm text-fg-muted">Denomination edit disabled — a change is already waiting for a checker.</span> : null}
+              {pendingDenominationFor(selectedAsset.id) ? <span className="self-center text-sm text-fg-muted">Denomination edit disabled — a change is already waiting for a checker.</span> : approvalsError ? <span className="self-center text-sm text-fg-muted">Denomination edit disabled — pending approvals are unavailable, so a waiting change cannot be ruled out.</span> : null}
             </div>
           </>
         ) : null}

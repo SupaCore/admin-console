@@ -33,6 +33,13 @@ describe('structured rule forms — routing and risk', () => {
     await user.paste('circle')
     await user.click(screen.getByLabelText('Currency'))
     await user.paste('USD')
+    // No prefills: priority, condition and action are chosen explicitly.
+    await user.click(screen.getByLabelText('Priority'))
+    await user.paste('1')
+    await user.click(screen.getByLabelText('When does this route apply?'))
+    await user.click(await screen.findByRole('option', { name: 'Always' }))
+    await user.click(screen.getByLabelText('What happens?'))
+    await user.click(await screen.findByRole('option', { name: 'Use this rail' }))
     await user.click(screen.getByLabelText('Reason'))
     await user.paste('make circle the main route')
     await user.click(screen.getByText('Review what will change'))

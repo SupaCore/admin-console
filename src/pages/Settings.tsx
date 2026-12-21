@@ -98,20 +98,43 @@ export default function Settings() {
     load()
   }, [load])
 
-  // Header theme toggle syncs back into the picker (unsaved until Save).
-  useEffect(() => {
-    setDraft((current) =>
-      current && current.theme !== mode ? { ...current, theme: mode as UserSettings['theme'] } : current,
-    )
-  }, [mode])
-
+  // Theme applies immediately and is never part of the unsaved
+  // form state: the header toggle and this picker share the live
+  // mode, and changing it does not dirty the form or reset on
+  // Discard. It is persisted in the background (see applyTheme).
   const dirty =
     draft !== null &&
     settings !== null &&
-    (draft.theme !== settings.theme ||
-      draft.density !== settings.density ||
+    (draft.density !== settings.density ||
       draft.landingSection !== settings.landingSection ||
       draft.defaultPageSize !== settings.defaultPageSize)
+
+  const applyTheme = (theme: UserSettings['theme']) => {
+    setMode(theme as ThemeMode)
+    setDraft((current) => (current ? { ...current, theme } : current))
+    setSettings((current) => (current ? { ...current, theme } : current))
+    if (!settings) return
+    saveSettings(
+      {
+        theme,
+        density: settings.density,
+        landingSection: settings.landingSection,
+        defaultPageSize: settings.defaultPageSize,
+      },
+      { idempotencyKey: newIdempotencyKey() },
+    )
+      .then((saved) => {
+        // Only the theme was saved here — never let the response
+        // overwrite other settings and dirty the form.
+        setSettings((current) =>
+          current
+            ? { ...current, persisted: saved.persisted, updatedAt: saved.updatedAt }
+            : saved,
+        )
+        setSaveResult('Theme applied and saved. Other settings still need Save.')
+      })
+      .catch((error: unknown) => setSaveState(stateForError(error)))
+  }
 
   const save = () => {
     if (!draft) return
@@ -120,7 +143,7 @@ export default function Settings() {
     setSaveResult(null)
     saveSettings(
       {
-        theme: draft.theme,
+        theme: mode as UserSettings['theme'],
         density: draft.density,
         landingSection: draft.landingSection,
         defaultPageSize: draft.defaultPageSize,
@@ -159,18 +182,14 @@ export default function Settings() {
 <div className="flex flex-col gap-4">
             <div className="grid gap-3 md:grid-cols-2">
               <Picker
-                label="Theme"
-                value={draft.theme}
+                label="Theme (applies immediately)"
+                value={mode}
                 options={[
                   { value: 'system', label: 'Match my device' },
                   { value: 'light', label: 'Light' },
                   { value: 'dark', label: 'Dark' },
                 ]}
-                onChange={(value) => {
-                  const theme = value as UserSettings['theme']
-                  setDraft({ ...draft, theme })
-                  setMode(theme as ThemeMode)
-                }}
+                onChange={(value) => applyTheme(value as UserSettings['theme'])}
               />
               <Picker
                 label="Density"
@@ -206,8 +225,8 @@ export default function Settings() {
                   variant="secondary"
                   size="sm"
                   onPress={() => {
-                    setDraft(settings)
-                    setMode(settings.theme as ThemeMode)
+                    // Discard never resets the theme.
+                    setDraft({ ...settings, theme: mode as UserSettings['theme'] })
                   }}
                 >
                   Discard changes

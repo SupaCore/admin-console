@@ -355,7 +355,7 @@ export default function Alerts() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadIncidents(); loadNotifications() }} />
 
       <MetricsRow>
-        <MetricCard label="Alerts matching" value={page.totalItems} hint="All pages" />
+        <MetricCard label="Alerts matching" value={loaded ? page.totalItems : '—'} hint={loaded ? `All pages, current filters · ${items.length} on this page${grouped.length !== items.length ? ` grouped into ${grouped.length} rows` : ''}` : 'Loading'} />
         {(() => {
           // Open = summary.open (not resolved, not suppressed —
           // acknowledged alerts still count); the page fallback uses
@@ -390,13 +390,13 @@ export default function Alerts() {
             </>
           )
         })()}
-        <MetricCard label="Incidents" value={incidentPage.totalItems} hint="Every incident needs an owner" />
+        <MetricCard label="Incidents" value={incidentLoaded ? incidentPage.totalItems : '—'} hint="All incidents, all pages · every incident needs an owner" />
       </MetricsRow>
       <SectionTabs
         tabs={[
-          { id: 'alerts', label: 'Alerts', count: page.totalItems },
-          { id: 'incidents', label: 'Incidents', count: incidentPage.totalItems },
-          { id: 'notifications', label: 'Notifications', count: notificationPage.totalItems },
+          { id: 'alerts', label: 'Alerts', count: loaded ? page.totalItems : undefined },
+          { id: 'incidents', label: 'Incidents', count: incidentLoaded ? incidentPage.totalItems : undefined },
+          { id: 'notifications', label: 'Notifications', count: notificationLoaded ? notificationPage.totalItems : undefined },
         ]}
         activeId={activeTab}
         onChange={(id) => setActiveTab(id as AlertsTab)}
@@ -462,6 +462,11 @@ export default function Alerts() {
         <>
           {alertActionResult ? <p className="mb-3 text-sm text-fg">{alertActionResult}</p> : null}
           {alertActionState ? <DataStateView state={alertActionState} /> : null}
+          <p className="mb-2 text-sm text-fg-muted">
+            {items.length} alert{items.length === 1 ? '' : 's'} on this page
+            {grouped.length !== items.length ? `, grouped into ${grouped.length} rows (duplicates combined)` : ''}
+            {search.trim() ? ' matching your search on this page' : ''} · {page.totalItems} in total across all pages.
+          </p>
           <LedgerTable label="Alerts">
             <thead>
 <tr>
@@ -705,7 +710,7 @@ export default function Alerts() {
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Institution
+              Institution *
               {institutionOptions.length > 0 ? (
                 <Select
                   aria-label="Message institution"
@@ -738,7 +743,7 @@ export default function Alerts() {
               )}
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Category
+              Category *
               <Select
                 aria-label="Message category"
                 selectedKey={sendForm.category}
@@ -763,7 +768,7 @@ export default function Alerts() {
               </Select>
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Channel
+              Channel *
               <Select
                 aria-label="Message channel"
                 selectedKey={sendForm.channel}
@@ -791,7 +796,7 @@ export default function Alerts() {
               </Select>
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Recipient
+              Recipient *
               <Input
                 aria-label="Message recipient"
                 value={sendForm.to}
@@ -806,7 +811,7 @@ export default function Alerts() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Subject
+              Subject *
               <Input
                 aria-label="Message subject"
                 value={sendForm.subject}
@@ -815,7 +820,7 @@ export default function Alerts() {
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Reason (recorded)
+              Reason (recorded) *
               <Input
                 aria-label="Message reason"
                 value={sendForm.reason}
@@ -825,7 +830,7 @@ export default function Alerts() {
             </label>
           </div>
           <label className="flex flex-col gap-1 text-sm text-fg-muted">
-            Message
+            Message *
             <textarea
               aria-label="Message body"
               className="min-h-24 rounded border border-line bg-canvas px-2 py-1 text-sm text-fg"

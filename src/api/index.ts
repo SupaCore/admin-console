@@ -4,7 +4,7 @@
  */
 export { request, requestEnvelope, get, getArray, getList, post, patch, put, del, loginNavigator, beginLoginRedirect, clearLoginRedirectGuard, DEFAULT_TIMEOUT_MS } from './client'
 export type { HttpMethod, RequestOptions } from './client'
-export { ApiError, isApiError, errorFromResponse, errorFromFetchFailure } from './errors'
+export { ApiError, isApiError, errorFromResponse, errorFromFetchFailure, humanErrorMessage } from './errors'
 export type { ApiErrorKind } from './errors'
 export { getSession, invalidateSession, logout, loginUrl } from './session'
 export type { SessionUser } from './session'

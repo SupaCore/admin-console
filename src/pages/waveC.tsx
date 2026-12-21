@@ -73,23 +73,26 @@ export function CountsDonut({
   counts,
   centreLabel,
   hrefFor,
+  labelOf,
 }: {
   title: string
   counts: Record<string, number> | null | undefined
   centreLabel?: string
   hrefFor?: (label: string) => string | undefined
+  /** Plain display label for a raw group key (href still gets the raw key). */
+  labelOf?: (key: string) => string
 }) {
   const slices: DonutSlice[] = useMemo(
     () =>
       Object.entries(counts ?? {})
         .filter(([, value]) => typeof value === 'number' && value > 0)
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([label, value]) => ({
-          label,
+        .map(([key, value]) => ({
+          label: labelOf ? labelOf(key) : key,
           value,
           valueText: String(value),
-          tone: toneFor(label),
-          href: hrefFor?.(label),
+          tone: toneFor(key),
+          href: hrefFor?.(key),
         })),
     // hrefFor is an inline closure; counts drive it.
     // eslint-disable-next-line react-hooks/exhaustive-deps

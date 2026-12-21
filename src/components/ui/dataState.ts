@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { isApiError } from '../../api'
+import { humanErrorMessage, isApiError } from '../../api'
 
 /**
  * Data states every Admin data screen handles (BFF contract §2.4, ProdGrade
@@ -23,10 +23,7 @@ export type DataState =
 
 /** Strip raw UUIDs from backend messages before operators see them. */
 export function plainErrorMessage(message: string): string {
-  return message
-    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'another institution')
-    .replace(/\s+/g, ' ')
-    .trim()
+  return humanErrorMessage(message, 'An unexpected error occurred.')
 }
 
 export function stateForError(error: unknown): DataState {
@@ -55,9 +52,9 @@ export function stateForError(error: unknown): DataState {
         return {
           status: 'unavailable',
           detail:
-            'The Admin API (api-gateway) could not be reached or reported itself unavailable. The data is unknown — it is not zero.' +
-            (error.message && !/service unavailable/i.test(error.message)
-              ? ` Backend said: ${plainErrorMessage(error.message)}`
+            'This service is unavailable right now, so the data is unknown — it is not zero. Nothing was changed; try again shortly.' +
+            (error.message && !/unavailable right now/i.test(error.message)
+              ? ` ${plainErrorMessage(error.message)}`
               : ''),
           requestId: error.requestId,
         }

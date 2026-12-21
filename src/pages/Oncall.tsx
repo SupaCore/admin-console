@@ -290,8 +290,8 @@ export default function Oncall() {
   const [policyState, setPolicyState] = useState<DataState>({ status: 'loading' })
   const [policiesLoaded, setPoliciesLoaded] = useState(false)
   const [policySeverity, setPolicySeverity] = useState<OncallSeverity>('P1')
-  const [policyAckMinutes, setPolicyAckMinutes] = useState('5')
-  const [policyEscalationMinutes, setPolicyEscalationMinutes] = useState('10')
+  const [policyAckMinutes, setPolicyAckMinutes] = useState('')
+  const [policyEscalationMinutes, setPolicyEscalationMinutes] = useState('')
   const [policyNextBusinessDay, setPolicyNextBusinessDay] = useState(false)
   const [policySaveState, setPolicySaveState] = useState<DataState | null>(null)
   const [policyResult, setPolicyResult] = useState<string | null>(null)
@@ -545,16 +545,17 @@ export default function Oncall() {
                   <Input aria-label="Edit contact display name" value={editForm.displayName} onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })} />
                 </label>
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                  Address
+                  Address *
                   <Input aria-label="Edit contact address" value={editForm.address} onChange={(e) => setEditForm({ ...editForm, address: e.target.value })} />
                 </label>
                 <Picker label="Edit contact channel" value={editForm.channel} options={CHANNELS} onChange={(v) => setEditForm({ ...editForm, channel: v as OncallChannel })} />
                 <Picker label="Edit contact role" value={editForm.role} options={ROLES} onChange={(v) => setEditForm({ ...editForm, role: v as OncallRole })} />
               </div>
-              <div className="flex gap-2">
-                <Button variant="primary" size="sm" onPress={submitEdit}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="primary" size="sm" isDisabled={!editForm.address.trim()} onPress={submitEdit}>
                   Save contact
                 </Button>
+                {!editForm.address.trim() ? <span className="text-sm text-fg-muted">An address is required.</span> : null}
                 <Button variant="secondary" size="sm" onPress={() => setEditTarget(null)}>
                   Cancel
                 </Button>
@@ -573,7 +574,7 @@ export default function Oncall() {
             </p>
             <div className="grid gap-3 md:grid-cols-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Institution (by name)
+                Institution (by name) *
                 {institutionOptions.length > 0 ? (
                   <Select
                     aria-label="Contact institution"
@@ -617,7 +618,7 @@ export default function Oncall() {
                 onChange={(v) => setFormChannel(v as OncallChannel)}
               />
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Address
+                Address *
                 <Input
                   aria-label="Contact address"
                   value={formAddress}
@@ -635,10 +636,18 @@ export default function Oncall() {
                 />
               </label>
             </div>
-            <div>
-              <Button variant="primary" size="sm" onPress={submitCreate}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="primary"
+                size="sm"
+                isDisabled={!(formInstitution || appliedInstitution).trim() || !formAddress.trim()}
+                onPress={submitCreate}
+              >
                 Create contact
               </Button>
+              {!(formInstitution || appliedInstitution).trim() || !formAddress.trim() ? (
+                <span className="text-sm text-fg-muted">Choose an institution and enter an address first.</span>
+              ) : null}
             </div>
             {createState ? <DataStateView state={createState} /> : null}
             {createResult ? <p className="text-sm text-fg">{createResult}</p> : null}
@@ -697,17 +706,19 @@ export default function Oncall() {
                 onChange={(v) => setPolicySeverity(v as OncallSeverity)}
               />
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Ack minutes
+                Ack minutes *
                 <Input
                   aria-label="Policy ack minutes"
+                  placeholder="e.g. 5"
                   value={policyAckMinutes}
                   onChange={(e) => setPolicyAckMinutes(e.target.value)}
                 />
               </label>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Escalation minutes
+                Escalation minutes *
                 <Input
                   aria-label="Policy escalation minutes"
+                  placeholder="e.g. 10"
                   value={policyEscalationMinutes}
                   onChange={(e) => setPolicyEscalationMinutes(e.target.value)}
                   disabled={policyNextBusinessDay}
@@ -724,7 +735,18 @@ export default function Oncall() {
               </label>
             </div>
             <div>
-              <Button variant="primary" size="sm" onPress={submitPolicy}>
+              <Button
+                variant="primary"
+                size="sm"
+                isDisabled={
+                  !policyAckMinutes.trim() ||
+                  Number(policyAckMinutes) <= 0 ||
+                  (!policyNextBusinessDay &&
+                    (!policyEscalationMinutes.trim() ||
+                      Number(policyEscalationMinutes) <= Number(policyAckMinutes)))
+                }
+                onPress={submitPolicy}
+              >
                 Save policy
               </Button>
             </div>
@@ -803,7 +825,7 @@ export default function Oncall() {
               </label>
             </div>
             <div>
-              <Button variant="primary" size="sm" onPress={submitTest}>
+              <Button variant="primary" size="sm" isDisabled={!appliedInstitution || !testTitle.trim()} onPress={submitTest}>
                 Raise test escalation
               </Button>
             </div>

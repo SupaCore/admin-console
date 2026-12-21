@@ -29,7 +29,7 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { shortId } from './wave5-plain'
+import { plainActor, shortId } from './wave5-plain'
 import { summaryCount } from '../lib/summaryCounts'
 
 /**
@@ -373,26 +373,15 @@ export default function LedgerCorrections() {
                   </td>
                   <td>{row.reason}</td>
                   <td>
-                    {row.maker ? (
-                      row.maker
-                    ) : row.makerId ? (
-                      <>
-                        <span className="font-mono" title={row.makerId}>{shortId(row.makerId)}</span>
-                        <span className="block text-xs text-fg-muted">maker ID (no name reported)</span>
-                      </>
-                    ) : (
-                      '—'
-                    )}
+                    {row.maker ? plainActor(row.maker) : row.makerId ? plainActor(row.makerId) : 'Maker not reported'}
                   </td>
                   <td>
                     {approver ? (
-                      <span className={row.approver ? undefined : 'font-mono'} title={row.approverId ?? undefined}>
-                        {row.approver ?? shortId(row.approverId)}
-                      </span>
+                      <span title={row.approverId ?? undefined}>{plainActor(approver)}</span>
                     ) : pending ? (
                       <span className="text-fg-muted">Awaiting approver</span>
                     ) : (
-                      <span className="text-fg-muted">not reported</span>
+                      <span className="text-fg-muted">Approver not reported</span>
                     )}
                   </td>
                   <td>
@@ -460,12 +449,24 @@ export default function LedgerCorrections() {
                           </Button>
                         </span>
                       </RoleGate>
-                    ) : pending ? (
-                      <Link className="text-sm font-semibold text-accent-text underline" to="/approvals">
+                    ) : pending && row.approvalId ? (
+                      <Link
+                        className="text-sm font-semibold text-accent-text underline"
+                        to={`/approvals/${encodeURIComponent(row.approvalId)}`}
+                      >
                         Decide in Approvals
                       </Link>
+                    ) : pending ? (
+                      <span className="text-sm text-fg-muted">
+                        No approval reference reported for this request, so it cannot be opened
+                        directly.{' '}
+                        <Link className="font-semibold text-accent-text underline" to="/approvals">
+                          Search the Approvals queue
+                        </Link>{' '}
+                        by journal reference {shortId(row.journalId)}.
+                      </span>
                     ) : (
-                      '—'
+                      <span className="text-fg-muted">Decided</span>
                     )}
                   </td>
                 </tr>
@@ -484,7 +485,8 @@ export default function LedgerCorrections() {
           />
           <p className="mt-4 text-sm text-fg-muted">
             A pending request needs a different person than its maker to decide it. Rows that
-            report their approval can be decided here; the rest link to the Approvals queue.
+            report their approval can be decided here or opened directly in Approvals; rows
+            without an approval reference say so instead of linking to a dead end.
             Duplicate filings are grouped for reading only — every request still exists.
           </p>
         </>

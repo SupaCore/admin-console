@@ -227,7 +227,7 @@ export default function Events() {
               <Input aria-label="Replay reason" value={replayReason} onChange={(e) => setReplayReason(e.target.value)} placeholder="Why replay this event?" />
             </label>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" onPress={submitReplay}>
+              <Button variant="primary" size="sm" isDisabled={!replayReason.trim()} onPress={submitReplay}>
                 Request replay
               </Button>
               <Button variant="secondary" size="sm" onPress={() => setReplayTarget(null)}>
@@ -248,6 +248,19 @@ export default function Events() {
 
       {hasData ? (
         <>
+          {(() => {
+            const oldest = items
+              .map((row) => row.deadLetteredAt ?? row.createdAt)
+              .filter(Boolean)
+              .sort()[0]
+            const days = oldest ? Math.floor((Date.now() - new Date(oldest).getTime()) / 86_400_000) : 0
+            return days >= 7 ? (
+              <p className="mb-2 text-sm font-medium text-danger-text" role="alert">
+                Stale: the oldest failed event here is from {formatLagosTime(oldest)} ({days} days ago).
+                These may already have been handled another way — check before replaying.
+              </p>
+            ) : null
+          })()}
           <LedgerTable label="Failed events">
             <thead>
 <tr>
@@ -282,7 +295,14 @@ export default function Events() {
                   <td>{row.eventType?.split('.')[0] ? plainServiceName(row.eventType.split('.')[0]) : 'Not recorded'}</td>
                   <td>{(row.lastError || 'No error recorded').replace(/could not resolve [^\s:]+:\d+/gi,'event broker unreachable (name resolution failed)').replace(/kafka:\d+/gi,'event broker')}</td>
                   <td>{row.attempts ?? '—'}</td>
-                  <td>{formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? '—'}</td>
+                  <td>
+                    {formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? 'Not recorded'}
+                    {(() => {
+                      const at = row.deadLetteredAt ?? row.createdAt
+                      const days = at ? Math.floor((Date.now() - new Date(at).getTime()) / 86_400_000) : 0
+                      return days >= 7 ? <span className="block text-xs font-semibold text-danger-text">Stale — {days} days old</span> : null
+                    })()}
+                  </td>
                   <td>
                     <RoleGate action="mutate">
                       <Button variant="secondary" size="sm" onPress={() => setReplayTarget(row)}>
@@ -332,7 +352,7 @@ export default function Events() {
                         : messaging.kafkaLag.totals.lagMessages.toLocaleString('en-GB')}
                     </strong>
                     {messaging.kafkaLag.totals?.unknownPartitions
-                      ? ` (${messaging.kafkaLag.totals.unknownPartitions} partition(s) unknown)`
+                      ? ` (${messaging.kafkaLag.totals.unknownPartitions} partitions unknown)`
                       : ''}
                   </p>
                   {(messaging.kafkaLag.partitions ?? []).length > 0 ? (

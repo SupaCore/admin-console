@@ -99,14 +99,37 @@ export default function Rails() {
     load()
   }, [load])
 
+  // The backend can return the same rail twice (e.g. two xrpl rows,
+  // differing only in case) — merge by normalised rail name and
+  // dedupe corridors so counts and rows can never double-count.
+  const dedupedRails = useMemo<RailStatus[]>(() => {
+    const byName = new Map<string, RailStatus>()
+    for (const rail of rails) {
+      const key = rail.rail.trim().toLowerCase()
+      const existing = byName.get(key)
+      if (!existing) {
+        byName.set(key, { ...rail, corridors: [...(rail.corridors ?? [])] })
+        continue
+      }
+      const seen = new Set((existing.corridors ?? []).map((c) => `${c.corridor}|${c.environment ?? ''}`.toLowerCase()))
+      for (const corridor of rail.corridors ?? []) {
+        const corridorKey = `${corridor.corridor}|${corridor.environment ?? ''}`.toLowerCase()
+        if (!seen.has(corridorKey)) {
+          seen.add(corridorKey)
+          existing.corridors = [...(existing.corridors ?? []), corridor]
+        }
+      }
+    }
+    return [...byName.values()]
+  }, [rails])
   const rows = useMemo<Array<{ rail: string; corridor: RailCorridorStatus | null }>>(
     () =>
-      rails.flatMap((rail) =>
+      dedupedRails.flatMap((rail) =>
         (rail.corridors ?? []).length > 0
           ? (rail.corridors ?? []).map((corridor) => ({ rail: rail.rail, corridor }))
           : [{ rail: rail.rail, corridor: null as RailCorridorStatus | null }],
       ),
-    [rails],
+    [dedupedRails],
   )
   const routeRows = useMemo(() => rows.filter((r) => r.corridor !== null), [rows])
   const visible = useMemo(() => {
@@ -131,7 +154,7 @@ export default function Rails() {
     return counts
   }, [rows])
 
-  const hasData = loaded && rails.length > 0
+  const hasData = loaded && dedupedRails.length > 0
   const liveCount = routeRows.filter(({ corridor }) => corridor?.goLiveGate === 'live').length
   // Route counts are derived from the corridors nested in the
   // returned rails; they are full-set only when the summary total
@@ -167,8 +190,8 @@ export default function Rails() {
         <MetricsRow className="lg:col-span-1 lg:grid-cols-2">
           <MetricCard
             label="Rails"
-            value={loaded ? (summaryCount(listSummary, 'total') ?? rails.length) : '—'}
-            hint={summaryCount(listSummary, 'total') !== undefined ? 'All rails' : 'Returned page only'}
+            value={loaded ? (allRailsReturned ? dedupedRails.length : (summaryCount(listSummary, 'total') ?? dedupedRails.length)) : '—'}
+            hint={allRailsReturned ? 'All rails (duplicates merged)' : summaryCount(listSummary, 'total') !== undefined ? 'All rails' : 'Returned page only'}
           />
           <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint={allRailsReturned ? 'Rail × corridor, all rails' : 'Rail × corridor, returned rails only'} />
           <MetricCard
@@ -239,7 +262,7 @@ export default function Rails() {
 
       {hasData ? (
         <>
-          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rails.length} rails ({routeRows.length} routes). Rails with no corridors stay listed so they can be inspected and activated.</p>
+          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rows across {dedupedRails.length} rail{dedupedRails.length === 1 ? '' : 's'} ({routeRows.length} routes in total). A rail with several corridors has one row per corridor. Rails with no corridors stay listed so they can be inspected and activated.</p>
           <div >
             <LedgerTable label="Rails and corridors">
                 <thead>

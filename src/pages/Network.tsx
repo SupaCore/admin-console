@@ -19,6 +19,7 @@ import {
   Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
+import { categoryLabel } from './wave5-plain'
 import { RoleGate } from '../auth/session-context'
 import {
   createIntegration,
@@ -191,7 +192,7 @@ export default function Network() {
         />
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <CountsChart title="Integrations by category (all integrations, filters ignored)" counts={summary?.countsByCategory ?? listSummary?.byCategory ?? null} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
+        <CountsChart title="Integrations by category (all integrations, filters ignored)" counts={summary?.countsByCategory ?? listSummary?.byCategory ?? null} labelOf={categoryLabel} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
         <CountsChart title="Corridors by status (all corridors, filters ignored)" counts={summary?.corridorsByStatus ?? null} />
       </div>
 
@@ -287,7 +288,7 @@ export default function Network() {
                   {visible.map((row) => (
                     <tr key={row.integrationId}>
                       <td><NameCell name={integrationName(row)} code={row.integrationId} /></td>
-                      <td>{row.category ? plainStatus(row.category) : '—'}</td>
+                      <td>{categoryLabel(row.category)}</td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.networkOrRail ?? '—'}</td>
                       <td>{row.environment ? plainStatus(row.environment) : '—'}</td>
@@ -325,7 +326,7 @@ export default function Network() {
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Code</dt><dd className="font-mono">{detail.integrationId}</dd></div>
                   <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainStatus(detail.activationStatus)}</StatusBadge></dd></div>
-                  <div><dt className="text-fg-muted">Category</dt><dd>{detail.category ? plainStatus(detail.category) : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Category</dt><dd>{categoryLabel(detail.category)}</dd></div>
                   <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ?? '—'}</dd></div>
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? plainStatus(detail.environment) : '—'}</dd></div>

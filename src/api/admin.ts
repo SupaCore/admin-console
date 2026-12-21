@@ -1285,6 +1285,9 @@ export type ReportDay = {
   failed?: number
   completedCount?: number
   failedCount?: number
+  /** Per-day currency split when the backend sends it (additive). */
+  volumeByCurrency?: Record<string, number> | null
+  currency?: string
 }
 
 export type PeriodReport = {

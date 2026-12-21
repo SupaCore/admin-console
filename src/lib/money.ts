@@ -29,7 +29,20 @@ const MINOR_DIGITS: Record<string, number> = {
 
 export function minorDigitsFor(currency: string | null | undefined): number {
   if (!currency) return 2
-  return MINOR_DIGITS[currency.toUpperCase()] ?? 2
+  return MINOR_DIGITS[currency.trim().toUpperCase()] ?? 2
+}
+
+/** Normalised currency code, or null when missing/placeholder. XXX is
+ * the ISO placeholder for "no currency" — never shown as money. */
+export function currencyCode(currency: string | null | undefined): string | null {
+  const code = currency?.trim().toUpperCase()
+  if (!code || code === 'XXX' || code === '—' || code === '-') return null
+  return code
+}
+
+/** Plain currency label: normalised code, or an honest unknown. */
+export function currencyLabel(currency: string | null | undefined): string {
+  return currencyCode(currency) ?? 'Unknown currency'
 }
 
 function groupIntegerPart(digits: string): string {
@@ -48,14 +61,15 @@ export function formatMinor(
   currency: string | null | undefined,
 ): string | null {
   if (amountMinor === null || amountMinor === undefined || amountMinor === '') return null
-  if (!currency) return null
+  const code = currencyCode(currency)
+  if (!code) return null
   let value: bigint
   try {
     value = typeof amountMinor === 'bigint' ? amountMinor : BigInt(amountMinor)
   } catch {
     return null
   }
-  const digits = minorDigitsFor(currency)
+  const digits = minorDigitsFor(code)
   const negative = value < 0n
   const abs = negative ? -value : value
   const divisor = 10n ** BigInt(digits)
@@ -63,7 +77,7 @@ export function formatMinor(
   const minor = abs % divisor
   const majorPart = groupIntegerPart(major.toString())
   const minorPart = digits === 0 ? '' : `.${minor.toString().padStart(digits, '0')}`
-  return `${negative ? '-' : ''}${currency.toUpperCase()} ${majorPart}${minorPart}`
+  return `${negative ? '-' : ''}${code} ${majorPart}${minorPart}`
 }
 
 /** Format a UTC RFC 3339 timestamp in Africa/Lagos (contract §2.1). */

@@ -197,8 +197,8 @@ export default function ReconciliationRuns() {
   }, [items, search, institutionName])
 
 
-  const matchedShown = visible.filter((row) => (row.status ?? '').toLowerCase() === 'matched').length
-  const varianceShown = visible.filter((row) => (row.status ?? '').toLowerCase() === 'variance').length
+  const matchedShown = visible.filter((row) => ['matched', 'completed'].includes((row.status ?? '').toLowerCase())).length
+  const varianceShown = visible.filter((row) => ['variance', 'failed'].includes((row.status ?? '').toLowerCase())).length
   const openDifferencesShown = visible.some((row) => row.breaksFound !== null && row.breaksFound !== undefined)
     ? visible.reduce(
         (total, row) => total + Math.max((row.breaksFound ?? 0) - (row.breaksResolved ?? 0), 0),
@@ -245,20 +245,24 @@ export default function ReconciliationRuns() {
             // Matched/variance from meta.summary.byStatus (full set,
             // all pages); open differences has no backend summary,
             // so it stays a shown-page count, labelled as such.
-            const matched = scopedCount(groupCount(listSummary?.byStatus, 'matched'), matchedShown)
-            const variance = scopedCount(groupCount(listSummary?.byStatus, 'variance'), varianceShown)
+            // Backend status synonyms: a finished run with no
+            // difference may be counted as completed, a differing
+            // one as failed — sum the synonyms so cards agree
+            // with the row statuses beside them.
+            const matched = scopedCount(groupCount(listSummary?.byStatus, 'matched', 'completed'), matchedShown)
+            const variance = scopedCount(groupCount(listSummary?.byStatus, 'variance', 'failed'), varianceShown)
             return (
               <>
-                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page`} />
-                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? 'All pages' : 'Shown only'} />
-                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? 'All pages' : 'Shown only'} />
+                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page · ${isAllInstitutions ? 'all institutions' : 'scoped institution only'}`} />
+                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `All pages, current filters · ${matchedShown} on this page` : 'On this page only'} />
+                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `All pages, current filters · ${varianceShown} on this page` : 'On this page only'} />
                 <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint="Shown runs only" />
               </>
             )
           })()}
         </MetricsRow>
         {listSummary?.byStatus ? (
-          <CountsDonut title="Runs by status (all pages)" counts={listSummary.byStatus} centreLabel="runs" />
+          <CountsDonut title="Runs by status (all pages, current filters)" counts={listSummary.byStatus} centreLabel="runs" labelOf={(key) => plainStatus(key)} />
         ) : (
           <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
         )}
@@ -273,10 +277,10 @@ export default function ReconciliationRuns() {
 <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                Rail
+                Rail *
                 <Input aria-label="Rail for report fetch" value={fetchRail} onChange={(e) => setFetchRail(e.target.value)} placeholder="e.g. stellar" />
               </label>
-              <Button variant="primary" size="sm" isDisabled={fetchPending} onPress={submitFetchReport}>
+              <Button variant="primary" size="sm" isDisabled={fetchPending || !fetchRail.trim()} onPress={submitFetchReport}>
                 {fetchPending ? 'Fetching…' : 'Fetch rail report'}
               </Button>
             </div>

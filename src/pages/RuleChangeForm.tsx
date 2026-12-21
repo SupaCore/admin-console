@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Button, Input, ListBox, Select } from '@heroui/react'
 import { DataStateView, DiffView, type DataState, LedgerSection, Modal } from '../components/ui'
 import { MoneyInput } from '../components/forms/MoneyInput'
@@ -68,15 +68,20 @@ type Props = {
 function Field({
   label,
   hint,
+  required,
   children,
 }: {
   label: string
   hint?: string
+  required?: boolean
   children: React.ReactNode
 }) {
   return (
     <label className="flex flex-col gap-1 text-sm text-fg-muted">
-      {label}
+      <span>
+        {label}
+        {required ? <span aria-hidden className="text-danger-text"> *</span> : null}
+      </span>
       {children}
       {hint ? <span className="text-xs">{hint}</span> : null}
     </label>
@@ -88,14 +93,16 @@ function Choice({
   value,
   onChange,
   options,
+  required,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   options: Array<{ id: string; label: string }>
+  required?: boolean
 }) {
   return (
-    <Field label={label}>
+    <Field label={label} required={required}>
       <Select
         aria-label={label}
         selectedKey={value}
@@ -109,7 +116,10 @@ function Choice({
         </Select.Trigger>
         <Select.Popover>
           <ListBox>
-            {options.map((option) => (
+            {(required && !options.some((o) => o.id === '')
+              ? [{ id: '', label: 'Choose…' }, ...options]
+              : options
+            ).map((option) => (
               <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
                 {option.label}
               </ListBox.Item>
@@ -134,7 +144,7 @@ export default function RuleChangeForm(props: Props) {
 
   // Shared / fee fields
   const [currency, setCurrency] = useState('')
-  const [feeType, setFeeType] = useState('settlement')
+  const [feeType, setFeeType] = useState('')
   const [ratePercent, setRatePercent] = useState('')
   const [minFee, setMinFee] = useState('')
   const [capFee, setCapFee] = useState('')
@@ -143,17 +153,17 @@ export default function RuleChangeForm(props: Props) {
   const [corridor, setCorridor] = useState('')
   const [asset, setAsset] = useState('')
   // Policy fields
-  const [policyStatus, setPolicyStatus] = useState('active')
-  const [scope, setScope] = useState('institution')
+  const [policyStatus, setPolicyStatus] = useState('')
+  const [scope, setScope] = useState('')
   const [maxAmount, setMaxAmount] = useState('')
   const [minAmount, setMinAmount] = useState('')
   // Routing fields
   const [routeName, setRouteName] = useState('')
   const [rail, setRail] = useState('')
-  const [priority, setPriority] = useState('1')
-  const [conditionKind, setConditionKind] = useState('always')
+  const [priority, setPriority] = useState('')
+  const [conditionKind, setConditionKind] = useState('')
   const [conditionAmount, setConditionAmount] = useState('')
-  const [routeAction, setRouteAction] = useState('use-rail')
+  const [routeAction, setRouteAction] = useState('')
   // Risk fields
   const [maxExposure, setMaxExposure] = useState('')
 
@@ -211,6 +221,7 @@ export default function RuleChangeForm(props: Props) {
     })
 
     if (kind === 'fee') {
+      if (!feeType) return { error: 'Choose a fee type.' }
       const rateBps = parsePercentToBps(ratePercent)
       if (rateBps === null) return { error: 'Fee rate: enter a percentage above zero, for example 0.25 for 0.25%.' }
       const min = money('Lowest fee', minFee)
@@ -266,6 +277,8 @@ export default function RuleChangeForm(props: Props) {
     }
 
     if (kind === 'policy') {
+      if (!policyStatus) return { error: 'Choose the policy status.' }
+      if (!scope) return { error: 'Choose what the policy applies to.' }
       const max = money('Highest amount', maxAmount)
       const min = money('Lowest amount', minAmount)
       for (const v of [max, min]) if (v && typeof v === 'object') return v
@@ -300,6 +313,8 @@ export default function RuleChangeForm(props: Props) {
     }
 
     // Routing
+    if (!conditionKind) return { error: 'Choose when this route applies.' }
+    if (!routeAction) return { error: 'Choose what happens on this route.' }
     const prio = Number(priority)
     if (!Number.isInteger(prio) || prio < 1) return { error: 'Priority must be a whole number from 1 (tried first).' }
     if (!rail.trim()) return { error: 'Rail / provider is required.' }
@@ -430,13 +445,18 @@ export default function RuleChangeForm(props: Props) {
             }))
           : []
 
-  // Default to the first listed target so the diff compares against live values.
-  useEffect(() => {
-    if (!targetId && targetOptions.length > 0 && targetOptions[0].id) {
-      setTargetId(targetOptions[0].id)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kind, targetOptions.length])
+  // No target is pre-selected: the operator chooses what to change.
+
+  const validationError = (() => {
+    const effectiveTarget = kind === 'limit' ? targetId || institutionId : targetId
+    if (!effectiveTarget.trim())
+      return kind === 'limit'
+        ? 'Pick the institution this risk limit is for.'
+        : `Pick or name the ${KIND_TITLES[kind].toLowerCase()} this change is for.`
+    if (!reason.trim()) return 'Give a reason — the checker reads it before approving.'
+    const check = build()
+    return 'error' in check ? check.error : null
+  })()
 
   const form = (
 <div className="flex flex-col gap-3">
@@ -465,7 +485,7 @@ export default function RuleChangeForm(props: Props) {
             />
           ) : targetOptions.length > 0 ? (
             <Choice
-              label={kind === 'fee' ? 'Fee schedule' : kind === 'policy' ? 'Policy' : 'Route'}
+              label={kind === 'fee' ? 'Fee schedule' : kind === 'policy' ? 'Policy' : 'Route'} required
               value={targetId}
               onChange={(id) => {
                 setTargetId(id)
@@ -511,6 +531,7 @@ export default function RuleChangeForm(props: Props) {
             />
           ) : (
             <Field
+              required
               label={kind === 'fee' ? 'Fee schedule name or reference' : kind === 'policy' ? 'Policy name or reference' : 'Route name or reference'}
               hint="Nothing is listed yet, so name what this change is for."
             >
@@ -531,7 +552,7 @@ export default function RuleChangeForm(props: Props) {
             />
           ) : null}
 
-          <Field label="Currency" hint="3 letters, for example USD, NGN, JPY. Amounts below are normal amounts in this currency.">
+          <Field label="Currency" required hint="3 letters, for example USD, NGN, JPY. Amounts below are normal amounts in this currency.">
             <Input aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} placeholder="Currency code" />
           </Field>
 
@@ -539,6 +560,7 @@ export default function RuleChangeForm(props: Props) {
             <>
               <Choice
                 label="Fee type"
+                required
                 value={feeType}
                 onChange={setFeeType}
                 options={[
@@ -548,7 +570,7 @@ export default function RuleChangeForm(props: Props) {
                   { id: 'liquidity', label: 'Liquidity' },
                 ]}
               />
-              <Field label="Fee rate (%)" hint="For example 0.25 means 0.25% of the amount.">
+              <Field label="Fee rate (%)" required hint="For example 0.25 means 0.25% of the amount.">
                 <Input aria-label="Fee rate percent" value={ratePercent} onChange={(e) => setRatePercent(e.target.value)} placeholder="0.25" />
               </Field>
               <MoneyInput label="Lowest fee" ariaLabel="Lowest fee" value={minFee} currency={currency} onChange={setMinFee} />
@@ -558,7 +580,7 @@ export default function RuleChangeForm(props: Props) {
                 <Input aria-label="Tier fee rate percent" value={tierRatePercent} onChange={(e) => setTierRatePercent(e.target.value)} placeholder="0.10" />
               </Field>
               <Field label="Corridor (optional)" hint="Leave blank to apply to every corridor.">
-                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
+                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="e.g. NG-USD" />
               </Field>
               <Field label="Asset (optional)" hint="Leave blank to apply to every asset.">
                 <Input aria-label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)} placeholder="Asset code" />
@@ -567,13 +589,14 @@ export default function RuleChangeForm(props: Props) {
           ) : null}
 
           {kind === 'limit' ? (
-            <MoneyInput label="Highest exposure" ariaLabel="Highest exposure" value={maxExposure} currency={currency} onChange={setMaxExposure} />
+            <MoneyInput label="Highest exposure" required ariaLabel="Highest exposure" value={maxExposure} currency={currency} onChange={setMaxExposure} />
           ) : null}
 
           {kind === 'policy' ? (
             <>
               <Choice
                 label="Policy status"
+                required
                 value={policyStatus}
                 onChange={setPolicyStatus}
                 options={[
@@ -584,6 +607,7 @@ export default function RuleChangeForm(props: Props) {
               />
               <Choice
                 label="Applies to"
+                required
                 value={scope}
                 onChange={setScope}
                 options={[
@@ -596,7 +620,7 @@ export default function RuleChangeForm(props: Props) {
               <MoneyInput label="Highest amount" ariaLabel="Highest amount" value={maxAmount} currency={currency} onChange={setMaxAmount} />
               <MoneyInput label="Lowest amount" ariaLabel="Lowest amount" value={minAmount} currency={currency} onChange={setMinAmount} />
               <Field label="Corridor (optional)">
-                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
+                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="e.g. NG-USD" />
               </Field>
             </>
           ) : null}
@@ -607,16 +631,17 @@ export default function RuleChangeForm(props: Props) {
                 <Input aria-label="Route name" value={routeName} onChange={(e) => setRouteName(e.target.value)} placeholder="NG to USD, main route" />
               </Field>
               <Field label="Corridor">
-                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
+                <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="e.g. NG-USD" />
               </Field>
-              <Field label="Rail / provider">
+              <Field label="Rail / provider" required>
                 <Input aria-label="Rail or provider" value={rail} onChange={(e) => setRail(e.target.value)} placeholder="Provider name" />
               </Field>
-              <Field label="Priority" hint="1 is tried first, then 2, and so on.">
+              <Field label="Priority" required hint="1 is tried first, then 2, and so on.">
                 <Input aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} placeholder="1" />
               </Field>
               <Choice
                 label="When does this route apply?"
+                required
                 value={conditionKind}
                 onChange={setConditionKind}
                 options={[
@@ -630,6 +655,7 @@ export default function RuleChangeForm(props: Props) {
               ) : null}
               <Choice
                 label="What happens?"
+                required
                 value={routeAction}
                 onChange={setRouteAction}
                 options={[
@@ -646,7 +672,7 @@ export default function RuleChangeForm(props: Props) {
           </Field>
         </div>
 
-        <Field label="Reason" hint="The checker reads this before approving.">
+        <Field label="Reason" required hint="The checker reads this before approving.">
           <Input aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why should this change?" />
         </Field>
 
@@ -674,10 +700,18 @@ export default function RuleChangeForm(props: Props) {
             </div>
           </div>
         ) : (
-          <div>
-            <Button variant="primary" size="sm" onPress={review}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              isDisabled={Boolean(validationError)}
+              onPress={review}
+            >
               Review what will change
             </Button>
+            {validationError ? (
+              <span className="text-sm text-fg-muted">{validationError}</span>
+            ) : null}
           </div>
         )}
         {formState ? <DataStateView state={formState} /> : null}

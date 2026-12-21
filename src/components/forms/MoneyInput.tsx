@@ -18,6 +18,7 @@ export function MoneyInput({
   disabled,
   ariaLabel,
   allowZero = false,
+  required,
 }: {
   label: string
   value: string
@@ -31,6 +32,7 @@ export function MoneyInput({
   ariaLabel?: string
   /** Opening-balance fields may legitimately be exactly zero. */
   allowZero?: boolean
+  required?: boolean
 }) {
   const code = currency.trim().toUpperCase()
   const noCurrency = code === '' || code === '—'
@@ -50,6 +52,7 @@ export function MoneyInput({
     <label className="flex flex-col gap-1 text-sm">
       <span className="font-semibold text-fg">
         {noCurrency ? label : `${label} (${code})`}
+        {required ? <span aria-hidden className="text-danger-text"> *</span> : null}
       </span>
       <input
         aria-label={ariaLabel ?? (noCurrency ? label : `${label} in ${code}`)}

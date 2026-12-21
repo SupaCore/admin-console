@@ -178,6 +178,10 @@ describe('Ledger accounts & balances (A4)', () => {
     )
     await user.click(screen.getByLabelText('Currency / asset'))
     await user.click(screen.getByRole('button', { name: assetName }))
+    // No prefills: the operator chooses the type and balance explicitly.
+    await user.selectOptions(screen.getByLabelText('Account type'), 'TEST operating')
+    const balance = screen.getByLabelText(/Initial balance in/)
+    await user.type(balance, '0')
   }
 
   it('creates a TESTUSD zero-balance account by name with CSRF, idempotency and readback', async () => {

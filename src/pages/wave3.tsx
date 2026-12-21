@@ -31,17 +31,19 @@ export function CountsChart({
   title,
   counts,
   hrefFor,
+  labelOf,
 }: {
   title: string
   description?: string
   counts?: Record<string, number> | null
   hrefFor?: (key: string) => string | undefined
+  labelOf?: (key: string) => string
 }) {
   const entries = counts ? Object.entries(counts).filter(([, v]) => typeof v === 'number') : []
   const bars: ChartBar[] = entries
     .sort((a, b) => b[1] - a[1])
     .map(([key, value]) => ({
-      label: plainStatus(key),
+      label: labelOf ? labelOf(key) : plainStatus(key),
       value,
       valueText: String(value),
       href: hrefFor?.(key),

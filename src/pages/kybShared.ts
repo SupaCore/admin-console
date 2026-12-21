@@ -159,10 +159,16 @@ export function mergeSubmissions(
         kybExpiresAt: row.kybExpiresAt,
         kybExpired: row.kybExpired,
         onboardingStatus,
-        submittedAt: record?.submittedAt ?? record?.createdAt ?? null,
-        decidedBy: record?.decidedBy,
+        submittedAt:
+          record?.submittedAt ?? record?.createdAt ??
+          (row as { kybSubmittedAt?: string | null }).kybSubmittedAt ?? null,
+        decidedBy:
+          record?.decidedBy ??
+          (row as { kybDecidedBy?: string }).kybDecidedBy,
         decisionReason: record?.decisionReason,
-        decidedAt: record?.decidedAt ?? null,
+        decidedAt:
+          record?.decidedAt ??
+          (row as { kybDecidedAt?: string | null }).kybDecidedAt ?? null,
         createdAt: row.createdAt,
         onboarding: record,
         onboarded:
@@ -203,8 +209,17 @@ const LIFECYCLE_LABELS: Record<string, string> = {
   REJECTED: 'Rejected', EXPIRED: 'Expired', SUSPENDED: 'Suspended',
   ACTIVE: 'Active',
 }
-export function lifecycleLabel(status: string | null | undefined): string {
+export function lifecycleLabel(
+  status: string | null | undefined,
+  institutionStatus?: string | null,
+): string {
   const key = (status ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+  if (
+    (key === 'KYB_APPROVED' || key === 'APPROVED') &&
+    (institutionStatus ?? '').trim().toUpperCase() === 'ACTIVE'
+  ) {
+    return 'KYB approved'
+  }
   return LIFECYCLE_LABELS[key] ?? 'Status unknown'
 }
 
@@ -220,7 +235,8 @@ export function canActivateInstitution(row: {
 }): boolean {
   const status = (row.status ?? row.institutionStatus ?? '').trim().toUpperCase()
   const kyb = (row.kybStatus ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
-  if (status === 'ACTIVE') return false
+  if (['ACTIVE', 'SUSPENDED', 'REJECTED'].includes(status)) return false
+  if (['REJECTED', 'EXPIRED', 'SUSPENDED'].includes(kyb)) return false
   return status === 'KYB_APPROVED' || kyb === 'KYB_APPROVED'
 }
 export function activationReason(row: {

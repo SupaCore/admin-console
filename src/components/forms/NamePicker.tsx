@@ -21,6 +21,8 @@ export function NamePicker({
   onChange,
   placeholder,
   disabled,
+  required,
+  error,
   emptyText = 'No matches. Try a different name.',
 }: {
   label: string
@@ -29,6 +31,8 @@ export function NamePicker({
   onChange: (id: string) => void
   placeholder?: string
   disabled?: boolean
+  required?: boolean
+  error?: string | null
   emptyText?: string
 }) {
   const [query, setQuery] = useState('')
@@ -46,9 +50,14 @@ export function NamePicker({
 
   return (
     <div className="relative flex flex-col gap-1 text-sm">
-      <span className="text-fg-muted">{label}</span>
+      <span className="text-fg-muted">
+        {label}
+        {required ? <span aria-hidden className="text-danger-text"> *</span> : null}
+      </span>
       <input
         aria-label={label}
+        aria-required={required || undefined}
+        aria-invalid={error ? true : undefined}
         className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
         disabled={disabled}
         placeholder={placeholder ?? `Search ${label.toLowerCase()} by name`}
@@ -67,6 +76,7 @@ export function NamePicker({
           if (value) onChange('')
         }}
       />
+      {error ? <span className="text-xs font-medium text-danger-text" role="alert">{error}</span> : null}
       {open && !disabled ? (
         <ul
           aria-label={`${label} options`}

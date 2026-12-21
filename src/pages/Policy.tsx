@@ -7,7 +7,7 @@ import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
 import { BreakdownDonut, CountsDonut, ExportShareBar } from './waveC'
-import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
+import { policyNameLabel, sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
 import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
 
 /**
@@ -127,9 +127,9 @@ export default function Policy() {
         ) : (
           <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
         )}
-        <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="limits" />
+        <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => (r.currency?.trim() && r.currency.trim().toUpperCase() !== 'XXX' ? r.currency.trim().toUpperCase() : 'Unknown currency')} centreLabel="limits" />
       </div>
-      <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [r.name, r.status ?? '', r.region ?? region, r.currentVersion ?? r.version ?? ''])} />
+      <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [policyNameLabel(r.name), r.status ?? '', r.region ?? region, r.currentVersion ?? r.version ?? ''])} />
       <SectionCard
         title="Policies"
         section={policies}
@@ -151,7 +151,7 @@ export default function Policy() {
                 {visiblePolicies.map((row) => (
                   <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
                     <td>
-                      {row.name}
+                      {policyNameLabel(row.name)}
                       <span className="block text-xs text-fg-muted">
                         {row.region ?? region}
                         {row.description ? ` · ${row.description}` : ''}

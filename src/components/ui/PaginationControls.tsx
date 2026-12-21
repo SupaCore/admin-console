@@ -16,7 +16,9 @@ export function PaginationControls({
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
 }) {
-  const { page: current, pageSize, totalItems, totalPages } = page
+  const { page: current, pageSize, totalItems } = page
+  // Never let a stale totalPages contradict totalItems in the footer.
+  const totalPages = Math.max(page.totalPages, totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 0)
   return (
     <div className="mt-4 flex flex-wrap items-center gap-3">
       <Button

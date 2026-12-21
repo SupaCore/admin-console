@@ -31,6 +31,7 @@ import {
   fetchSettlements,
   fetchTreasury,
   fetchUsers,
+  humanErrorMessage,
   isApiError,
   type AnalyticsDailyPoint,
   type AnalyticsExecutive,
@@ -150,12 +151,20 @@ function plainAction(action: string): string {
   return words ? words[0].toUpperCase() + words.slice(1) : action
 }
 
+function staleNote(iso: string | null | undefined): string | null {
+  if (!iso) return null
+  const then = new Date(iso).getTime()
+  if (Number.isNaN(then)) return null
+  const days = Math.floor((Date.now() - then) / 86_400_000)
+  return days >= 7 ? `Stale — ${days} days old, may no longer reflect the current state` : null
+}
+
 function panelError(error: unknown): string {
   if (isApiError(error)) {
     if (error.code === 'timeout') return 'This panel timed out. The data is unknown — it is not zero.'
     if (error.kind === 'forbidden') return 'Your role cannot see this panel.'
     if (error.kind === 'not-found') return 'This data is not available yet.'
-    return error.message
+    return humanErrorMessage(error, 'Something went wrong loading this panel.')
   }
   return 'Something went wrong loading this panel.'
 }
@@ -510,6 +519,12 @@ export default function Overview() {
           )}
         </div>
 
+        <p className="col-span-12 text-sm text-fg-muted">
+          Scope: settlement figures above are all-time analytics for the whole platform
+          (today = UTC day), so they will not match a filtered Settlements list or one
+          institution's Treasury view. Counts below are whole-platform totals; each panel
+          names its own scope.
+        </p>
         {/* Full-set headline counts (backend walk21 overview.counts):
             institutions/KYB, corridors, network and rails over the
             whole platform, not any returned page. Null = that
@@ -748,6 +763,9 @@ export default function Overview() {
                     <p className="truncate text-xs text-fg-muted">
                       {row.source ?? 'Source not recorded'}
                       {row.createdAt ? ` · ${formatLagosTime(row.createdAt) ?? ''}` : ''}
+                      {staleNote(row.createdAt) ? (
+                        <span className="block font-semibold text-danger-text">{staleNote(row.createdAt)}</span>
+                      ) : null}
                     </p>
                   </div>
                   <span className="flex shrink-0 gap-1.5">
@@ -785,7 +803,7 @@ export default function Overview() {
                 role={down.length > 0 ? 'alert' : undefined}
                 className={`mt-2 rounded-lg border px-3 py-2 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}
               >
-                {down.length > 0 ? `${down.length} service(s) down` : 'No deployed service is down'}
+                {down.length > 0 ? `${down.length} service${down.length === 1 ? '' : 's'} down` : 'No deployed service is down'}
                 {notDeployed.length > 0
                   ? ` · ${notDeployed.length} not deployed in staging yet (${notDeployed.map((s) => s.name).join(', ')})`
                   : ''}{' '}
@@ -804,6 +822,10 @@ export default function Overview() {
           error={liquidity.error}
           onRetry={liquidity.reload}
         >
+          <p className="mb-2 text-xs text-fg-muted">
+            Your institution only — Treasury can show other institutions, so totals there
+            may be higher. Liquidity alerts older than a week are flagged stale on Alerts.
+          </p>
           {liquidityByCurrency.length === 0 ? (
             <Empty>No treasury positions reported for your institution.</Empty>
           ) : (
@@ -837,6 +859,11 @@ export default function Overview() {
           error={rails.error}
           onRetry={rails.reload}
         >
+          <p className="mb-2 text-xs text-fg-muted">
+            Health is per rail integration; the Rails page counts routes (rail × corridor),
+            so its totals are higher than the rail count here. A healthy rail can still have
+            corridors that are not live yet.
+          </p>
           {(rails.data ?? []).length === 0 ? (
             overview?.railHealth ? (
               <p className="py-4 text-sm text-fg">

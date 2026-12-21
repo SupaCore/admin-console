@@ -103,13 +103,17 @@ describe('Users & roles (Wave B)', () => {
     const disableCall = fetchMock.mock.calls.find(([u]) => (u as string).includes('/disable'))
     expect(disableCall?.[0]).toContain('/users/u_alice/disable')
 
-    await user.click(screen.getAllByRole('button', { name: 'Reset MFA' })[2])
+    // Bob has MFA off, so his Reset MFA is disabled with a reason;
+    // Alice (MFA on) can be reset.
+    expect(screen.getAllByRole('button', { name: 'Reset MFA' })[2]).toBeDisabled()
+    expect(screen.getByText(/MFA is off — there is nothing to reset/)).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Reset MFA' })[1])
     await screen.findByRole('dialog', { name: 'Reset MFA' })
     await user.type(screen.getByLabelText('MFA reset reason'), 'lost phone')
     await user.click(screen.getByRole('button', { name: 'Request MFA reset' }))
-    await waitFor(() => expect(screen.getByText(/MFA reset request created for Bob Treasury \(approval ap_mfa_1\)/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/MFA reset request created for Alice Ops \(approval ap_mfa_1\)/)).toBeInTheDocument())
     const mfaCall = fetchMock.mock.calls.find(([u]) => (u as string).includes('/mfa-reset'))
-    expect(mfaCall?.[0]).toContain('/users/u_bob/mfa-reset')
+    expect(mfaCall?.[0]).toContain('/users/u_alice/mfa-reset')
   })
 
   it('unconfigured Keycloak 503 is shown as-is, no fake filing', async () => {
