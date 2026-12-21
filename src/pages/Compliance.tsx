@@ -226,7 +226,7 @@ export default function Compliance() {
   const [deciding, setDeciding] = useState<string | null>(null)
   const loadCompApprovals = useCallback(() => {
     setCompApprovalsState({ status: 'loading' })
-    fetchComplianceApprovals('PENDING')
+    fetchComplianceApprovals('pending')
       .then((items) => {
         setCompApprovals(items)
         setCompApprovalsState(

@@ -271,4 +271,26 @@ describe('Assets (Wave 1 operations)', () => {
     expect(decided[0]).toContain('/assets/approvals/appr_1/approve')
     await waitFor(() => expect(screen.getByText('Nothing is waiting for a second approver.')).toBeInTheDocument())
   })
+
+  it('requests pending asset approvals with lowercase status=pending', async () => {
+    mockAssets()
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Japanese Yen')).toBeInTheDocument())
+    const urls = fetchMock.mock.calls.map(([url]) => url as string)
+    expect(urls.some((u) => u.includes('/assets/approvals?status=pending'))).toBe(true)
+    expect(urls.some((u) => u.includes('status=PENDING'))).toBe(false)
+  })
+
+  it('surfaces approvals fetch error instead of showing zero / nothing waiting', async () => {
+    mockAssets((url) => {
+      if (url.includes('/api/v1/admin/assets/approvals')) {
+        return Promise.resolve(errorResponse('validation', 'unknown status PENDING', 400))
+      }
+      return null
+    })
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText(/Pending approvals unavailable/)).toBeInTheDocument())
+    expect(screen.queryByText('Nothing is waiting for a second approver.')).not.toBeInTheDocument()
+    expect(screen.getByText('Unavailable')).toBeInTheDocument()
+  })
 })

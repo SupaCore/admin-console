@@ -90,6 +90,7 @@ export default function Assets() {
   const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
   const [assets, setAssets] = useState<AssetRecord[]>([])
   const [assetApprovals, setAssetApprovals] = useState<AssetApproval[]>([])
+  const [approvalsError, setApprovalsError] = useState<string | null>(null)
   const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
   const [accounts, setAccounts] = useState<LedgerAccount[]>([])
   const [corridors, setCorridors] = useState<Corridor[]>([])
@@ -142,7 +143,14 @@ export default function Assets() {
         setAssets(assetsResult.value)
         if (institutionsResult.status === 'fulfilled') setInstitutions(institutionsResult.value)
         if (accountsResult.status === 'fulfilled') setAccounts(accountsResult.value.items)
-        if (approvalsResult.status === 'fulfilled') setAssetApprovals(approvalsResult.value)
+        if (approvalsResult.status === 'fulfilled') {
+          setAssetApprovals(approvalsResult.value)
+          setApprovalsError(null)
+        } else {
+          // Never show a failed approvals fetch as zero / nothing waiting:
+          // a checker must see the queue is unavailable, not empty.
+          setApprovalsError(errorMessage(approvalsResult.reason, 'Pending approvals could not be loaded.'))
+        }
         if (corridorsResult.status === 'fulfilled') setCorridors(corridorsResult.value.items)
         assetsResult.value.forEach((a) => { fetchReserveRatio(a.symbol).then((r) => setRatios((prev) => ({ ...prev, [a.symbol]: r }))).catch(() => setRatios((prev) => ({ ...prev, [a.symbol]: null }))) })
         setLoaded(true)
@@ -408,7 +416,7 @@ export default function Assets() {
           <MetricCard label="Assets" value={assets.length} />
           <MetricCard label="Registered" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'REGISTERED').length} />
           <MetricCard label="Suspended" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'SUSPENDED').length} />
-          <MetricCard label="Waiting for a checker" value={assetApprovals.length} hint="Second approver decides" />
+          <MetricCard label="Waiting for a checker" value={approvalsError ? 'Unavailable' : assetApprovals.length} hint={approvalsError ? 'Approvals could not be loaded' : 'Second approver decides'} />
         </MetricsRow>
       ) : null}
       {loaded && assets.length > 0 ? (
@@ -570,7 +578,12 @@ export default function Assets() {
       </RoleGate>
       <LedgerSection className="mt-4" title={<>Pending asset approvals</>}>
 <div className="flex flex-col gap-3">
-          {assetApprovals.length === 0 ? (
+          {approvalsError ? (
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <p className="text-fg">Pending approvals unavailable — {approvalsError}</p>
+              <Button variant="secondary" size="sm" onPress={load}>Retry</Button>
+            </div>
+          ) : assetApprovals.length === 0 ? (
             <p className="text-sm text-fg-muted">Nothing is waiting for a second approver.</p>
           ) : (
             assetApprovals.map((approval) => {
@@ -705,7 +718,7 @@ export default function Assets() {
               { term: 'Reserve backing', value: backingLabel(selectedAsset) },
               { term: 'Corridors using it', value: corridorCount(selectedAsset) },
               { term: 'Registered', value: selectedAsset.createdAt ?? 'Not recorded' },
-              { term: 'Pending approvals', value: assetApprovals.filter((a) => a.resourceId === selectedAsset.id).length },
+              { term: 'Pending approvals', value: approvalsError ? 'Unavailable' : assetApprovals.filter((a) => a.resourceId === selectedAsset.id).length },
               {
                 term: 'Status',
                 value: selectedAsset.status ? <StatusBadge status={selectedAsset.status} /> : '—',
