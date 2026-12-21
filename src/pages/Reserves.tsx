@@ -68,13 +68,13 @@ export default function Reserves() {
         if (cancelled) return
         const options = rows.filter((row) => row.symbol).map((row) => ({ id: row.symbol, label: `${row.name} (${row.symbol})` })).sort((a, b) => a.label.localeCompare(b.label))
         setAssetOptions(options)
-        if (!searchParams.get('assetId') && options.length > 0) {
-          const first = options.find((o) => o.id === 'USD') ?? options[0]
-          setAssetInput(first.id); load(first.id)
-        }
+        const fromUrl = searchParams.get('assetId')
+        if (fromUrl) load(fromUrl)
       })
       .catch(() => {
-        // Picker falls back to typing the asset code.
+        // Picker falls back to typing the asset code; a URL asset still loads.
+        const fromUrl = searchParams.get('assetId')
+        if (fromUrl && !cancelled) load(fromUrl)
       })
     return () => {
       cancelled = true
@@ -159,7 +159,7 @@ export default function Reserves() {
 
   return (
     <>
-      <PageHeader title="Reserves" />
+      <PageHeader title="Reserves" breadcrumbs={[{ label: 'Assets', href: '/assets' }, { label: 'Reserves' }]} />
       <RefreshBar
         lastUpdated={lastUpdated}
         fetchMs={fetchMs}
@@ -190,7 +190,7 @@ export default function Reserves() {
                   aria-label="Asset code"
                   value={assetInput}
                   onChange={(e) => setAssetInput(e.target.value)}
-                  placeholder="e.g. USD"
+                  placeholder="Asset code"
                 />
               )}
             </FilterField>
@@ -202,6 +202,7 @@ export default function Reserves() {
           </div>
       </div>
 
+      {!assetId ? <p className="mb-4 text-sm text-fg-muted">Choose an asset to see its reserve ratio and attestations. No asset is pre-selected.</p> : null}
       {assetId ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
           <MetricsRow className="lg:col-span-2">

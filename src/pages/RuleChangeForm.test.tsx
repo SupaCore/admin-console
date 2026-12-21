@@ -31,6 +31,8 @@ describe('structured rule forms — routing and risk', () => {
     await user.paste('NG-USD')
     await user.click(screen.getByLabelText('Rail or provider'))
     await user.paste('circle')
+    await user.click(screen.getByLabelText('Currency'))
+    await user.paste('USD')
     await user.click(screen.getByLabelText('Reason'))
     await user.paste('make circle the main route')
     await user.click(screen.getByText('Review what will change'))

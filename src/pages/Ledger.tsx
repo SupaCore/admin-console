@@ -166,7 +166,8 @@ export default function Ledger() {
       { page: pageNumber, pageSize },
     )
       .then((result) => {
-        setItems(result.items)
+        const seen = new Set<string>()
+        setItems(result.items.filter((row) => !row.accountId || (!seen.has(row.accountId) && seen.add(row.accountId))))
         setPage(result.page)
         setLoaded(true)
         setLoading(false)
@@ -502,7 +503,7 @@ export default function Ledger() {
           )}
         </FilterField>
         <FilterField label="Currency">
-          <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="NGN" />
+          <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="Currency code" />
         </FilterField>
         <FilterField label="Look up one account">
           <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="Account ID" />
@@ -525,7 +526,7 @@ export default function Ledger() {
           <MetricCard label="Accounts matching" value={accountId ? items.length : page.totalItems} />
           <MetricCard label="On this page" value={visibleItems.length} hint={search ? 'After search' : undefined} />
           <MetricCard label="Currencies on this page" value={new Set(items.map((r) => r.currency).filter(Boolean)).size} />
-          <MetricCard label="Zero balances" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
+          <MetricCard label="Zero balances on this page" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
         </MetricsRow>
       ) : null}
       {loaded && !accountId ? (
@@ -680,7 +681,7 @@ export default function Ledger() {
                 <Button
                   variant="primary"
                   size="sm"
-                  isDisabled={createBusy || createReferenceLoading || createOutcomeUnknown}
+                  isDisabled={createBusy || createReferenceLoading || createOutcomeUnknown || !createInstitutionId || !createAssetId || !createType}
                   onPress={() => void submitCreate()}
                 >
                   {createBusy ? 'Creating…' : 'Create account'}
@@ -798,7 +799,7 @@ export default function Ledger() {
                     setInitialBalanceMajor(value)
                     setCreateError('')
                   }}
-                  currency={selectedCreateAsset?.symbol ?? 'USD'}
+                  currency={selectedCreateAsset?.symbol ?? ''}
                   decimals={selectedCreateAsset ? assetDecimals(selectedCreateAsset) : 2}
                   disabled={createBusy || !selectedCreateAsset}
                   allowZero
@@ -926,7 +927,8 @@ function JournalView() {
     setLoaded(false)
     fetchJournals({ page: pageNumber, pageSize })
       .then((result) => {
-        setItems(result.items)
+        const seen = new Set<string>()
+        setItems(result.items.filter((row) => !row.journalId || (!seen.has(row.journalId) && seen.add(row.journalId))))
         setPage(result.page)
         setLoaded(true)
         setLoading(false)

@@ -110,10 +110,10 @@ export default function Assets() {
   // Create form
   const [name, setName] = useState('')
   const [symbol, setSymbol] = useState('')
-  const [assetClass, setAssetClass] = useState('STABLECOIN')
+  const [assetClass, setAssetClass] = useState('')
   const [jurisdiction, setJurisdiction] = useState('')
   const [issuerId, setIssuerId] = useState('')
-  const [denomination, setDenomination] = useState<string>('USD')
+  const [denomination, setDenomination] = useState<string>('')
   const [maxSupplyMajor, setMaxSupplyMajor] = useState('')
 
   // Mint/redeem filing
@@ -124,7 +124,7 @@ export default function Assets() {
   const [filingAmount, setFilingAmount] = useState('')
 
   // Denomination edit on an existing asset (maker-checker filing)
-  const [editDenomination, setEditDenomination] = useState<string>('USD')
+  const [editDenomination, setEditDenomination] = useState<string>('')
 
   // Suspend/resume filing
   const [lifecycleAssetId, setLifecycleAssetId] = useState('')
@@ -186,7 +186,7 @@ export default function Assets() {
       if (!id) return '—'
       const match = institutions.find((row) => (row.institutionId ?? row.id) === id)
       if (id.toLowerCase() === 'system') return 'SupaCore (system)'
-      return match?.name ?? id
+      return match?.name ?? `Issuer not reported (ref ${id.slice(0, 8)}…)`
     },
     [institutions],
   )
@@ -231,12 +231,12 @@ export default function Assets() {
   const createDecimals = decimalsFor(denomination)
 
   const submitCreate = () => {
-    if (!name.trim() || !symbol.trim() || !issuerId) {
-      showError('Name, code and issuer are required to create an asset.')
+    if (!name.trim() || !symbol.trim() || !issuerId || !assetClass) {
+      showError('Name, code, type and issuer are required to create an asset.')
       return
     }
     if (!isValidDenomination(denomination)) {
-      showError('Denomination currency is required and must be an ISO 4217 code (e.g. USD).')
+      showError('Choose a denomination currency (ISO 4217 code).')
       return
     }
     const cap = parseMajorToMinor(maxSupplyMajor, createDecimals)
@@ -362,7 +362,7 @@ export default function Assets() {
     const asset = selectedAsset
     if (!asset) return
     if (!isValidDenomination(editDenomination)) {
-      showError('Denomination currency must be an ISO 4217 code (e.g. USD).')
+      showError('Choose a denomination currency (ISO 4217 code).')
       return
     }
     if (asset.denomination === editDenomination) {
@@ -507,7 +507,7 @@ export default function Assets() {
               placeholder="e.g. TESTUSD"
               hint="Short code shown everywhere the asset appears."
             />
-            <SelectField label="Asset type" value={assetClass} onChange={setAssetClass} options={ASSET_CLASSES} />
+            <SelectField label="Asset type" value={assetClass} onChange={setAssetClass} options={[{ value: '', label: 'Choose asset type…' }, ...ASSET_CLASSES]} />
             <TextField
               label="Jurisdiction"
               value={jurisdiction}
@@ -520,10 +520,10 @@ export default function Assets() {
               required
               value={denomination}
               onChange={setDenomination}
-              options={DENOMINATION_CURRENCIES.map((code) => ({
+              options={[{ value: '', label: 'Choose denomination…' }, ...DENOMINATION_CURRENCIES.map((code) => ({
                 value: code,
                 label: `${code} — ${decimalsFor(code)} decimals`,
-              }))}
+              }))]}
             />
             <MoneyInput
               label="Authorised supply cap"
@@ -532,10 +532,11 @@ export default function Assets() {
               currency={denomination}
             />
           </div>
-          <div>
-            <Button variant="primary" size="sm" isDisabled={busy} onPress={submitCreate}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" isDisabled={busy || !name.trim() || !symbol.trim() || !assetClass || !issuerId || !denomination} onPress={submitCreate}>
               Create asset
             </Button>
+            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => setOpenPanel(null)}>Cancel</Button>
           </div>
         </div>
       </Modal>
@@ -571,6 +572,7 @@ export default function Assets() {
             <Button variant="primary" size="sm" isDisabled={busy || !filingAsset || !fromAccountId || !toAccountId || fromAccountId === toAccountId || !filingAmount.trim() || !filingReason.trim()} onPress={submitFiling}>
               File {filingKind}
             </Button>
+            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => setOpenPanel(null)}>Cancel</Button>
           </div>
         </div>
       </Modal>
@@ -596,7 +598,7 @@ export default function Assets() {
                 <div key={approval.id} className="flex flex-wrap items-center gap-3 text-sm">
                   <span className="text-fg">{label}</span>
                   {approval.status ? <StatusBadge status={approval.status} /> : null}
-                  <span className="text-fg-muted">Filed by {approval.maker ?? 'unknown'}</span>
+                  <span className="text-fg-muted">Filed by {approval.maker ?? 'maker not reported'}</span>
                   <RoleGate action="decideApproval">
                   <Button
                     variant="secondary"
@@ -654,13 +656,15 @@ export default function Assets() {
               placeholder="Why is this changing? (audit trail)"
             />
           </div>
-          <div className="flex gap-2">
-            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => submitLifecycle('suspend')}>
+          {(() => { const a = assets.find((r) => r.id === lifecycleAssetId); return a ? <p className="text-sm text-fg-muted">{a.name} ({a.symbol}) is currently {a.status ?? 'status not reported'} — {(a.status ?? '').toUpperCase() === 'SUSPENDED' ? 'resume is the available filing; suspend is disabled.' : 'suspend is the available filing; resume is disabled until it is suspended.'}</p> : null })()}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" isDisabled={busy || !lifecycleAssetId || !lifecycleReason.trim() || (assets.find((r) => r.id === lifecycleAssetId)?.status ?? '').toUpperCase() === 'SUSPENDED'} onPress={() => submitLifecycle('suspend')}>
               File suspend
             </Button>
-            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => submitLifecycle('resume')}>
+            <Button variant="secondary" size="sm" isDisabled={busy || !lifecycleAssetId || !lifecycleReason.trim() || (assets.find((r) => r.id === lifecycleAssetId)?.status ?? '').toUpperCase() !== 'SUSPENDED'} onPress={() => submitLifecycle('resume')}>
               File resume
             </Button>
+            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => setOpenPanel(null)}>Cancel</Button>
           </div>
         </div>
       </Modal>
@@ -679,15 +683,17 @@ export default function Assets() {
             required
             value={editDenomination}
             onChange={setEditDenomination}
-            options={DENOMINATION_CURRENCIES.map((code) => ({
+            options={[{ value: '', label: 'Choose denomination…' }, ...DENOMINATION_CURRENCIES.map((code) => ({
               value: code,
               label: `${code} — ${decimalsFor(code)} decimals`,
-            }))}
+            }))]}
           />
-          <div>
-            <Button variant="primary" size="sm" isDisabled={busy || editDenomination === selectedAsset.denomination} onPress={submitDenomination}>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" isDisabled={busy || !editDenomination || editDenomination === selectedAsset.denomination || Boolean(pendingDenominationFor(selectedAsset.id))} onPress={submitDenomination}>
               File denomination change
             </Button>
+            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => setOpenPanel(null)}>Cancel</Button>
+            {!editDenomination ? <span className="self-center text-sm text-fg-muted">Choose the new denomination first.</span> : editDenomination === selectedAsset.denomination ? <span className="self-center text-sm text-fg-muted">Already denominated in {editDenomination}.</span> : null}
           </div>
         </div>
         ) : null}
@@ -733,10 +739,15 @@ export default function Assets() {
             ) : null}
             <div className="mt-4 flex flex-wrap gap-2">
               <RoleGate action="mutate">
-                <Button variant="secondary" size="sm" isDisabled={Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? 'USD'); setOpenPanel('denomination') }}>Edit denomination</Button>
+                <Button variant="secondary" size="sm" isDisabled={Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? ''); setOpenPanel('denomination') }}>Edit denomination</Button>
               </RoleGate>
-              <Button variant="secondary" size="sm" onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem</Button>
-              <Button variant="secondary" size="sm" onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>Suspend / resume</Button>
+              <RoleGate action="mutate">
+                <Button variant="secondary" size="sm" onPress={() => { setFilingAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('filing') }}>File mint / redeem for {selectedAsset.symbol}</Button>
+              </RoleGate>
+              <RoleGate action="mutate">
+                <Button variant="secondary" size="sm" onPress={() => { setLifecycleAssetId(selectedAsset.id); setSelectedAsset(null); setOpenPanel('lifecycle') }}>{(selectedAsset.status ?? '').toUpperCase() === 'SUSPENDED' ? `Resume ${selectedAsset.symbol}` : `Suspend ${selectedAsset.symbol}`}</Button>
+              </RoleGate>
+              {pendingDenominationFor(selectedAsset.id) ? <span className="self-center text-sm text-fg-muted">Denomination edit disabled — a change is already waiting for a checker.</span> : null}
             </div>
           </>
         ) : null}

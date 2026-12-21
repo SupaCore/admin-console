@@ -133,7 +133,7 @@ export default function RuleChangeForm(props: Props) {
   const [modalOpen, setModalOpen] = useState(false)
 
   // Shared / fee fields
-  const [currency, setCurrency] = useState('USD')
+  const [currency, setCurrency] = useState('')
   const [feeType, setFeeType] = useState('settlement')
   const [ratePercent, setRatePercent] = useState('')
   const [minFee, setMinFee] = useState('')
@@ -532,7 +532,7 @@ export default function RuleChangeForm(props: Props) {
           ) : null}
 
           <Field label="Currency" hint="3 letters, for example USD, NGN, JPY. Amounts below are normal amounts in this currency.">
-            <Input aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} placeholder="USD" />
+            <Input aria-label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} placeholder="Currency code" />
           </Field>
 
           {kind === 'fee' ? (
@@ -551,9 +551,9 @@ export default function RuleChangeForm(props: Props) {
               <Field label="Fee rate (%)" hint="For example 0.25 means 0.25% of the amount.">
                 <Input aria-label="Fee rate percent" value={ratePercent} onChange={(e) => setRatePercent(e.target.value)} placeholder="0.25" />
               </Field>
-              <MoneyInput label="Lowest fee" ariaLabel="Lowest fee" value={minFee} currency={currency || 'USD'} onChange={setMinFee} />
-              <MoneyInput label="Highest fee" ariaLabel="Highest fee" value={capFee} currency={currency || 'USD'} onChange={setCapFee} />
-              <MoneyInput label="Tier starts above" ariaLabel="Tier starts above" value={tierThreshold} currency={currency || 'USD'} onChange={setTierThreshold} />
+              <MoneyInput label="Lowest fee" ariaLabel="Lowest fee" value={minFee} currency={currency} onChange={setMinFee} />
+              <MoneyInput label="Highest fee" ariaLabel="Highest fee" value={capFee} currency={currency} onChange={setCapFee} />
+              <MoneyInput label="Tier starts above" ariaLabel="Tier starts above" value={tierThreshold} currency={currency} onChange={setTierThreshold} />
               <Field label="Tier fee rate (%)">
                 <Input aria-label="Tier fee rate percent" value={tierRatePercent} onChange={(e) => setTierRatePercent(e.target.value)} placeholder="0.10" />
               </Field>
@@ -561,13 +561,13 @@ export default function RuleChangeForm(props: Props) {
                 <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
               </Field>
               <Field label="Asset (optional)" hint="Leave blank to apply to every asset.">
-                <Input aria-label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)} placeholder="USDC" />
+                <Input aria-label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)} placeholder="Asset code" />
               </Field>
             </>
           ) : null}
 
           {kind === 'limit' ? (
-            <MoneyInput label="Highest exposure" ariaLabel="Highest exposure" value={maxExposure} currency={currency || 'USD'} onChange={setMaxExposure} />
+            <MoneyInput label="Highest exposure" ariaLabel="Highest exposure" value={maxExposure} currency={currency} onChange={setMaxExposure} />
           ) : null}
 
           {kind === 'policy' ? (
@@ -593,8 +593,8 @@ export default function RuleChangeForm(props: Props) {
                   { id: 'platform', label: 'Whole platform' },
                 ]}
               />
-              <MoneyInput label="Highest amount" ariaLabel="Highest amount" value={maxAmount} currency={currency || 'USD'} onChange={setMaxAmount} />
-              <MoneyInput label="Lowest amount" ariaLabel="Lowest amount" value={minAmount} currency={currency || 'USD'} onChange={setMinAmount} />
+              <MoneyInput label="Highest amount" ariaLabel="Highest amount" value={maxAmount} currency={currency} onChange={setMaxAmount} />
+              <MoneyInput label="Lowest amount" ariaLabel="Lowest amount" value={minAmount} currency={currency} onChange={setMinAmount} />
               <Field label="Corridor (optional)">
                 <Input aria-label="Corridor" value={corridor} onChange={(e) => setCorridor(e.target.value)} placeholder="NG-USD" />
               </Field>
@@ -626,7 +626,7 @@ export default function RuleChangeForm(props: Props) {
                 ]}
               />
               {conditionKind !== 'always' ? (
-                <MoneyInput label="Condition amount" ariaLabel="Condition amount" value={conditionAmount} currency={currency || 'USD'} onChange={setConditionAmount} />
+                <MoneyInput label="Condition amount" ariaLabel="Condition amount" value={conditionAmount} currency={currency} onChange={setConditionAmount} />
               ) : null}
               <Choice
                 label="What happens?"

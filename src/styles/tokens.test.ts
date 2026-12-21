@@ -126,6 +126,10 @@ describe('tokens.css — dark mode text (≥ 4.5:1)', () => {
     const canvas = token(dark, 'canvas')
     expectText(token(dark, 'fg'), canvas, 'fg/canvas')
     expectText(token(dark, 'fg-muted'), canvas, 'fg-muted/canvas')
+    expectText(token(dark, 'fg-muted'), token(dark, 'canvas-elevated'), 'fg-muted/elevated')
+    expectText(token(dark, 'fg-muted'), token(dark, 'canvas-subtle'), 'fg-muted/subtle')
+    expectText(token(dark, 'rail-fg'), token(dark, 'sidebar'), 'rail-fg/sidebar')
+    expectText(token(dark, 'rail-muted'), token(dark, 'sidebar'), 'rail-muted/sidebar')
   })
 
   it('passes accent text on every canvas (F1: #9d7bff, not brand #6b2bff)', () => {

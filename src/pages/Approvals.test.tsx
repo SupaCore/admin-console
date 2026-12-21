@@ -22,7 +22,7 @@ describe('Approvals (Wave B)', () => {
     renderWithRouter(<Approvals />, '/approvals')
     const link = await screen.findByRole('link', { name: 'Pause everything (kill switch)' })
     expect(link).toHaveAttribute('href', '/approvals/ap_1')
-    expect(screen.getByText(/1 \/ 2/)).toBeInTheDocument()
+    expect(screen.getByText(/1 of 2 sign-offs/)).toBeInTheDocument()
     expect(screen.getAllByText('PENDING').length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
   })
@@ -55,9 +55,9 @@ describe('Approvals (Wave B)', () => {
     await waitFor(() => expect(screen.getByText('What changes')).toBeInTheDocument())
     expect(screen.getByText('Demo Bank Ltd')).toBeInTheDocument()
     expect(screen.getByText('JPY 500,000')).toBeInTheDocument()
-    // Reject without a reason is refused locally.
-    await user.click(screen.getByRole('button', { name: 'Reject' }))
-    await waitFor(() => expect(screen.getByText('A reason is required to approve or reject.')).toBeInTheDocument())
+    // Approve/Reject stay disabled until a reason is typed.
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified.' } })
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
@@ -69,7 +69,7 @@ describe('Approvals (Wave B)', () => {
   it('detail renders a null-decisions record instead of crashing', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: { ...ROWS[0], decisions: null, requiredSignoffs: null } })))
     renderAt(<ApprovalDetail />, '/approvals/:id', '/approvals/ap_1')
-    await waitFor(() => expect(screen.getByText(/0 \/ 0/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/total not reported/)).toBeInTheDocument())
   })
 
   it('403 on the list', async () => {

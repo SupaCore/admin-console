@@ -1,4 +1,4 @@
-import type { RouteObject } from 'react-router-dom'
+import { Navigate, useLocation, type RouteObject } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
 import RouteError from '../pages/RouteError'
 import {
@@ -68,6 +68,11 @@ import {
  * `Settings` is kept as-is. The Design System page was removed in
  * the Wave 1 shell redesign — it is not a product screen.
  */
+function ReservesAlias() {
+  const location = useLocation()
+  return <Navigate to={{ pathname: '/treasury/reserves', search: location.search }} replace />
+}
+
 export const routes: RouteObject[] = [
   // Sign-in (B-03 plan §5.2) sits outside the dashboard layout: it renders
   // standalone, with no sidebar or header, and it needs no session — it is
@@ -95,6 +100,7 @@ export const routes: RouteObject[] = [
       { path: 'reconciliation/runs', element: <ReconciliationRuns /> },
       { path: 'treasury', element: <Treasury /> },
       { path: 'treasury/reserves', element: <Reserves /> },
+      { path: 'reserves', element: <ReservesAlias /> },
       { path: 'pricing', element: <Pricing /> },
       { path: 'policy', element: <Policy /> },
       { path: 'compliance', element: <Compliance /> },

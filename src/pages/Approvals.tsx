@@ -24,7 +24,7 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { plainAction, plainActor, shortId } from './wave5-plain'
+import { cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
 
 /**
  * Approvals (`/approvals`) — Wave B. Name-first reactive
@@ -33,6 +33,7 @@ import { plainAction, plainActor, shortId } from './wave5-plain'
  */
 export default function Approvals() {
   const sessionUser = useSessionUser()
+  const institutionName = useInstitutionNames()
   const [queue, setQueue] = useState<'pending'|'mine'|'all'>('pending')
   const [names, setNames] = useState<Map<string,string>>(new Map())
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -74,8 +75,8 @@ export default function Approvals() {
   }, [statusFilter, actionFilter, pageNumber, pageSize, loaded])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { fetchUsers({page:1,pageSize:100}).then((r)=>setNames(new Map(r.items.map((u)=>[u.id, u.name || u.subject || u.id])))).catch(()=>{}) }, [])
-  const actorName = (id?: string|null) => !id ? 'System' : id === sessionUser?.sub ? (sessionUser.name || 'You') : (names.get(id) && !/^[0-9a-f-]{36}$/i.test(names.get(id)!) ? names.get(id)! : plainActor(id))
+  useEffect(() => { fetchUsers({page:1,pageSize:100}).then((r)=>setNames(new Map(r.items.flatMap((u)=>[[u.id, u.name || u.email || u.subject || u.id],[u.subject ?? u.id, u.name || u.email || u.subject || u.id]] as Array<[string,string]>)))).catch(()=>{}) }, [])
+  const actorName = (id?: string|null) => { const clean = cleanText(id); if (!clean) return 'Requester not reported'; if (clean === sessionUser?.sub) return sessionUser.name || 'You'; const named = names.get(clean); return named && !/^[0-9a-f-]{36}$/i.test(named) ? named : plainActor(clean) }
 
   const filtered = useMemo(
     () =>
@@ -210,19 +211,14 @@ export default function Approvals() {
                         {plainAction(row.action)}
                       </Link>
                       <span className="block text-xs text-fg-muted">
-                        {String((row.payload as any)?.name ?? (row.payload as any)?.legalName ?? row.targetType.replace(/[-_]+/g, ' '))}{' '}
+                        {cleanText((row.payload as any)?.name) ?? cleanText((row.payload as any)?.legalName) ?? cleanText((row.payload as any)?.email) ?? (row.targetType === 'institution' ? institutionName(row.targetId) : cleanText(row.targetType)?.replace(/[-_]+/g, ' ') ?? 'Target not reported')}{' '}
                         <span className="font-mono">{shortId(row.targetId)}</span> · Request{' '}
                         <span className="font-mono">{shortId(row.approvalId)}</span>
                       </span>
                     </td>
                     <td>{row.reason || '—'}</td>
                     <td>{actorName(row.makerId)}</td>
-                    <td>
-                      {decisions.length} / {row.requiredSignoffs ?? 0}
-                      {decisions.length > 0
-                        ? ` (${decisions.map((d) => `${actorName(d.by)} (${d.role})`).join(', ')})`
-                        : ''}
-                    </td>
+                    <td>{signoffLabel(decisions, row.requiredSignoffs, row.requiredSignoffRoles, actorName)}</td>
                     <td>
                       <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge>
                       {row.executeError ? (
@@ -231,7 +227,7 @@ export default function Approvals() {
                         </span>
                       ) : null}
                     </td>
-                    <td>{formatLagosTime(row.createdAt) ?? '—'}</td><td>{row.status === 'PENDING' ? (formatLagosTime(row.expiresAt) ?? '—') : '—'}</td>
+                    <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td><td>{expiryLabel(row.expiresAt, row.status)}</td>
                   </tr>
                 )
               })}
@@ -246,7 +242,7 @@ export default function Approvals() {
             }}
           />
           <p className="py-2 text-xs text-fg-muted" aria-live="polite">
-            {filtered.length} of {page.totalItems} requests
+            {filtered.length.toLocaleString('en-GB')} shown of {page.totalItems.toLocaleString('en-GB')} matching requests
           </p>
         </>
       )}

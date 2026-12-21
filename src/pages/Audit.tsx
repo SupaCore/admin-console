@@ -28,7 +28,7 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
+import { cleanText, plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
 
 /**
  * Audit trail (`/audit`) — Wave 5.
@@ -269,15 +269,20 @@ export default function Audit() {
                   </td>
                   <td>
                     {plainAction(row.action)}
-                    {row.reason ? (
-                      <span className="block text-xs text-fg-muted">{row.reason}</span>
+                    {cleanText(row.reason) ? (
+                      <details>
+                        <summary className="cursor-pointer text-xs text-fg-muted">
+                          {row.reason!.length > 120 ? `${row.reason!.slice(0, 120)}… Show full reason` : row.reason}
+                        </summary>
+                        {row.reason!.length > 120 ? <span className="block whitespace-pre-wrap break-words text-xs text-fg-muted">{row.reason}</span> : null}
+                      </details>
                     ) : null}
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
                   <td>
                     {row.targetType && row.targetType !== 'undefined'
                       ? row.targetType.replace(/[-_]+/g, ' ')
-                      : '—'}
+                      : 'Target not reported'}
                     {row.targetId && row.targetId !== 'undefined' ? (
                       <span className="font-mono" title={row.targetId}> {shortId(row.targetId)}</span>
                     ) : null}
@@ -310,15 +315,21 @@ export default function Audit() {
                   Target: {selected.targetType ?? '—'}{' '}
                   <span className="font-mono">{selected.targetId ?? ''}</span>
                 </p>
-                <p>Outcome: {selected.outcome ?? selected.result}</p>
+                <p>Outcome: {cleanText(selected.outcome ?? selected.result) ?? 'Outcome not reported'}</p>
                 <p>IP address: {selected.ipAddress ?? 'not recorded'}</p>
                 <p>Session: <span className="font-mono">{selected.sessionId ?? 'not recorded'}</span></p>
                 {selected.before !== undefined && selected.before !== null ? (
-                  <p>Before: <span className="font-mono">{JSON.stringify(selected.before)}</span></p>
-                ) : null}
+                  <details>
+                    <summary className="cursor-pointer">Before — show full value</summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(selected.before, null, 2)}</pre>
+                  </details>
+                ) : <p>Before: not reported</p>}
                 {selected.after !== undefined && selected.after !== null ? (
-                  <p>After: <span className="font-mono">{JSON.stringify(selected.after)}</span></p>
-                ) : null}
+                  <details>
+                    <summary className="cursor-pointer">After — show full value</summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(selected.after, null, 2)}</pre>
+                  </details>
+                ) : <p>After: not reported</p>}
                 {selected.reason ? <p>Reason: {selected.reason}</p> : null}
                 <p>Record ID: <span className="font-mono">{selected.recordId}</span></p>
                 <p>Request ID: <span className="font-mono">{selected.requestId ?? '—'}</span></p>

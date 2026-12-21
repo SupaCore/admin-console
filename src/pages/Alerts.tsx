@@ -37,7 +37,7 @@ import {
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { plainActor, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { cleanText, isValidEmail, maskPii, plainActor, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 
 /**
  * Alerts, incidents & notifications (`/alerts`) — Wave 5.
@@ -277,6 +277,9 @@ export default function Alerts() {
   const validateSend = (): string | null => {
     if (!sendForm.institutionId.trim()) return 'Choose the institution this message is for.'
     if (!sendForm.to.trim()) return 'A recipient is required (email, phone, or webhook URL for the channel).'
+    if (sendForm.channel === 'email' && !isValidEmail(sendForm.to)) return 'Enter a valid recipient email address.'
+    if (sendForm.channel === 'sms' && sendForm.to.replace(/\D/g, '').length < 9) return 'Enter a valid recipient phone number.'
+    if (sendForm.channel === 'webhook' && !/^https:\/\/[^\s]+$/i.test(sendForm.to.trim())) return 'Webhook recipient must be an https URL.'
     if (!sendForm.subject.trim() || !sendForm.body.trim()) return 'Subject and message are required.'
     if (!sendForm.reason.trim()) return 'A reason is required — it is recorded with the send.'
     return null
@@ -306,7 +309,7 @@ export default function Alerts() {
         setSendResult(
           result.replayed
             ? 'This exact message was already sent — nothing was sent again.'
-            : `Message sent to ${sendForm.to.trim()} by ${sendForm.channel}. Delivery is tracked in the log below.`,
+            : `Message sent to ${maskPii(sendForm.to.trim())} by ${sendForm.channel}. Delivery is tracked in the log below.`,
         )
         setSendState(null)
         setSendConfirm(false)
@@ -355,9 +358,9 @@ export default function Alerts() {
       </MetricsRow>
       <SectionTabs
         tabs={[
-          { id: 'alerts', label: 'Alerts', count: page.totalItems > 0 ? page.totalItems : undefined },
-          { id: 'incidents', label: 'Incidents', count: incidentPage.totalItems > 0 ? incidentPage.totalItems : undefined },
-          { id: 'notifications', label: 'Notifications' },
+          { id: 'alerts', label: 'Alerts', count: page.totalItems },
+          { id: 'incidents', label: 'Incidents', count: incidentPage.totalItems },
+          { id: 'notifications', label: 'Notifications', count: notificationPage.totalItems },
         ]}
         activeId={activeTab}
         onChange={(id) => setActiveTab(id as AlertsTab)}
@@ -442,8 +445,8 @@ export default function Alerts() {
                   <tr key={row.id}>
                     <td>
                       {row.title ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
-                      {row.detail ? (
-                        <span className="block text-xs text-fg-muted">{row.detail}</span>
+                      {cleanText(row.detail) ? (
+                        <span className="block text-xs text-fg-muted">{maskPii(row.detail)}</span>
                       ) : null}
                       <span className="block text-xs text-fg-muted">
                         Ref <span className="font-mono">{shortId(row.id)}</span>
@@ -572,7 +575,7 @@ export default function Alerts() {
                       <td>{row.status ?? '—'}</td>
                       <td>{row.severity ?? 'unavailable'}</td>
                       <td>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">unassigned</span>}</td>
-                      <td>{row.assignedBy ?? '—'}</td>
+                      <td>{row.assignedBy ? plainActor(row.assignedBy) : 'Not reported'}</td>
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                       <td>
                         <RoleGate action="operate">
@@ -613,7 +616,7 @@ export default function Alerts() {
                 </label>
               </div>
               <div className="flex gap-2">
-                <Button variant="primary" size="sm" onPress={submitAssign}>
+                <Button variant="primary" size="sm" isDisabled={!ownerId.trim()} onPress={submitAssign}>
                   Save assignment
                 </Button>
                 <Button variant="secondary" size="sm" onPress={() => setAssignTarget(null)}>
@@ -642,7 +645,7 @@ export default function Alerts() {
             </label>
           </div>
           <div>
-            <Button variant="primary" size="sm" onPress={submitCreate}>
+            <Button variant="primary" size="sm" isDisabled={!createTitle.trim()} onPress={submitCreate}>
               Create incident
             </Button>
           </div>
@@ -802,7 +805,7 @@ export default function Alerts() {
                 <Alert.Content>
                   <Alert.Title>Send this message?</Alert.Title>
                   <Alert.Description>
-                    {sendForm.category} message by {sendForm.channel} to {sendForm.to} for{' '}
+                    {sendForm.category} message by {sendForm.channel} to {maskPii(sendForm.to)} for{' '}
                     {institutionName(sendForm.institutionId)}: “{sendForm.subject}”. This cannot be
                     unsent.
                   </Alert.Description>
@@ -818,10 +821,11 @@ export default function Alerts() {
               </div>
             </div>
           ) : (
-            <div>
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="primary"
                 size="sm"
+                isDisabled={Boolean(validateSend())}
                 onPress={() => {
                   const error = validateSend()
                   if (error) {
@@ -834,6 +838,10 @@ export default function Alerts() {
               >
                 Review &amp; send
               </Button>
+              <Button variant="secondary" size="sm" onPress={() => { setSendForm({ institutionId: '', category: 'operational', channel: 'email', to: '', subject: '', body: '', reason: '' }); setSendConfirm(false); setSendState(null) }}>
+                Cancel
+              </Button>
+              {validateSend() ? <span className="self-center text-sm text-fg-muted">{validateSend()}</span> : null}
             </div>
           )}
           {sendState ? <DataStateView state={sendState} /> : null}
@@ -880,7 +888,7 @@ export default function Alerts() {
                       <td>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
                       </td>
-                      <td>{row.recipient ?? row.to ?? '—'}</td>
+                      <td>{maskPii(row.recipient ?? row.to)}</td>
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                       <td>
                         {(row.status ?? '').toLowerCase() === 'failed' ? (

@@ -297,7 +297,7 @@ export default function Corridors() {
         </div>
         {showCreate ? (
           <Modal open title="Create corridor" eyebrow="Dual-control filing" onClose={() => setShowCreate(false)}>
-            <CreateCorridorForm onFiled={load} />
+            <CreateCorridorForm onFiled={load} onCancel={() => setShowCreate(false)} />
           </Modal>
         ) : null}
       </RoleGate>
@@ -322,7 +322,7 @@ export default function Corridors() {
             aria-label="Search corridors"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="e.g. NG, USD, NG-USD"
+            placeholder="Name, route or code"
           />
         </FilterField>
         <FilterField label="From country (optional filter)">
@@ -591,7 +591,7 @@ export default function Corridors() {
   )
 }
 
-function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
+function CreateCorridorForm({ onFiled, onCancel }: { onFiled: () => void; onCancel: () => void }) {
   const [form, setForm] = useState({
     id: '', origin: '', destination: '', currencies: '', assets: '',
     sourceRails: '', destinationRails: '', methods: '', hours: '', finality: '',
@@ -603,6 +603,8 @@ function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
         title="Create corridor"
         description="Files a creation request for a second admin to approve. Activation is a separate filing."
         buttonLabel="Review & file creation"
+        disabledReason={!form.id.trim() || !form.origin.trim() || !form.destination.trim() ? 'Corridor code, from-country and to-country are required before filing.' : null}
+        onCancel={onCancel}
         confirmLabel={`create corridor ${form.id || '(code needed)'}`}
         onSubmit={async (reason) => {
           if (!form.id.trim() || !form.origin.trim() || !form.destination.trim()) {
@@ -632,9 +634,9 @@ function CreateCorridorForm({ onFiled }: { onFiled: () => void }) {
           <FormField label="Corridor code" value={form.id} onChange={set('id')} placeholder="e.g. NG-US" hint="Short code you choose. It cannot be changed later." />
           <FormField label="From country code (new corridor)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
           <FormField label="To country code (new corridor)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />
-          <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="NGN, USD" hint="Comma separated." />
-          <FormField label="Assets" value={form.assets} onChange={set('assets')} placeholder="USDC" hint="Comma separated." />
-          <FormField label="How it settles" value={form.methods} onChange={set('methods')} placeholder="instant" hint="Comma separated." />
+          <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="Currency codes, comma separated" hint="Comma separated." />
+          <FormField label="Assets" value={form.assets} onChange={set('assets')} placeholder="Asset codes, comma separated" hint="Comma separated." />
+          <FormField label="How it settles" value={form.methods} onChange={set('methods')} placeholder="Settlement methods, comma separated" hint="Comma separated." />
           <FormField label="Rails at the start" value={form.sourceRails} onChange={set('sourceRails')} placeholder="e.g. circle" hint="Comma separated rail names." />
           <FormField label="Rails at the end" value={form.destinationRails} onChange={set('destinationRails')} placeholder="e.g. circle" hint="Comma separated rail names." />
           <FormField label="Operating hours" value={form.hours} onChange={set('hours')} placeholder="e.g. 00:00–23:59 WAT" />
@@ -722,11 +724,11 @@ function EditCorridorForm({
         <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
         <FormField label="From country code (needs second admin)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
         <FormField label="To country code (needs second admin)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />
-        <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} placeholder="NGN, USD" hint="Comma separated." />
-        <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} placeholder="USDC" hint="Comma separated." />
+        <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} placeholder="Currency codes, comma separated" hint="Comma separated." />
+        <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} placeholder="Asset codes, comma separated" hint="Comma separated." />
         <FormField label="Rails at the start (needs second admin)" value={form.sourceRails} onChange={set('sourceRails')} hint="Comma separated rail names." />
         <FormField label="Rails at the end (needs second admin)" value={form.destinationRails} onChange={set('destinationRails')} hint="Comma separated rail names." />
-        <FormField label="How it settles (needs second admin)" value={form.methods} onChange={set('methods')} placeholder="instant" hint="Comma separated." />
+        <FormField label="How it settles (needs second admin)" value={form.methods} onChange={set('methods')} placeholder="Settlement methods, comma separated" hint="Comma separated." />
         <FormField label="Institutions taking part (needs second admin)" value={form.institutions} onChange={set('institutions')} hint="Comma separated institution references." />
         <FormField label="Operating hours (needs second admin)" value={form.hours} onChange={set('hours')} placeholder="e.g. 00:00–23:59 WAT" />
         <FormField label="Time to final (needs second admin)" value={form.finality} onChange={set('finality')} placeholder="e.g. same day" />

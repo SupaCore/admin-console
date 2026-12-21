@@ -39,11 +39,11 @@ import { MoneyInput } from '../components/forms/MoneyInput'
 import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
 
 function majorToMinorNumber(value: string, currency: string): number | null {
-  const parsed = parseMajorToMinor(value, currency || 'NGN')
+  const parsed = parseMajorToMinor(value, currency)
   return parsed.ok ? minorToWireNumber(parsed.minor) : null
 }
 function majorAmountError(value: string, currency: string): string | null {
-  const parsed = parseMajorToMinor(value, currency || 'NGN')
+  const parsed = parseMajorToMinor(value, currency)
   return parsed.ok ? null : parsed.error
 }
 import { RoleGate } from '../auth/session-context'
@@ -301,7 +301,7 @@ export default function Treasury() {
   const currencies = [...new Set(positions.map((row) => row.currency).filter(Boolean))]
     .sort((a, b) => positions.filter((r) => r.currency === b).reduce((n, r) => n + (r.availableMinor ?? 0), 0)
       - positions.filter((r) => r.currency === a).reduce((n, r) => n + (r.availableMinor ?? 0), 0))
-  const defaultCurrency = currencies[0] ?? 'USD'
+  const defaultCurrency = currencies[0] ?? ''
   const totalsByCurrency = currencies.map((currency) => ({
     currency,
     available: positions.filter((r) => r.currency === currency).reduce((n, r) => n + (r.availableMinor ?? 0), 0),
@@ -316,7 +316,7 @@ export default function Treasury() {
   const [fund, setFund] = useState<FundForm>({
     institutionId: scopeInstitutionId,
     amount: '',
-    currency: 'USD',
+    currency: '',
     account: '',
     sourceAccount: '',
     jurisdiction: '',
@@ -328,9 +328,9 @@ export default function Treasury() {
 
   const validateFund = (): string | null => {
     if (!fund.institutionId.trim()) return 'Institution ID is required.'
+    if (!fund.currency.trim()) return 'Currency / asset is required.'
     if (majorToMinorNumber(fund.amount, fund.currency) === null)
       return majorAmountError(fund.amount, fund.currency) ?? 'Enter a valid amount.'
-    if (!fund.currency.trim()) return 'Currency / asset is required.'
     if (!fund.reason.trim()) return 'Purpose (reason) is required — it is persisted on the intent.'
     return null
   }
@@ -397,7 +397,7 @@ export default function Treasury() {
     fromAccount: '',
     toAccount: '',
     amount: '',
-    currency: 'USD',
+    currency: '',
     ledgerJournalReference: '',
     jurisdiction: '',
     reason: '',
@@ -412,9 +412,9 @@ export default function Treasury() {
       return 'From account and to account are required.'
     if (transfer.fromAccount.trim() === transfer.toAccount.trim())
       return 'From account and to account must differ — a transfer to itself moves nothing.'
+    if (!transfer.currency.trim()) return 'Currency / asset is required.'
     if (majorToMinorNumber(transfer.amount, transfer.currency) === null)
       return majorAmountError(transfer.amount, transfer.currency) ?? 'Enter a valid amount.'
-    if (!transfer.currency.trim()) return 'Currency / asset is required.'
     if (!transfer.reason.trim())
       return 'Purpose (reason) is required — it is persisted on the intent.'
     return null
@@ -594,7 +594,7 @@ export default function Treasury() {
           <p className="self-end text-sm text-fg-muted">
             {scopeInstitutionId
               ? `Scope: ${institutionName(scopeInstitutionId)} only — totals below are this institution's, not the platform's.`
-              : 'Pick an institution — treasury is always scoped to one institution, never a platform total.'}
+              : 'No institution scope selected — rows below are every institution the backend returned, not one institution. Pick an institution to scope balances, movements and filings.'}
             {hiddenRows > 0
               ? ` ${hiddenRows} returned row(s) for another institution were hidden by the scope.`
               : ''}
@@ -605,7 +605,7 @@ export default function Treasury() {
       {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
       {hasData ? (
         <MetricsRow>
-          <MetricCard label={`Total available — ${institutionName(scopeInstitutionId)}`} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint="This institution only" />
+          <MetricCard label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint={scopeInstitutionId ? "This institution only" : "Not scoped to one institution"} />
           <MetricCard label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} hint="Joined from ledger accounts" />
           <MetricCard label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} hint="No credit source configured" />
           <MetricCard label="Filings waiting" value={visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length} hint="Second person decides" />
@@ -632,7 +632,7 @@ export default function Treasury() {
               {
                 id: 'filings',
                 label: 'Filings',
-                count: visibleApprovals.length > 0 ? visibleApprovals.length : undefined,
+                count: visibleApprovals.length,
               },
             ]}
             activeId={activeTab}
@@ -706,7 +706,7 @@ export default function Treasury() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Picker label="Fund institution" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Fund amount" value={fund.amount} currency={fund.currency} onChange={(v) => setFund({ ...fund, amount: v })} />
-                <Picker label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v, account: '', sourceAccount: '' })} options={(currencies.length ? currencies : ['USD', 'NGN']).map((c) => ({ id: c, label: c }))} />
+                <Picker label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v, account: '', sourceAccount: '' })} options={(currencies.length ? currencies : ['NGN', 'USD']).map((c) => ({ id: c, label: c }))} />
                 <Picker optional label="Fund destination account (optional)" value={fund.account} onChange={(v) => setFund({ ...fund, account: v })} options={accountOptions(fund.currency)} />
                 <Picker optional label="Fund source account (optional)" value={fund.sourceAccount} onChange={(v) => setFund({ ...fund, sourceAccount: v })} options={accountOptions(fund.currency)} />
                 <Picker optional label="Fund jurisdiction (optional)" value={fund.jurisdiction} onChange={(v) => setFund({ ...fund, jurisdiction: v })} options={['NG','US','GB','GH','KE','ZA','AE'].map((c) => ({ id: c, label: c }))} />
@@ -717,7 +717,7 @@ export default function Treasury() {
                   <p className="text-sm">
                     Preview — exactly what will be filed: <span className="font-mono">treasury.fund</span>{' '}
                     for {institutionName(fund.institutionId.trim())},{' '}
-                    <Money amountMinor={fundAmount} currency={fund.currency.trim() || 'NGN'} />, source{' '}
+                    <Money amountMinor={fundAmount} currency={fund.currency.trim()} />, source{' '}
                     <span className="font-mono">{fund.sourceAccount.trim() || 'not supplied'}</span>{' '}
                     → destination{' '}
                     <span className="font-mono">{fund.account.trim() || 'not supplied'}</span>,
@@ -737,10 +737,12 @@ export default function Treasury() {
                   </div>
                 </div>
               ) : (
-                <div>
-                  <Button variant="primary" size="sm" onPress={previewFund}>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" size="sm" isDisabled={Boolean(validateFund())} onPress={previewFund}>
                     Preview fund filing
                   </Button>
+                  <Button variant="secondary" size="sm" onPress={() => { setFund({ institutionId: scopeInstitutionId, amount: '', currency: '', account: '', sourceAccount: '', jurisdiction: '', reason: '' }); setFundState(null) }}>Cancel</Button>
+                  {validateFund() ? <span className="self-center text-sm text-fg-muted">{validateFund()}</span> : null}
                 </div>
               )}
               {fundState ? <DataStateView state={fundState} /> : null}
@@ -755,7 +757,7 @@ export default function Treasury() {
               <div className="grid gap-3 md:grid-cols-2">
                 <Picker label="Transfer institution" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Transfer amount" value={transfer.amount} currency={transfer.currency} onChange={(v) => setTransfer({ ...transfer, amount: v })} />
-                <Picker label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v, fromAccount: '', toAccount: '' })} options={(currencies.length ? currencies : ['USD', 'NGN']).map((c) => ({ id: c, label: c }))} />
+                <Picker label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v, fromAccount: '', toAccount: '' })} options={(currencies.length ? currencies : ['NGN', 'USD']).map((c) => ({ id: c, label: c }))} />
                 <Picker label="Transfer from account" value={transfer.fromAccount} onChange={(v) => setTransfer({ ...transfer, fromAccount: v })} options={accountOptions(transfer.currency)} />
                 <Picker label="Transfer to account" value={transfer.toAccount} onChange={(v) => setTransfer({ ...transfer, toAccount: v })} options={accountOptions(transfer.currency)} />
                 <Picker optional label="Transfer jurisdiction (optional)" value={transfer.jurisdiction} onChange={(v) => setTransfer({ ...transfer, jurisdiction: v })} options={['NG','US','GB','GH','KE','ZA','AE'].map((c) => ({ id: c, label: c }))} />
@@ -767,7 +769,7 @@ export default function Treasury() {
                   <p className="text-sm">
                     Preview — exactly what will be filed:{' '}
                     <span className="font-mono">treasury.transfer</span> for {institutionName(transfer.institutionId.trim())},{' '}
-                    <Money amountMinor={transferAmount} currency={transfer.currency.trim() || 'NGN'} />, source{' '}
+                    <Money amountMinor={transferAmount} currency={transfer.currency.trim()} />, source{' '}
                     <span className="font-mono">{transfer.fromAccount.trim()}</span> → destination{' '}
                     <span className="font-mono">{transfer.toAccount.trim()}</span>, jurisdiction{' '}
                     {transfer.jurisdiction.trim() || 'not supplied'}, purpose “
@@ -786,10 +788,12 @@ export default function Treasury() {
                   </div>
                 </div>
               ) : (
-                <div>
-                  <Button variant="primary" size="sm" onPress={previewTransfer}>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="primary" size="sm" isDisabled={Boolean(validateTransfer())} onPress={previewTransfer}>
                     Preview transfer filing
                   </Button>
+                  <Button variant="secondary" size="sm" onPress={() => { setTransfer({ institutionId: scopeInstitutionId, fromAccount: '', toAccount: '', amount: '', currency: '', ledgerJournalReference: '', jurisdiction: '', reason: '' }); setTransferState(null) }}>Cancel</Button>
+                  {validateTransfer() ? <span className="self-center text-sm text-fg-muted">{validateTransfer()}</span> : null}
                 </div>
               )}
               {transferState ? <DataStateView state={transferState} /> : null}
@@ -884,7 +888,7 @@ export default function Treasury() {
                             <td>{intent ? institutionName(intent.institutionId) : 'unavailable'}</td>
                             <td>
                               {intent ? (
-                                <Money amountMinor={intent.amountMinor} currency={intent.asset || 'NGN'} />
+                                <Money amountMinor={intent.amountMinor} currency={intent.asset} />
                               ) : (
                                 <span className="text-fg-muted">unavailable</span>
                               )}
@@ -964,7 +968,7 @@ export default function Treasury() {
                             {row.amountMinor === null || row.amountMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
                             ) : (
-                              <Money amountMinor={row.amountMinor} currency={row.currency ?? 'NGN'} />
+                              <Money amountMinor={row.amountMinor} currency={row.currency} />
                             )}
                           </td>
                           <td>
@@ -1035,7 +1039,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
   const money = (minor: number | undefined) =>
     minor === undefined || minor === 0
       ? 'not set'
-      : (formatMinor(minor, intent?.asset || 'NGN') ?? 'unavailable')
+      : (intent?.asset ? formatMinor(minor, intent.asset) : `${minor.toLocaleString('en-GB')} minor units · currency not reported`  )
   const rows: Array<[string, string]> =
     intent === null
       ? []
@@ -1046,7 +1050,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
           ['Purpose', intent.purpose],
           [
             'Amount',
-            `${formatMinor(intent.amountMinor, intent.asset || 'NGN') ?? 'unavailable'} (${intent.asset || 'asset unavailable'})`,
+            `${intent.asset ? (formatMinor(intent.amountMinor, intent.asset) ?? 'amount not reported') : `${intent.amountMinor.toLocaleString('en-GB')} minor units · currency not reported`} (${intent.asset || 'asset not reported'})`,
           ],
           ['Source', intent.source || 'not supplied'],
           ['Destination', intent.destination || 'not supplied'],

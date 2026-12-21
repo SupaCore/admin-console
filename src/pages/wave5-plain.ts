@@ -15,8 +15,38 @@ import { useSessionUser } from '../auth/session-context'
 
 /** Short secondary reference for an ID, e.g. `3ebc7f73…`. */
 export function shortId(id: string | null | undefined): string {
-  if (!id) return '—'
-  return id.length > 12 ? `${id.slice(0, 8)}…` : id
+  const clean = cleanText(id)
+  if (!clean) return '—'
+  return clean.length > 12 ? `${clean.slice(0, 8)}…` : clean
+}
+
+/** Backend placeholder strings are missing data, not display text. */
+export function cleanText(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (!text || /^(undefined|null|nan|\[object object\])$/i.test(text)) return null
+  return text
+}
+
+/** Display text with an honest fallback for missing/garbled values. */
+export function displayText(value: unknown, fallback = 'Not reported'): string {
+  return cleanText(value) ?? fallback
+}
+
+export function isValidEmail(value: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+}
+
+/** Mask email/phone PII for operational lists; keep enough to recognise it. */
+export function maskPii(value: string | null | undefined): string {
+  const text = cleanText(value)
+  if (!text) return 'Not reported'
+  return text
+    .replace(/[A-Z0-9._%+-]+@([A-Z0-9.-]+\.[A-Z]{2,})/gi, (m, domain: string) => `${m[0]}***@${domain}`)
+    .replace(/\+?\d[\d\s().-]{7,}\d/g, (m) => {
+      const digits = m.replace(/\D/g, '')
+      return digits.length >= 9 ? `***${digits.slice(-4)}` : m
+    })
 }
 
 /**
@@ -49,7 +79,7 @@ export function useInstitutionNames(): (id: string | null | undefined) => string
     }
   }, [])
   return useMemo(
-    () => (id: string | null | undefined) => (id ? (names.get(id) ?? shortId(id)) : '—'),
+    () => (id: string | null | undefined) => { const clean = cleanText(id); if (!clean) return 'Institution not reported'; return names.get(clean) ?? `Institution not reported (ref ${shortId(clean)})` },
     [names],
   )
 }
@@ -116,6 +146,7 @@ const ACTION_LABELS: Record<string, string> = {
   'integration.suspend': 'Suspend an integration',
   'institution.suspend': 'Suspend an institution',
   'institution.reinstate': 'Reinstate an institution',
+  'institution.activate': 'Activate an institution after KYB approval',
   'institution.emergency-suspend.confirm': 'Confirm an emergency suspension',
   'institution.create': 'Create an institution',
   'treasury.fund': 'Fund a treasury account',
@@ -124,7 +155,8 @@ const ACTION_LABELS: Record<string, string> = {
 
 /** Plain label for a dual-control / audit action code. */
 export function plainAction(action: string | null | undefined): string {
-  if (!action) return '—'
+  action = cleanText(action) ?? undefined
+  if (!action) return 'Action not reported'
   const known = ACTION_LABELS[action]
   if (known) return known
   // admin.settings.updated -> "Settings updated";
@@ -142,9 +174,9 @@ export function plainAction(action: string | null | undefined): string {
  * reference. Never invents a person's name from an opaque ID.
  */
 export function plainActor(actorId: string | null | undefined): string {
-  if (!actorId) return 'System'
-  const actor = actorId.trim()
-  if (!actor) return 'System'
+  const actor = cleanText(actorId)
+  if (!actor) return 'Not reported'
+  if (/^(system|supacore)$/i.test(actor)) return 'System'
   if (actor.includes('@')) {
     const local = actor.split('@')[0].replace(/[._-]+/g, ' ').trim()
     if (local) return local.replace(/\b\w/g, (c) => c.toUpperCase())
@@ -153,7 +185,7 @@ export function plainActor(actorId: string | null | undefined): string {
   if (actor.endsWith('-service') || actor.endsWith('-engine') || actor === 'api-gateway') {
     return plainServiceName(actor)
   }
-  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(actor)) return shortId(actor)
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(actor)) return `Name not reported (ref ${shortId(actor)})`
   return actor
 }
 
@@ -196,11 +228,12 @@ const SERVICE_LABELS: Record<string, string> = {
 
 /** Plain display name for a backend service identifier. */
 export function plainServiceName(service: string | null | undefined): string {
-  if (!service) return 'Unknown service'
+  service = cleanText(service) ?? undefined
+  if (!service) return 'Service not reported'
   const known = SERVICE_LABELS[service]
   if (known) return known
   const words = service.replace(/[-_]+/g, ' ').trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Unknown service'
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Service not reported'
 }
 
 const FIGURE_LABELS: Record<string, string> = {
@@ -237,7 +270,7 @@ export function formatFigureValue(value: unknown): string {
   if (typeof value === 'number') {
     return Number.isFinite(value) ? value.toLocaleString('en-GB') : 'unavailable'
   }
-  if (typeof value === 'string') return value
+  if (typeof value === 'string') return cleanText(value) ?? 'unavailable'
   if (typeof value === 'boolean') return value ? 'yes' : 'no'
   if (Array.isArray(value)) {
     return value.length === 0 ? 'none' : `${value.length} entr${value.length === 1 ? 'y' : 'ies'}`
@@ -247,7 +280,8 @@ export function formatFigureValue(value: unknown): string {
 
 /** Plain label for an event type code, e.g. settlement.completed. */
 export function plainEventType(eventType: string | null | undefined): string {
-  if (!eventType) return 'Event'
+  eventType = cleanText(eventType) ?? undefined
+  if (!eventType) return 'Event type not reported'
   return plainAction(eventType.replace(/\.v\d+$/, ''))
 }
 
@@ -269,4 +303,32 @@ export function sessionInstitutionDefault(
 
 export function useSessionInstitutionId(): string | null {
   return useSessionUser()?.institutionId ?? null
+}
+
+/** Sign-off progress without inventing a total or a role. */
+export function signoffLabel(
+  decisions: Array<{ by?: string | null; role?: string | null }> | null | undefined,
+  required: number | null | undefined,
+  requiredRoles?: string[] | null,
+  nameOf: (id?: string | null) => string = plainActor,
+): string {
+  const list = decisions ?? []
+  const total = typeof required === 'number' && required > 0 ? required : null
+  const head = total ? `${list.length} of ${total} sign-offs` : `${list.length} sign-off${list.length === 1 ? '' : 's'} recorded (total not reported)`
+  const roles = (requiredRoles ?? []).map((r) => cleanText(r)).filter(Boolean) as string[]
+  const roleText = roles.length ? ` — needs ${roles.map((r) => r.replace(/[-_]+/g, ' ')).join(', ')}` : ''
+  const who = list.length
+    ? ` (${list.map((d) => `${nameOf(d.by)} (${cleanText(d.role)?.replace(/[-_]+/g, ' ') ?? 'role not reported'})`).join(', ')})`
+    : ' — none yet'
+  return `${head}${roleText}${who}`
+}
+
+/** Expiry display: missing/past dates are said plainly, never a bare dash. */
+export function expiryLabel(expiresAt: string | null | undefined, status?: string | null): string {
+  const clean = cleanText(expiresAt)
+  const when = clean ? new Date(clean) : null
+  if (!when || Number.isNaN(when.getTime())) return 'No expiry reported'
+  const formatted = when.toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  if ((status ?? '').toUpperCase() === 'PENDING' && when.getTime() < Date.now()) return `Expired ${formatted} — refresh`
+  return formatted
 }
