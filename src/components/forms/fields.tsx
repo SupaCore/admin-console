@@ -43,7 +43,7 @@ export function TextField({
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
         type={type}
-        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         placeholder={placeholder}
         value={value}
@@ -94,7 +94,7 @@ export function SelectField({
         aria-label={label}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         value={value}
         onBlur={onBlur}

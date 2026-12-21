@@ -92,7 +92,7 @@ export function corridorRoute(row: Corridor): [string, string] | null {
 }
 
 export function corridorCurrencies(row: Corridor): string[] {
-  const listed = unique(row.supportedCurrencies ?? [])
+  const listed = unique((row.supportedCurrencies ?? []).map((c) => c.trim().toUpperCase()).filter(Boolean))
   if (listed.length > 0) return listed
   const route = corridorRoute(row)
   return route && route.every((part) => /^[A-Za-z]{3}$/.test(part)) ? [...route] : []

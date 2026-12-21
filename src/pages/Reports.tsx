@@ -179,7 +179,7 @@ export default function Reports() {
   }, [loadMonthEnds])
 
   const figureEntries = report
-    ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency'].includes(key))
+    ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency', 'generatedAt', 'period', 'institutionId', 'figureSource', 'source'].includes(key))
     : []
   const allDaily = report?.figures?.daily ?? []
   const today = new Date().toISOString().slice(0, 10)
@@ -311,7 +311,7 @@ export default function Reports() {
               {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
               {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated by the backend. '}
               Settlements = succeeded + failed + other (pending/cancelled/reversed).
-              {(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).length > 0 ? ` ${(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).join(' ')}` : ''}
+              {(report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u))) ? ' Ledger check: analytics and ledger figures disagree (a mismatch) — treat these figures with care.' : (report.unavailable ?? []).length > 0 ? ' Some figures could not be read and are shown as unavailable.' : ''}
               {typeof report.ledgerReconciliation?.detail === 'string' && cleanText(report.ledgerReconciliation.detail)
                 ? ` Ledger check: ${cleanText(report.ledgerReconciliation.detail)}`
                 : ''}
@@ -356,7 +356,7 @@ export default function Reports() {
                   <thead>
 <tr>
                     <th scope="col">Date</th>
-                    <th scope="col" className="num">Volume{currency && currency !== 'MIXED' ? ` (${currency})` : ''}</th>
+                    <th scope="col" className="num">Volume{currency && currency.toUpperCase() !== 'MIXED' ? ` (${currency.trim().toUpperCase()})` : ''}</th>
                     <th scope="col">Completed</th>
                     <th scope="col">Failed</th>
                   </tr>
@@ -412,12 +412,11 @@ export default function Reports() {
             {closePeriod.trim() && closePeriodError ? <span className="text-sm text-danger-text">{closePeriodError}</span> : null}
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" size="sm" isDisabled={Boolean(closePeriodError)} onPress={submitClose}>
+            <Button variant="primary" size="sm" onPress={submitClose}>
               Request month-end close
             </Button>
             <Button variant="secondary" size="sm" onPress={() => { setClosePeriod(''); setCloseState(null) }}>Cancel</Button>
-            {closePeriodError ? <span className="self-center text-sm text-fg-muted">{closePeriodError}</span> : null}
-          </div>
+                      </div>
           {closeState ? <DataStateView state={closeState} /> : null}
           {closeResult ? <p className="text-sm text-fg">{closeResult}</p> : null}
           <p className="text-sm text-fg-muted">

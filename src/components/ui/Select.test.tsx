@@ -66,4 +66,26 @@ describe('Select (shared wrapper)', () => {
     expect(screen.getByRole('button', { name: /Pick one/ })).toHaveTextContent('Beta')
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
   })
+
+  it('never flashes a raw UUID key while options are still loading', () => {
+    const uuid = '11111111-1111-4111-8111-111111111111'
+    render(
+      <Select aria-label="Institution" selectedKey={uuid}>
+        <Select.Trigger>
+          <Select.Value />
+          <Select.Indicator />
+        </Select.Trigger>
+        <Select.Popover>
+          <ListBox>
+            <ListBox.Item id="other" textValue="Other Bank">
+              Other Bank
+            </ListBox.Item>
+          </ListBox>
+        </Select.Popover>
+      </Select>,
+    )
+    const trigger = screen.getByRole('button', { name: /Institution/ })
+    expect(trigger).not.toHaveTextContent(uuid)
+    expect(trigger).toHaveTextContent('Loading choice…')
+  })
 })

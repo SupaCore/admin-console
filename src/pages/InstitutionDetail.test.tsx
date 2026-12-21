@@ -49,7 +49,7 @@ describe('Institution detail page (Wave B)', () => {
     // Save is visibly disabled until a status is chosen.
     const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeDisabled()
-    expect(save.className).toMatch(/opacity-50/)
+    expect(save.className).not.toMatch(/opacity-50/)
   })
 
   it('settlements, transactions and reserves sections show real rows', async () => {

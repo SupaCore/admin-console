@@ -59,8 +59,8 @@ describe('Institutions directory (Wave B)', () => {
     // KYB column is never blank: Pending / Waiting / Suspended
     // derived. ACTIVE with no KYB record is WAITING (backfill),
     // never invented approval.
-    expect(screen.getByText('Pending')).toBeInTheDocument()
-    expect(screen.getByText('Waiting')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for review')).toBeInTheDocument()
+    expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
     expect(screen.getByText(/3 institutions · 1 active · 2 of 3 pending KYB · 1 suspended/)).toBeInTheDocument()
     expect(screen.getByText('Bank')).toBeInTheDocument()
     expect(screen.getByText('Fintech')).toBeInTheDocument()
@@ -70,10 +70,10 @@ describe('Institutions directory (Wave B)', () => {
     // Status label keeps the acronym.
     expect(screen.getByText('Pending KYB')).toBeInTheDocument()
     // KYB filter offers the derived states, human-labelled.
-    await user.click(screen.getByLabelText('KYB filter'))
-    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Waiting' })).toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await user.click(screen.getByLabelText('KYB status filter'))
+    expect(await screen.findByRole('option', { name: 'Waiting for review' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Waiting — no KYB decision yet' })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Waiting for review' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Active Bank' })).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Pending Bank' })).toBeInTheDocument()
   })
@@ -101,16 +101,16 @@ describe('Institutions directory (Wave B)', () => {
     // 3 of the 5 rows show KYB "Pending" and the ACTIVE row with
     // no KYB record shows "Waiting"; both are pending-KYB states,
     // so the summary counts 4, with its scope.
-    expect(screen.getAllByText('Pending')).toHaveLength(3)
-    expect(screen.getByText('Waiting')).toBeInTheDocument()
+    expect(screen.getAllByText('Waiting for review')).toHaveLength(3)
+    expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
     expect(
       screen.getByText(/5 institutions · 2 active · 4 of 5 pending KYB · 0 suspended/),
     ).toBeInTheDocument()
     // One canonical KYB filter state, matching the same 3 rows.
-    await user.click(screen.getByLabelText('KYB filter'))
-    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('KYB status filter'))
+    expect(await screen.findByRole('option', { name: 'Waiting for review' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Pending KYB' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await user.click(screen.getByRole('option', { name: 'Waiting for review' }))
     await waitFor(() =>
       expect(screen.queryByRole('link', { name: 'Derived Approved Bank' })).not.toBeInTheDocument(),
     )
@@ -158,13 +158,13 @@ describe('Institutions directory (Wave B)', () => {
       screen.getByText(/25 institutions · 3 active · 22 of 25 pending KYB · 0 suspended/),
     ).toBeInTheDocument()
     // KYB column agrees with the header: 22 Pending badges.
-    expect(screen.getAllByText('Pending')).toHaveLength(22)
+    expect(screen.getAllByText('Waiting for review')).toHaveLength(22)
     expect(screen.getAllByText('Pending KYB')).toHaveLength(22)
     // One canonical KYB filter state matching the same 22 rows.
-    await user.click(screen.getByLabelText('KYB filter'))
-    expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
+    await user.click(screen.getByLabelText('KYB status filter'))
+    expect(await screen.findByRole('option', { name: 'Waiting for review' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'In review' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Pending' }))
+    await user.click(screen.getByRole('option', { name: 'Waiting for review' }))
     await waitFor(() =>
       expect(screen.queryByRole('link', { name: 'Active Bank 0' })).not.toBeInTheDocument(),
     )

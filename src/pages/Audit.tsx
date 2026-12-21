@@ -171,14 +171,16 @@ export default function Audit() {
 
       {unavailable.length > 0 ? (
         <p className="mb-3 text-sm text-fg-muted" role="note">
-          {unavailable.join(' ')} Narrow the date range or filters to reach older records.
+          {unavailable.some((u) => u.toLowerCase().includes('truncated'))
+            ? 'Only the most recent records are shown here. Narrow the date range or filters to reach older records.'
+            : 'Some audit records could not be read, so this list may be incomplete. Narrow the date range or filters, or try again.'}
         </p>
       ) : null}
       <FilterBar>
         <FilterField label="Actor (name or email)">
-          <Input aria-label="Actor ID filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Name or email" />
+          <Input aria-label="Actor name or email filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Name or email" />
         </FilterField>
-        <FilterField label="Action">
+        <FilterField label="Action code">
           <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
         </FilterField>
         <FilterField label="Result">
@@ -195,7 +197,7 @@ export default function Audit() {
               <ListBox>
                 {['', 'success', 'denied', 'failed'].map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All results' : s}
+                    {s === '' ? 'All results' : s.charAt(0).toUpperCase() + s.slice(1)}
                   </ListBox.Item>
                 ))}
               </ListBox>

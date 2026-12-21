@@ -230,7 +230,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(filingCalls(fetchMock)).toHaveLength(0)
   })
 
-  it('filings table shows maker-checker status and the persisted policy snapshot (escalated)', async () => {
+  it('requests table shows second-person status and the recorded limits snapshot (escalated)', async () => {
     const escalated = approval({
       approvalId: 'ap_transfer_1',
       action: 'treasury.transfer',
@@ -272,15 +272,15 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
     await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: /^Filings/ }))
-    await waitFor(() => expect(screen.getByText('ap_transfer_1')).toBeInTheDocument())
-    expect(screen.getByText(/maker-1 → awaiting checker \(0 \/ 1 sign-offs\)/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('ap_trans…')).toBeInTheDocument())
+    expect(screen.getByText(/maker-1 → waiting for a second person \(0 of 1 sign-offs\)/)).toBeInTheDocument()
     expect(screen.getByText('limits checked — two approvers needed')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'View intent' }))
-    await waitFor(() => expect(screen.getByText('Per-transaction cap')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'View details' }))
+    await waitFor(() => expect(screen.getByText('Limit per request')).toBeInTheDocument())
     expect(screen.getAllByText('NGN 10,000.00').length).toBeGreaterThan(0)
     expect(screen.getByText(/NGN 50,000\.00 per 24h/)).toBeInTheDocument()
-    expect(screen.getByText(/marked escalated/)).toBeInTheDocument()
+    expect(screen.getByText(/needs two approvers/)).toBeInTheDocument()
   })
 
   it('shows the 403 state', async () => {

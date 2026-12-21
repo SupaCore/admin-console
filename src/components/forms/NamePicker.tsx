@@ -58,7 +58,7 @@ export function NamePicker({
         aria-label={label}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
+        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         placeholder={placeholder ?? `Search ${label.toLowerCase()} by name`}
         value={open ? query : (selected?.label ?? query)}

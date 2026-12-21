@@ -163,10 +163,10 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
         eyebrow="Institutions"
         steps={['Institution', 'Opening limit', 'Review']}
         step={step}
-        onClose={() => setOpen(false)}
+        onClose={() => { setOpen(false); reset() }}
         footer={
           <>
-            <button type="button" className={drawerButtonClass()} onClick={() => setOpen(false)}>
+            <button type="button" className={drawerButtonClass()} onClick={() => { setOpen(false); reset() }}>
               Cancel
             </button>
             {step > 1 ? (

@@ -100,7 +100,7 @@ export function AppSidebar({
     <aside
       className={cn(
         // Below the full-width header (h-14): stick under it, not over it.
-        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col border-r border-line bg-sidebar',
+        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar',
         className,
       )}
     >
@@ -140,7 +140,7 @@ export function AppSidebar({
           </div>
         ) : null}
       </div>
-      <nav className="min-h-0 flex-1 overflow-y-auto px-2 pb-4" aria-label="Primary">
+      <nav className="min-h-0 flex-1 px-2 pb-4" aria-label="Primary">
         {groups.map((group) => {
           const open = !collapsed.has(group.section)
           return (

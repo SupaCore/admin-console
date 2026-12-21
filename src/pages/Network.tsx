@@ -41,7 +41,7 @@ import {
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
-import { integrationName, listText, plainStatus } from './wave3-helpers'
+import { currencyListText, integrationName, listText, plainStatus } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
 
 /**
@@ -227,7 +227,28 @@ export default function Network() {
           <Input aria-label="Search integrations" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. Circle, SWIFT" />
         </FilterField>
         <FilterField label="Category">
-          <Input aria-label="Category filter" value={filters.category ?? ''} onChange={(e) => setFilter('category', e.target.value)} placeholder="e.g. stablecoins" />
+          <Select
+            aria-label="Category filter"
+            selectedKey={filters.category ?? ''}
+            onSelectionChange={(key) => setFilter('category', key == null ? '' : String(key))}
+          >
+            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                <ListBox.Item key="" id="">All categories</ListBox.Item>
+                {[
+                  ...new Set([
+                    'stablecoins', 'banking', 'payments', 'fx', 'liquidity',
+                    'custody', 'messaging', 'compliance', 'cards', 'blockchain',
+                    ...(filters.category ? [filters.category] : []),
+                    ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
+                  ]),
+                ].map((c) => (
+                  <ListBox.Item key={c} id={c}>{categoryLabel(c)}</ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </FilterField>
         <FilterField label="Status">
           <Select
@@ -331,7 +352,7 @@ export default function Network() {
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? plainStatus(detail.environment) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listText(detail.supportedAssets)}</dd></div>
-                  <div><dt className="text-fg-muted">Currencies</dt><dd>{listText(detail.supportedCurrencies)}</dd></div>
+                  <div><dt className="text-fg-muted">Currencies</dt><dd>{currencyListText(detail.supportedCurrencies)}</dd></div>
                   <div><dt className="text-fg-muted">Countries</dt><dd>{listText(detail.supportedJurisdictions)}</dd></div>
                   <div>
                     <dt className="text-fg-muted">Corridors</dt>
@@ -472,7 +493,7 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
         <div className="grid gap-3 md:grid-cols-3">
           <FormField label="Name" value={form.name} onChange={set('name')} placeholder="Provider name" />
           <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" hint="Short code you choose." />
-          <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. stablecoins" />
+          <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. Stablecoins" />
           <FormField label="Network / rail" value={form.networkOrRail} onChange={set('networkOrRail')} placeholder="e.g. Circle" />
           <FormField label="Type" value={form.type} onChange={set('type')} placeholder="e.g. api" />
           <FormField label="Environment" value={form.environment} onChange={set('environment')} placeholder="sandbox" />

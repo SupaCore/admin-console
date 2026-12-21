@@ -32,6 +32,13 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
   sandbox: 'info',
   testnet: 'info',
   planned: 'accent',
+  not_activated: 'neutral',
+  under_development: 'accent',
+  configured: 'info',
+  connected: 'info',
+  verified: 'info',
+  deprecated: 'neutral',
+  retired: 'neutral',
   pending: 'warning',
   awaiting: 'warning',
   warning: 'warning',
@@ -83,6 +90,9 @@ const STATUS_ACRONYMS = new Set([
 
 /** Human status label: PENDING_KYB → "Pending KYB", never "Pending Kyb". */
 const PLAIN_LIFECYCLE: Record<string, string> = {
+  PLANNED: 'Planned — not live',
+  NOT_ACTIVATED: 'Not activated',
+  UNDER_DEVELOPMENT: 'Under development — not live',
   KYB_APPROVED: 'KYB approved — ready to activate',
   PENDING_KYB: 'Pending KYB',
   CHANGES_REQUESTED: 'More information needed',

@@ -47,14 +47,15 @@ export function CountsChart({
       value,
       valueText: String(value),
       href: hrefFor?.(key),
-      tone:
-        key === 'active' || key === 'live' || key === 'up'
-          ? 'success'
-          : key === 'suspended' || key === 'planned'
-            ? 'warning'
-            : key === 'down' || key === 'failed' || key === 'deprecated'
-              ? 'danger'
-              : 'accent',
+      tone: (() => {
+        const k = key.trim().toLowerCase().replace(/[\s-]+/g, '_')
+        if (['active', 'live', 'up', 'healthy', 'approved', 'completed', 'confirmed', 'resolved'].includes(k)) return 'success' as const
+        if (['down', 'failed', 'rejected', 'blocked', 'expired', 'critical'].includes(k)) return 'danger' as const
+        if (['suspended', 'paused', 'pending', 'waiting', 'degraded', 'open'].includes(k)) return 'warning' as const
+        if (['configured', 'connected', 'verified', 'sandbox', 'testnet'].includes(k)) return 'info' as const
+        if (['deprecated', 'retired', 'cancelled', 'unknown', 'not_activated'].includes(k)) return 'muted' as const
+        return 'accent' as const
+      })(),
     }))
   return (
     <ChartCard title={title}>
@@ -189,7 +190,19 @@ export function ReasonAction({
               {buttonLabel}
             </Button>
             {onCancel ? (
-              <Button variant="secondary" size="sm" isDisabled={pending} onPress={onCancel}>
+              <Button
+                variant="secondary"
+                size="sm"
+                isDisabled={pending}
+                onPress={() => {
+                  // Cancel clears the untouched/typed state too, so
+                  // reopening never shows a stale error or reason.
+                  setReason('')
+                  setState(null)
+                  setConfirming(false)
+                  onCancel()
+                }}
+              >
                 Cancel
               </Button>
             ) : null}

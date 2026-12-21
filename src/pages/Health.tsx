@@ -89,8 +89,8 @@ export default function Health() {
         <>
           <MetricsRow className="mb-4">
             <MetricCard
-              label="API gateway"
-              value={gatewayUp ? 'Up' : (data.gateway?.status ?? 'unavailable')}
+              label="Console gateway"
+              value={gatewayUp ? 'Up' : data.gateway?.status ? data.gateway.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Unavailable'}
               hint={
                 data.gateway?.checkedAt
                   ? `Checked ${formatLagosTime(data.gateway.checkedAt)}`
@@ -100,13 +100,13 @@ export default function Health() {
             <MetricCard
               label="Services up"
               value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length}`}
-              hint="Dependency-checked readiness"
+              hint="Checked with the services they depend on"
             />
             <MetricCard label="Services reported" value={services.length === 0 ? 'unavailable' : services.length} />
             <MetricCard
               label="Services down"
               value={services.length === 0 ? 'unavailable' : down.length}
-              hint={down.length > 0 ? `${down.length} down${notDeployed.length?`, ${notDeployed.length} not deployed yet`:''}${degraded.length?`, ${degraded.length} degraded/unknown`:''} — see below` : notDeployed.length ? `Nothing deployed is down · ${notDeployed.length} not deployed yet` : degraded.length ? `${degraded.length} degraded/unknown` : 'Nothing down in this check'}
+              hint={down.length > 0 ? `${down.length} down${notDeployed.length?`, ${notDeployed.length} not deployed yet`:''}${degraded.length?`, ${degraded.length} not fully working or status unclear`:''} — see below` : notDeployed.length ? `Nothing deployed is down · ${notDeployed.length} not deployed yet` : degraded.length ? `${degraded.length} not fully working or status unclear` : 'Nothing down in this check'}
               href="/alerts"
             />
           </MetricsRow>
@@ -130,8 +130,8 @@ export default function Health() {
             </p>
           ) : null}
 
-          {data.notes?.length ? <ul className="mb-4 list-disc pl-5 text-sm text-fg-muted">{data.notes.map((n,i)=><li key={i}>{n}</li>)}</ul> : null}
-          {fetchMs != null ? <p className="mb-2 text-xs text-fg-muted">Health check took {fetchMs} ms. Latency and dependency detail per service are not reported by the backend yet.</p> : null}
+          {data.notes?.length ? <div className="mb-4 text-sm text-fg-muted"><p className="font-medium text-fg">Notes from this check</p><ul className="list-disc pl-5">{data.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></div> : null}
+          {fetchMs != null ? <p className="mb-2 text-xs text-fg-muted">This check took {fetchMs} ms. Speed and dependency details for each service are not reported yet.</p> : null}
           {services.length === 0 ? (
             <DataStateView
               state={{
@@ -169,9 +169,9 @@ export default function Health() {
                           </td>
                           <td>
                             <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'} variant={isNotDeployed ? 'neutral' : undefined}>
-                              {isUp ? 'Up' : isNotDeployed ? 'Not deployed' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : (row.status || 'Unknown')}
+                              {isUp ? 'Up' : isNotDeployed ? 'Not deployed' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : row.status ? row.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Status unclear'}
                             </StatusBadge>
-                            {row.httpStatus ? <span className="block text-xs text-fg-muted">HTTP {row.httpStatus}</span> : null}
+                            {row.httpStatus ? <span className="block text-xs text-fg-muted">Server reply code {row.httpStatus}</span> : null}
                             {!isUp && !isNotDeployed ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}
                           </td>
                           <td>

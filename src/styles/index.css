@@ -54,13 +54,25 @@
   .table-scroll {
     overflow: auto;
     max-height: min(72vh, 56rem);
+    max-width: 100%;
     border: 1px solid var(--line);
     border-radius: var(--radius-panel);
     background: var(--canvas-elevated);
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) var(--canvas-subtle);
   }
+  .table-scroll::-webkit-scrollbar { height: 10px; width: 10px; }
+  .table-scroll::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+    border: 2px solid var(--canvas-elevated);
+  }
+  .table-scroll::-webkit-scrollbar-track { background: var(--canvas-subtle); }
   .ledger-table {
     width: 100%;
+    min-width: 640px;
     border-collapse: separate;
     border-spacing: 0;
     font-size: 13.5px;
@@ -82,6 +94,7 @@
   }
   .ledger-table td {
     padding: 9px 12px;
+    overflow-wrap: anywhere;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
     background: var(--canvas-elevated);
@@ -160,4 +173,32 @@
   @keyframes boot-spin { to { transform: rotate(360deg); } }
   .boot-loading { color: var(--fg-muted); font-size: 14px; margin: 0; }
   .boot-reload { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent-fg, #ffffff); background: var(--accent); border: 0; border-radius: var(--radius-control); padding: 8px 16px; cursor: pointer; }
+}
+
+/* Disabled controls stay readable: no 50%-opacity wash that drops
+   text below contrast in either theme. Muted surface + muted text
+   (both token pairs pass on canvas-elevated) + not-allowed cursor. */
+button:disabled,
+.button[data-disabled='true'],
+[role='button'][aria-disabled='true'] {
+  opacity: 1 !important;
+  background: var(--canvas-subtle) !important;
+  color: var(--fg-muted) !important;
+  border-color: var(--line-strong) !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 1 !important;
+  background: var(--canvas-subtle) !important;
+  color: var(--fg-muted) !important;
+  cursor: not-allowed !important;
+}
+input[type='date'],
+input[type='month'] {
+  color-scheme: inherit;
+  min-width: 0;
+  max-width: 100%;
 }

@@ -77,7 +77,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
   }, [profileOpen])
 
   return (
-    <header data-testid="app-header" className="sticky top-0 z-30 flex h-14 w-full max-w-none shrink-0 items-center gap-3 border-b border-line bg-canvas-elevated/95 px-4 backdrop-blur md:px-6">
+    <header data-testid="app-header" className="sticky top-0 z-30 flex h-14 w-full max-w-none shrink-0 items-center gap-3 border-b border-line bg-canvas-elevated px-3 sm:px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           className="md:hidden"
@@ -117,7 +117,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
             to="/alerts"
             aria-label={
               incidentCount !== null && incidentCount > 0
-                ? `Notifications — ${incidentCount} incidents`
+                ? `Notifications — ${incidentCount} incident${incidentCount === 1 ? '' : 's'}`
                 : 'Notifications'
             }
             className="relative grid h-8 w-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-canvas-subtle hover:text-fg"

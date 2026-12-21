@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import { DataStateView, LedgerSection, PageHeader, SkeletonTable, stateForError, type DataState } from '../components/ui'
@@ -61,7 +61,7 @@ function Picker({
         <Select.Popover>
           <ListBox>
             {options.map((option) => (
-              <ListBox.Item key={option.value} id={option.value}>
+              <ListBox.Item key={option.value} id={option.value} textValue={option.label}>
                 {option.label}
               </ListBox.Item>
             ))}
@@ -81,14 +81,29 @@ export default function Settings() {
   const [saveResult, setSaveResult] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
+  const modeRef = useRef(mode)
+  modeRef.current = mode
   const load = useCallback(() => {
+    const modeAtLoad = modeRef.current
     setState({ status: 'loading' })
     fetchSettings()
       .then((loaded) => {
-        setSettings(loaded)
-        setDraft(loaded)
-        // Saved preference wins on load — sync the live theme to it.
-        setMode(loaded.theme as ThemeMode)
+        // Only a theme the user actually saved may replace the live
+        // one. Backend defaults (persisted: false) must never reset
+        // a dark choice made with the header toggle, and a change
+        // made while this load was in flight wins over both.
+        const userChangedDuringLoad = modeRef.current !== modeAtLoad
+        const effectiveTheme = userChangedDuringLoad
+          ? (modeRef.current as UserSettings['theme'])
+          : loaded.persisted
+            ? loaded.theme
+            : (modeAtLoad as UserSettings['theme'])
+        const merged = { ...loaded, theme: effectiveTheme }
+        setSettings(merged)
+        setDraft(merged)
+        if (!userChangedDuringLoad && loaded.persisted) {
+          setMode(loaded.theme as ThemeMode)
+        }
         setState({ status: 'empty', title: '', description: '' })
       })
       .catch((error: unknown) => setState(stateForError(error)))
@@ -217,7 +232,7 @@ export default function Settings() {
               />
             </div>
             <div className="flex gap-2">
-              <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50 disabled:saturate-0" isDisabled={!dirty || saving} onPress={save}>
+              <Button variant="primary" size="sm" className="disabled:cursor-not-allowed" isDisabled={!dirty || saving} onPress={save}>
                 {saving ? 'Saving…' : 'Save settings'}
               </Button>
               {dirty && settings ? (

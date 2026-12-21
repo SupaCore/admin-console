@@ -866,7 +866,6 @@ export default function Alerts() {
               <Button
                 variant="primary"
                 size="sm"
-                isDisabled={Boolean(validateSend())}
                 onPress={() => {
                   const error = validateSend()
                   if (error) {
@@ -882,8 +881,7 @@ export default function Alerts() {
               <Button variant="secondary" size="sm" onPress={() => { setSendForm({ institutionId: '', category: 'operational', channel: 'email', to: '', subject: '', body: '', reason: '' }); setSendConfirm(false); setSendState(null) }}>
                 Cancel
               </Button>
-              {validateSend() ? <span className="self-center text-sm text-fg-muted">{validateSend()}</span> : null}
-            </div>
+                          </div>
           )}
           {sendState ? <DataStateView state={sendState} /> : null}
           {sendResult ? <p className="text-sm text-fg">{sendResult}</p> : null}

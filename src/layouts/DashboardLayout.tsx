@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AppHeader } from '../components/layout/AppHeader'
 import { AppSidebar } from '../components/layout/AppSidebar'
 import { DataStateView, LoadingPage, stateForError, type DataState } from '../components/ui'
@@ -40,38 +40,39 @@ function titleForPathname(pathname: string): string {
  */
 function SectionTopTabs({ pathname, roles }: { pathname: string; roles?: string[] }) {
   const visible = primaryNav.filter((item) => canAccessRoute(roles, item.href))
-  const active = visible.find(
-    (item) =>
-      item.href === pathname || (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
-  )
+  // Longest match wins: /treasury/reserves must light Reserves only,
+  // never Treasury as well (prefix match lit both tabs).
+  const active = visible
+    .filter(
+      (item) =>
+        item.href === pathname || (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]
   if (!active) return null
   const group = groupedNav(visible).find((g) => g.section === active.section)
   if (!group || group.items.length < 2) return null
   return (
     <div className="shrink-0 overflow-x-auto border-b border-line bg-canvas-elevated px-4 md:px-8">
       <nav aria-label={`${active.section} pages`} className="mx-auto flex w-full max-w-[1280px] gap-1">
-        {group.items.map((item) => (
-          <NavLink
-            key={item.href}
-            to={item.href}
-            end={item.end}
-            className={({ isActive }) =>
-              cn(
+        {group.items.map((item) => {
+          const isActive = item.href === active.href
+          return (
+            <Link
+              key={item.href}
+              to={item.href}
+              aria-current={isActive ? 'page' : undefined}
+              className={cn(
                 'relative shrink-0 px-3 py-2.5 text-sm transition-colors',
                 isActive ? 'font-medium text-fg' : 'text-fg-muted hover:text-fg',
-              )
-            }
-          >
-            {({ isActive }) => (
-              <>
-                {item.label}
-                {isActive ? (
-                  <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" aria-hidden />
-                ) : null}
-              </>
-            )}
-          </NavLink>
-        ))}
+              )}
+            >
+              {item.label}
+              {isActive ? (
+                <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-accent" aria-hidden />
+              ) : null}
+            </Link>
+          )
+        })}
       </nav>
     </div>
   )

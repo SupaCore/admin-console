@@ -115,12 +115,12 @@ export default function Approvals() {
         </p>
       ) : null}
       <FilterBar>
-        <FilterField label="Search by name">
+        <FilterField label="Search requests">
           <Input
-            aria-label="Search approvals by name"
+            aria-label="Search approval requests"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Action, reason or person…"
+            placeholder="Action, reason, person or reference…"
           />
         </FilterField>
         <FilterField label="Status">
@@ -140,7 +140,7 @@ export default function Approvals() {
               <ListBox>
                 {['', 'PENDING', 'APPROVED', 'EXECUTED', 'REJECTED', 'EXPIRED'].map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s}
+                    {s === '' ? 'All statuses' : s.charAt(0) + s.slice(1).toLowerCase()}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -233,7 +233,7 @@ export default function Approvals() {
                     <td>{actorName(row.makerId)}</td>
                     <td>{signoffLabel(decisions, row.requiredSignoffs, row.requiredSignoffRoles, actorName)}</td>
                     <td>
-                      <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge>
+                      <StatusBadge status={row.status.toLowerCase()}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</StatusBadge>
                       {row.executeError ? (
                         <span className="block text-xs text-danger-text">
                           Running it failed: {row.executeError}

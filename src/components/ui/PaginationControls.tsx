@@ -20,7 +20,7 @@ export function PaginationControls({
   // Never let a stale totalPages contradict totalItems in the footer.
   const totalPages = Math.max(page.totalPages, totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 0)
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3">
+    <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line px-1 pt-4">
       <Button
         variant="secondary"
         size="sm"
@@ -29,7 +29,7 @@ export function PaginationControls({
       >
         Previous
       </Button>
-      <span className="text-sm text-fg-muted" aria-live="polite">
+      <span className="min-w-0 flex-1 text-sm text-fg-muted sm:flex-none" aria-live="polite">
         Page {current.toLocaleString('en-GB')} of {Math.max(totalPages, 1).toLocaleString('en-GB')}
         {totalItems > 0 ? ` — showing ${((current - 1) * pageSize + 1).toLocaleString('en-GB')}–${Math.min(current * pageSize, totalItems).toLocaleString('en-GB')} of ${totalItems.toLocaleString('en-GB')} items` : ' — no items'}
       </span>
@@ -41,7 +41,7 @@ export function PaginationControls({
       >
         Next
       </Button>
-      <label className="ml-auto flex items-center gap-2 text-sm text-fg-muted">
+      <label className="flex items-center gap-2 text-sm text-fg-muted sm:ml-auto">
         Per page
         <Select
           aria-label="Items per page"

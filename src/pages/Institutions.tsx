@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Input, ListBox, Select } from '@heroui/react'
+import { Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   FilterBar,
@@ -19,7 +20,7 @@ import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } 
 import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { deriveKybStatus, kybExpiryState } from './kybShared'
+import { deriveKybStatus, kybExpiryState, lifecycleLabel } from './kybShared'
 
 /**
  * Institutions (`/institutions`) — Wave B directory.
@@ -103,7 +104,7 @@ export default function Institutions() {
         ...new Set(
           items.map((r) => (deriveKybStatus(r) ?? '').toLowerCase()).filter(Boolean),
         ),
-      ].map((value) => ({ value, label: statusLabel(value) })),
+      ].map((value) => ({ value, label: lifecycleLabel(value) })),
     [items],
   )
   const jurisdictions = useMemo(
@@ -203,16 +204,16 @@ export default function Institutions() {
               : ''}
           </p>
           <FilterBar>
-            <FilterField label="Search by name">
+            <FilterField label="Search institutions">
               <Input
                 aria-label="Search institutions by name"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Institution name…"
+                placeholder="Name, legal name or contact…"
               />
             </FilterField>
             {filterSelect('Status', statusFilter, setStatusFilter, statuses, 'All statuses')}
-            {filterSelect('KYB', kybFilter, setKybFilter, kybStatuses, 'All KYB states')}
+            {filterSelect('KYB status', kybFilter, setKybFilter, kybStatuses, 'All KYB statuses')}
             {jurisdictions.length > 0
               ? filterSelect(
                   'Jurisdiction',
@@ -232,8 +233,8 @@ export default function Institutions() {
                   <th scope="col">Institution</th>
                   <th scope="col">Type</th>
                   <th scope="col">Status</th>
-                  <th scope="col">KYB</th>
-                  <th scope="col">KYB expiry</th>
+                  <th scope="col">KYB status</th>
+                  <th scope="col">KYB expires</th>
                   <th scope="col">Jurisdiction</th>
                   <th scope="col">Created</th>
                 </tr>
@@ -259,7 +260,7 @@ export default function Institutions() {
                       <td>{institutionTypeLabel(row.institutionType)}</td>
                       <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                       <td>
-                        {kyb ? <StatusBadge status={kyb} /> : '—'}
+                        {kyb ? <StatusBadge status={kyb}>{lifecycleLabel(kyb, row.status)}</StatusBadge> : '—'}
                         {expiry === 'expired' ? ' (expired)' : ''}
                       </td>
                       <td>

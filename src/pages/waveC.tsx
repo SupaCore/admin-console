@@ -22,11 +22,15 @@ export function countsBy<T>(rows: readonly T[], key: (row: T) => string | null |
 }
 
 function toneFor(label: string): ChartTone {
-  const s = label.toLowerCase()
-  if (/(active|registered|matched|completed|confirmed|resolved|enabled|current|sufficient|yes|open$)/.test(s) && !/unresolved/.test(s)) return 'success'
-  if (/(failed|expired|stale|danger|below|paused|suspended|variance|break|unacknowledged|waiting)/.test(s)) return 'danger'
-  if (/(pending|explained|warning|unknown|unavailable)/.test(s)) return 'warning'
-  return 'accent'
+  const s = label.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  // Segment colour must match the legend badge beside it.
+  if (/^(active|live|up|healthy|approved|kyb_approved|completed|confirmed|success|executed|delivered|resolved|matched|registered|enabled|current|sufficient|yes)$/.test(s)) return 'success'
+  if (/^(failed|expired|rejected|blocked|down|unhealthy|critical|danger|insufficient|below|variance|break|unacknowledged|stale|approved_sync_failed)$/.test(s)) return 'danger'
+  if (/^(pending|pending_kyb|waiting|awaiting|paused|suspended|degraded|open|warning|high|medium|reversed|explained|under_review|in_review|additional_info_required|info_requested|changes_requested|edd|edd_required|pending_approval)$/.test(s)) return 'warning'
+  if (/^(accepted|sandbox|testnet|configured|connected|verified)$/.test(s)) return 'info'
+  if (/^(cancelled|canceled|unknown|inactive|low|closed|not_activated|deprecated|retired|unavailable)$/.test(s)) return 'muted'
+  if (/^(planned|under_development)$/.test(s)) return 'accent'
+  return 'muted'
 }
 
 /** Real donut chart of the visible rows — reactive to search/filter. */
