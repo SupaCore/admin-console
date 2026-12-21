@@ -40,7 +40,7 @@ describe('wave5 plain-language helpers', () => {
     expect(formatFigureValue([{ date: '2026-12-01' }])).toBe('1 entry')
     expect(formatFigureValue({ total: 1 })).toBe('see detail below')
     expect(plainFigureLabel('totalVolume')).toContain('Total settled volume')
-    expect(plainFigureLabel('openBreaks')).toBe('Open Breaks')
+    expect(plainFigureLabel('openBreaks')).toBe('Open reconciliation breaks')
   })
 
   it('labels event types plainly', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Input, ListBox, Select } from '@heroui/react'
+import { Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   FilterBar,
@@ -10,7 +11,6 @@ import {
   SkeletonTable,
   StatusBadge,
   stateForError,
-  statusLabel,
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
@@ -98,7 +98,7 @@ export default function KybKyc() {
   const kybStatuses = useMemo(
     () =>
       [...new Set(items.map((r) => (r.kybStatus ?? '').toLowerCase()).filter(Boolean))].map(
-        (value) => ({ value, label: statusLabel(value) }),
+        (value) => ({ value, label: lifecycleLabel(value) }),
       ),
     [items],
   )
@@ -139,6 +139,10 @@ export default function KybKyc() {
         breadcrumbs={[{ label: 'Institutions', href: '/institutions' }, { label: 'KYB / KYC' }]}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
+      <p className="mb-3 text-sm text-fg-muted">
+        KYB checks the business itself. An institution is not active until KYB is approved
+        and a second admin activates it.
+      </p>
       {state.status !== 'loading' && state.status !== 'empty' ? (
         <DataStateView state={state} onRetry={load} />
       ) : !loaded ? (
@@ -158,15 +162,15 @@ export default function KybKyc() {
             {counts.pageScoped ? ' · counts cover the returned page only' : ''}
           </p>
           <FilterBar>
-            <FilterField label="Search by name">
+            <FilterField label="Search submissions">
               <Input
                 aria-label="Search submissions by name"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Institution name…"
+                placeholder="Name, legal name or contact…"
               />
             </FilterField>
-            <FilterField label="KYB">
+            <FilterField label="KYB status">
               <Select
                 aria-label="KYB filter"
                 selectedKey={kybFilter}
@@ -179,7 +183,7 @@ export default function KybKyc() {
                 <Select.Popover>
                   <ListBox>
                     <ListBox.Item key="" id="">
-                      All KYB states
+                      All KYB statuses
                     </ListBox.Item>
                     {kybStatuses.map((s) => (
                       <ListBox.Item key={s.value} id={s.value}>
@@ -227,7 +231,7 @@ export default function KybKyc() {
                   <th scope="col">Institution</th>
                   <th scope="col">Type</th>
                   <th scope="col">KYB status</th>
-                  <th scope="col">KYB expiry</th>
+                  <th scope="col">KYB expires</th>
                   <th scope="col">Onboarding status</th>
                   <th scope="col">Submitted</th>
                   <th scope="col">Decided by</th>

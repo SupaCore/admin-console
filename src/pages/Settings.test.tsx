@@ -29,6 +29,8 @@ describe('Settings — persisted preferences (Wave 5)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+    localStorage.removeItem('supacore-theme')
+    document.documentElement.classList.remove('dark')
   })
 
   it('shows defaults honestly until first save, then saves with an Idempotency-Key', async () => {
@@ -54,7 +56,7 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     )
     expect(screen.getByRole('button', { name: /Density/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Save settings' }).className).toMatch(/opacity-50/)
+    expect(screen.getByRole('button', { name: 'Save settings' }).className).not.toMatch(/opacity-50/)
     await user.click(screen.getByRole('button', { name: /Theme/ }))
     await user.click(await screen.findByRole('option', { name: 'Dark' }))
     // Theme applies immediately and saves itself — it does not dirty
@@ -83,5 +85,24 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     )
     await waitFor(() => expect(screen.getByText(/migration 000006/)).toBeInTheDocument())
     expect(screen.queryByText(/Settings saved/)).not.toBeInTheDocument()
+  })
+
+  it('backend defaults never reset a dark choice made with the header toggle', async () => {
+    localStorage.setItem('supacore-theme', 'dark')
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ data: DEFAULTS })),
+    )
+    renderWithRouter(
+      <ThemeProvider>
+        <Settings />
+      </ThemeProvider>,
+      '/settings',
+    )
+    await waitFor(() =>
+      expect(screen.getByText(/Showing defaults/)).toBeInTheDocument(),
+    )
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(localStorage.getItem('supacore-theme')).toBe('dark')
+    expect(screen.getByRole('button', { name: /Theme/ })).toHaveTextContent('Dark')
   })
 })

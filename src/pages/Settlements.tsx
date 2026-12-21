@@ -432,10 +432,9 @@ export default function Settlements() {
               </div>
             ) : (
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" size="sm" isDisabled={Boolean(validateInitiate())} onPress={reviewInitiate}>Review &amp; confirm</Button>
-                <Button variant="secondary" size="sm" onPress={() => { setShowInitiate(false); setInitConfirm(false) }}>Cancel</Button>
-                {validateInitiate() ? <span className="self-center text-sm text-fg-muted">{validateInitiate()}</span> : null}
-              </div>
+                <Button variant="primary" size="sm" onPress={reviewInitiate}>Review &amp; confirm</Button>
+                <Button variant="secondary" size="sm" onPress={() => { setShowInitiate(false); setInitConfirm(false); setInitState(null); setInitForm({ institutionId: '', amount: '', currency: '', assetClass: '', assetId: '', fromAccountId: '', toAccountId: '' }) }}>Cancel</Button>
+                              </div>
             )}
             {initState ? <DataStateView state={initState} /> : null}
           </div>
@@ -458,7 +457,7 @@ export default function Settlements() {
               <ListBox>
                 {STATUS_OPTIONS.map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s}
+                    {s === '' ? 'All statuses' : s.charAt(0).toUpperCase() + s.slice(1)}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -541,14 +540,19 @@ export default function Settlements() {
             <Input aria-label="Institution ID filter" placeholder="Institution reference" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} />
           )}
         </FilterField>
-        <FilterField label="From (date)">
-          <Input aria-label="From date filter" type="date" value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} />
+        <FilterField label="From date">
+          <Input aria-label="From date filter" type="date" max={filters.to || undefined} aria-invalid={filters.from && filters.to && filters.from > filters.to ? true : undefined} value={filters.from ?? ''} onChange={(e) => setFilter('from', e.target.value)} />
         </FilterField>
-        <FilterField label="To (date)">
-          <Input aria-label="To date filter" type="date" value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
+        <FilterField label="To date">
+          <Input aria-label="To date filter" type="date" min={filters.from || undefined} aria-invalid={filters.from && filters.to && filters.from > filters.to ? true : undefined} value={filters.to ?? ''} onChange={(e) => setFilter('to', e.target.value)} />
+          {filters.from && filters.to && filters.from > filters.to ? (
+            <span className="text-xs font-medium text-danger-text" role="alert">
+              From date is after To date — swap them to see results.
+            </span>
+          ) : null}
         </FilterField>
         <FilterField label="Search reference or ID">
-          <Input aria-label="Idempotency key or ID filter" value={filters.q ?? ''} onChange={(e) => setFilter('q', e.target.value)} />
+          <Input aria-label="Search settlements by reference or ID" placeholder="Reference or ID…" value={filters.q ?? ''} onChange={(e) => setFilter('q', e.target.value)} />
         </FilterField>
         <FilterField label="Sort">
           <Select

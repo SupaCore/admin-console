@@ -3,6 +3,17 @@ import { integerRatioPercent } from '../../lib/ratios'
 import { EmptyInline } from '../ui/EmptyInline'
 import type { ChartBar, ChartTone } from './BarChart'
 
+const BAR_PALETTE = [
+  'var(--accent)',
+  'var(--info)',
+  'var(--success)',
+  'var(--warning)',
+  '#0e7490',
+  '#a21caf',
+  'var(--danger)',
+  'var(--fg-muted)',
+]
+
 const TONE_FILL: Record<ChartTone, string> = {
   accent: 'var(--accent)',
   success: 'var(--success)',
@@ -31,9 +42,9 @@ export function HorizontalBars({
 
   return (
     <ul className="flex flex-col gap-2.5">
-      {bars.map((bar) => {
+      {bars.map((bar, index) => {
         const width = integerRatioPercent(bar.value, max)
-        const fill = TONE_FILL[bar.tone ?? 'accent']
+        const fill = bar.tone ? TONE_FILL[bar.tone] : BAR_PALETTE[index % BAR_PALETTE.length]
         const row = (
           <>
             <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">

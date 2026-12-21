@@ -12,6 +12,17 @@ export type DonutSlice = {
   tone?: ChartTone
 }
 
+const SEGMENT_PALETTE = [
+  'var(--accent)',
+  'var(--info)',
+  'var(--success)',
+  'var(--warning)',
+  'var(--danger)',
+  '#0e7490',
+  '#a21caf',
+  'var(--fg-muted)',
+]
+
 const TONE_FILL: Record<ChartTone, string> = {
   accent: 'var(--accent)',
   success: 'var(--success)',
@@ -41,7 +52,7 @@ export function DonutChart({
     return <EmptyInline>{emptyText}</EmptyInline>
   }
   return (
-    <div className="flex flex-wrap items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4 [overflow-wrap:anywhere]">
       <div className="relative h-44 w-44 shrink-0" role="img" aria-label={`Status breakdown, ${total} total`}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -69,8 +80,15 @@ export function DonutChart({
               strokeWidth={2}
               isAnimationActive={false}
             >
-              {slices.map((slice) => (
-                <Cell key={slice.label} fill={TONE_FILL[slice.tone ?? 'accent']} />
+              {slices.map((slice, index) => (
+                <Cell
+                  key={slice.label}
+                  fill={
+                    slice.tone
+                      ? TONE_FILL[slice.tone]
+                      : SEGMENT_PALETTE[index % SEGMENT_PALETTE.length]
+                  }
+                />
               ))}
             </Pie>
           </PieChart>
@@ -80,7 +98,7 @@ export function DonutChart({
           <span className="text-[11px] text-fg-muted">{centreLabel ?? 'total'}</span>
         </div>
       </div>
-      <ul className="min-w-40 flex-1 space-y-2">
+      <ul className="min-w-0 flex-1 space-y-2">
         {slices.map((slice) => {
           const row = (
             <>

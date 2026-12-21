@@ -39,16 +39,53 @@ function ConsoleSelectInner(props: ConsoleSelectProps): ReactElement {
   return <HeroSelect {...props} />
 }
 
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Value with one pin: while the option list is still loading, React
+ * Aria falls back to showing the selected KEY — for institution /
+ * asset pickers that key is a raw UUID flashing on screen. Show a
+ * plain loading label instead; the name replaces it when options land.
+ */
+function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
+  const { children, ...rest } = props
+  if (children) return <HeroSelect.Value {...rest}>{children}</HeroSelect.Value>
+  return (
+    <HeroSelect.Value {...rest}>
+      {({ selectedText, state }) => {
+        const st = state as
+          | {
+              selectedKey?: unknown
+              value?: unknown
+              selectionManager?: { selectedKeys?: Iterable<unknown> }
+            }
+          | undefined
+        const selectedKey =
+          st?.selectedKey ??
+          st?.value ??
+          (st?.selectionManager?.selectedKeys
+            ? [...st.selectionManager.selectedKeys][0]
+            : undefined)
+        const hasSelection = selectedKey !== null && selectedKey !== undefined && selectedKey !== ''
+        if (hasSelection && (!selectedText?.trim() || UUID_LIKE.test(selectedText.trim()))) {
+          return 'Loading choice…'
+        }
+        return selectedText
+      }}
+    </HeroSelect.Value>
+  )
+}
+
 type ConsoleSelect = typeof ConsoleSelectInner & {
   Trigger: typeof HeroSelect.Trigger
-  Value: typeof HeroSelect.Value
+  Value: typeof ConsoleSelectValue
   Indicator: typeof HeroSelect.Indicator
   Popover: typeof ConsoleSelectPopover
 }
 
 export const Select = ConsoleSelectInner as ConsoleSelect
 Select.Trigger = HeroSelect.Trigger
-Select.Value = HeroSelect.Value
+Select.Value = ConsoleSelectValue
 Select.Indicator = HeroSelect.Indicator
 Select.Popover = ConsoleSelectPopover
 

@@ -251,7 +251,7 @@ export default function Config() {
               </label>
               {ksEmergency && !ksIncidentId.trim() ? <p className="text-sm text-fg-muted">Emergency pause requires an incident reference.</p> : null}
               <div>
-                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading' || !ksReason.trim() || ksConfirm.trim() !== 'PAUSE' || (ksEmergency && !ksIncidentId.trim())}>
+                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted" onPress={submitKillSwitch} isDisabled={ksState?.status === 'loading' || !ksReason.trim() || ksConfirm.trim() !== 'PAUSE' || (ksEmergency && !ksIncidentId.trim())}>
                   {ksState?.status === 'loading' ? 'Filing…' : 'Request pause'}
                 </Button>
               </div>
@@ -275,7 +275,7 @@ export default function Config() {
                 <Input aria-label="Type RELEASE to confirm" value={relConfirm} onChange={(e) => setRelConfirm(e.target.value)} placeholder="RELEASE" />
               </label>
               <div>
-                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:opacity-50" onPress={submitRelease} isDisabled={relState?.status === 'loading' || !relReason.trim() || relConfirm.trim() !== 'RELEASE'}>
+                <Button variant="primary" size="sm" className="disabled:cursor-not-allowed disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted" onPress={submitRelease} isDisabled={relState?.status === 'loading' || !relReason.trim() || relConfirm.trim() !== 'RELEASE'}>
                   {relState?.status === 'loading' ? 'Filing…' : 'Request release'}
                 </Button>
               </div>

@@ -114,7 +114,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
   }
 
   return (
-    <div className="relative w-full max-w-[460px]">
+    <div className="relative w-full min-w-0 max-w-[460px]">
       <HiOutlineMagnifyingGlass
         className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-muted"
         aria-hidden
@@ -126,7 +126,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
         aria-expanded={open && suggestions.length > 0}
         aria-controls="global-search-results"
         aria-label="Search institutions by name, pages, settlements by reference or ID"
-        placeholder="Search institution, page, reference…"
+        placeholder="Search…"
         value={query}
         onChange={(event) => {
           setQuery(event.target.value)
@@ -150,7 +150,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
             go(suggestions[highlight] ?? suggestions[0])
           }
         }}
-        className="w-full h-8 rounded-md border border-line bg-canvas-subtle/70 py-1.5 transition-colors focus:bg-canvas-elevated pl-9 pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
+        className="w-full h-8 rounded-md border border-line bg-canvas-subtle py-1.5 transition-colors focus:bg-canvas-elevated pl-9 pr-3 sm:pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
       />
       <kbd
         className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-canvas-elevated px-1.5 py-0.5 font-mono text-[11px] text-fg-muted sm:block"
@@ -162,7 +162,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
         <ul
           id="global-search-results"
           role="listbox"
-          className="absolute inset-x-0 top-full z-40 mt-1.5 overflow-hidden rounded-lg border border-line bg-canvas-elevated py-1 shadow-[var(--shadow)]"
+          className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[70dvh] overflow-y-auto overflow-x-hidden rounded-lg border border-line bg-canvas-elevated py-1 shadow-[var(--shadow)]"
         >
           {suggestions.map((suggestion, index) => (
             <li key={`${suggestion.href}-${suggestion.label}`} role="option" aria-selected={index === highlight}>

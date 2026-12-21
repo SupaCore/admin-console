@@ -300,7 +300,7 @@ export default function InstitutionDetail() {
                     size="sm"
                     aria-label={canActivate ? 'Activate institution — KYB approved, file activation for second approval' : `Activate institution — ${activateBlocked}`}
                     aria-describedby={canActivate ? undefined : 'activation-gate-reason'}
-                    className={canActivate ? undefined : 'cursor-not-allowed opacity-50'}
+                    className={canActivate ? undefined : 'cursor-not-allowed'}
                     isDisabled={!canActivate}
                     onPress={() => setActivateOpen(true)}
                   >
@@ -352,7 +352,7 @@ export default function InstitutionDetail() {
                     size="sm"
                     className={
                       !statusTarget || saveState?.status === 'loading'
-                        ? 'cursor-not-allowed opacity-50'
+                        ? 'cursor-not-allowed'
                         : undefined
                     }
                     isDisabled={!statusTarget || saveState?.status === 'loading'}

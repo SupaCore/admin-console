@@ -159,8 +159,18 @@ export default function SecurityKeys() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {unavailable.length > 0 ? (
         <p className="mb-3 text-sm text-fg-muted" role="note">
-          Some key sources could not be read ({unavailable.join(' ')}). Counts below cover only
-          the sources that answered — a missing source is not zero keys.
+          Some key sources could not be read (
+          {unavailable
+            .map((u) =>
+              u
+                .replace(/mtls/i, 'mTLS certificates')
+                .replace(/\bmle\b/i, 'MLE keys')
+                .replace(/oauth/i, 'OAuth credentials')
+                .replace(/[-_]+/g, ' '),
+            )
+            .join('; ')}
+          ). Counts below cover only the sources that answered — a missing source is not zero
+          keys.
         </p>
       ) : null}
       <MetricsRow>
@@ -212,7 +222,7 @@ export default function SecurityKeys() {
               <ListBox>
                 {['', 'ACTIVE', 'REVOKED', 'EXPIRED'].map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s}
+                    {s === '' ? 'All statuses' : s.charAt(0) + s.slice(1).toLowerCase()}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -233,17 +243,17 @@ export default function SecurityKeys() {
               <ListBox>
                 {['', 'warning', 'escalation', 'critical', 'expired', 'revoked'].map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All severities' : s}
+                    {s === '' ? 'All severities' : s.charAt(0).toUpperCase() + s.slice(1)}
                   </ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>
           </Select>
         </FilterField>
-        <FilterField label="Kind">
+        <FilterField label="Kind code">
           <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. trust-anchor" />
         </FilterField>
-        <FilterField label="Search keys by name">
+        <FilterField label="Search keys">
           <Input aria-label="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind or status" />
         </FilterField>
       </FilterBar>
@@ -322,7 +332,7 @@ export default function SecurityKeys() {
                   <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
                   <td>
-                    {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status}</StatusBadge> : '—'}
+                    {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</StatusBadge> : '—'}
                   </td>
                   <td>
                     {row.severity ? <><StatusBadge status={row.severity} />{(row.status ?? '').toLowerCase() === 'unhealthy' ? <span className="block text-xs text-fg-muted">Secret health check failing</span> : null}</> : '—'}

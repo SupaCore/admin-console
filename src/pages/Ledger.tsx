@@ -503,7 +503,7 @@ export default function Ledger() {
           )}
         </FilterField>
         <FilterField label="Currency">
-          <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="Currency code" />
+          <Input aria-label="Currency filter" value={currency} onChange={(e) => setParam('currency', e.target.value)} placeholder="e.g. USD" />
         </FilterField>
         <FilterField label="Look up one account">
           <Input aria-label="Account ID lookup" value={accountId} onChange={(e) => setParam('accountId', e.target.value)} placeholder="Account ID" />
@@ -566,7 +566,7 @@ export default function Ledger() {
       {hasData ? (
         <>
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
-            <BreakdownDonut title="Accounts shown by currency" rows={visibleItems} labelOf={(r) => r.currency || 'unknown'} centreLabel="shown" />
+            <BreakdownDonut title="Accounts shown by currency" rows={visibleItems} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="shown" />
             <BreakdownDonut title="Accounts shown by type" rows={visibleItems} labelOf={(r) => (r.type || 'unknown').replace(/[-_]+/g, ' ')} centreLabel="shown" />
           </div>
           <ExportShareBar filename="ledger-accounts.csv" headers={['account','institution','currency','type','available (minor)','status']} rows={visibleItems.map((r) => [r.accountId, institutionName(r.institutionId), r.currency, r.type, r.availableMinor ?? '', r.status ?? ''])} />
@@ -588,7 +588,7 @@ export default function Ledger() {
                 <tr key={row.accountId}>
                   <td>
                     <span className="font-medium">
-                      {institutionName(row.institutionId)} · {row.currency || '—'}{' '}
+                      {institutionName(row.institutionId)} · {row.currency ? row.currency.trim().toUpperCase() : '—'}{' '}
                       {row.type ? row.type.replace(/[-_]+/g, ' ') : 'account'} account
                     </span>
                     <span className="block font-mono text-xs text-fg-muted" title={row.accountId}>
@@ -597,7 +597,7 @@ export default function Ledger() {
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
                   <td>
-                    {row.currency || '—'}
+                    {row.currency ? row.currency.trim().toUpperCase() : '—'}
                     {registrySymbols && row.currency ? (
                       <span className="block text-xs text-fg-muted">
                         {registrySymbols.has(row.currency.toUpperCase())
@@ -843,7 +843,7 @@ export default function Ledger() {
       </RoleGate>
       <Drawer
         open={selectedAccount !== null}
-        title={selectedAccount ? `${institutionName(selectedAccount.institutionId)} · ${selectedAccount.currency}` : 'Account'}
+        title={selectedAccount ? `${institutionName(selectedAccount.institutionId)} · ${selectedAccount.currency ? selectedAccount.currency.trim().toUpperCase() : 'currency not reported'}` : 'Account'}
         eyebrow="Ledger account"
         onClose={() => setSelectedAccount(null)}
       >
@@ -856,7 +856,7 @@ export default function Ledger() {
           <LedgerDl
             rows={[
               { term: 'Institution', value: institutionName(selectedAccount.institutionId) },
-              { term: 'Currency', value: selectedAccount.currency || '—' },
+              { term: 'Currency', value: selectedAccount.currency ? selectedAccount.currency.trim().toUpperCase() : '—' },
               { term: 'Type', value: selectedAccount.type ? selectedAccount.type.replace(/[-_]+/g, ' ') : '—' },
               {
                 term: 'Available balance',
@@ -1047,7 +1047,7 @@ function JournalView() {
                 <tbody>
                   {trial.rows.map((row) => (
                     <tr key={row.currency}>
-                      <td>{row.currency}</td>
+                      <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
                       <td><Money amountMinor={row.debitMinor} currency={row.currency} /></td>
                       <td><Money amountMinor={row.creditMinor} currency={row.currency} /></td>
                       <td>

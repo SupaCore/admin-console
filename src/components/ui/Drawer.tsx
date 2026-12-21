@@ -87,11 +87,11 @@ export function Drawer({
 /** Definition list with hairline rows — the drawer body anatomy. */
 export function LedgerDl({ rows }: { rows: Array<{ term: string; value: ReactNode }> }) {
   return (
-    <dl className="grid grid-cols-[150px_1fr]">
+    <dl className="grid grid-cols-[minmax(96px,150px)_minmax(0,1fr)]">
       {rows.map((row) => (
         <div key={row.term} className="contents">
           <dt className="border-b border-line py-2 text-xs text-fg-muted">{row.term}</dt>
-          <dd className="m-0 border-b border-line py-2 font-medium text-fg">{row.value}</dd>
+          <dd className="m-0 min-w-0 border-b border-line py-2 font-medium text-fg [overflow-wrap:anywhere]">{row.value}</dd>
         </div>
       ))}
     </dl>
@@ -100,7 +100,7 @@ export function LedgerDl({ rows }: { rows: Array<{ term: string; value: ReactNod
 
 export function drawerButtonClass(kind: 'primary' | 'secondary' | 'danger' = 'secondary'): string {
   return cn(
-    'rounded-[var(--radius-control)] border px-3.5 py-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+    'rounded-[var(--radius-control)] border px-3.5 py-2 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-canvas-subtle disabled:text-fg-muted',
     kind === 'primary' && 'border-accent bg-accent text-accent-fg hover:bg-accent-deep',
     kind === 'secondary' && 'border-line-strong bg-canvas-elevated text-fg hover:bg-canvas-subtle',
     kind === 'danger' && 'border-danger bg-canvas-elevated text-danger-text hover:bg-danger/10',

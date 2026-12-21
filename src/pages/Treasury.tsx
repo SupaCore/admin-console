@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import RefreshBar from '../components/RefreshBar'
-import { shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { plainAction, plainActor, shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   Money,
@@ -126,7 +126,7 @@ function plainWords(value?: string | null): string {
   return value.toLowerCase().replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 function accountLabel(row: TreasuryPosition): string {
-  return `${row.currency} ${plainWords(row.accountType)} account · ${shortId(row.accountId)}`
+  return `${row.currency ? row.currency.trim().toUpperCase() : 'Currency not reported'} ${plainWords(row.accountType)} account · ${shortId(row.accountId)}`
 }
 function Picker({ label, value, onChange, options, optional }: {
   label: string; value: string; onChange: (v: string) => void
@@ -635,8 +635,8 @@ export default function Treasury() {
         </MetricsRow>
       ) : null}
       {hasData ? (
-        <div className="mb-4 grid gap-4 lg:grid-cols-3">
-          <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => r.currency || 'unknown'} centreLabel="accounts" />
+        <div className="mb-4 grid min-w-0 gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+          <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="accounts" />
           <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="filings" />
           <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'linked' : 'unlinked — investigate'} centreLabel="movements" />
         </div>
@@ -690,7 +690,7 @@ export default function Treasury() {
                             {accountLabel(row)}<span className="block text-xs text-fg-muted">{row.accountId ?? '—'}</span>
                           </td>
                           <td>{institutionName(row.institutionId)}</td>
-                          <td>{row.currency}</td>
+                          <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
                           <td>
                             {row.availableMinor === null || row.availableMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
@@ -761,12 +761,11 @@ export default function Treasury() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" size="sm" isDisabled={Boolean(validateFund())} onPress={previewFund}>
+                  <Button variant="primary" size="sm" onPress={previewFund}>
                     Preview fund filing
                   </Button>
                   <Button variant="secondary" size="sm" onPress={() => { setFund({ institutionId: scopeInstitutionId, amount: '', currency: '', account: '', sourceAccount: '', jurisdiction: '', reason: '' }); setFundState(null) }}>Cancel</Button>
-                  {validateFund() ? <span className="self-center text-sm text-fg-muted">{validateFund()}</span> : null}
-                </div>
+                                  </div>
               )}
               {fundState ? <DataStateView state={fundState} /> : null}
               {fundFiled ? filedSummary(fundFiled) : null}
@@ -812,12 +811,11 @@ export default function Treasury() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="primary" size="sm" isDisabled={Boolean(validateTransfer())} onPress={previewTransfer}>
+                  <Button variant="primary" size="sm" onPress={previewTransfer}>
                     Preview transfer filing
                   </Button>
                   <Button variant="secondary" size="sm" onPress={() => { setTransfer({ institutionId: scopeInstitutionId, fromAccount: '', toAccount: '', amount: '', currency: '', ledgerJournalReference: '', jurisdiction: '', reason: '' }); setTransferState(null) }}>Cancel</Button>
-                  {validateTransfer() ? <span className="self-center text-sm text-fg-muted">{validateTransfer()}</span> : null}
-                </div>
+                                  </div>
               )}
               {transferState ? <DataStateView state={transferState} /> : null}
               {transferFiled ? filedSummary(transferFiled) : null}
@@ -830,7 +828,7 @@ export default function Treasury() {
           {activeTab === 'limits' ? (
           <>
           <LedgerSection className="mb-4" title={<>Money limits</>}>
-            <p className="text-sm text-fg-muted">Limits applied to each filing are recorded on it — open a filing and choose “View intent”.</p>
+            <p className="text-sm text-fg-muted">Limits applied to each request are recorded on it — open a request and choose “View details”.</p>
           </LedgerSection>
           <LedgerSection className="mb-4" title={<>Holds on money</>}>
 <div className="flex flex-col gap-3">
@@ -877,7 +875,7 @@ export default function Treasury() {
           ) : null}
 
           {activeTab === 'filings' ? (
-          <LedgerSection className="mb-4" title={<>Treasury filings — maker-checker status</>}>
+          <LedgerSection className="mb-4" title={<>Treasury requests — second-person approval</>}>
 <div>
               {approvalsState.status !== 'loading' && visibleApprovals.length === 0 ? (
                 <DataStateView state={approvalsState} onRetry={loadApprovals} />
@@ -887,14 +885,14 @@ export default function Treasury() {
                 <LedgerTable label="Treasury filings">
                     <thead>
                       <tr>
-                        <th scope="col">Approval</th>
-                      <th scope="col">Action</th>
+                        <th scope="col">Request</th>
+                      <th scope="col">What</th>
                       <th scope="col">Institution</th>
                       <th scope="col">Amount</th>
-                      <th scope="col">Maker → checker</th>
-                      <th scope="col">Threshold policy</th>
+                      <th scope="col">Filed by → decided by</th>
+                      <th scope="col">Limits check</th>
                       <th scope="col">Status</th>
-                      <th scope="col">Intent</th>
+                      <th scope="col">Details</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -903,11 +901,9 @@ export default function Treasury() {
                         return (
                           <tr key={row.approvalId}>
                             <td>
-                              <span className="font-mono">{row.approvalId}</span>
+                              <span className="font-mono" title={row.approvalId}>{shortId(row.approvalId)}</span>
                             </td>
-                            <td>
-                              <span className="font-mono">{row.action}</span>
-                            </td>
+                            <td>{plainAction(row.action)}</td>
                             <td>{intent ? institutionName(intent.institutionId) : 'unavailable'}</td>
                             <td>
                               {intent ? (
@@ -917,15 +913,15 @@ export default function Treasury() {
                               )}
                             </td>
                             <td>
-                              {row.makerId} →{' '}
+                              {plainActor(row.makerId)} →{' '}
                               {(row.decisions ?? []).length === 0
-                                ? 'awaiting checker'
-                                : (row.decisions ?? []).map((d) => `${d.by} (${d.role})`).join(', ')}{' '}
-                              ({(row.decisions ?? []).length} / {row.requiredSignoffs ?? 0} sign-offs)
+                                ? 'waiting for a second person'
+                                : (row.decisions ?? []).map((d) => `${plainActor(d.by)} (${String(d.role ?? 'role not reported').replace(/[-_]+/g, ' ')})`).join(', ')}{' '}
+                              ({(row.decisions ?? []).length} of {row.requiredSignoffs ?? 0} sign-offs)
                             </td>
                             <td>
                               {intent === null
-                                ? 'no persisted intent — investigate'
+                                ? 'request details missing — investigate before approving'
                                 : intent.policyConfigured
                                   ? intent.escalated
                                     ? 'limits checked — two approvers needed'
@@ -933,12 +929,16 @@ export default function Treasury() {
                                   : 'no limits set up'}
                             </td>
                             <td>
-                              {row.status}
-                              {row.executeError ? ` — effect error: ${row.executeError}` : ''}
+                              {row.status ? <StatusBadge status={row.status} /> : 'Status not reported'}
+                              {row.executeError ? (
+                                <span className="block text-xs text-danger-text">
+                                  Approved, but running it failed: {row.executeError}
+                                </span>
+                              ) : null}
                             </td>
                             <td>
                               <Button variant="secondary" size="sm" onPress={() => setSelected(row)}>
-                                View intent
+                                View details
                               </Button>
                             </td>
                           </tr>
@@ -953,8 +953,9 @@ export default function Treasury() {
                 <Link className="text-accent underline" to="/approvals">
                   approvals queue
                 </Link>{' '}
-                — the maker cannot approve their own filing (403). An effect failure leaves the
-                approval APPROVED with the error recorded, never EXECUTED.
+                — the person who filed a request cannot approve their own request. If running
+                an approved request fails, it stays marked approved with the failure shown above;
+                it is never shown as done.
               </p>
             </div>
           </LedgerSection>
@@ -1068,8 +1069,8 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
       ? []
       : [
           ['Institution', intent.institutionId],
-          ['Operator (maker)', intent.operatorId],
-          ['Action', intent.action],
+          ['Filed by', plainActor(intent.operatorId)],
+          ['What', plainAction(intent.action)],
           ['Purpose', intent.purpose],
           [
             'Amount',
@@ -1079,43 +1080,42 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
           ['Destination', intent.destination || 'not supplied'],
           ['Jurisdiction', intent.jurisdiction || 'not supplied'],
           ['Approvals required', intent.approvalsRequired],
-          ['Intent status at filing', intent.status],
+          ['Status when filed', intent.status ? intent.status.charAt(0) + intent.status.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not reported'],
           ['Filed at', formatLagosTime(intent.filedAt) ?? 'unavailable'],
           [
-            'Threshold policy',
+            'Limits check',
             intent.policyConfigured
-              ? `configured${intent.escalated ? ' — this filing is marked escalated' : ''}`
+              ? `limits were checked${intent.escalated ? ' — this amount needs two approvers' : ''}`
               : 'no limits were set up when this was filed; a second person still had to approve',
           ],
           ...(policy
             ? ([
-                ['Per-transaction cap', money(policy.perTransactionMinor)],
+                ['Limit per request', money(policy.perTransactionMinor)],
                 [
-                  'Aggregate cap',
+                  'Total limit',
                   policy.aggregatePeriodMinor
                     ? `${money(policy.aggregatePeriodMinor)} per ${policy.aggregatePeriodHours ?? '—'}h`
                     : 'not set',
                 ],
-                ['Escalation at or above', money(policy.escalationMinor)],
-                ['Policy assets', policy.assets?.join(', ') || 'not scoped'],
-                ['Policy jurisdictions', policy.jurisdictions?.join(', ') || 'not scoped'],
+                ['Two approvers at or above', money(policy.escalationMinor)],
+                ['Currencies covered', policy.assets?.join(', ') || 'not scoped'],
+                ['Countries covered', policy.jurisdictions?.join(', ') || 'not scoped'],
               ] as Array<[string, string]>)
             : []),
-          ['Idempotency key (filed)', payload?.idempotencyKey ?? record.targetId ?? 'unavailable'],
+          ['Request reference', shortId(payload?.idempotencyKey ?? record.targetId)],
           ['Expires', formatLagosTime(record.expiresAt) ?? 'unavailable'],
         ]
   return (
     <Drawer
       open
-      title={`Intent for approval ${record.approvalId}`}
-      eyebrow={`${record.action} · ${record.status}`}
+      title={`Treasury request ${shortId(record.approvalId)}`}
+      eyebrow={`${plainAction(record.action)} · ${record.status ? record.status.charAt(0) + record.status.slice(1).toLowerCase() : 'Status not reported'}`}
       onClose={onClose}
     >
       {intent === null ? (
         <p className="text-sm">
-          No persisted intent on this record (filed before D-57, or the payload is unavailable).
-          A treasury movement without a matching intent will not execute — do not
-          approve until this is understood.
+          The details of this request were not recorded (it may predate request recording,
+          or the details could not be read). Do not approve it until this is understood.
         </p>
       ) : (
         <LedgerDl rows={rows.map(([term, value]) => ({ term, value }))} />

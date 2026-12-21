@@ -23,7 +23,7 @@ describe('Approvals (Wave B)', () => {
     const link = await screen.findByRole('link', { name: 'Pause everything (kill switch)' })
     expect(link).toHaveAttribute('href', '/approvals/ap_1')
     expect(screen.getByText(/1 of 2 sign-offs/)).toBeInTheDocument()
-    expect(screen.getAllByText('PENDING').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Pending').length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
   })
 
@@ -32,9 +32,9 @@ describe('Approvals (Wave B)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ROWS, page: PAGE })))
     renderWithRouter(<Approvals />, '/approvals')
     await screen.findByRole('link', { name: 'Pause everything (kill switch)' })
-    await user.type(screen.getByLabelText('Search approvals by name'), 'November')
+    await user.type(screen.getByLabelText('Search approval requests'), 'November')
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Pause everything (kill switch)' })).not.toBeInTheDocument())
-    await user.clear(screen.getByLabelText('Search approvals by name'))
+    await user.clear(screen.getByLabelText('Search approval requests'))
     expect(fetchCallsTo(fetchMock, 'status=PENDING').length).toBeGreaterThanOrEqual(1)
   })
 

@@ -177,6 +177,7 @@ export default function Reserves() {
               {assetOptions.length > 0 ? (
                 <Select
                   aria-label="Asset"
+                  placeholder="Choose an asset"
                   selectedKey={assetInput || null}
                   onSelectionChange={(key) => { const value = key == null ? '' : String(key); setAssetInput(value); if (value) load(value) }}
                 >
@@ -194,7 +195,7 @@ export default function Reserves() {
                   aria-label="Asset code"
                   value={assetInput}
                   onChange={(e) => setAssetInput(e.target.value)}
-                  placeholder="Asset code"
+                  placeholder="e.g. TESTUSD"
                 />
               )}
             </FilterField>
@@ -210,7 +211,7 @@ export default function Reserves() {
       {assetId ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
           <MetricsRow className="lg:col-span-2">
-            <MetricCard label={`Reserve ratio (${assetId})`} value={ratioText} />
+            <MetricCard label={`Reserve ratio (${assetOptions.find((o) => o.id === assetId)?.label ?? assetId})`} value={ratioText} />
             <MetricCard
               label="Backed enough?"
               value={ratio?.sufficient === undefined ? 'unavailable' : ratio.sufficient ? 'Yes' : 'No — below minimum'}
@@ -230,7 +231,7 @@ export default function Reserves() {
       ) : null}
 
       {ratio ? (
-        <LedgerSection className="mb-4" title={<>Latest ratio for {ratio.assetId}</>}>
+        <LedgerSection className="mb-4" title={<>Latest ratio for {assetOptions.find((o) => o.id === ratio.assetId)?.label ?? ratio.assetId}</>}>
 <div>
             <dl className="grid gap-3 text-sm md:grid-cols-4">
               <div><dt className="text-fg-muted">Ratio</dt><dd>{ratioText}</dd></div>

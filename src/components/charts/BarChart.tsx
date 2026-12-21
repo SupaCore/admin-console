@@ -88,7 +88,11 @@ export function BarChart({
       {bars.map((bar, index) => {
         const y = index * ROW_HEIGHT
         const barWidth = (integerRatioPercent(bar.value, max) / 100) * BAR_MAX_WIDTH
-        const fill = TONE_FILL[bar.tone ?? 'accent']
+        const fill = bar.tone
+          ? TONE_FILL[bar.tone]
+          : ['var(--accent)', 'var(--info)', 'var(--success)', 'var(--warning)', '#0e7490', '#a21caf', 'var(--danger)', 'var(--fg-muted)'][
+              index % 8
+            ]
         const row = (
           <g key={`${bar.label}-${bar.valueText}`}>
             <text x={0} y={y + 19} fontSize={FONT_SIZE} style={{ fill: 'var(--fg)' }}>

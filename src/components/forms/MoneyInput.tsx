@@ -56,7 +56,7 @@ export function MoneyInput({
       </span>
       <input
         aria-label={ariaLabel ?? (noCurrency ? label : `${label} in ${code}`)}
-        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 font-mono text-fg disabled:opacity-50"
+        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 font-mono text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled || noCurrency}
         inputMode="decimal"
         placeholder={noCurrency ? 'Choose currency first' : resolvedDecimals === 0 ? '500' : `10.${'0'.repeat(resolvedDecimals)}`}

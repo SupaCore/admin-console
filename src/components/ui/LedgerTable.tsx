@@ -17,10 +17,20 @@ export function LedgerTable({
   className?: string
 }) {
   return (
-    <div className={cn('table-scroll', className)}>
-      <table className="ledger-table" aria-label={label}>
-        {children}
-      </table>
+    <div className="min-w-0">
+      <p className="mb-1 text-xs text-fg-muted sm:hidden" aria-hidden>
+        Scroll sideways to see every column →
+      </p>
+      <div
+        className={cn('table-scroll', className)}
+        tabIndex={0}
+        role="region"
+        aria-label={`${label} — scrollable table`}
+      >
+        <table className="ledger-table" aria-label={label}>
+          {children}
+        </table>
+      </div>
     </div>
   )
 }

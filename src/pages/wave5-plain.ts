@@ -49,8 +49,16 @@ export function categoryLabel(category: string | null | undefined): string {
   if (!text || /^[a-z]$/i.test(text)) return 'Category not recorded'
   const known = CATEGORY_LABELS[text.toLowerCase()]
   if (known) return known
-  const words = text.replace(/[-_]+/g, ' ').trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Category not recorded'
+  const acronyms: Record<string, string> = {
+    cbdc: 'CBDC', dlt: 'DLT', swift: 'SWIFT', iso: 'ISO', fx: 'FX',
+    kyc: 'KYC', kyb: 'KYB', aml: 'AML', api: 'API', mfi: 'MFI',
+    psp: 'PSP', emi: 'EMI', xrpl: 'XRPL',
+  }
+  const words = text.replace(/[-_]+/g, ' ').trim().split(/\s+/).filter(Boolean)
+  if (!words.length) return 'Category not recorded'
+  return words
+    .map((w) => acronyms[w.toLowerCase()] ?? (w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
+    .join(' ')
 }
 
 /** Policy display name; a UUID is a reference, not a name. */
@@ -266,25 +274,50 @@ export function plainServiceName(service: string | null | undefined): string {
 
 const FIGURE_LABELS: Record<string, string> = {
   totalVolume: 'Total settled volume',
+  totalVolumeMinor: 'Total settled volume (minor units)',
   other: 'Other (pending/cancelled/reversed)',
   settlements: 'Settlements',
+  settlementCount: 'Settlements',
   succeeded: 'Succeeded',
+  success: 'Succeeded',
   failed: 'Failed',
+  pending: 'Pending',
+  cancelled: 'Cancelled',
+  reversed: 'Reversed',
   days: 'Days with activity',
   completedCount: 'Completed',
   failedCount: 'Failed',
+  pendingCount: 'Pending',
   volume: 'Volume (minor units)',
+  volumeMinor: 'Volume (minor units)',
+  openBreaks: 'Open reconciliation breaks',
+  institutions: 'Institutions',
+  activeInstitutions: 'Active institutions',
 }
 
 /** Plain label for a report figure key. */
 export function plainFigureLabel(key: string): string {
   const known = FIGURE_LABELS[key]
   if (known) return known
-  const words = key
+  const acronyms: Record<string, string> = {
+    kyb: 'KYB', kyc: 'KYC', fx: 'FX', aml: 'AML', api: 'API',
+    pvp: 'PvP', dvp: 'DvP', usd: 'USD', ngn: 'NGN', eur: 'EUR',
+    gbp: 'GBP', jpy: 'JPY', id: 'ID',
+  }
+  const minorSuffix = /Minor$/.test(key) ? ' (minor units)' : ''
+  const base = minorSuffix ? key.replace(/Minor$/, '') : key
+  const words = base
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[-_]+/g, ' ')
     .trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w, i) =>
+      acronyms[w.toLowerCase()] ??
+      (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()),
+    )
+    .join(' ')
+  return words ? words + minorSuffix : key
 }
 
 /**

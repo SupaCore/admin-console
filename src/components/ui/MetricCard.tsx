@@ -21,7 +21,7 @@ export function MetricCard({ label, value, hint, href, className }: MetricCardPr
   const body = (
     <>
       <p className="text-[13px] font-medium leading-snug text-fg-muted [overflow-wrap:anywhere]">{label}</p>
-      <div className="mt-1 break-words text-[28px] font-semibold leading-tight tracking-[-0.01em] text-fg">
+      <div className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg [overflow-wrap:anywhere] sm:text-[28px]">
         {displayValue}
       </div>
       {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{hint}</div> : null}
@@ -39,7 +39,7 @@ export function MetricCard({ label, value, hint, href, className }: MetricCardPr
 
 export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-2 gap-3 lg:grid-cols-4', className)}>
+    <div className={cn('grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
       {children}
     </div>
   )
