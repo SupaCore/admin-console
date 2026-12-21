@@ -245,7 +245,7 @@ export default function InstitutionDetail() {
                   },
                   {
                     term: 'KYB',
-                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus)}</StatusBadge> : '—',
+                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus, detail.status)}</StatusBadge> : 'KYB status not reported',
                   },
                   {
                     term: 'KYB expiry',

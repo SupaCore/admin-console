@@ -33,6 +33,34 @@ export function displayText(value: unknown, fallback = 'Not reported'): string {
   return cleanText(value) ?? fallback
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  stablecoin: 'Stablecoins', stablecoins: 'Stablecoins',
+  banking: 'Banking', payments: 'Payments', payment: 'Payments',
+  fx: 'Foreign exchange', liquidity: 'Liquidity', custody: 'Custody',
+  messaging: 'Messaging', compliance: 'Compliance', kyc: 'KYC / identity',
+  identity: 'Identity', cards: 'Cards', card: 'Cards',
+  crypto: 'Crypto', blockchain: 'Blockchain', treasury: 'Treasury',
+  settlement: 'Settlement', payouts: 'Payouts', collections: 'Collections',
+}
+
+/** Real category label; a bare letter/code (a–f) is not a category. */
+export function categoryLabel(category: string | null | undefined): string {
+  const text = cleanText(category)
+  if (!text || /^[a-z]$/i.test(text)) return 'Category not recorded'
+  const known = CATEGORY_LABELS[text.toLowerCase()]
+  if (known) return known
+  const words = text.replace(/[-_]+/g, ' ').trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Category not recorded'
+}
+
+/** Policy display name; a UUID is a reference, not a name. */
+export function policyNameLabel(name: string | null | undefined): string {
+  const text = cleanText(name)
+  if (!text) return 'Policy name not recorded'
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(text)) return `Policy name not recorded (ref ${shortId(text)})`
+  return text
+}
+
 export function isValidEmail(value: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
 }

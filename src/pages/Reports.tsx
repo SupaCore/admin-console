@@ -183,8 +183,18 @@ export default function Reports() {
     : []
   const allDaily = report?.figures?.daily ?? []
   const today = new Date().toISOString().slice(0, 10)
-  const daily = allDaily.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) && String(d.date) <= today)
-  const droppedDaily = allDaily.length - daily.length
+  const dailyInRange = allDaily.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) && String(d.date) <= today)
+  const droppedDaily = allDaily.length - dailyInRange.length
+  // Duplicate dates are merged (summed) so a day never repeats.
+  const daily = [...dailyInRange.reduce((byDate, day) => {
+    const existing = byDate.get(day.date)
+    if (!existing) { byDate.set(day.date, { ...day }); return byDate }
+    existing.volume = (existing.volume ?? 0) + (day.volume ?? 0)
+    existing.completedCount = (existing.completedCount ?? existing.success ?? 0) + (day.completedCount ?? day.success ?? 0)
+    existing.failedCount = (existing.failedCount ?? existing.failed ?? 0) + (day.failedCount ?? day.failed ?? 0)
+    return byDate
+  }, new Map<string, (typeof dailyInRange)[number]>()).values()].sort((a, b) => a.date.localeCompare(b.date))
+  const mergedDaily = dailyInRange.length - daily.length
   const currency = report?.figures?.currency
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
@@ -192,10 +202,25 @@ export default function Reports() {
     if (currency && currency !== 'MIXED') return formatMinor(minor, currency) ?? 'unavailable'
     if (volumeByCurrency && Object.keys(volumeByCurrency).length > 0) {
       return Object.entries(volumeByCurrency)
-        .map(([cur, v]) => formatMinor(v, cur) ?? `${cur} unavailable`)
+        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? 'Unknown currency')
         .join(' · ')
     }
     return `${minor.toLocaleString('en-GB')} minor units · currency not reported`
+  }
+  // A day's volume must be that day's — never the whole period's
+  // currency split repeated on every row.
+  const formatDayVolume = (day: (typeof daily)[number]): string => {
+    if (day.volumeByCurrency && Object.keys(day.volumeByCurrency).length > 0) {
+      return Object.entries(day.volumeByCurrency)
+        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? 'Unknown currency')
+        .join(' · ')
+    }
+    if (day.currency && day.currency.toUpperCase() !== 'MIXED') {
+      return formatMinor(day.volume, day.currency) ?? 'unavailable'
+    }
+    if (currency && currency !== 'MIXED') return formatMinor(day.volume, currency) ?? 'unavailable'
+    if (typeof day.volume !== 'number') return 'unavailable'
+    return `${day.volume.toLocaleString('en-GB')} minor units · mixed currencies, split not reported for this day`
   }
   const figureValue = (key: string, value: unknown): string =>
     key === 'totalVolume' ? formatVolume(value) : formatFigureValue(value)
@@ -208,7 +233,7 @@ export default function Reports() {
     }
     lines.push('', 'date,volume,completed,failed')
     for (const day of daily) {
-      lines.push(`${day.date},${formatVolume(day.volume).replace(/,/g, '')},${day.completedCount ?? day.success ?? ''},${day.failedCount ?? day.failed ?? ''}`)
+      lines.push(`${day.date},${formatDayVolume(day).replace(/,/g, '')},${day.completedCount ?? day.success ?? ''},${day.failedCount ?? day.failed ?? ''}`)
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
@@ -233,8 +258,8 @@ export default function Reports() {
       </MetricsRow>
 
       <FilterBar>
-        <FilterField label="Period (YYYY-MM)">
-          <Input aria-label="Report period" value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="YYYY-MM" />
+        <FilterField label="Period (YYYY-MM) *">
+          <Input aria-label="Report period" type="month" max={currentPeriod()} value={period} onChange={(e) => setPeriod(e.target.value)} placeholder="YYYY-MM" />
           {reportPeriodError ? <span className="block text-sm text-danger-text">{reportPeriodError}</span> : null}
         </FilterField>
         <FilterField label="Institution (optional)">
@@ -287,8 +312,8 @@ export default function Reports() {
               {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated by the backend. '}
               Settlements = succeeded + failed + other (pending/cancelled/reversed).
               {(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).length > 0 ? ` ${(report.unavailable ?? []).map((u) => cleanText(u)).filter(Boolean).join(' ')}` : ''}
-              {typeof report.ledgerReconciliation?.detail === 'string'
-                ? ` ${report.ledgerReconciliation.detail}`
+              {typeof report.ledgerReconciliation?.detail === 'string' && cleanText(report.ledgerReconciliation.detail)
+                ? ` Ledger check: ${cleanText(report.ledgerReconciliation.detail)}`
                 : ''}
             </p>
 <div className="flex flex-col gap-3">
@@ -322,7 +347,8 @@ export default function Reports() {
                 </div>
               </>
             )}
-            {droppedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{droppedDaily} future or invalid daily row(s) were returned and are not counted below or in the CSV.</p> : null}
+            {droppedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{droppedDaily} future or invalid daily row{droppedDaily === 1 ? '' : 's'} were returned and are not counted below or in the CSV.</p> : null}
+            {mergedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{mergedDaily} duplicate daily row{mergedDaily === 1 ? '' : 's'} for the same date were merged into one day below.</p> : null}
             {daily.length > 0 ? (
               <>
                 <p className="text-sm font-medium">Day by day</p>
@@ -339,7 +365,7 @@ export default function Reports() {
                     {daily.map((day) => (
                       <tr key={day.date}>
                         <td>{day.date}</td>
-                        <td>{formatVolume(day.volume)}</td>
+                        <td>{formatDayVolume(day)}</td>
                         <td>{formatFigureValue(day.completedCount ?? day.success)}</td>
                         <td>{formatFigureValue(day.failedCount ?? day.failed)}</td>
                       </tr>
@@ -381,8 +407,8 @@ export default function Reports() {
             </Alert.Content>
           </Alert>
           <label className="flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
-            Period (YYYY-MM)
-            <Input aria-label="Month-end close period" value={closePeriod} onChange={(e) => setClosePeriod(e.target.value)} placeholder="YYYY-MM" />
+            Period (YYYY-MM) *
+            <Input aria-label="Month-end close period" type="month" max={currentPeriod()} value={closePeriod} onChange={(e) => setClosePeriod(e.target.value)} placeholder="YYYY-MM" />
             {closePeriod.trim() && closePeriodError ? <span className="text-sm text-danger-text">{closePeriodError}</span> : null}
           </label>
           <div className="flex flex-wrap gap-2">

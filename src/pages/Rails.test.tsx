@@ -34,7 +34,7 @@ describe('Rails (Wave 3)', () => {
     const user = userEvent.setup(); renderWithRouter(<Rails />, '/rails')
     await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Search rails'), 'zzz')
-    await waitFor(() => expect(screen.getByText(/Showing 0 of 2 rails/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Showing 0 of \d+ rows across 2 rails/)).toBeInTheDocument())
   })
   it('empty and 403 states', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: [] }))

@@ -64,3 +64,14 @@ describe('errorFromFetchFailure', () => {
     expect(error.status).toBe(0)
   })
 })
+
+describe('humanErrorMessage', () => {
+  it('never returns raw JSON', async () => {
+    const { humanErrorMessage } = await import('./errors')
+    expect(humanErrorMessage('{"code":"x","message":"Ledger is down"}')).toBe('Ledger is down')
+    expect(humanErrorMessage({ error: { code: 'x', message: 'Nope' } })).toBe('Nope')
+    expect(humanErrorMessage('{"error":"service unavailable"}')).toMatch(/unavailable right now/)
+    expect(humanErrorMessage('missing_idempotency_key')).toBe('Missing idempotency key')
+    expect(humanErrorMessage(null, 'fallback')).toBe('fallback')
+  })
+})

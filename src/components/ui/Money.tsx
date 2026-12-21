@@ -1,4 +1,4 @@
-import { formatMinor } from '../../lib/money'
+import { currencyCode, formatMinor } from '../../lib/money'
 
 /**
  * Render a backend-returned minor-unit amount exactly as returned.
@@ -14,7 +14,12 @@ export function Money({
 }) {
   const formatted = formatMinor(amountMinor, currency)
   if (formatted === null) {
-    return <span className="text-fg-muted">unavailable</span>
+    const hasAmount = amountMinor !== null && amountMinor !== undefined && amountMinor !== ''
+    return (
+      <span className="text-fg-muted">
+        {hasAmount && !currencyCode(currency) ? 'Unknown currency' : 'unavailable'}
+      </span>
+    )
   }
   return <span className="font-mono">{formatted}</span>
 }

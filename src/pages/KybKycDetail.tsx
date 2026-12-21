@@ -278,7 +278,7 @@ export default function KybKycDetail() {
               {
                 term: 'KYB',
                 value: submission.kybStatus ? (
-                  <StatusBadge status={submission.kybStatus}>{lifecycleLabel(submission.kybStatus)}</StatusBadge>
+                  <StatusBadge status={submission.kybStatus}>{lifecycleLabel(submission.kybStatus, submission.institutionStatus)}</StatusBadge>
                 ) : (
                   '—'
                 ),

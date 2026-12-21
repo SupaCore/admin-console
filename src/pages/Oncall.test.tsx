@@ -141,6 +141,9 @@ describe('On-call escalation (A5 chunk 4)', () => {
     await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
     await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
+    // No prefills: minutes are entered explicitly.
+    await user.type(screen.getByLabelText('Policy ack minutes'), '5')
+    await user.type(screen.getByLabelText('Policy escalation minutes'), '10')
     await user.click(screen.getByRole('button', { name: 'Save policy' }))
     await waitFor(() => expect(screen.getByText(/P1 policy saved/)).toBeInTheDocument())
     const calls = fetchMock.mock.calls.filter(

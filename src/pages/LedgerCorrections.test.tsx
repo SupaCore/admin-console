@@ -62,12 +62,14 @@ describe('Ledger corrections & reversals (A6)', () => {
     expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/ledger/corrections?page=1&pageSize=25')
   })
 
-  it('without a reported approvalId there is no approve button — it links to Approvals', async () => {
+  it('without a reported approvalId there is no approve button and no dead-end link', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: REQUESTS, page: PAGE }))
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: /^approve$/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Decide in Approvals' })).toHaveAttribute('href', '/approvals')
+    expect(screen.queryByRole('link', { name: 'Decide in Approvals' })).not.toBeInTheDocument()
+    expect(screen.getByText(/No approval reference reported/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Search the Approvals queue' })).toHaveAttribute('href', '/approvals')
     expect(screen.getByText(/different person than its maker/)).toBeInTheDocument()
     // And no approve/reject endpoint was ever called.
     expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/approvals'))).toHaveLength(0)
@@ -160,8 +162,7 @@ describe('Ledger corrections & reversals (A6)', () => {
     )
     renderWithRouter(<LedgerCorrections />, '/ledger/corrections')
     await waitFor(() => expect(screen.getByText('2 duplicate filings grouped')).toBeInTheDocument())
-    expect(screen.getByText('maker ID (no name reported)')).toBeInTheDocument()
-    expect(screen.getByText('123e4567…')).toBeInTheDocument()
+    expect(screen.getByText(/Name not reported \(ref 123e4567…\)/)).toBeInTheDocument()
     expect(screen.getByText('NGN 25.00')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'account acct_9' })).toHaveAttribute(
       'href',

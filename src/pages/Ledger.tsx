@@ -31,6 +31,7 @@ import {
   fetchJournals,
   fetchLedgerAccounts,
   fetchLedgerBalance,
+  humanErrorMessage,
   isApiError,
   newIdempotencyKey,
   type AssetRecord,
@@ -66,8 +67,7 @@ const ACCOUNT_TYPES = [
 ]
 
 function createErrorMessage(error: unknown): string {
-  if (isApiError(error)) return error.message || 'Account creation failed. Nothing was created.'
-  return 'Account creation failed. Nothing was created.'
+  return humanErrorMessage(error, 'Account creation failed. Nothing was created.')
 }
 
 export default function Ledger() {
@@ -120,8 +120,8 @@ export default function Ledger() {
   const [createReferenceError, setCreateReferenceError] = useState('')
   const [createInstitutionId, setCreateInstitutionId] = useState('')
   const [createAssetId, setCreateAssetId] = useState('')
-  const [createType, setCreateType] = useState('TEST operating')
-  const [initialBalanceMajor, setInitialBalanceMajor] = useState('0')
+  const [createType, setCreateType] = useState('')
+  const [initialBalanceMajor, setInitialBalanceMajor] = useState('')
   const [createBusy, setCreateBusy] = useState(false)
   const [createError, setCreateError] = useState('')
   const [createdAccount, setCreatedAccount] = useState<LedgerAccount | null>(null)
@@ -756,6 +756,7 @@ export default function Ledger() {
               <div className="grid gap-3 md:grid-cols-2">
                 <NamePicker
                   label="Institution"
+                  required
                   options={createInstitutionOptions}
                   value={createInstitutionId}
                   onChange={(id) => {
@@ -768,6 +769,7 @@ export default function Ledger() {
                 />
                 <NamePicker
                   label="Currency / asset"
+                  required
                   options={createCurrencyOptions}
                   value={createAssetId}
                   onChange={(id) => {
@@ -784,16 +786,18 @@ export default function Ledger() {
                 />
                 <SelectField
                   label="Account type"
+                  required
                   value={createType}
                   onChange={(value) => {
                     setCreateType(value)
                     setCreateError('')
                   }}
-                  options={ACCOUNT_TYPES}
+                  options={[{ value: '', label: 'Choose account type…' }, ...ACCOUNT_TYPES]}
                   disabled={createBusy}
                 />
                 <MoneyInput
                   label="Initial balance"
+                  required
                   value={initialBalanceMajor}
                   onChange={(value) => {
                     setInitialBalanceMajor(value)
@@ -1064,7 +1068,7 @@ function JournalView() {
               </LedgerTable>
               {trial.reported < visibleItems.length ? (
                 <p className="mt-2 text-sm text-fg-muted">
-                  {visibleItems.length - trial.reported} journal(s) on this page report no lines or
+                  {visibleItems.length - trial.reported} journal{visibleItems.length - trial.reported === 1 ? '' : 's'} on this page report{visibleItems.length - trial.reported === 1 ? 's' : ''} no lines or
                   totals, so this check covers only the journals that do — open a journal for its lines.
                 </p>
               ) : null}

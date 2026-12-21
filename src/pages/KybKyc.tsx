@@ -225,6 +225,7 @@ export default function KybKyc() {
               <thead>
                 <tr>
                   <th scope="col">Institution</th>
+                  <th scope="col">Type</th>
                   <th scope="col">KYB status</th>
                   <th scope="col">KYB expiry</th>
                   <th scope="col">Onboarding status</th>
@@ -253,10 +254,13 @@ export default function KybKyc() {
                         ) : null}
                       </td>
                       <td>
-                        {row.kybStatus ? <StatusBadge status={row.kybStatus}>{lifecycleLabel(row.kybStatus)}</StatusBadge> : '—'}
+                        {row.institutionType ? row.institutionType.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : <span className="text-fg-muted">Type not recorded</span>}
                       </td>
                       <td>
-                        {formatLagosTime(row.kybExpiresAt) ?? '—'}
+                        {row.kybStatus ? <StatusBadge status={row.kybStatus}>{lifecycleLabel(row.kybStatus, row.institutionStatus)}</StatusBadge> : <span className="text-fg-muted">KYB status not reported</span>}
+                      </td>
+                      <td>
+                        {formatLagosTime(row.kybExpiresAt) ?? 'No expiry recorded'}
                         {expiry === 'expired' ? (
                           <span className="block text-xs font-semibold text-danger-text">
                             Expired
@@ -274,9 +278,9 @@ export default function KybKyc() {
                           'Not onboarded'
                         )}
                       </td>
-                      <td>{formatLagosTime(row.submittedAt) ?? '—'}</td>
+                      <td>{formatLagosTime(row.submittedAt) ?? (row.onboarded ? 'Submitted date not recorded' : 'Not submitted yet')}</td>
                       <td>
-                        {row.decidedBy ?? '—'}
+                        {row.decidedBy ?? (row.decidedAt ? `Decided ${formatLagosTime(row.decidedAt) ?? ''} — decider not recorded` : ['APPROVED', 'KYB_APPROVED', 'REJECTED'].includes((row.kybStatus ?? '').toUpperCase()) ? 'Decider not recorded' : 'Not decided yet')}
                         {row.decisionReason ? (
                           <span className="block text-xs text-fg-muted">
                             {row.decisionReason}

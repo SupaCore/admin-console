@@ -87,6 +87,74 @@ function isErrorBody(value: unknown): value is ApiErrorBody {
   return typeof body.code === 'string' && typeof body.message === 'string'
 }
 
+/**
+ * Turn any backend error payload/message into one plain sentence.
+ * Backends have returned raw JSON strings, nested
+ * `{error:{code,message}}` / `{data:{error:...}}` envelopes and
+ * code-only messages; none of that may reach an operator verbatim.
+ */
+export function humanErrorMessage(raw: unknown, fallback = 'The request failed. Nothing changed.'): string {
+  let text: string | null = null
+  if (typeof raw === 'string') text = raw
+  else if (raw instanceof Error) text = raw.message
+  else if (raw && typeof raw === 'object') {
+    const body = raw as Record<string, unknown>
+    for (const candidate of [body.error, body.data, body.detail, body.message, body.code]) {
+      if (typeof candidate === 'string' && candidate.trim()) { text = candidate; break }
+      if (candidate && typeof candidate === 'object') {
+        const inner = humanErrorMessage(candidate, '')
+        if (inner) { text = inner; break }
+      }
+    }
+  }
+  if (!text) return fallback
+  let message = text.trim()
+  const jsonStart = message.search(/[[{]/)
+  if (jsonStart >= 0 && /[}\]]\s*$/.test(message)) {
+    try {
+      const parsed = JSON.parse(message.slice(jsonStart)) as unknown
+      const inner = humanErrorMessage(parsed, '')
+      message = inner || message.slice(0, jsonStart).replace(/[:\-\u2013\u2014\s]+$/, '').trim()
+    } catch {
+      if (jsonStart === 0) message = ''
+    }
+  }
+  message = message
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, 'the record')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!message || /^(undefined|null|\[object object\])$/i.test(message)) return fallback
+  if (/service unavailable|upstream.*unavailable|connection refused|dial tcp|i\/o timeout/i.test(message)) {
+    return 'That service is unavailable right now. Nothing was changed \u2014 try again shortly.'
+  }
+  if (/^[a-z0-9]+([_\-.][a-z0-9]+)+$/i.test(message)) {
+    message = message.replace(/[_\-.]+/g, ' ')
+    message = message.charAt(0).toUpperCase() + message.slice(1)
+  }
+  return message
+}
+
+function extractErrorBody(body: unknown): ApiErrorBody | null {
+  if (isErrorBody(body)) return { code: body.code, message: humanErrorMessage(body.message, body.message) }
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>
+    for (const key of ['error', 'data', 'detail']) {
+      const found = extractErrorBody(record[key])
+      if (found) return found
+    }
+    if (typeof record.message === 'string' || typeof record.error === 'string') {
+      return {
+        code: typeof record.code === 'string' ? record.code : 'error',
+        message: humanErrorMessage(body),
+      }
+    }
+  }
+  if (typeof body === 'string' && body.trim()) {
+    return { code: 'error', message: humanErrorMessage(body) }
+  }
+  return null
+}
+
 /** Build the typed error for a failed HTTP response. */
 export function errorFromResponse(
   status: number,
@@ -94,8 +162,9 @@ export function errorFromResponse(
   requestId: string | null,
 ): ApiError {
   const kind = kindForStatus(status)
-  if (isErrorBody(body)) {
-    return new ApiError({ kind, status, code: body.code, message: body.message, requestId })
+  const extracted = extractErrorBody(body)
+  if (extracted) {
+    return new ApiError({ kind, status, code: extracted.code, message: extracted.message, requestId })
   }
   return new ApiError({
     kind,

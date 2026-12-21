@@ -162,6 +162,9 @@ export default function Users() {
   }
 
   const inviteValid = isValidEmail(inviteEmail) && Boolean(inviteReason.trim())
+  const [inviteTouched, setInviteTouched] = useState(false)
+  const isSelf = (u: { id: string; subject?: string }) =>
+    Boolean(sessionUser && (u.id === sessionUser.sub || u.subject === sessionUser.sub))
   const submitInvite = () => {
     if (!isValidEmail(inviteEmail)) {
       setLifecycleError('Enter a valid email address.')
@@ -195,7 +198,7 @@ export default function Users() {
       setLifecycleError('Person and a reason are both required.')
       return
     }
-    if (sessionUser && lifecycleUserId === sessionUser.sub) {
+    if (lifecycleTarget && isSelf(lifecycleTarget)) {
       setLifecycleError('You cannot file this against your own account — another admin must file it.')
       return
     }
@@ -393,8 +396,11 @@ export default function Users() {
               ? ` · ${groupCount(listSummary?.byStatus, 'disabled')} disabled`
               : ''}
             {listSummary?.directoryPartial
-              ? ' · directory partial — people with no live session may not appear'
-              : ' · all pages'}
+              ? ' · directory partial — people with no live session may not appear, so this is not every account'
+              : ' · all accounts, all pages'}
+            {query || roleFilter || mfaFilter
+              ? ` · ${filtered.length} match the filters on this page`
+              : ''}
           </p>
           {filtered.length === 0 ? (
             <p className="text-sm text-fg-muted">No one matches that search.</p>
@@ -418,7 +424,7 @@ export default function Users() {
                     <td className="font-semibold text-fg">{displayName(row)}<span className="block text-xs font-normal text-fg-muted">{cleanText(row.email) ?? 'Email not reported'}</span><span className="block font-mono text-xs font-normal text-fg-muted">{row.id}</span></td>
                     <td>
                       {businessRoles(row.roles).length === 0 ? (
-                        '—'
+                        <span className="text-fg-muted">No role recorded</span>
                       ) : (
                         <span className="flex flex-wrap gap-1">
                           {businessRoles(row.roles).map((role) => (
@@ -427,55 +433,69 @@ export default function Users() {
                         </span>
                       )}
                     </td>
-                    <td>{row.enabled === false || /disabled|inactive/i.test(row.status ?? '') ? <StatusBadge status="disabled">Disabled</StatusBadge> : row.enabled === true || row.status ? <StatusBadge status={row.status ?? 'active'}>{row.status ?? 'Enabled'}</StatusBadge> : <span className="text-fg-muted">Status not reported</span>}</td>
+                    <td>{row.enabled === false || /disabled|inactive/i.test(row.status ?? '') ? <StatusBadge status="disabled">Disabled</StatusBadge> : row.enabled === true || row.status ? <StatusBadge status={row.status ?? 'active'}>{row.status ? row.status.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Enabled'}</StatusBadge> : <span className="text-fg-muted">Status not reported</span>}</td>
                     <td>{row.mfa ? 'Yes' : row.mfa === false ? 'No' : 'Not reported'}</td>
-                    <td>{formatLagosTime(row.lastLoginAt) ?? '—'}</td>
-                    <td>{formatLagosTime(row.lastSeenAt) ?? '—'}</td>
-                    <td>{row.liveSessionCount ?? '—'}</td>
+                    <td>{formatLagosTime(row.lastLoginAt) ?? 'Not recorded'}</td>
+                    <td>{formatLagosTime(row.lastSeenAt) ?? 'Not recorded'}</td>
+                    <td>{row.liveSessionCount ?? 'Not reported'}</td>
                     <td>
                       <span className="flex flex-wrap gap-2">
                         <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
                           View sessions
                         </Button>
                         <RoleGate action="mutate">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onPress={() => {
-                              setRoleUserId(row.id)
-                              setRoleError(null)
-                              setRoleOpen(true)
-                            }}
-                          >
-                            Change role
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={Boolean(sessionUser && row.id === sessionUser.sub)}
-                            onPress={() => {
-                              setLifecycleUserId(row.id)
-                              setLifecycleError(null)
-                              setLifecycle('disable')
-                            }}
-                          >
-                            Disable
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={Boolean(sessionUser && row.id === sessionUser.sub)}
-                            onPress={() => {
-                              setLifecycleUserId(row.id)
-                              setLifecycleError(null)
-                              setLifecycle('mfa-reset')
-                            }}
-                          >
-                            Reset MFA
-                          </Button>
-                          {sessionUser && row.id === sessionUser.sub ? (
-                            <span className="block text-xs text-fg-muted">Your account — another admin must file disable / MFA reset.</span>
-                          ) : null}
+                          {(() => {
+                            const self = isSelf(row)
+                            const alreadyDisabled = row.enabled === false || /disabled|inactive/i.test(row.status ?? '')
+                            const noMfa = row.mfa === false
+                            return (
+                              <>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  isDisabled={alreadyDisabled}
+                                  onPress={() => {
+                                    setRoleUserId(row.id)
+                                    setRoleError(null)
+                                    setRoleOpen(true)
+                                  }}
+                                >
+                                  Change role
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  isDisabled={self || alreadyDisabled}
+                                  onPress={() => {
+                                    setLifecycleUserId(row.id)
+                                    setLifecycleError(null)
+                                    setLifecycle('disable')
+                                  }}
+                                >
+                                  Disable
+                                </Button>
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  isDisabled={self || alreadyDisabled || noMfa}
+                                  onPress={() => {
+                                    setLifecycleUserId(row.id)
+                                    setLifecycleError(null)
+                                    setLifecycle('mfa-reset')
+                                  }}
+                                >
+                                  Reset MFA
+                                </Button>
+                                {self ? (
+                                  <span className="block text-xs text-fg-muted">Your account — another admin must file disable / MFA reset.</span>
+                                ) : alreadyDisabled ? (
+                                  <span className="block text-xs text-fg-muted">Already disabled — disable, MFA reset and role change do not apply.</span>
+                                ) : noMfa ? (
+                                  <span className="block text-xs text-fg-muted">MFA is off — there is nothing to reset.</span>
+                                ) : null}
+                              </>
+                            )
+                          })()}
                         </RoleGate>
                       </span>
                     </td>
@@ -493,7 +513,7 @@ export default function Users() {
             }}
           />
           <p className="py-2 text-xs text-fg-muted" aria-live="polite">
-            {filtered.length} of {page.totalItems} people with a live session · Revoking a session cuts that person's access at once. Invite, disable and MFA reset are dual-control filings: nothing happens until a different admin approves in Approvals.
+            Showing {filtered.length} of {items.length} people on this page ({page.totalItems} in total{listSummary?.directoryPartial ? ', directory partial — people with no live session may not appear' : ''}). Revoking a session cuts that person's access at once. Invite, disable and MFA reset are dual-control filings: nothing happens until a different admin approves in Approvals.
           </p>
         </>
       )}
@@ -551,7 +571,7 @@ export default function Users() {
                 <th scope="col">Action</th>
                 {(matrix.roles ?? []).map((role) => (
                   <th scope="col" key={role}>
-                    {role}
+                    {roleLabel(role)}
                   </th>
                 ))}
               </tr>
@@ -600,6 +620,7 @@ export default function Users() {
         <div className="flex flex-col gap-4">
           <NamePicker
             label="Person"
+            required
             options={items.map((u) => ({ id: u.id, label: displayName(u) }))}
             value={roleUserId}
             onChange={setRoleUserId}
@@ -607,7 +628,7 @@ export default function Users() {
           {selectedUser ? <p className="text-sm text-fg-muted">Current roles: {businessRoles(selectedUser.roles).map(roleLabel).join(', ') || 'none recorded'}</p> : null}
           {selectedUser && sessionUser && selectedUser.id === sessionUser.sub ? <p className="text-sm font-medium text-danger-text" role="alert">This is your own account — on approval your sessions are revoked and you must sign in again. A different person must approve.</p> : null}
           <label className="flex flex-col gap-1 text-sm">
-            <span className="font-semibold text-fg">New role</span>
+            <span className="font-semibold text-fg">New role <span aria-hidden className="text-danger-text">*</span></span>
             <Select
               aria-label="New role"
               selectedKey={roleChoice}
@@ -631,6 +652,7 @@ export default function Users() {
           {roleChoice ? <p className="text-sm text-fg-muted">{roleChoice}: {ROLE_PERMS[roleChoice] ?? ''}</p> : null}
           <TextField
             label="Reason"
+            required
             value={roleReason}
             onChange={setRoleReason}
             placeholder="Why change this role?"
@@ -674,14 +696,21 @@ export default function Users() {
           </p>
           <TextField
             label="Email"
+            required
+            type="email"
             value={inviteEmail}
             onChange={setInviteEmail}
+            onBlur={() => setInviteTouched(true)}
+            error={inviteTouched && inviteEmail.trim() && !isValidEmail(inviteEmail) ? 'Enter a valid email address, for example name@company.com.' : inviteTouched && !inviteEmail.trim() ? 'Email is required.' : null}
             placeholder="name@company.com"
           />
           <TextField
             label="Invite reason"
+            required
             value={inviteReason}
             onChange={setInviteReason}
+            onBlur={() => setInviteTouched(true)}
+            error={inviteTouched && !inviteReason.trim() ? 'A reason is required — the approving admin reads it.' : null}
             placeholder="Why invite this person?"
           />
           {lifecycleError ? (
@@ -705,7 +734,7 @@ export default function Users() {
             <button
               type="button"
               className={drawerButtonClass('primary')}
-              disabled={lifecycleBusy || !lifecycleUserId || !lifecycleReason.trim() || Boolean(sessionUser && lifecycleUserId === sessionUser.sub)}
+              disabled={lifecycleBusy || !lifecycleUserId || !lifecycleReason.trim() || Boolean(lifecycleTarget && isSelf(lifecycleTarget))}
               onClick={submitLifecycle}
             >
               {lifecycleBusy
@@ -725,16 +754,19 @@ export default function Users() {
           </p>
           <NamePicker
             label="Person"
-            options={items.map((u) => ({ id: u.id, label: displayName(u) }))}
+            required
+            options={items.filter((u) => !isSelf(u)).map((u) => ({ id: u.id, label: displayName(u) }))}
             value={lifecycleUserId}
             onChange={setLifecycleUserId}
           />
-          {lifecycleTarget && sessionUser && lifecycleTarget.id === sessionUser.sub ? (
+          <p className="text-xs text-fg-muted">Your own account is not listed — another admin must file this for you.</p>
+          {lifecycleTarget && isSelf(lifecycleTarget) ? (
             <p className="text-sm font-medium text-danger-text" role="alert">
               This is your own account — another admin must file this.
             </p>
           ) : null}
           <TextField
+            required
             label={lifecycle === 'disable' ? 'Disable reason' : 'MFA reset reason'}
             value={lifecycleReason}
             onChange={setLifecycleReason}

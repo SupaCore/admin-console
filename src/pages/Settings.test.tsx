@@ -57,8 +57,10 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     expect(screen.getByRole('button', { name: 'Save settings' }).className).toMatch(/opacity-50/)
     await user.click(screen.getByRole('button', { name: /Theme/ }))
     await user.click(await screen.findByRole('option', { name: 'Dark' }))
-    await user.click(screen.getByRole('button', { name: 'Save settings' }))
-    await waitFor(() => expect(screen.getByText(/Settings saved/)).toBeInTheDocument())
+    // Theme applies immediately and saves itself — it does not dirty
+    // the form, so Save stays disabled until another setting changes.
+    await waitFor(() => expect(screen.getByText(/Theme applied and saved/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Save settings' })).toBeDisabled()
     const puts = fetchMock.mock.calls.filter(
       ([u, i]) => (u as string).includes('/admin/settings') && (i as RequestInit).method === 'PUT',
     )
