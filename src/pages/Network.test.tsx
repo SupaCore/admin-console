@@ -43,7 +43,7 @@ describe('Network (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
     expect(screen.queryByText('planned — not live')).not.toBeInTheDocument()
     expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Integrations by status')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Integrations by status (all integrations, filters ignored)')[0]).toBeInTheDocument()
   })
   it('register files dual-control approval (202), not a created entry', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
@@ -91,5 +91,29 @@ describe('Network (Wave 3)', () => {
     fetchMock.mockResolvedValue(errorResponse('insufficient role', 'no', 403))
     renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+})
+
+describe('Network summary disclosure', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('labels a truncated summary and discloses filters ignored on charts', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
+      if (url.includes('/admin/integrations')) {
+        return Promise.resolve(jsonResponse({
+          data: [ROW],
+          page: PAGE,
+          meta: { summary: { total: 4, truncated: true, byStatus: { planned: 3, active: 1 } } },
+        }))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Network />, '/network?status=active')
+    await waitFor(() => expect(screen.getByText(/Integration counts are truncated/)).toBeInTheDocument())
+    expect(screen.getAllByText('Integrations by category (all integrations, filters ignored)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Corridors by status (all corridors, filters ignored)').length).toBeGreaterThan(0)
   })
 })

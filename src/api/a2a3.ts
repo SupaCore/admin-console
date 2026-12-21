@@ -79,7 +79,16 @@ function normaliseRailDetail(detail: RailDetail): RailDetail {
 }
 
 export function fetchRails(): Promise<RailStatus[]> {
-  return getArray<RailStatus>(ADMIN_ENDPOINTS.rails.path).then((rails) => rails.map(normaliseRail))
+  return fetchRailsPage().then((result) => result.items)
+}
+
+/** Rails list with its envelope: meta.summary carries full-set
+ * rail counts (total, byHealth, byStatus, byGate). */
+export function fetchRailsPage(): Promise<ListPage<RailStatus>> {
+  return getList<RailStatus>(
+    ADMIN_ENDPOINTS.rails.path,
+    buildListQuery({ page: 1, pageSize: 100 }),
+  ).then((result) => ({ ...result, items: result.items.map(normaliseRail) }))
 }
 
 export type PauseHistoryEntry = {
@@ -599,9 +608,15 @@ export function normaliseAttestation(row: UpstreamAttestation): Attestation {
  * never fire this call empty — that empty call was the hung Reserves page.
  */
 export function fetchAttestations(assetId: string): Promise<Attestation[]> {
+  return fetchAttestationsPage(assetId).then((result) => result.items)
+}
+
+/** Attestations with envelope: meta.summary.total is the full
+ * attestation count for the asset, beyond the returned page. */
+export function fetchAttestationsPage(assetId: string): Promise<ListPage<Attestation>> {
   const query = buildListQuery({ page: 1, pageSize: 100 }, { assetId })
   return getList<UpstreamAttestation>(ADMIN_ENDPOINTS.reserveAttestations.path, query).then(
-    (result) => result.items.map(normaliseAttestation),
+    (result) => ({ ...result, items: result.items.map(normaliseAttestation) }),
   )
 }
 
@@ -864,8 +879,15 @@ export type PolicyRule = {
  * without it always failed and hung the whole Policy page.
  */
 export function fetchPolicy(region: string): Promise<PolicyRule[]> {
-  return getArray<PolicyRule>(
-    `${ADMIN_ENDPOINTS.policy.path}?region=${encodeURIComponent(region)}`,
+  return fetchPolicyPage(region).then((result) => result.items)
+}
+
+/** Policies with envelope: meta.summary total/byStatus cover the
+ * whole region scope, not just the returned page. */
+export function fetchPolicyPage(region: string): Promise<ListPage<PolicyRule>> {
+  return getList<PolicyRule>(
+    ADMIN_ENDPOINTS.policy.path,
+    buildListQuery({ page: 1, pageSize: 100 }, { region }),
   )
 }
 
@@ -1083,7 +1105,18 @@ export type InstitutionSummary = {
 
 /** E72 — list institutions (proxy, EXISTS, admin only at gateway). */
 export function fetchInstitutions(): Promise<InstitutionSummary[]> {
-  return getArray<InstitutionSummary>(ADMIN_ENDPOINTS.institutions.path)
+  return fetchInstitutionsPage().then((result) => result.items)
+}
+
+/** Institutions with envelope: meta.summary carries full-set
+ * total, byStatus and KYB counts (kybByStatus/kybPending). The
+ * page itself is capped at 100 rows, so cards must read the
+ * summary, never count the returned rows as the platform. */
+export function fetchInstitutionsPage(): Promise<ListPage<InstitutionSummary>> {
+  return getList<InstitutionSummary>(
+    ADMIN_ENDPOINTS.institutions.path,
+    buildListQuery({ page: 1, pageSize: 100 }),
+  )
 }
 
 export type InstitutionDetail = InstitutionSummary & {
@@ -1152,7 +1185,16 @@ export type OnboardingRecord = {
 
 /** E77 — onboarding list (proxy, EXISTS). Status view only in v1. */
 export function fetchOnboarding(): Promise<OnboardingRecord[]> {
-  return getArray<OnboardingRecord>(ADMIN_ENDPOINTS.onboardingList.path)
+  return fetchOnboardingPage().then((result) => result.items)
+}
+
+/** Onboarding with envelope: meta.summary total/byStatus are
+ * full-set counts beyond the returned page. */
+export function fetchOnboardingPage(): Promise<ListPage<OnboardingRecord>> {
+  return getList<OnboardingRecord>(
+    ADMIN_ENDPOINTS.onboardingList.path,
+    buildListQuery({ page: 1, pageSize: 100 }),
+  )
 }
 
 /**

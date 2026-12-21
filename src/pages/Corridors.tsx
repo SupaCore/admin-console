@@ -38,10 +38,12 @@ import {
   type Corridor,
   type CorridorDetail,
   type CorridorRailMapping,
+  type ListSummary,
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
 import { corridorName, listText, plainStatus } from './wave3-helpers'
+import { groupCount } from '../lib/summaryCounts'
 
 /**
  * Corridors — Wave 3 admin.
@@ -142,6 +144,7 @@ export default function Corridors() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<Corridor[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
@@ -209,6 +212,7 @@ export default function Corridors() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -245,11 +249,16 @@ export default function Corridors() {
     )
   }, [items, search, railsByCorridor])
 
+  // meta.summary.byStatus counts every corridor in the registry
+  // (not just this page, and not narrowed by the list filters);
+  // fall back to counting this page when no summary was sent.
   const statusCounts = useMemo(() => {
+    if (listSummary?.byStatus) return listSummary.byStatus
     const counts: Record<string, number> = {}
     for (const row of items) counts[corridorStatus(row)] = (counts[corridorStatus(row)] ?? 0) + 1
     return counts
-  }, [items])
+  }, [items, listSummary])
+  const summaryActive = groupCount(listSummary?.byStatus, 'active')
 
   const openDetail = (id: string) => {
     setSelectedId(id)
@@ -269,7 +278,7 @@ export default function Corridors() {
   }
 
   const hasData = loaded && items.length > 0
-  const activeCount = items.filter((r) => corridorStatus(r) === 'active').length
+  const activeOnPage = items.filter((r) => corridorStatus(r) === 'active').length
   const settledFor = (row: Corridor): SettledValue[] | null =>
     settledValues === null ? null : settledValues.filter((value) => value.corridor === row.corridorId)
 
@@ -283,11 +292,25 @@ export default function Corridors() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
           <MetricCard label="Corridors on this page" value={loaded ? items.length : '—'} />
-          <MetricCard label="Active (configured)" value={loaded ? activeCount : '—'} />
-          <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} />
+          <MetricCard
+            label="Active (configured)"
+            value={loaded ? (summaryActive ?? activeOnPage) : '—'}
+            hint={summaryActive !== undefined ? 'All corridors, all pages, filters ignored' : 'On this page'}
+          />
+          <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} hint="All pages" />
         </MetricsRow>
-        <CountsChart title="Corridors by configured status" counts={loaded ? statusCounts : null} />
+        <CountsChart
+          title={listSummary?.byStatus ? 'Corridors by status (all corridors, filters ignored)' : 'Corridors by configured status (this page)'}
+          counts={loaded ? statusCounts : null}
+        />
       </div>
+
+      {listSummary?.truncated ? (
+        <p className="mb-4 text-sm text-fg-muted">
+          Corridor counts are truncated: the backend flagged this summary as truncated, so the
+          grouped counts above may not cover every corridor.
+        </p>
+      ) : null}
 
       <RoleGate action="mutate" label="Create corridor">
         <div className="mb-4">

@@ -211,3 +211,43 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     })
   })
 })
+
+describe('Alerts Open count (summary.open definition)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  function mock(alertsResponse: () => Response) {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/incidents')) return Promise.resolve(jsonResponse({ data: INCIDENTS, page: PAGE }))
+      if (url.includes('/notifications')) return Promise.resolve(jsonResponse({ data: NOTIFICATIONS, page: PAGE }))
+      if (url.includes('/institutions')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      return Promise.resolve(alertsResponse())
+    })
+  }
+
+  it('reads summary.open, not byStatus open/firing/active', async () => {
+    mock(() => jsonResponse({
+      data: ALERTS,
+      page: PAGE,
+      meta: { summary: { open: 7, byStatus: { open: 1, acknowledged: 6, resolved: 3 } } },
+    }))
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('7'))
+    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('All pages')
+  })
+
+  it('page fallback counts not-resolved, not-suppressed (acknowledged counts)', async () => {
+    const rows = [
+      { ...ALERTS[0], id: 'al_open', status: 'open', title: 'Open one' },
+      { ...ALERTS[0], id: 'al_ack', status: 'acknowledged', title: 'Acked one' },
+      { ...ALERTS[0], id: 'al_res', status: 'resolved', title: 'Resolved one' },
+      { ...ALERTS[0], id: 'al_sup', status: 'open', suppressed: true, title: 'Suppressed one' },
+    ]
+    mock(() => jsonResponse({ data: rows, page: { ...PAGE, totalItems: 4 } }))
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('Open one')).toBeInTheDocument())
+    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('2')
+    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('On this page')
+  })
+})

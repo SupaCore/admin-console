@@ -22,10 +22,12 @@ import {
   fetchSecurityKeys,
   newIdempotencyKey,
   requestKeyRotation,
+  type ListSummary,
   type PageInfo,
   type SecurityKeyItem,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { cleanText } from './wave5-plain'
 
 /**
@@ -53,6 +55,7 @@ export default function SecurityKeys() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<SecurityKeyItem[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -79,6 +82,7 @@ export default function SecurityKeys() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setUnavailable(result.meta?.unavailable ?? [])
         setLoaded(true)
         setLoading(false)
@@ -160,10 +164,37 @@ export default function SecurityKeys() {
         </p>
       ) : null}
       <MetricsRow>
-        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Sources that answered only' : 'All pages'} />
-        <MetricCard label="Expiring within 30 days" value={items.filter((k) => { const d = daysLeft(k.expiresAt); return d !== null && d >= 0 && d <= 30 }).length} hint="On this page" />
-        <MetricCard label="Critical or expired" value={items.filter((k) => ['critical', 'expired'].includes((k.severity ?? '').toLowerCase())).length} hint="On this page" />
-        <MetricCard label="Revoked" hint="On this page" value={items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length} />
+        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Sources that answered only · all pages' : 'All pages'} />
+        {(() => {
+          // Backend summary.expiring30d counts every key carrying a
+          // severity (warning/critical/expired/revoked/unhealthy),
+          // so the card is labelled for exactly that, full-set.
+          // Without a summary it falls back to the page's
+          // expiring-in-30-days count, labelled as page-only.
+          const attention = scopedCount(
+            summaryCount(listSummary, 'expiring30d'),
+            items.filter((k) => { const d = daysLeft(k.expiresAt); return d !== null && d >= 0 && d <= 30 }).length,
+          )
+          const active = scopedCount(
+            groupCount(listSummary?.byStatus, 'active', 'healthy'),
+            items.filter((k) => ['active', 'healthy'].includes((k.status ?? '').toLowerCase())).length,
+          )
+          const revoked = scopedCount(
+            groupCount(listSummary?.byStatus, 'revoked'),
+            items.filter((k) => (k.status ?? '').toLowerCase() === 'revoked').length,
+          )
+          return (
+            <>
+              <MetricCard
+                label={attention.scope === 'full' ? 'Needs attention' : 'Expiring within 30 days'}
+                value={attention.value}
+                hint={attention.scope === 'full' ? 'All pages · warning, critical, expired, revoked or unhealthy' : 'On this page'}
+              />
+              <MetricCard label="Active" value={active.value} hint={active.scope === 'full' ? 'All pages' : 'On this page'} />
+              <MetricCard label="Revoked" value={revoked.value} hint={revoked.scope === 'full' ? 'All pages' : 'On this page'} />
+            </>
+          )
+        })()}
       </MetricsRow>
 
       <FilterBar>

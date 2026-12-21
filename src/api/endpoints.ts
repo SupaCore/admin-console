@@ -296,7 +296,7 @@ export const ADMIN_ENDPOINTS = {
     bff(`/assets/${encodeURIComponent(id)}/suspend`, '—', 'Wave 0', 'exists'),
   assetResume: (id: string) =>
     bff(`/assets/${encodeURIComponent(id)}/resume`, '—', 'Wave 0', 'exists'),
-  assetApprovals: bff('/assets/approvals?status=PENDING', '—', 'Wave 0', 'exists'),
+  assetApprovals: bff('/assets/approvals?status=pending', '—', 'Wave 0', 'exists'),
   assetApprovalDecide: (id: string, decision: 'approve' | 'reject') =>
     bff(`/assets/approvals/${encodeURIComponent(id)}/${decision}`, '—', 'Wave 0', 'exists'),
   /** Issuance mint/redeem filing. Gateway group is issuer-role only and the

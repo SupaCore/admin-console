@@ -228,3 +228,51 @@ describe('Compliance oversight (A15)', () => {
     expect(calls.some((url) => url.includes('/compliance/kyb/'))).toBe(false)
   })
 })
+
+describe('Compliance KYB all-clear gating (full-set needs-attention)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  const APPROVED_PAGE = [
+    { id: 'inst_a', name: 'Alpha Bank', status: 'ACTIVE', kybStatus: 'APPROVED', kybExpiresAt: '2027-12-31T00:00:00Z' },
+  ]
+
+  function mock(institutionsBody: unknown) {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/compliance/watchlist')) return Promise.resolve(jsonResponse({ data: WATCHLIST }))
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse(institutionsBody))
+      if (url.includes('/api/v1/admin/compliance/approvals')) return Promise.resolve(jsonResponse({ data: [] }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+  }
+
+  it('empty returned queue but full-set needs-attention > 0 is not an all-clear', async () => {
+    mock({
+      data: APPROVED_PAGE,
+      page: PAGE,
+      meta: { summary: { total: 10, kybByStatus: { approved: 8, pending: 2 } } },
+    })
+    renderWithRouter(<Compliance />, '/compliance', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText(/need KYB attention across all institutions/)).toBeInTheDocument())
+    expect(screen.getByText('KYB needs attention').parentElement?.textContent).toContain('2')
+    expect(screen.queryByText('Every institution has approved, unexpired KYB.')).not.toBeInTheDocument()
+  })
+
+  it('full-set needs-attention of zero earns the all-clear', async () => {
+    mock({
+      data: APPROVED_PAGE,
+      page: PAGE,
+      meta: { summary: { total: 1, kybByStatus: { approved: 1 } } },
+    })
+    renderWithRouter(<Compliance />, '/compliance', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText('Every institution has approved, unexpired KYB.')).toBeInTheDocument())
+  })
+
+  it('no summary: empty returned page is labelled not an all-clear', async () => {
+    mock({ data: APPROVED_PAGE, page: PAGE })
+    renderWithRouter(<Compliance />, '/compliance', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText(/not an all-clear for every institution/)).toBeInTheDocument())
+    expect(screen.queryByText('Every institution has approved, unexpired KYB.')).not.toBeInTheDocument()
+  })
+})

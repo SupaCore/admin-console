@@ -28,7 +28,38 @@ export type OverviewData = {
   valueByCorridor?: Array<{ corridor: string; currency: string; amountMinor: number }>
   openBreaks?: { count: number; oldestAgeDays: number }
   failedEvents?: { count: number }
-  railHealth?: { up: number; down: number; unknown: number }
+  /**
+   * Walk21 backend shape: integration-registry health counts.
+   * `healthy/degraded/unhealthy/unknown` count integrations;
+   * `rails` is the distinct rail count. The older analytics
+   * up/down/unknown shape is kept optional for the fallback path.
+   * A null field means that source failed — unavailable, not zero.
+   */
+  railHealth?: {
+    up?: number
+    down?: number
+    unknown?: number | null
+    rails?: number | null
+    integrations?: number | null
+    healthy?: number | null
+    degraded?: number | null
+    unhealthy?: number | null
+    byHealth?: Record<string, number> | null
+    byStatus?: Record<string, number> | null
+  }
+  /** Walk21 headline full-set counts; null = source unavailable. */
+  counts?: {
+    institutions?: number | null
+    institutionsByStatus?: Record<string, number> | null
+    kybByStatus?: Record<string, number> | null
+    kybPending?: number | null
+    corridors?: number | null
+    corridorsByStatus?: Record<string, number> | null
+    network?: number | null
+    networkByStatus?: Record<string, number> | null
+    rails?: number | null
+    reconOpenBreaks?: number | null
+  }
 }
 
 /**
@@ -68,6 +99,7 @@ function normaliseOverview<T extends OverviewData>(data: T | null | undefined): 
     openBreaks: obj(data?.openBreaks),
     failedEvents: obj(data?.failedEvents),
     railHealth: obj(data?.railHealth),
+    counts: obj(data?.counts),
   }
 }
 
@@ -98,7 +130,8 @@ export type AnalyticsExecutive = {
   valueByCorridor?: Array<{ corridor: string; currency: string; amountMinor: number }>
   openBreaks?: { count: number; oldestAgeDays: number }
   failedEvents?: { count: number }
-  railHealth?: { up: number; down: number; unknown: number }
+  railHealth?: OverviewData['railHealth']
+  counts?: OverviewData['counts']
 }
 
 /**
@@ -155,6 +188,7 @@ export async function fetchOverviewFallback(): Promise<OverviewData> {
     openBreaks: from(executive, 'openBreaks') ?? from(settlement, 'openBreaks'),
     failedEvents: from(executive, 'failedEvents') ?? from(settlement, 'failedEvents'),
     railHealth: from(executive, 'railHealth') ?? from(settlement, 'railHealth'),
+    counts: from(executive, 'counts') ?? from(settlement, 'counts'),
   })
 }
 

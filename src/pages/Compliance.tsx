@@ -26,7 +26,7 @@ import {
   fetchComplianceApprovals,
   fetchComplianceHolds,
   fetchComplianceSummary,
-  fetchInstitutions,
+  fetchInstitutionsPage,
   fetchScreeningResults,
   fetchTravelRuleRecords,
   fetchWatchlist,
@@ -35,12 +35,14 @@ import {
   type ComplianceHold,
   type ComplianceSummary,
   type InstitutionSummary,
+  type ListSummary,
   type PageInfo,
   type ScreeningResult,
   type TravelRuleRecord,
   type WatchlistInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 
 /**
  * A15 Compliance oversight (`/compliance`) — Phase A3.
@@ -103,6 +105,7 @@ export default function Compliance() {
   const [travelPageNumber, setTravelPageNumber] = useState(1)
   const [travelState, setTravelState] = useState<DataState | null>(null)
   const [institutions, setInstitutions] = useState<InstitutionSummary[] | null>(null)
+  const [institutionsSummary, setInstitutionsSummary] = useState<ListSummary | undefined>(undefined)
   const [institutionsError, setInstitutionsError] = useState(false)
   const sessionInstitutionId = useSessionInstitutionId()
   // A bound admin may VIEW every institution's KYB/compliance data,
@@ -131,15 +134,16 @@ export default function Compliance() {
     Promise.all([
       institutionId ? fetchComplianceSummary(institutionId) : Promise.resolve(null),
       fetchWatchlist(),
-      fetchInstitutions().then(
-        (rows) => ({ rows, failed: false }),
-        () => ({ rows: null as InstitutionSummary[] | null, failed: true }),
+      fetchInstitutionsPage().then(
+        (result) => ({ rows: result.items, summary: result.meta?.summary, failed: false }),
+        () => ({ rows: null as InstitutionSummary[] | null, summary: undefined, failed: true }),
       ),
     ])
       .then(([summaryResult, watchlistResult, directory]) => {
         setSummary(summaryResult)
         setWatchlist(watchlistResult)
         setInstitutions(directory.rows)
+        setInstitutionsSummary(directory.summary)
         setInstitutionsError(directory.failed)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
@@ -266,6 +270,28 @@ export default function Compliance() {
     (row) => ['APPROVED','KYB_APPROVED'].includes(kybStateOf(row)) && !(row.kybExpiresAt && new Date(row.kybExpiresAt).getTime() < Date.now()),
   ).length
 
+  // Full-set KYB counts from the institutions summary; the returned
+  // page (queue/approvedCount) is only a labelled fallback. The
+  // all-clear below may only be claimed from the full-set figure —
+  // an empty returned page proves nothing about institutions beyond it.
+  const institutionsTotal = scopedCount(
+    summaryCount(institutionsSummary, 'total'),
+    institutions?.length ?? 0,
+  )
+  const kybUnavailable = institutionsSummary?.kybScope === 'unavailable-over-200'
+  const kybApproved = kybUnavailable
+    ? null
+    : scopedCount(
+        groupCount(institutionsSummary?.kybByStatus, 'approved', 'kyb_approved'),
+        approvedCount,
+      )
+  const kybNeedsAttention =
+    kybApproved?.scope === 'full' && institutionsTotal.scope === 'full'
+      ? { value: Math.max(institutionsTotal.value - kybApproved.value, 0), scope: 'full' as const }
+      : { value: queue.length, scope: 'page' as const }
+  const kybAllClear =
+    kybNeedsAttention.scope === 'full' && kybNeedsAttention.value === 0
+
   const screeningVolume =
     summary?.screeningVolume === undefined || summary.screeningVolume === null
       ? 'unavailable'
@@ -318,13 +344,26 @@ export default function Compliance() {
           ) : (
             <>
               <MetricsRow>
-                <MetricCard label="Institutions" value={institutions.length} />
-                <MetricCard label="KYB needs attention" value={queue.length} />
-                <MetricCard label="KYB approved" value={approvedCount} />
-                <MetricCard label="Decisions waiting" value={compApprovals.length} />
+                <MetricCard label="Institutions" value={institutionsTotal.value} hint={institutionsTotal.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard label="KYB needs attention" value={kybNeedsAttention.value} hint={kybNeedsAttention.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard label="KYB approved" value={kybApproved === null ? 'Unavailable' : kybApproved.value} hint={kybApproved === null ? 'Over 200 institutions' : kybApproved.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard label="Decisions waiting" value={compApprovals.length} hint="Returned queue" />
               </MetricsRow>
               {queue.length === 0 ? (
-                <p className="text-sm text-fg-muted">Every institution has approved, unexpired KYB.</p>
+                kybAllClear ? (
+                  <p className="text-sm text-fg-muted">Every institution has approved, unexpired KYB.</p>
+                ) : kybNeedsAttention.scope === 'full' ? (
+                  <p className="text-sm text-fg-muted">
+                    {kybNeedsAttention.value} institution{kybNeedsAttention.value === 1 ? '' : 's'} need
+                    {kybNeedsAttention.value === 1 ? 's' : ''} KYB attention across all institutions, but
+                    none {kybNeedsAttention.value === 1 ? 'is' : 'are'} on the returned page below.
+                  </p>
+                ) : (
+                  <p className="text-sm text-fg-muted">
+                    No institution on the returned page needs KYB attention. The full-set count is
+                    unavailable, so this is not an all-clear for every institution.
+                  </p>
+                )
               ) : (
                 <LedgerTable label="Institutions needing KYB attention">
                   <thead><tr>

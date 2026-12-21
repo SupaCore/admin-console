@@ -14,7 +14,8 @@ import {
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { fetchInstitutions, type InstitutionSummary } from '../api'
+import { fetchInstitutionsPage, type InstitutionSummary, type ListSummary } from '../api'
+import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
@@ -31,6 +32,7 @@ import { deriveKybStatus, kybExpiryState } from './kybShared'
 export default function Institutions() {
   const [searchParams] = useSearchParams()
   const [items, setItems] = useState<InstitutionSummary[]>([])
+  const [summary, setSummary] = useState<ListSummary | undefined>(undefined)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -45,13 +47,14 @@ export default function Institutions() {
     setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
-    fetchInstitutions()
+    fetchInstitutionsPage()
       .then((result) => {
-        setItems(result)
+        setItems(result.items)
+        setSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
-        if (result.length === 0) {
+        if (result.items.length === 0) {
           setState({ status: 'empty', title: 'No institutions yet', description: '' })
         }
       })
@@ -111,15 +114,33 @@ export default function Institutions() {
       })),
     [items],
   )
-  const counts = useMemo(
-    () => ({
-      total: items.length,
-      active: items.filter((r) => (r.status ?? '').toUpperCase() === 'ACTIVE').length,
-      pendingKyb: items.filter((r) => deriveKybStatus(r) === 'PENDING').length,
-      suspended: items.filter((r) => (r.status ?? '').toUpperCase() === 'SUSPENDED').length,
-    }),
-    [items],
-  )
+  // Full-set counts from meta.summary (the returned page is capped
+  // at 100 rows); page counts only as a labelled fallback when the
+  // backend sent no summary. KYB pending is null in the summary
+  // when the set is over the backend's 200-row enrichment bound —
+  // then it is unavailable, not the page count dressed as total.
+  const counts = useMemo(() => {
+    const total = scopedCount(summaryCount(summary, 'total'), items.length)
+    const active = scopedCount(
+      groupCount(summary?.byStatus, 'active'),
+      items.filter((r) => (r.status ?? '').toUpperCase() === 'ACTIVE').length,
+    )
+    const suspended = scopedCount(
+      groupCount(summary?.byStatus, 'suspended'),
+      items.filter((r) => (r.status ?? '').toUpperCase() === 'SUSPENDED').length,
+    )
+    const kybUnavailable = summary?.kybScope === 'unavailable-over-200'
+    const pendingKyb = kybUnavailable
+      ? null
+      : scopedCount(
+          pendingKybCount(summary?.kybByStatus) ??
+            summaryCount(summary, 'kybPending'),
+          items.filter((r) => isPendingKyb(deriveKybStatus(r))).length,
+        )
+    const pageScoped =
+      total.scope === 'page' || active.scope === 'page' || pendingKyb?.scope === 'page'
+    return { total: total.value, active: active.value, suspended: suspended.value, pendingKyb, pageScoped }
+  }, [items, summary])
   const hasData = loaded && items.length > 0
 
   const filterSelect = (
@@ -171,8 +192,15 @@ export default function Institutions() {
       ) : (
         <>
           <p className="py-2 text-sm text-fg" aria-live="polite">
-            {counts.total} institutions · {counts.active} active · {counts.pendingKyb} of{' '}
-            {counts.total} pending KYB · {counts.suspended} suspended
+            {counts.total} institutions · {counts.active} active ·{' '}
+            {counts.pendingKyb === null
+              ? 'pending KYB count unavailable (over 200 institutions)'
+              : `${counts.pendingKyb.value} of ${counts.total} pending KYB`}{' '}
+            · {counts.suspended} suspended
+            {counts.pageScoped ? ' (counts cover the returned page only)' : ''}
+            {summary && counts.total > items.length
+              ? ` · showing first ${items.length} in the list below`
+              : ''}
           </p>
           <FilterBar>
             <FilterField label="Search by name">

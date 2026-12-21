@@ -35,11 +35,13 @@ import {
   type Integration,
   type IntegrationDetail,
   type IntegrationHealth,
+  type ListSummary,
   type NetworkSummary,
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
 import { integrationName, listText, plainStatus } from './wave3-helpers'
+import { groupCount } from '../lib/summaryCounts'
 
 /**
  * Network & integrations — Wave 3 admin.
@@ -63,6 +65,7 @@ export default function Network() {
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
   const [summary, setSummary] = useState<NetworkSummary | null>(null)
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [search, setSearch] = useState('')
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
@@ -107,6 +110,7 @@ export default function Network() {
       .then(([result, summaryResult]) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setSummary(summaryResult)
         setLoaded(true)
         setLoading(false)
@@ -172,20 +176,31 @@ export default function Network() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
           <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters, all pages" />
-          <MetricCard label="Active" value={summary?.countsByStatus?.active ?? 'unavailable'} hint="Platform total" />
+          <MetricCard
+            label="Active"
+            value={summary?.countsByStatus?.active ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
+            hint="Platform total, all pages, filters ignored"
+          />
           <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total, all statuses" />
           <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
         </MetricsRow>
         <CountsChart
-          title="Integrations by status"
-          counts={summary?.countsByStatus ?? null}
+          title="Integrations by status (all integrations, filters ignored)"
+          counts={summary?.countsByStatus ?? listSummary?.byStatus ?? null}
           hrefFor={(key) => `/network?status=${encodeURIComponent(key)}`}
         />
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <CountsChart title="Integrations by category" counts={summary?.countsByCategory ?? null} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
-        <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
+        <CountsChart title="Integrations by category (all integrations, filters ignored)" counts={summary?.countsByCategory ?? listSummary?.byCategory ?? null} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
+        <CountsChart title="Corridors by status (all corridors, filters ignored)" counts={summary?.corridorsByStatus ?? null} />
       </div>
+
+      {listSummary?.truncated ? (
+        <p className="mb-4 text-sm text-fg-muted">
+          Integration counts are truncated: the backend flagged this summary as truncated, so the
+          grouped counts above may not cover every integration.
+        </p>
+      ) : null}
 
       <RoleGate action="mutate" label="Register integration">
         <div className="mb-4">

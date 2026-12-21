@@ -25,9 +25,11 @@ import {
   fetchAudit,
   type AuditExportFormat,
   type AuditRecord,
+  type ListSummary,
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { groupCount, scopedCount } from '../lib/summaryCounts'
 import { cleanText, plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
 
 /**
@@ -44,6 +46,7 @@ export default function Audit() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AuditRecord[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -78,6 +81,7 @@ export default function Audit() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setUnavailable(result.meta?.unavailable ?? [])
         setLoaded(true)
         setLoading(false)
@@ -144,8 +148,23 @@ export default function Audit() {
       {loaded ? (
         <MetricsRow>
           <MetricCard label="Records matching" value={unavailable.some((u) => u.includes('truncated')) ? `${page.totalItems.toLocaleString()}+ (most recent window)` : page.totalItems} />
-          <MetricCard label="Denied on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'denied').length} hint="Recorded, not hidden" />
-          <MetricCard label="Failed on this page" value={items.filter((r) => (r.result ?? '').toLowerCase() === 'failed').length} />
+          {(() => {
+            const denied = scopedCount(
+              groupCount(listSummary?.byOutcome, 'denied'),
+              items.filter((r) => (r.result ?? '').toLowerCase() === 'denied').length,
+            )
+            const failed = scopedCount(
+              groupCount(listSummary?.byOutcome, 'failed'),
+              items.filter((r) => (r.result ?? '').toLowerCase() === 'failed').length,
+            )
+            const windowHint = listSummary?.truncated ? 'Most recent window' : 'All pages'
+            return (
+              <>
+                <MetricCard label="Denied outcomes" value={denied.value} hint={denied.scope === 'full' ? `${windowHint} · recorded, not hidden` : 'On this page · recorded, not hidden'} />
+                <MetricCard label="Failed outcomes" value={failed.value} hint={failed.scope === 'full' ? windowHint : 'On this page'} />
+              </>
+            )
+          })()}
           <MetricCard label="On this page" value={items.length} />
         </MetricsRow>
       ) : null}

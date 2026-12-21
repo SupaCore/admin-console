@@ -1,4 +1,6 @@
-import { getArray, post, put } from './client'
+import { getArray, getList, post, put } from './client'
+import { buildListQuery } from './pagination'
+import type { ListPage } from './types'
 import { ADMIN_ENDPOINTS } from './endpoints'
 import { createApproval, type ApprovalRecord } from './admin'
 
@@ -83,7 +85,16 @@ export function assetDecimals(asset: AssetRecord): number {
 }
 
 export function fetchAssets(): Promise<AssetRecord[]> {
-  return getArray<AssetRecord>(`${ADMIN_ENDPOINTS.assets.path}?pageSize=100`)
+  return fetchAssetsPage().then((result) => result.items)
+}
+
+/** Assets with envelope: meta.summary total/byStatus/byAssetClass
+ * are full-set counts beyond the returned page. */
+export function fetchAssetsPage(): Promise<ListPage<AssetRecord>> {
+  return getList<AssetRecord>(
+    ADMIN_ENDPOINTS.assets.path,
+    buildListQuery({ page: 1, pageSize: 100 }),
+  )
 }
 
 /**

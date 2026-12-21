@@ -46,3 +46,37 @@ describe('Rails (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 })
+
+describe('Rails all-returned fallback (no summary total)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('100 returned rails with no summary/page total is not assumed complete', async () => {
+    const rails = Array.from({ length: 100 }, (_, i) => ({
+      rail: `rail-${i}`,
+      corridors: [{ corridor: 'NG-US', environment: 'sandbox', health: 'down', goLiveGate: 'sandbox' }],
+    }))
+    fetchMock.mockResolvedValue(jsonResponse({ data: rails }))
+    renderWithRouter(<Rails />, '/rails')
+    await waitFor(() => expect(screen.getByText('Routes').parentElement?.textContent).toContain('returned rails only'))
+    expect(screen.getByText('Down routes').parentElement?.textContent).toContain('Returned rails only')
+  })
+
+  it('page.totalItems beyond the returned rows means returned-only', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      data: RAILS,
+      page: { page: 1, pageSize: 100, totalItems: 120, totalPages: 2 },
+    }))
+    renderWithRouter(<Rails />, '/rails')
+    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
+    expect(screen.getByText('Routes').parentElement?.textContent).toContain('returned rails only')
+  })
+
+  it('fewer than the 100 cap with no summary is the whole set', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
+    renderWithRouter(<Rails />, '/rails')
+    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
+    expect(screen.getByText('Routes').parentElement?.textContent).toContain('all rails')
+  })
+})

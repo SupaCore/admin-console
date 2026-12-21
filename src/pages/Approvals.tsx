@@ -21,9 +21,11 @@ import {
   fetchApprovals,
   fetchUsers,
   type ApprovalRecord,
+  type ListSummary,
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { summaryCount } from '../lib/summaryCounts'
 import { cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
 
 /**
@@ -39,6 +41,7 @@ export default function Approvals() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<ApprovalRecord[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -61,6 +64,7 @@ export default function Approvals() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -101,6 +105,15 @@ export default function Approvals() {
           <Button key={k} variant={queue===k?'primary':'secondary'} size="sm" onPress={() => { setQueue(k); setStatusFilter(k==='all'?'':'PENDING'); setPageNumber(1) }}>{label}</Button>
         ))}
       </div>
+      {loaded ? (
+        <p className="py-2 text-sm text-fg" aria-live="polite">
+          {summaryCount(listSummary, 'total') ?? page.totalItems} requests matching
+          {summaryCount(listSummary, 'pending') !== undefined
+            ? ` · ${summaryCount(listSummary, 'pending')} pending`
+            : ''}{' '}
+          · all pages
+        </p>
+      ) : null}
       <FilterBar>
         <FilterField label="Search by name">
           <Input

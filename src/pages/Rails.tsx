@@ -17,7 +17,8 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
-import { fetchRails, type GoLiveGate, type RailCorridorStatus, type RailStatus } from '../api'
+import { fetchRailsPage, type GoLiveGate, type ListSummary, type RailCorridorStatus, type RailStatus } from '../api'
+import { allReturned, groupCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { CountsChart, NameCell } from './wave3'
 import { plainStatus } from './wave3-helpers'
@@ -49,6 +50,8 @@ export default function Rails() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [rails, setRails] = useState<RailStatus[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
+  const [pageTotalItems, setPageTotalItems] = useState<number | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
@@ -69,14 +72,16 @@ export default function Rails() {
     setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
-    fetchRails()
+    fetchRailsPage()
       .then((result) => {
-        setRails(result)
+        setRails(result.items)
+        setListSummary(result.meta?.summary)
+        setPageTotalItems(result.page?.totalItems)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
-        if (result.length === 0) {
+        if (result.items.length === 0) {
           setState({
             status: 'empty',
             title: 'No rails configured',
@@ -128,6 +133,19 @@ export default function Rails() {
 
   const hasData = loaded && rails.length > 0
   const liveCount = routeRows.filter(({ corridor }) => corridor?.goLiveGate === 'live').length
+  // Route counts are derived from the corridors nested in the
+  // returned rails; they are full-set only when the summary total
+  // says every rail was returned.
+  const summaryTotal = summaryCount(listSummary, 'total')
+  // Without a summary total, never assume the capped (100-row) fetch
+  // returned everything: trust page.totalItems, else length < 100.
+  const allRailsReturned = allReturned({
+    summaryTotal,
+    pageTotalItems,
+    returned: rails.length,
+    pageSize: 100,
+  })
+  const liveRails = groupCount(listSummary?.byGate, 'live')
 
   return (
     <>
@@ -147,10 +165,24 @@ export default function Rails() {
         {/* 2x2 inside the third-width column: 4-across here squeezed each
             card until labels truncated ("Live rou…", "Down r…"). */}
         <MetricsRow className="lg:col-span-1 lg:grid-cols-2">
-          <MetricCard label="Rails" value={loaded ? rails.length : '—'} />
-          <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint="Rail × corridor" />
-          <MetricCard label="Live routes" value={loaded ? liveCount : '—'} />
-          <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint="Need attention" />
+          <MetricCard
+            label="Rails"
+            value={loaded ? (summaryCount(listSummary, 'total') ?? rails.length) : '—'}
+            hint={summaryCount(listSummary, 'total') !== undefined ? 'All rails' : 'Returned page only'}
+          />
+          <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint={allRailsReturned ? 'Rail × corridor, all rails' : 'Rail × corridor, returned rails only'} />
+          <MetricCard
+            label="Live routes"
+            value={loaded ? liveCount : '—'}
+            hint={
+              liveRails !== undefined
+                ? `${liveRails} live rail${liveRails === 1 ? '' : 's'} (all rails)`
+                : allRailsReturned
+                  ? undefined
+                  : 'Returned rails only'
+            }
+          />
+          <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint={allRailsReturned ? 'Need attention' : 'Returned rails only · need attention'} />
         </MetricsRow>
         <CountsChart title="Routes by health" counts={loaded ? healthCounts : null} />
         <CountsChart title="Routes by go-live state" counts={loaded ? gateCounts : null} />

@@ -35,6 +35,7 @@ import {
   type TreasuryPosition,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
+import { summaryCount } from '../lib/summaryCounts'
 import { MoneyInput } from '../components/forms/MoneyInput'
 import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
 
@@ -222,6 +223,7 @@ export default function Treasury() {
   // filtered by action). A failure here is shown as unavailable, it does
   // not blank the balances above.
   const [approvals, setApprovals] = useState<ApprovalRecord[]>([])
+  const [approvalsPendingTotal, setApprovalsPendingTotal] = useState<number | undefined>(undefined)
   const [approvalsState, setApprovalsState] = useState<DataState>({ status: 'loading' })
   const [selected, setSelected] = useState<ApprovalRecord | null>(null)
 
@@ -236,6 +238,15 @@ export default function Treasury() {
           b.createdAt.localeCompare(a.createdAt),
         )
         setApprovals(merged)
+        // Full-set pending filings from each action list's
+        // meta.summary (all pages, platform scope).
+        const fundPending = summaryCount(funds.meta?.summary, 'pending')
+        const transferPending = summaryCount(transfers.meta?.summary, 'pending')
+        setApprovalsPendingTotal(
+          fundPending !== undefined && transferPending !== undefined
+            ? fundPending + transferPending
+            : undefined,
+        )
         setApprovalsState(
           merged.length === 0
             ? {
@@ -608,7 +619,19 @@ export default function Treasury() {
           <MetricCard label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint={scopeInstitutionId ? "This institution only" : "Not scoped to one institution"} />
           <MetricCard label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} hint="Joined from ledger accounts" />
           <MetricCard label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} hint="No credit source configured" />
-          <MetricCard label="Filings waiting" value={visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length} hint="Second person decides" />
+          <MetricCard
+            label="Filings waiting"
+            value={
+              !scopeInstitutionId && approvalsPendingTotal !== undefined
+                ? approvalsPendingTotal
+                : visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length
+            }
+            hint={
+              !scopeInstitutionId && approvalsPendingTotal !== undefined
+                ? 'All pages · second person decides'
+                : 'Returned filings · second person decides'
+            }
+          />
         </MetricsRow>
       ) : null}
       {hasData ? (

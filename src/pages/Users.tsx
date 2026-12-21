@@ -31,11 +31,13 @@ import {
   resetUserMfa,
   revokeSession,
   type AdminUser,
+  type ListSummary,
   type PageInfo,
   type RbacMatrix,
   type UserSession,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { groupCount, summaryCount } from '../lib/summaryCounts'
 import { cleanText, isValidEmail, plainAction } from './wave5-plain'
 
 /**
@@ -58,6 +60,7 @@ export default function Users() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AdminUser[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -74,6 +77,7 @@ export default function Users() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -380,6 +384,18 @@ export default function Users() {
               </Select>
             </FilterField>
           </FilterBar>
+          <p className="py-2 text-sm text-fg" aria-live="polite">
+            {summaryCount(listSummary, 'total') ?? page.totalItems} people
+            {summaryCount(listSummary, 'withLiveSessions') !== undefined
+              ? ` · ${summaryCount(listSummary, 'withLiveSessions')} with a live session`
+              : ''}
+            {groupCount(listSummary?.byStatus, 'disabled') !== undefined
+              ? ` · ${groupCount(listSummary?.byStatus, 'disabled')} disabled`
+              : ''}
+            {listSummary?.directoryPartial
+              ? ' · directory partial — people with no live session may not appear'
+              : ' · all pages'}
+          </p>
           {filtered.length === 0 ? (
             <p className="text-sm text-fg-muted">No one matches that search.</p>
           ) : (

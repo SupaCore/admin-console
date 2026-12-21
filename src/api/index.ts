@@ -32,5 +32,6 @@ export type {
   EnvelopeMeta,
   ApiEnvelope,
   ListPage,
+  ListSummary,
   ApiErrorBody,
 } from './types'

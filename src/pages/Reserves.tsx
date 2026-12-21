@@ -22,15 +22,17 @@ import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
 import {
   fetchAssets,
-  fetchAttestations,
+  fetchAttestationsPage,
   fetchReserveRatio,
   newIdempotencyKey,
   verifyReserves,
   type Attestation,
+  type ListSummary,
   type ReserveRatio,
   type ReserveVerifyResult,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { scopedCount, summaryCount } from '../lib/summaryCounts'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 import { AreaChart } from '../components/charts/AreaChart'
 import { ChartCard } from '../components/charts/ChartCard'
@@ -50,6 +52,7 @@ export default function Reserves() {
   const [assetInput, setAssetInput] = useState(searchParams.get('assetId') ?? '')
   const [assetId, setAssetId] = useState(searchParams.get('assetId') ?? '')
   const [items, setItems] = useState<Attestation[]>([])
+  const [attestationsSummary, setAttestationsSummary] = useState<ListSummary | undefined>(undefined)
   const [ratio, setRatio] = useState<ReserveRatio | null>(null)
   const [state, setState] = useState<DataState | null>(null)
   const [loading, setLoading] = useState(false)
@@ -93,15 +96,16 @@ export default function Reserves() {
       setState({ status: 'loading' })
       setAssetId(trimmed)
       setSearchParams(new URLSearchParams({ assetId: trimmed }))
-      Promise.allSettled([fetchAttestations(trimmed), fetchReserveRatio(trimmed)]).then(
+      Promise.allSettled([fetchAttestationsPage(trimmed), fetchReserveRatio(trimmed)]).then(
         ([attestations, ratioResult]) => {
           setLoading(false)
           setLastUpdated(new Date())
           setFetchMs(Date.now() - started)
           if (attestations.status === 'fulfilled') {
-            setItems(attestations.value)
+            setItems(attestations.value.items)
+            setAttestationsSummary(attestations.value.meta?.summary)
             setState(
-              attestations.value.length === 0
+              attestations.value.items.length === 0
                 ? {
                     status: 'empty',
                     title: `No attestations for ${trimmed}`,
@@ -211,8 +215,15 @@ export default function Reserves() {
               label="Backed enough?"
               value={ratio?.sufficient === undefined ? 'unavailable' : ratio.sufficient ? 'Yes' : 'No — below minimum'}
             />
-            <MetricCard label="Attestations" value={items.length} />
-            <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} />
+            {(() => {
+              const total = scopedCount(summaryCount(attestationsSummary, 'total'), items.length)
+              return (
+                <>
+                  <MetricCard label="Attestations" value={total.value} hint={total.scope === 'full' ? 'All pages' : 'Returned page only'} />
+                  <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} hint="Returned page" />
+                </>
+              )
+            })()}
           </MetricsRow>
           <BreakdownDonut title="Attestations shown by verifier" rows={visible} labelOf={(r) => r.verifier ?? 'unknown verifier'} centreLabel="shown" />
         </div>
