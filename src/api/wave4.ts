@@ -25,7 +25,7 @@ export type ComplianceApproval = {
   decidedAt?: string | null
 }
 
-export function fetchComplianceApprovals(status = 'PENDING'): Promise<ComplianceApproval[]> {
+export function fetchComplianceApprovals(status = 'pending'): Promise<ComplianceApproval[]> {
   const query = status ? `?status=${encodeURIComponent(status)}` : ''
   return getArray<ComplianceApproval>(`${ADMIN_ENDPOINTS.complianceApprovals.path}${query}`)
 }
