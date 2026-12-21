@@ -298,7 +298,7 @@ export default function InstitutionDetail() {
                   <Button
                     variant="primary"
                     size="sm"
-                    title={canActivate ? 'KYB approved — file activation for second approval' : activateBlocked}
+                    aria-label={canActivate ? 'Activate institution — KYB approved, file activation for second approval' : `Activate institution — ${activateBlocked}`}
                     aria-describedby={canActivate ? undefined : 'activation-gate-reason'}
                     className={canActivate ? undefined : 'cursor-not-allowed opacity-50'}
                     isDisabled={!canActivate}

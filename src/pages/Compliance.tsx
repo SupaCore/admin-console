@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import { RoleGate } from '../auth/session-context'
-import { useInstitutionNames, useSessionInstitutionId } from './wave5-plain'
+import { useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   FilterBar,
@@ -247,7 +247,6 @@ export default function Compliance() {
       .finally(() => setDeciding(null))
   }
   const [screeningSearch, setScreeningSearch] = useState('')
-  const institutionName = useInstitutionNames()
   const institutionOptions = (institutions ?? [])
     .map((row) => {
       const id = row.institutionId ?? row.id
