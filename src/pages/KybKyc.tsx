@@ -14,7 +14,8 @@ import {
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { fetchInstitutions, fetchOnboarding } from '../api'
+import { fetchInstitutionsPage, fetchOnboardingPage, type ListSummary } from '../api'
+import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { jurisdictionLabel } from './institutionShared'
 import { kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, type KybSubmission } from './kybShared'
@@ -31,6 +32,8 @@ import { kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, type KybSu
 export default function KybKyc() {
   const [searchParams] = useSearchParams()
   const [items, setItems] = useState<KybSubmission[]>([])
+  const [summary, setSummary] = useState<ListSummary | undefined>(undefined)
+  const [onboardingSummary, setOnboardingSummary] = useState<ListSummary | undefined>(undefined)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -44,7 +47,7 @@ export default function KybKyc() {
     setLoading(true)
     setState({ status: 'loading' })
     setLoaded(false)
-    Promise.allSettled([fetchInstitutions(), fetchOnboarding()]).then(
+    Promise.allSettled([fetchInstitutionsPage(), fetchOnboardingPage()]).then(
       ([institutionsResult, onboardingResult]) => {
         if (institutionsResult.status === 'rejected') {
           setState(stateForError(institutionsResult.reason))
@@ -52,12 +55,18 @@ export default function KybKyc() {
           return
         }
         const onboarding =
-          onboardingResult.status === 'fulfilled' ? onboardingResult.value : []
-        setItems(mergeSubmissions(institutionsResult.value, onboarding))
+          onboardingResult.status === 'fulfilled' ? onboardingResult.value.items : []
+        setSummary(institutionsResult.value.meta?.summary)
+        setOnboardingSummary(
+          onboardingResult.status === 'fulfilled'
+            ? onboardingResult.value.meta?.summary
+            : undefined,
+        )
+        setItems(mergeSubmissions(institutionsResult.value.items, onboarding))
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
-        if (institutionsResult.value.length === 0) {
+        if (institutionsResult.value.items.length === 0) {
           setState({ status: 'empty', title: 'No submissions', description: '' })
         }
       },
@@ -93,17 +102,35 @@ export default function KybKyc() {
       ),
     [items],
   )
-  const counts = useMemo(
-    () => ({
-      total: items.length,
-      approved: items.filter((r) => r.kybStatus === 'APPROVED' || r.kybStatus === 'KYB_APPROVED').length,
-      pending: items.filter((r) => ['PENDING', 'WAITING', 'ADDITIONAL_INFO_REQUIRED'].includes(r.kybStatus ?? '')).length,
+  // Full-set counts from meta.summary; expiry attention has no
+  // backend summary, so it stays a returned-page count, labelled.
+  const counts = useMemo(() => {
+    const total = scopedCount(summaryCount(summary, 'total'), items.length)
+    const kybUnavailable = summary?.kybScope === 'unavailable-over-200'
+    const approved = kybUnavailable
+      ? null
+      : scopedCount(
+          groupCount(summary?.kybByStatus, 'approved', 'kyb_approved'),
+          items.filter((r) => r.kybStatus === 'APPROVED' || r.kybStatus === 'KYB_APPROVED').length,
+        )
+    const pending = kybUnavailable
+      ? null
+      : scopedCount(
+          pendingKybCount(summary?.kybByStatus) ??
+            summaryCount(summary, 'kybPending'),
+          items.filter((r) => isPendingKyb(r.kybStatus)).length,
+        )
+    return {
+      total: total.value,
+      approved,
+      pending,
+      onboardingTotal: summaryCount(onboardingSummary, 'total'),
       expiryAttention: items.filter(
         (r) => kybExpiryState(r.kybExpiresAt, r.kybExpired, now) !== null,
       ).length,
-    }),
-    [items, now],
-  )
+      pageScoped: total.scope === 'page' || approved?.scope === 'page',
+    }
+  }, [items, now, summary, onboardingSummary])
 
   return (
     <>
@@ -121,8 +148,14 @@ export default function KybKyc() {
       ) : (
         <>
           <p className="py-2 text-sm text-fg" aria-live="polite">
-            {counts.total} submissions · {counts.approved} approved · {counts.pending} pending
-            KYB · {counts.expiryAttention} expired or expiring soon
+            {counts.total} submissions ·{' '}
+            {counts.approved === null ? 'approved count unavailable' : `${counts.approved.value} approved`} ·{' '}
+            {counts.pending === null ? 'pending KYB count unavailable' : `${counts.pending.value} pending KYB`}
+            {counts.onboardingTotal !== undefined
+              ? ` · ${counts.onboardingTotal} onboarding records`
+              : ''}{' '}
+            · {counts.expiryAttention} expired or expiring soon (returned page)
+            {counts.pageScoped ? ' · counts cover the returned page only' : ''}
           </p>
           <FilterBar>
             <FilterField label="Search by name">

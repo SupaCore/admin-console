@@ -145,3 +145,53 @@ describe('Policies & risk limits (Wave 2)', () => {
     expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument()
   })
 })
+
+describe('Policy count scope hints (summary fallback labelling)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  function mock(withSummary: boolean) {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      if (url.includes('/api/v1/admin/institutions')) {
+        return Promise.resolve(jsonResponse({
+          data: INSTITUTIONS,
+          page: PAGE,
+          ...(withSummary ? { meta: { summary: { total: 12 } } } : {}),
+        }))
+      }
+      if (url.includes('/api/v1/admin/policy')) {
+        return Promise.resolve(jsonResponse({
+          data: POLICY,
+          page: PAGE,
+          ...(withSummary ? { meta: { summary: { total: 9, byStatus: { active: 4 } } } } : {}),
+        }))
+      }
+      if (url.includes('/api/v1/admin/risk/limits')) return Promise.resolve(jsonResponse({ data: RISK_LIMITS }))
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+  }
+
+  it('without meta.summary the fallback counts are labelled on this page, never all pages', async () => {
+    mock(false)
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getAllByText('Settlement limits').length).toBeGreaterThan(0))
+    expect(screen.getByText('Policies in NG').parentElement?.textContent).toContain('on this page')
+    expect(screen.getByText('Active policies in NG').parentElement?.textContent).toContain('On this page')
+    expect(screen.getByText('Institutions').parentElement?.textContent).toContain('Returned page only')
+    expect(screen.queryByText(/all pages/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('All institutions')).not.toBeInTheDocument()
+  })
+
+  it('with meta.summary the full-set counts are labelled all pages', async () => {
+    mock(true)
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText('Policies in NG').parentElement?.textContent).toContain('9'))
+    expect(screen.getByText('Policies in NG').parentElement?.textContent).toContain('all pages')
+    expect(screen.getByText('Active policies in NG').parentElement?.textContent).toContain('4')
+    expect(screen.getByText('Active policies in NG').parentElement?.textContent).toContain('All pages')
+    expect(screen.getByText('Institutions').parentElement?.textContent).toContain('12')
+    expect(screen.getByText('Institutions').parentElement?.textContent).toContain('All institutions')
+  })
+})

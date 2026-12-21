@@ -115,8 +115,8 @@ describe('Reconciliation breaks (A9)', () => {
     expect(screen.getByText(/your session institution, which is why this page opens pre-filtered/)).toBeInTheDocument()
     expect(screen.getByText(/no all-institutions list here/)).toBeInTheDocument()
     // This institution: 0 open / 1 resolved. All institutions (Overview): 1 open.
-    expect(screen.getByText('Open — this institution, this page').parentElement?.textContent).toContain('0')
-    expect(screen.getByText('Resolved — this institution, this page').parentElement?.textContent).toContain('1')
+    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Resolved — this institution').parentElement?.textContent).toContain('1')
     await waitFor(() => expect(screen.getByText('Open breaks — all institutions (Overview)').parentElement?.textContent).toContain('1'))
     // Currency joined from the break sides: chart says NGN, never Unknown.
     expect(screen.getAllByText('NGN').length).toBeGreaterThanOrEqual(1) // chart legend badge keeps the NGN acronym
@@ -138,5 +138,43 @@ describe('Reconciliation breaks (A9)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+})
+
+describe('Reconciliation Open count (summary.open definition)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('reads summary.open, not byStatus.open', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { openBreaks: { count: 9 } } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'TEST Institution A' }] }))
+      return Promise.resolve(jsonResponse({
+        data: BREAKS,
+        page: PAGE,
+        meta: { summary: { open: 5, byStatus: { open: 1, explained: 4, resolved: 2 } } },
+      }))
+    })
+    renderWithRouter(<Reconciliation />, '/reconciliation')
+    await waitFor(() => expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('5'))
+    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('All pages')
+  })
+
+  it('page fallback counts explained breaks as open (not resolved)', async () => {
+    const rows = [
+      { ...BREAKS[0], breakId: 'brk_open', status: 'open' },
+      { ...BREAKS[0], breakId: 'brk_exp', status: 'explained' },
+      { ...BREAKS[0], breakId: 'brk_res', status: 'resolved' },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { openBreaks: { count: 2 } } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'TEST Institution A' }] }))
+      return Promise.resolve(jsonResponse({ data: rows, page: { ...PAGE, totalItems: 3 } }))
+    })
+    renderWithRouter(<Reconciliation />, '/reconciliation')
+    await waitFor(() => expect(screen.getByText('brk_exp')).toBeInTheDocument())
+    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('2')
+    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('On this page')
   })
 })

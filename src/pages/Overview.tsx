@@ -16,6 +16,7 @@ import { HorizontalBars } from '../components/charts/HorizontalBars'
 import type { ChartTone } from '../components/charts/BarChart'
 import RefreshBar from '../components/RefreshBar'
 import { formatLagosTime, formatMinor } from '../lib/money'
+import { pendingKybCount } from '../lib/summaryCounts'
 import { useSessionUser } from '../auth/session-context'
 import {
   fetchAnalyticsExecutive,
@@ -390,6 +391,14 @@ export default function Overview() {
     failed != null && pendingApprovals != null
       ? failed + pendingApprovals
       : (failed ?? pendingApprovals)
+  // Pending KYB uses the shared definition (pending + waiting +
+  // additional-info from kybByStatus) so it matches Institutions /
+  // KYB-KYC; counts.kybPending is only the fallback when the group
+  // was not sent.
+  const pendingKyb =
+    pendingKybCount(overview?.counts?.kybByStatus) ??
+    overview?.counts?.kybPending ??
+    null
   const successRate = executive?.settlementSuccessRate
   const successText =
     successRate == null
@@ -500,6 +509,57 @@ export default function Overview() {
             </div>
           )}
         </div>
+
+        {/* Full-set headline counts (backend walk21 overview.counts):
+            institutions/KYB, corridors, network and rails over the
+            whole platform, not any returned page. Null = that
+            source was unavailable, shown as unavailable, not zero. */}
+        {overview?.counts ? (
+          <div className="col-span-12">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+              <MetricCard
+                label="Institutions"
+                value={overview.counts.institutions ?? <Unavailable />}
+                hint={
+                  pendingKyb != null
+                    ? `${pendingKyb} pending KYB`
+                    : 'Pending KYB unavailable'
+                }
+                href="/institutions"
+              />
+              <MetricCard
+                label="Corridors"
+                value={overview.counts.corridors ?? <Unavailable />}
+                hint={
+                  overview.counts.corridorsByStatus?.active != null
+                    ? `${overview.counts.corridorsByStatus.active} active`
+                    : 'All corridors'
+                }
+                href="/corridors"
+              />
+              <MetricCard
+                label="Network integrations"
+                value={overview.counts.network ?? <Unavailable />}
+                hint={
+                  overview.counts.networkByStatus?.active != null
+                    ? `${overview.counts.networkByStatus.active} active`
+                    : 'All integrations'
+                }
+                href="/network"
+              />
+              <MetricCard
+                label="Rails"
+                value={overview.counts.rails ?? overview.railHealth?.rails ?? <Unavailable />}
+                hint={
+                  overview.railHealth?.healthy != null
+                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy integrations`
+                    : 'Rail health unavailable'
+                }
+                href="/rails"
+              />
+            </div>
+          </div>
+        ) : null}
 
         {/* Row 2 — volume chart + status donut */}
         <ChartCard
@@ -780,8 +840,13 @@ export default function Overview() {
           {(rails.data ?? []).length === 0 ? (
             overview?.railHealth ? (
               <p className="py-4 text-sm text-fg">
-                {overview.railHealth.up ?? '—'} up · {overview.railHealth.down ?? '—'} down ·{' '}
+                {overview.railHealth.healthy ?? overview.railHealth.up ?? '—'} healthy ·{' '}
+                {overview.railHealth.degraded ?? '—'} degraded ·{' '}
+                {overview.railHealth.unhealthy ?? overview.railHealth.down ?? '—'} unhealthy ·{' '}
                 {overview.railHealth.unknown ?? '—'} unknown
+                {overview.railHealth.integrations != null
+                  ? ` (of ${overview.railHealth.integrations} integrations)`
+                  : ''}
               </p>
             ) : (
               <Empty>No rails reported.</Empty>

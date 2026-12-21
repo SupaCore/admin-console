@@ -36,8 +36,8 @@ import {
 } from '../api'
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
-import type { PageInfo } from '../api'
-import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
+import type { ListSummary, PageInfo } from '../api'
+import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
 
 /**
  * Settlements list (`/settlements`) — Wave 5.
@@ -89,6 +89,7 @@ export default function Settlements() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<SettlementSummary[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
@@ -191,6 +192,7 @@ export default function Settlements() {
         if (!latest.isLatest(requestId)) return
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -621,7 +623,20 @@ export default function Settlements() {
 
       {hasData ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-2">
-          <BreakdownDonut title="Settlements shown by status (this page)" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+          {listSummary?.byStatus ? (
+            <CountsDonut
+              title={
+                filters.institutionId
+                  ? 'Settlements by status (this institution, all pages, other filters ignored)'
+                  : 'Settlements by status (all institutions, all pages, list filters ignored)'
+              }
+              counts={listSummary.byStatus}
+              centreLabel="settlements"
+              hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`}
+            />
+          ) : (
+            <BreakdownDonut title="Settlements shown by status (this page)" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+          )}
           <BreakdownDonut
             title="Settlements shown by rail (this page)"
             rows={items}

@@ -28,12 +28,14 @@ import {
   fetchReconciliationRuns,
   newIdempotencyKey,
   type InstitutionSummary,
+  type ListSummary,
   type PageInfo,
   type ReconciliationRun,
 } from '../api'
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { NameCell } from './wave3'
-import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useSessionInstitutionId } from './wave5-plain'
 import { plainStatus } from './wave3-helpers'
 
@@ -72,6 +74,7 @@ export default function ReconciliationRuns() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<ReconciliationRun[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
@@ -143,6 +146,7 @@ export default function ReconciliationRuns() {
       if (runs.status === 'fulfilled') {
         setItems(runs.value.items)
         setPage(runs.value.page)
+        setListSummary(runs.value.meta?.summary)
         setLoaded(true)
         setState(
           runs.value.items.length === 0
@@ -237,12 +241,27 @@ export default function ReconciliationRuns() {
           no longer shown above this list.) */}
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Runs shown" value={loaded ? visible.length : '—'} hint={`${page.totalItems} matching filters`} />
-          <MetricCard label="Matched (shown)" value={loaded ? matchedShown : '—'} />
-          <MetricCard label="With differences (shown)" value={loaded ? varianceShown : '—'} />
-          <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} />
+          {(() => {
+            // Matched/variance from meta.summary.byStatus (full set,
+            // all pages); open differences has no backend summary,
+            // so it stays a shown-page count, labelled as such.
+            const matched = scopedCount(groupCount(listSummary?.byStatus, 'matched'), matchedShown)
+            const variance = scopedCount(groupCount(listSummary?.byStatus, 'variance'), varianceShown)
+            return (
+              <>
+                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page`} />
+                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? 'All pages' : 'Shown only'} />
+                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? 'All pages' : 'Shown only'} />
+                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint="Shown runs only" />
+              </>
+            )
+          })()}
         </MetricsRow>
-        <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
+        {listSummary?.byStatus ? (
+          <CountsDonut title="Runs by status (all pages)" counts={listSummary.byStatus} centreLabel="runs" />
+        ) : (
+          <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
+        )}
       </div>
 
       <RoleGate action="mutate">

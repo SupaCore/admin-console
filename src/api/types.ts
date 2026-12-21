@@ -43,6 +43,76 @@ export type EnvelopeMeta = {
   source: string
   /** Upstream sources that failed while the rest of the page succeeded. */
   unavailable?: string[]
+  /**
+   * Full-set counts for a list response (backend walk21, PR #309):
+   * computed over the whole filtered set — or, where the backend
+   * says so, the whole platform set — never just the returned page.
+   * Cards must read these instead of counting page rows. Absent on
+   * older backends; pages then fall back to page counts, labelled
+   * as such.
+   */
+  summary?: ListSummary
+}
+
+/**
+ * `meta.summary` shape (all fields optional; a list only carries the
+ * ones its backend handler computes). Grouped counts are keyed by
+ * lower-cased value (`byStatus: { active: 3 }`). Scope notes that
+ * matter: corridors/integrations grouped counts cover the whole
+ * registry (their `total` is the filtered total); settlements
+ * `byStatus`/`total` cover the institution scope, ignoring other
+ * list filters; ledger accounts/corrections grouped counts are
+ * page-derived in the backend today, so only their `total` is a
+ * full-set figure — do not present those groups as full-set.
+ */
+export type ListSummary = {
+  total?: number
+  byStatus?: Record<string, number> | null
+  bySeverity?: Record<string, number> | null
+  bySource?: Record<string, number> | null
+  byOutcome?: Record<string, number> | null
+  byAction?: Record<string, number> | null
+  byHealth?: Record<string, number> | null
+  byGate?: Record<string, number> | null
+  byKind?: Record<string, number> | null
+  byCategory?: Record<string, number> | null
+  byEnvironment?: Record<string, number> | null
+  byChannel?: Record<string, number> | null
+  byAssetClass?: Record<string, number> | null
+  byType?: Record<string, number> | null
+  byCurrency?: Record<string, number> | null
+  byRegion?: Record<string, number> | null
+  /**
+   * Open count, full set. Alerts: not resolved and not suppressed
+   * (acknowledged still counts). Reconciliation breaks: not resolved
+   * (explained still counts). Read this, not byStatus.open.
+   */
+  open?: number
+  /** Open for 7+ days, full set (alerts). */
+  stale?: number
+  /** Approvals pending within the filtered set. */
+  pending?: number
+  /** Institutions: KYB counts over the full set when bounded. */
+  kybByStatus?: Record<string, number> | null
+  kybPending?: number | null
+  kybScope?: string
+  /** Keys with a severity (warning/critical/expired/revoked/unhealthy). */
+  expiring30d?: number
+  oldestOpenAgeDays?: number
+  directoryPartial?: boolean
+  withLiveSessions?: number
+  denominationRecorded?: number
+  duplicatesRemoved?: number
+  truncated?: boolean
+  /** Treasury all-institutions aggregate. */
+  positions?: number
+  movements?: number
+  institutions?: number
+  positionsByCurrency?: Record<string, number> | null
+  /** Reserves attestations: assets in scope. */
+  assets?: number
+  scope?: unknown
+  regions?: string[]
 }
 
 /** The BFF response envelope. `page` is present on lists, omitted otherwise. */

@@ -319,3 +319,35 @@ describe('Overview (A1)', () => {
     expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument()
   })
 })
+
+describe('Overview pending KYB definition', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('sums pending + waiting + additional-info from kybByStatus, matching Institutions/KYB-KYC', async () => {
+    const overview = {
+      ...OVERVIEW_BODY,
+      counts: {
+        institutions: 20,
+        // kybPending alone (2) would disagree with the other surfaces.
+        kybPending: 2,
+        kybByStatus: { pending: 2, waiting: 3, additional_info_required: 4, approved: 11 },
+        corridors: 3,
+        network: 4,
+        rails: 2,
+      },
+    }
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) return Promise.resolve(jsonResponse({ data: overview }))
+      if (url.includes('/api/v1/analytics/executive')) return Promise.resolve(jsonResponse({ data: EXECUTIVE_BODY }))
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
+      if (url.includes('/api/v1/admin/treasury')) return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }))
+    })
+    renderWithRouter(<Overview />)
+    await waitFor(() => expect(screen.getByText('9 pending KYB')).toBeInTheDocument())
+    expect(screen.queryByText('2 pending KYB')).not.toBeInTheDocument()
+  })
+})

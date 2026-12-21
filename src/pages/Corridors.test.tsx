@@ -44,7 +44,7 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.queryByText('planned — not live')).not.toBeInTheDocument()
     expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Corridors by configured status')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Corridors by configured status (this page)')[0]).toBeInTheDocument()
   })
   it('search filters by name/route', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
@@ -147,5 +147,27 @@ describe('Corridors (Wave 3)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'no', 403)))
     renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
+  })
+})
+
+describe('Corridors summary disclosure', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('labels a truncated summary and discloses filters ignored', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/corridors')) {
+        return Promise.resolve(jsonResponse({
+          data: [ROW],
+          page: PAGE,
+          meta: { summary: { total: 1, truncated: true, byStatus: { planned: 1 } } },
+        }))
+      }
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Corridors />, '/corridors?status=active')
+    await waitFor(() => expect(screen.getByText(/Corridor counts are truncated/)).toBeInTheDocument())
+    expect(screen.getAllByText('Corridors by status (all corridors, filters ignored)').length).toBeGreaterThan(0)
   })
 })

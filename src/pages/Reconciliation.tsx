@@ -26,11 +26,13 @@ import {
   fetchOverview,
   newIdempotencyKey,
   resolveBreak,
+  type ListSummary,
   type PageInfo,
   type ReconciliationBreak,
   type ReconciliationBreakDetail,
 } from '../api'
-import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { groupCount, isOpenBreak, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
 
 /**
@@ -88,6 +90,7 @@ export default function Reconciliation() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<ReconciliationBreak[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
@@ -158,6 +161,7 @@ export default function Reconciliation() {
         if (!latest.isLatest(requestId)) return
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -229,6 +233,18 @@ export default function Reconciliation() {
   const isSessionScope = Boolean(institutionId) && institutionId === sessionInstitutionId
   const countOnPage = (status: string) =>
     items.filter((row) => (row.status ?? '').toLowerCase() === status).length
+  // Full-set status counts from meta.summary (this institution,
+  // current status filter, all pages); page count only as fallback.
+  // Open = summary.open (not resolved — explained breaks still
+  // count); the page fallback uses the same definition.
+  const openCount = scopedCount(
+    summaryCount(listSummary, 'open'),
+    items.filter((row) => isOpenBreak(row.status)).length,
+  )
+  const resolvedCount = scopedCount(
+    groupCount(listSummary?.byStatus, 'resolved'),
+    countOnPage('resolved'),
+  )
 
   return (
     <>
@@ -251,9 +267,23 @@ export default function Reconciliation() {
         </Alert.Content>
       </Alert>
       <MetricsRow>
-        <MetricCard label="Breaks matching — this institution" value={loaded ? page.totalItems : '—'} />
-        <MetricCard label="Open — this institution, this page" value={loaded ? countOnPage('open') : '—'} />
-        <MetricCard label="Resolved — this institution, this page" value={loaded ? countOnPage('resolved') : '—'} />
+        <MetricCard label="Breaks matching — this institution" value={loaded ? page.totalItems : '—'} hint="All pages" />
+        <MetricCard
+          label="Open — this institution"
+          value={loaded ? openCount.value : '—'}
+          hint={
+            openCount.scope === 'full'
+              ? listSummary?.oldestOpenAgeDays
+                ? `All pages · oldest unresolved ${listSummary.oldestOpenAgeDays} days`
+                : 'All pages'
+              : 'On this page'
+          }
+        />
+        <MetricCard
+          label="Resolved — this institution"
+          value={loaded ? resolvedCount.value : '—'}
+          hint={resolvedCount.scope === 'full' ? 'All pages' : 'On this page'}
+        />
         <MetricCard
           label="Open breaks — all institutions (Overview)"
           value={overviewOpenBreaks ?? 'Not reported'}
@@ -334,7 +364,11 @@ export default function Reconciliation() {
       {hasData ? (
         <>
           <div className="mb-4 grid gap-4 lg:grid-cols-3">
-            <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+            {listSummary?.byStatus ? (
+              <CountsDonut title="Breaks by status (all pages)" counts={listSummary.byStatus} centreLabel="breaks" />
+            ) : (
+              <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+            )}
             <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency?.trim() || 'Not reported'} centreLabel="shown" />
             <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => (r.ageDays ?? 0) === 0 ? 'today' : (r.ageDays ?? 0) <= 7 ? '1–7 days' : (r.ageDays ?? 0) <= 30 ? '8–30 days' : 'over 30 days'} centreLabel="shown" />
           </div>

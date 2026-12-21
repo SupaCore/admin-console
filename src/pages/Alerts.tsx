@@ -34,9 +34,11 @@ import {
   type AlertItem,
   type IncidentItem,
   type NotificationLogItem,
+  type ListSummary,
   type PageInfo,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
+import { groupCount, isOpenAlert, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { cleanText, isValidEmail, maskPii, plainActor, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 
 /**
@@ -59,6 +61,7 @@ export default function Alerts() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
   const [items, setItems] = useState<AlertItem[]>([])
+  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -81,6 +84,7 @@ export default function Alerts() {
       .then((result) => {
         setItems(result.items)
         setPage(result.page)
+        setListSummary(result.meta?.summary)
         setLoaded(true)
         setLoading(false)
         setLastUpdated(new Date())
@@ -351,9 +355,41 @@ export default function Alerts() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadIncidents(); loadNotifications() }} />
 
       <MetricsRow>
-        <MetricCard label="Alerts matching" value={page.totalItems} />
-        <MetricCard label="Open on this page" value={items.filter((r) => (r.status ?? 'open').toLowerCase() === 'open').length} hint="Need acknowledgement" />
-        <MetricCard label="Critical on this page" value={items.filter((r) => (r.severity ?? '').toLowerCase() === 'critical').length} />
+        <MetricCard label="Alerts matching" value={page.totalItems} hint="All pages" />
+        {(() => {
+          // Open = summary.open (not resolved, not suppressed —
+          // acknowledged alerts still count); the page fallback uses
+          // the same definition, not just open/firing/active.
+          const open = scopedCount(
+            summaryCount(listSummary, 'open'),
+            items.filter((r) => isOpenAlert(r)).length,
+          )
+          const critical = scopedCount(
+            groupCount(listSummary?.bySeverity, 'critical'),
+            items.filter((r) => (r.severity ?? '').toLowerCase() === 'critical').length,
+          )
+          const stale = summaryCount(listSummary, 'stale')
+          return (
+            <>
+              <MetricCard
+                label="Open"
+                value={open.value}
+                hint={
+                  open.scope === 'full'
+                    ? stale !== undefined && stale > 0
+                      ? `All pages · ${stale} open 7+ days · need acknowledgement`
+                      : 'All pages · need acknowledgement'
+                    : 'On this page · need acknowledgement'
+                }
+              />
+              <MetricCard
+                label="Critical"
+                value={critical.value}
+                hint={critical.scope === 'full' ? 'All pages' : 'On this page'}
+              />
+            </>
+          )
+        })()}
         <MetricCard label="Incidents" value={incidentPage.totalItems} hint="Every incident needs an owner" />
       </MetricsRow>
       <SectionTabs

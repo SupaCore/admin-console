@@ -26,7 +26,7 @@ import {
   approvalDenomination,
   decideAssetApproval,
   fetchAssetApprovals,
-  fetchAssets,
+  fetchAssetsPage,
   fetchInstitutions,
   fetchCorridors,
   fetchLedgerAccounts,
@@ -41,6 +41,7 @@ import {
   newIdempotencyKey,
   type AssetApproval,
   type AssetRecord,
+  type ListSummary,
   type InstitutionSummary,
   type Corridor,
   type LedgerAccount,
@@ -53,6 +54,7 @@ import {
   minorToWireNumber,
   parseMajorToMinor,
 } from '../lib/moneyInput'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 
 /**
  * Assets (`/assets`) — Wave 1 operations.
@@ -89,6 +91,7 @@ function errorMessage(error: unknown, fallback: string): string {
 export default function Assets() {
   const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
   const [assets, setAssets] = useState<AssetRecord[]>([])
+  const [assetsSummary, setAssetsSummary] = useState<ListSummary | undefined>(undefined)
   const [assetApprovals, setAssetApprovals] = useState<AssetApproval[]>([])
   const [approvalsError, setApprovalsError] = useState<string | null>(null)
   const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
@@ -133,14 +136,15 @@ export default function Assets() {
   const load = useCallback(() => {
     const started = Date.now()
     setLoading(true)
-    Promise.allSettled([fetchAssets(), fetchInstitutions(), fetchLedgerAccounts({}), fetchAssetApprovals(), fetchCorridors({}, { pageSize: 100 })]).then(
+    Promise.allSettled([fetchAssetsPage(), fetchInstitutions(), fetchLedgerAccounts({}), fetchAssetApprovals(), fetchCorridors({}, { pageSize: 100 })]).then(
       ([assetsResult, institutionsResult, accountsResult, approvalsResult, corridorsResult]) => {
         setLoading(false)
         if (assetsResult.status === 'rejected') {
           setState(stateForError(assetsResult.reason))
           return
         }
-        setAssets(assetsResult.value)
+        setAssets(assetsResult.value.items)
+        setAssetsSummary(assetsResult.value.meta?.summary)
         if (institutionsResult.status === 'fulfilled') setInstitutions(institutionsResult.value)
         if (accountsResult.status === 'fulfilled') setAccounts(accountsResult.value.items)
         if (approvalsResult.status === 'fulfilled') {
@@ -152,12 +156,12 @@ export default function Assets() {
           setApprovalsError(errorMessage(approvalsResult.reason, 'Pending approvals could not be loaded.'))
         }
         if (corridorsResult.status === 'fulfilled') setCorridors(corridorsResult.value.items)
-        assetsResult.value.forEach((a) => { fetchReserveRatio(a.symbol).then((r) => setRatios((prev) => ({ ...prev, [a.symbol]: r }))).catch(() => setRatios((prev) => ({ ...prev, [a.symbol]: null }))) })
+        assetsResult.value.items.forEach((a) => { fetchReserveRatio(a.symbol).then((r) => setRatios((prev) => ({ ...prev, [a.symbol]: r }))).catch(() => setRatios((prev) => ({ ...prev, [a.symbol]: null }))) })
         setLoaded(true)
         setLastUpdated(new Date())
         setFetchMs(Date.now() - started)
         setState(
-          assetsResult.value.length === 0
+          assetsResult.value.items.length === 0
             ? {
                 status: 'empty',
                 title: 'No assets yet',
@@ -413,9 +417,25 @@ export default function Assets() {
 
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Assets" value={assets.length} />
-          <MetricCard label="Registered" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'REGISTERED').length} />
-          <MetricCard label="Suspended" value={assets.filter((a) => (a.status ?? '').toUpperCase() === 'SUSPENDED').length} />
+          {(() => {
+            const total = scopedCount(summaryCount(assetsSummary, 'total'), assets.length)
+            const registered = scopedCount(
+              groupCount(assetsSummary?.byStatus, 'registered'),
+              assets.filter((a) => (a.status ?? '').toUpperCase() === 'REGISTERED').length,
+            )
+            const suspended = scopedCount(
+              groupCount(assetsSummary?.byStatus, 'suspended'),
+              assets.filter((a) => (a.status ?? '').toUpperCase() === 'SUSPENDED').length,
+            )
+            const hint = (s: typeof total) => (s.scope === 'full' ? 'All assets' : 'Returned page only')
+            return (
+              <>
+                <MetricCard label="Assets" value={total.value} hint={hint(total)} />
+                <MetricCard label="Registered" value={registered.value} hint={hint(registered)} />
+                <MetricCard label="Suspended" value={suspended.value} hint={hint(suspended)} />
+              </>
+            )
+          })()}
           <MetricCard label="Waiting for a checker" value={approvalsError ? 'Unavailable' : assetApprovals.length} hint={approvalsError ? 'Approvals could not be loaded' : 'Second approver decides'} />
         </MetricsRow>
       ) : null}

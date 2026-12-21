@@ -30,6 +30,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { shortId } from './wave5-plain'
+import { summaryCount } from '../lib/summaryCounts'
 
 /**
  * A6 Corrections & reversals (`/ledger/corrections`) — Phase A1.
@@ -53,6 +54,7 @@ import { shortId } from './wave5-plain'
 export default function LedgerCorrections() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<CorrectionRequest[]>([])
+  const [statusTotals, setStatusTotals] = useState<{ pending: number; approved: number } | null>(null)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
   const [pageSize, setPageSize] = useState(25)
@@ -98,6 +100,29 @@ export default function LedgerCorrections() {
   useEffect(() => {
     load()
   }, [load])
+
+  // Full-set pending/approved counts: the list summary's byStatus
+  // is page-derived in the backend today, so read each status
+  // list's own total (meta.summary.total / page total) instead.
+  useEffect(() => {
+    let cancelled = false
+    setStatusTotals(null)
+    const countFor = (status: string) =>
+      fetchCorrections(
+        { status, journalId: journalFilter || undefined },
+        { page: 1, pageSize: 1 },
+      ).then((result) => summaryCount(result.meta?.summary, 'total') ?? result.page.totalItems)
+    Promise.all([countFor('pending'), countFor('approved')])
+      .then(([pending, approved]) => {
+        if (!cancelled) setStatusTotals({ pending, approved })
+      })
+      .catch(() => {
+        if (!cancelled) setStatusTotals(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [journalFilter, items])
 
   // Request form (E19, maker only) — confirm-gated, one idempotency key per action.
   const [journalId, setJournalId] = useState('')
@@ -250,9 +275,17 @@ export default function LedgerCorrections() {
       {decisionResult ? <p className="mb-4 text-sm text-fg" role="status">{decisionResult}</p> : null}
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Requests matching" value={page.totalItems} />
-          <MetricCard label="Pending on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'pending').length} />
-          <MetricCard label="Approved on this page" value={items.filter((r) => (r.status ?? '').toLowerCase() === 'approved').length} />
+          <MetricCard label="Requests matching" value={page.totalItems} hint="All pages" />
+          <MetricCard
+            label="Pending"
+            value={statusTotals ? statusTotals.pending : items.filter((r) => (r.status ?? '').toLowerCase() === 'pending').length}
+            hint={statusTotals ? 'All pages' : 'On this page'}
+          />
+          <MetricCard
+            label="Approved"
+            value={statusTotals ? statusTotals.approved : items.filter((r) => (r.status ?? '').toLowerCase() === 'approved').length}
+            hint={statusTotals ? 'All pages' : 'On this page'}
+          />
           <MetricCard label="On this page" value={items.length} />
         </MetricsRow>
       ) : null}

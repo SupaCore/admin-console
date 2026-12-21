@@ -440,3 +440,28 @@ describe('Settlements list (A2)', () => {
     expect(screen.queryByText('FX not reported')).not.toBeInTheDocument()
   })
 })
+
+describe('Settlements by-status donut scope disclosure', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('summary donut discloses that list filters are ignored', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/settlements')) {
+        return Promise.resolve(jsonResponse({
+          data: ROWS,
+          page: PAGE,
+          meta: { summary: { total: 2163, byStatus: { confirmed: 2000, failed: 7 } } },
+        }))
+      }
+      return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+    })
+    renderWithRouter(<Settlements />, '/settlements?status=failed')
+    await waitFor(() =>
+      expect(
+        screen.getAllByText('Settlements by status (all institutions, all pages, list filters ignored)').length,
+      ).toBeGreaterThan(0),
+    )
+  })
+})

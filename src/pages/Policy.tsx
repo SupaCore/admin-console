@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { Input, ListBox, Select } from '@heroui/react'
 import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { fetchInstitutions, fetchPolicy, fetchRiskLimits } from '../api'
+import { fetchInstitutionsPage, fetchPolicyPage, fetchRiskLimits } from '../api'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import RuleChangeForm from './RuleChangeForm'
-import { BreakdownDonut, ExportShareBar } from './waveC'
+import { BreakdownDonut, CountsDonut, ExportShareBar } from './waveC'
 import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
 import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
 
@@ -25,8 +26,10 @@ export default function Policy() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [search, setSearch] = useState('')
 
-  const institutions = useSection(() => fetchInstitutions(), [])
-  const policies = useSection(() => fetchPolicy(region), [region, refreshKey])
+  const institutionsPage = useSection(() => fetchInstitutionsPage(), [])
+  const institutions = { ...institutionsPage, data: institutionsPage.data?.items ?? null }
+  const policiesPage = useSection(() => fetchPolicyPage(region), [region, refreshKey])
+  const policies = { ...policiesPage, data: policiesPage.data?.items ?? null }
   const risk = useSection(
     institutionId ? () => fetchRiskLimits(institutionId) : null,
     [institutionId, refreshKey],
@@ -64,6 +67,21 @@ export default function Policy() {
     ...Object.keys(REGION_NAMES),
   ])).sort()
   const visiblePolicies = (policies.data ?? []).filter((row) => !search.trim() || [row.name, row.description, row.region, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
+  // Scope-aware counts: full-set only when meta.summary sent the
+  // figure; the page-length fallback is labelled as this page, never
+  // "all pages".
+  const policyCount = scopedCount(
+    summaryCount(policiesPage.data?.meta?.summary, 'total'),
+    policies.data?.length ?? 0,
+  )
+  const institutionCount = scopedCount(
+    summaryCount(institutionsPage.data?.meta?.summary, 'total'),
+    institutions.data?.length ?? 0,
+  )
+  const activePolicyCount = scopedCount(
+    groupCount(policiesPage.data?.meta?.summary?.byStatus, 'active'),
+    policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? 0,
+  )
   return (
     <>
       <PageHeader
@@ -78,10 +96,10 @@ export default function Policy() {
         }}
       />
       <MetricsRow>
-        <MetricCard label={`Policies in ${region}`} value={policies.loading ? '—' : (policies.data?.length ?? 'unavailable')} hint={REGION_NAMES[region] ?? region} />
+        <MetricCard label={`Policies in ${region}`} value={policies.loading ? '—' : policies.data || policyCount.scope === 'full' ? policyCount.value : 'unavailable'} hint={`${REGION_NAMES[region] ?? region} · ${policyCount.scope === 'full' ? 'all pages' : 'on this page'}`} />
         <MetricCard label="Risk limits" value={!institutionId ? '—' : risk.loading ? '—' : (risk.data?.length ?? 'unavailable')} hint={institutionId ? `${institutionName}${institutionId === sessionInstitutionId ? ' (your institution)' : ''}` : 'Pick an institution'} />
-        <MetricCard label="Institutions" value={institutions.data?.length ?? '—'} />
-        <MetricCard label={`Active policies in ${region}`} value={policies.loading ? '—' : (policies.data?.filter((p) => (p.status ?? '').toLowerCase() === 'active').length ?? 'unavailable')} />
+        <MetricCard label="Institutions" value={institutions.data || institutionCount.scope === 'full' ? institutionCount.value : '—'} hint={institutionCount.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+        <MetricCard label={`Active policies in ${region}`} value={policies.loading ? '—' : policies.data || activePolicyCount.scope === 'full' ? activePolicyCount.value : 'unavailable'} hint={activePolicyCount.scope === 'full' ? 'All pages' : 'On this page'} />
       </MetricsRow>
       <p className="mb-3 text-sm text-fg-muted">
         Scope: policies are for region {REGION_NAMES[region] ?? region} ({region}) only; risk limits are for{' '}
@@ -104,7 +122,11 @@ export default function Policy() {
       </FilterBar>
 
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+        {policiesPage.data?.meta?.summary?.byStatus ? (
+          <CountsDonut title={`Policies in ${region} by status (all pages)`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" />
+        ) : (
+          <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+        )}
         <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => r.currency ?? 'unknown'} centreLabel="limits" />
       </div>
       <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [r.name, r.status ?? '', r.region ?? region, r.currentVersion ?? r.version ?? ''])} />

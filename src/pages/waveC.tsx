@@ -63,6 +63,45 @@ export function BreakdownDonut<T>({
   )
 }
 
+/**
+ * Donut from backend full-set grouped counts (`meta.summary.byStatus`
+ * etc.) instead of counting page rows, so the chart agrees with the
+ * cards beside it across pages. Zero entries are dropped.
+ */
+export function CountsDonut({
+  title,
+  counts,
+  centreLabel,
+  hrefFor,
+}: {
+  title: string
+  counts: Record<string, number> | null | undefined
+  centreLabel?: string
+  hrefFor?: (label: string) => string | undefined
+}) {
+  const slices: DonutSlice[] = useMemo(
+    () =>
+      Object.entries(counts ?? {})
+        .filter(([, value]) => typeof value === 'number' && value > 0)
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([label, value]) => ({
+          label,
+          value,
+          valueText: String(value),
+          tone: toneFor(label),
+          href: hrefFor?.(label),
+        })),
+    // hrefFor is an inline closure; counts drive it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [counts],
+  )
+  return (
+    <ChartCard title={title}>
+      <DonutChart slices={slices} centreLabel={centreLabel ?? 'total'} emptyText="No counts returned yet." />
+    </ChartCard>
+  )
+}
+
 export type CsvCell = string | number | null | undefined
 
 /** CSV text with quoting and spreadsheet formula-injection guard. */

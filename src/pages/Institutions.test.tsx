@@ -56,10 +56,12 @@ describe('Institutions directory (Wave B)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
     await screen.findByRole('link', { name: 'Pending Bank' })
-    // KYB column is never blank: Pending / Approved / Suspended derived.
+    // KYB column is never blank: Pending / Waiting / Suspended
+    // derived. ACTIVE with no KYB record is WAITING (backfill),
+    // never invented approval.
     expect(screen.getByText('Pending')).toBeInTheDocument()
-    expect(screen.getByText('Approved')).toBeInTheDocument()
-    expect(screen.getByText(/3 institutions · 1 active · 1 of 3 pending KYB · 1 suspended/)).toBeInTheDocument()
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
+    expect(screen.getByText(/3 institutions · 1 active · 2 of 3 pending KYB · 1 suspended/)).toBeInTheDocument()
     expect(screen.getByText('Bank')).toBeInTheDocument()
     expect(screen.getByText('Fintech')).toBeInTheDocument()
     // Odd stored jurisdiction displays as-is; known codes are human.
@@ -70,7 +72,7 @@ describe('Institutions directory (Wave B)', () => {
     // KYB filter offers the derived states, human-labelled.
     await user.click(screen.getByLabelText('KYB filter'))
     expect(await screen.findByRole('option', { name: 'Pending' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Approved' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Waiting' })).toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: 'Pending' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Active Bank' })).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Pending Bank' })).toBeInTheDocument()
@@ -96,11 +98,13 @@ describe('Institutions directory (Wave B)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
     await screen.findByRole('link', { name: 'Explicit Pending Kyb Bank' })
-    // 3 of the 5 rows show KYB "Pending"; the summary says so,
-    // with its scope, instead of under-counting explicit values.
+    // 3 of the 5 rows show KYB "Pending" and the ACTIVE row with
+    // no KYB record shows "Waiting"; both are pending-KYB states,
+    // so the summary counts 4, with its scope.
     expect(screen.getAllByText('Pending')).toHaveLength(3)
+    expect(screen.getByText('Waiting')).toBeInTheDocument()
     expect(
-      screen.getByText(/5 institutions · 2 active · 3 of 5 pending KYB · 0 suspended/),
+      screen.getByText(/5 institutions · 2 active · 4 of 5 pending KYB · 0 suspended/),
     ).toBeInTheDocument()
     // One canonical KYB filter state, matching the same 3 rows.
     await user.click(screen.getByLabelText('KYB filter'))
@@ -165,6 +169,37 @@ describe('Institutions directory (Wave B)', () => {
       expect(screen.queryByRole('link', { name: 'Active Bank 0' })).not.toBeInTheDocument(),
     )
     expect(screen.getByText(/22 of 25 institutions/)).toBeInTheDocument()
+  })
+
+  it('header counts come from meta.summary full-set counts, not the returned page', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions'))
+        return Promise.resolve(
+          jsonResponse({
+            data: INSTITUTIONS,
+            page: { page: 1, pageSize: 100, totalItems: 140, totalPages: 2 },
+            meta: {
+              requestId: 'r1',
+              generatedAt: '2026-12-21T00:00:00Z',
+              source: 'admin-bff',
+              summary: {
+                total: 140,
+                byStatus: { active: 120, suspended: 5, pending_kyb: 15 },
+                kybByStatus: { approved: 125, pending: 15 },
+                kybPending: 15,
+                kybScope: 'full-set',
+              },
+            },
+          }),
+        )
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Institutions />, '/institutions')
+    await screen.findByRole('link', { name: 'Bank A' })
+    expect(
+      screen.getByText(/140 institutions · 120 active · 15 of 140 pending KYB · 5 suspended/),
+    ).toBeInTheDocument()
+    expect(screen.getByText(/showing first 2 in the list below/)).toBeInTheDocument()
   })
 
   it('shows the 403 state', async () => {
