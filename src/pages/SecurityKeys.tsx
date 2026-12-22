@@ -354,8 +354,8 @@ export default function SecurityKeys() {
                       </span>
                     ) : null}
                   </td>
-                  <td>{formatLagosTime(row.lastRotatedAt) ?? 'Not reported'}</td>
-                  <td>{cleanText(row.rotationState) ?? 'Not reported'}</td>
+                  <td>{formatLagosTime(row.lastRotatedAt) ?? (row.lastRotatedAt === null ? 'Never rotated' : 'Not reported')}</td>
+                  <td>{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{row.rotationStateLabel?.trim() || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : canonicalLabel(row.rotationState!))}</StatusBadge> : 'Not reported'}</td>
                   <td>
                     <RoleGate action="mutate">
                       <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>

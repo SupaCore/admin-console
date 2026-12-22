@@ -186,6 +186,7 @@ export default function Institutions() {
         breadcrumbs={[{ label: 'Institutions' }, { label: 'Directory' }]}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
+      {loaded ? <div className="mb-4 flex justify-end"><InstitutionOperations onChanged={load} /></div> : null}
       {state.status !== 'loading' && state.status !== 'empty' ? (
         <DataStateView state={state} onRetry={load} />
       ) : !loaded ? (
@@ -262,7 +263,7 @@ export default function Institutions() {
                       <td>{institutionTypeLabel(row.institutionType)}</td>
                       <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                       <td>
-                        {kyb ? <StatusBadge status={kyb}>{row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}</StatusBadge> : '—'}
+                        {kyb ? <span title={row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}><StatusBadge status={kyb} className="max-w-[11rem]"><span className="truncate">{row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}</span></StatusBadge></span> : '—'}
                         {expiry === 'expired' && !/expired/i.test(row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)) ? ' (expired)' : ''}
                       </td>
                       <td>
@@ -282,7 +283,6 @@ export default function Institutions() {
           </p>
         </>
       )}
-      {loaded ? <InstitutionOperations onChanged={load} /> : null}
     </>
   )
 }

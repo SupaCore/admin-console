@@ -44,8 +44,8 @@ describe('remaining defects 22 Dec (frontend)', () => {
     expect(trigger).not.toHaveTextContent(/Loading choice|unavailable/)
   })
 
-  it('not deployed in staging is neutral, plainly labelled', () => {
-    expect(statusVariantFor('not-deployed')).toBe('neutral')
+  it('not deployed in staging is coloured, not grey, plainly labelled', () => {
+    expect(statusVariantFor('not-deployed')).toBe('info')
     expect(plainStatus('not-deployed')).toBe('Not deployed in staging')
     render(<StatusBadge status="not-deployed" />)
     expect(screen.getByText('Not deployed in staging')).toBeInTheDocument()

@@ -16,7 +16,7 @@ import {
   MetricsRow,
   Modal,
 } from '../components/ui'
-import { RoleGate, useSessionUser } from '../auth/session-context'
+import { RoleGate } from '../auth/session-context'
 import { MoneyInput, NamePicker, PendingToast, SelectField, TextField, usePendingToast } from '../components/forms'
 import RefreshBar from '../components/RefreshBar'
 import { ExportShareBar } from './waveC'
@@ -24,18 +24,7 @@ import {
   assetDecimals,
   createAsset,
   approvalDenomination,
-  assetApprovalLabel,
   decideAssetApproval,
-  fetchIssuerAuthorisation,
-  fileIssuerAuthorisation,
-  fileIssuerTransition,
-  isSelfApproval,
-  issuerAuthorisationColumnLabel,
-  issuerStatusLabel,
-  issuerTransitionsForStatus,
-  maskBankingDetails,
-  parseRepresentatives,
-  SELF_APPROVAL_REASON,
   fetchAssetApprovals,
   fetchAssetsPage,
   fetchInstitutions,
@@ -53,8 +42,6 @@ import {
   newIdempotencyKey,
   type AssetApproval,
   type AssetRecord,
-  type IssuerAuthorisationRecord,
-  type IssuerTransitionAction,
   type ListSummary,
   type InstitutionSummary,
   type Corridor,
@@ -102,7 +89,6 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 export default function Assets() {
-  const sessionUser = useSessionUser()
   const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
   const [assets, setAssets] = useState<AssetRecord[]>([])
   const [assetsSummary, setAssetsSummary] = useState<ListSummary | undefined>(undefined)
@@ -122,7 +108,7 @@ export default function Assets() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [busy, setBusy] = useState(false)
   const [selectedAsset, setSelectedAsset] = useState<AssetRecord | null>(null)
-  const [openPanel, setOpenPanel] = useState<'create' | 'filing' | 'lifecycle' | 'denomination' | 'issuerAuthorisation' | null>(null)
+  const [openPanel, setOpenPanel] = useState<'create' | 'filing' | 'lifecycle' | 'denomination' | null>(null)
 
   // Create form
   const [name, setName] = useState('')
@@ -142,24 +128,6 @@ export default function Assets() {
 
   // Denomination edit on an existing asset (maker-checker filing)
   const [editDenomination, setEditDenomination] = useState<string>('')
-
-  // Issuer authorisation readback for the open detail drawer.
-  // 'unavailable' is its own state — never shown as none filed.
-  const [issuerAuth, setIssuerAuth] = useState<
-    | { status: 'idle' } | { status: 'loading' }
-    | { status: 'none' }
-    | { status: 'loaded'; record: IssuerAuthorisationRecord }
-    | { status: 'unavailable'; error: string }
-  >({ status: 'idle' })
-  const [issuerAuthAssetId, setIssuerAuthAssetId] = useState<string | null>(null)
-
-  // File issuer authorisation form (all fields required, none invented)
-  const [iaLegalEntity, setIaLegalEntity] = useState('')
-  const [iaLicence, setIaLicence] = useState('')
-  const [iaRepresentatives, setIaRepresentatives] = useState('')
-  const [iaCustodian, setIaCustodian] = useState('')
-  const [iaBankingDetails, setIaBankingDetails] = useState('')
-  const [iaJurisdiction, setIaJurisdiction] = useState('')
 
   // Suspend/resume filing
   const [lifecycleAssetId, setLifecycleAssetId] = useState('')
@@ -222,11 +190,12 @@ export default function Assets() {
       if (!id) return '—'
       const match = institutions.find((row) => (row.institutionId ?? row.id) === id)
       if (id.toLowerCase() === 'system') return 'SupaCore (system)'
-      return match?.name ?? `Issuer not reported (ref ${id.slice(0, 8)}…)`
+      return match?.name ?? 'Issuer not reported'
     },
     [institutions],
   )
 
+  const issuerLabel = (asset: AssetRecord) => asset.issuerShortName?.trim() || asset.issuerName?.trim() || institutionName(asset.issuerId)
   const capLabel = (a: AssetRecord) => !a.maxSupply ? 'Unlimited (no cap recorded)' : (formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? 'unavailable')
   const supplyLabel = (v: number | null | undefined, a: AssetRecord) => v === null || v === undefined ? 'Not reported' : (formatMinorWithDecimals(v, a.symbol, assetDecimals(a)) ?? 'unavailable')
   const backingLabel = (a: AssetRecord) => { const r = ratios[a.symbol]; if (r === undefined) return 'Loading…'; if (!r || r.ratio === null || r.ratio === undefined) return 'No attestation'; return `${Number(r.ratio).toFixed(4)}×${r.sufficient === undefined ? '' : r.sufficient ? ' · sufficient' : ' · below minimum'}` }
@@ -241,7 +210,7 @@ export default function Assets() {
       return (
         asset.name.toLowerCase().includes(needle) ||
         asset.symbol.toLowerCase().includes(needle) ||
-        institutionName(asset.issuerId).toLowerCase().includes(needle)
+        issuerLabel(asset).toLowerCase().includes(needle)
       )
     })
   }, [assets, search, statusFilter, institutionName])
@@ -254,7 +223,7 @@ export default function Assets() {
   const assetOptions = assets.map((asset) => ({
     id: asset.id,
     label: `${asset.name} (${asset.symbol})`,
-    detail: `Issuer: ${institutionName(asset.issuerId)} · ${assetDecimals(asset)} decimals`,
+    detail: `Issuer: ${issuerLabel(asset)} · ${assetDecimals(asset)} decimals`,
   }))
   const accountOptions = accounts.map((account) => ({
     id: account.accountId,
@@ -391,109 +360,6 @@ export default function Assets() {
       .finally(() => setBusy(false))
   }
 
-  const pendingIssuerFor = (assetId: string) =>
-    assetApprovals.find((a) => a.resourceId === assetId && a.kind === 'issuer-authorisation')
-
-  const loadIssuerAuth = useCallback((assetId: string) => {
-    setIssuerAuthAssetId(assetId)
-    setIssuerAuth({ status: 'loading' })
-    fetchIssuerAuthorisation(assetId)
-      .then((record) => {
-        setIssuerAuth(record ? { status: 'loaded', record } : { status: 'none' })
-      })
-      .catch((error: unknown) => {
-        setIssuerAuth({
-          status: 'unavailable',
-          error: errorMessage(error, 'Issuer authorisation could not be loaded.'),
-        })
-      })
-  }, [])
-
-  // Readback whenever the detail drawer opens on an asset: the list
-  // summary alone never proves none is filed.
-  useEffect(() => {
-    if (selectedAsset && issuerAuthAssetId !== selectedAsset.id) {
-      loadIssuerAuth(selectedAsset.id)
-    }
-    if (!selectedAsset && issuerAuthAssetId !== null) {
-      setIssuerAuthAssetId(null)
-      setIssuerAuth({ status: 'idle' })
-    }
-  }, [selectedAsset, issuerAuthAssetId, loadIssuerAuth])
-
-  const iaFormValid =
-    iaLegalEntity.trim() &&
-    iaLicence.trim() &&
-    parseRepresentatives(iaRepresentatives).length > 0 &&
-    iaCustodian.trim() &&
-    iaBankingDetails.trim() &&
-    iaJurisdiction.trim()
-
-  const submitIssuerAuthorisation = () => {
-    const asset = selectedAsset
-    if (!asset || !iaFormValid) {
-      showError('Fill in every field — legal entity, licence, authorised representatives, custodian, banking details and jurisdiction are all required.')
-      return
-    }
-    if (pendingIssuerFor(asset.id)) {
-      showError('An issuer authorisation change for this asset is already waiting for a checker.')
-      return
-    }
-    setBusy(true)
-    showPending(`Filing issuer authorisation for ${asset.name}…`)
-    fileIssuerAuthorisation(
-      asset.id,
-      {
-        legalEntity: iaLegalEntity,
-        licence: iaLicence,
-        authorisedRepresentatives: parseRepresentatives(iaRepresentatives),
-        custodian: iaCustodian,
-        bankingDetails: iaBankingDetails,
-        jurisdiction: iaJurisdiction,
-      },
-      { idempotencyKey: newIdempotencyKey() },
-    )
-      .then(() => {
-        showSuccess(
-          `Issuer authorisation filed for ${asset.name} (${asset.symbol}). A different checker must approve it in Pending asset approvals before anything is recorded.`,
-        )
-        setOpenPanel(null)
-        setIaLegalEntity('')
-        setIaLicence('')
-        setIaRepresentatives('')
-        setIaCustodian('')
-        setIaBankingDetails('')
-        setIaJurisdiction('')
-        load()
-      })
-      .catch((error: unknown) => {
-        showError(errorMessage(error, 'The issuer authorisation filing failed. Nothing changed.'))
-      })
-      .finally(() => setBusy(false))
-  }
-
-  const submitIssuerTransition = (action: IssuerTransitionAction, label: string) => {
-    const asset = selectedAsset
-    if (!asset) return
-    if (pendingIssuerFor(asset.id)) {
-      showError('An issuer authorisation change for this asset is already waiting for a checker.')
-      return
-    }
-    setBusy(true)
-    showPending(`Filing ${label.toLowerCase()} for ${asset.name}…`)
-    fileIssuerTransition(asset.id, action, { idempotencyKey: newIdempotencyKey() })
-      .then(() => {
-        showSuccess(
-          `${label} filed for ${asset.name} (${asset.symbol}). A different checker must approve it in Pending asset approvals before anything changes.`,
-        )
-        load()
-      })
-      .catch((error: unknown) => {
-        showError(errorMessage(error, `The ${label.toLowerCase()} filing failed. Nothing changed.`))
-      })
-      .finally(() => setBusy(false))
-  }
-
   const pendingDenominationFor = (assetId: string) =>
     assetApprovals.find((a) => a.resourceId === assetId && a.kind === 'asset-update')
 
@@ -600,8 +466,8 @@ export default function Assets() {
           </FilterBar>
           <ExportShareBar
             filename="assets.csv"
-            headers={['name','code','issuer','issuer authorisation','denomination','decimals','supply cap','status','reference']}
-            rows={filtered.map((a) => [a.name, a.symbol, institutionName(a.issuerId), issuerAuthorisationColumnLabel(a), a.denomination ?? 'Not recorded', assetDecimals(a), formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? '', a.status ?? '', a.id])}
+            headers={['name','code','issuer','denomination','decimals','supply cap','status','reference']}
+            rows={filtered.map((a) => [a.name, a.symbol, issuerLabel(a), a.denomination ?? 'Not recorded', assetDecimals(a), formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? '', a.status ?? '', a.id])}
           />
           <p className="mb-2 text-sm text-fg-muted">
             {filtered.length} of {assets.length} assets
@@ -613,7 +479,6 @@ export default function Assets() {
                     <th scope="col">Asset</th>
                   <th scope="col">Code</th>
                   <th scope="col">Issuer</th>
-                  <th scope="col">Issuer authorisation</th>
                   <th scope="col">Denomination</th>
                   <th scope="col">Supply cap</th>
                   <th scope="col">Circulating</th>
@@ -630,17 +495,7 @@ export default function Assets() {
                     <tr key={asset.id}>
                       <td>{asset.name}</td>
                       <td>{asset.symbol}</td>
-                      <td>{institutionName(asset.issuerId)}</td>
-                      <td>
-                        {asset.issuerAuthorisation?.status ? (
-                          <StatusBadge status={asset.issuerAuthorisation.status}>
-                            {issuerStatusLabel(asset.issuerAuthorisation.status)}
-                          </StatusBadge>
-                        ) : (
-                          issuerAuthorisationColumnLabel(asset)
-                        )}
-                        {pendingIssuerFor(asset.id) ? <span className="block text-xs text-fg-muted">Change waiting for a checker</span> : null}
-                      </td>
+                      <td className="max-w-[12rem]"><span className="block truncate" title={issuerLabel(asset)}>{issuerLabel(asset)}</span></td>
                       <td>{asset.denomination ? `${asset.denomination.toUpperCase()} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals{pendingDenominationFor(asset.id) ? <span className="block text-xs text-fg-muted">Change to {approvalDenomination(pendingDenominationFor(asset.id)!) ?? 'a new currency'} waiting for a checker</span> : null}</td>
                       <td>{capLabel(asset)}</td>
                       <td>{supplyLabel(asset.circulatingSupply ?? asset.totalSupply, asset)}</td>
@@ -760,19 +615,20 @@ export default function Assets() {
           ) : (
             assetApprovals.map((approval) => {
               const asset = assets.find((row) => row.id === approval.resourceId)
-              const label = assetApprovalLabel(approval, asset)
-              const selfFiled = isSelfApproval(approval, sessionUser?.sub)
+              const proposed = approval.kind === 'asset-update' ? approvalDenomination(approval) : null
+              const label = proposed
+                ? `Denomination change to ${proposed} — ${asset ? `${asset.name} (${asset.symbol})` : 'asset'} (currently ${asset?.denomination ?? 'not recorded'})`
+                : `${approval.action ?? 'change'} — ${asset ? `${asset.name} (${asset.symbol})` : 'asset'}`
               return (
                 <div key={approval.id} className="flex flex-wrap items-center gap-3 text-sm">
                   <span className="text-fg">{label}</span>
                   {approval.status ? <StatusBadge status={approval.status} /> : null}
                   <span className="text-fg-muted">Filed by {approval.maker ?? 'maker not reported'}</span>
-                  {selfFiled ? <span className="text-fg-muted">{SELF_APPROVAL_REASON}</span> : null}
                   <RoleGate action="decideApproval">
                   <Button
                     variant="secondary"
                     size="sm"
-                    isDisabled={busy || selfFiled}
+                    isDisabled={busy}
                     onPress={() => {
                       setBusy(true)
                       showPending(`Approving ${label}…`)
@@ -869,48 +725,6 @@ export default function Assets() {
         ) : null}
       </Modal>
       </RoleGate>
-      <RoleGate action="mutate">
-      <Modal open={openPanel === 'issuerAuthorisation' && selectedAsset !== null} title="File issuer authorisation" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
-        {selectedAsset ? (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-fg-muted">
-            For {selectedAsset.name} ({selectedAsset.symbol}). Filing sends this for a different
-            checker to approve in Pending asset approvals — you cannot approve your own filing,
-            and nothing is recorded until the checker approves. After that the authorisation is
-            pending issuer approval; approving the issuer and activating it are separate
-            checker-approved steps. Banking details are shown masked in this console.
-          </p>
-          <div className="grid gap-3 md:grid-cols-2">
-            <TextField label="Legal entity" required value={iaLegalEntity} onChange={setIaLegalEntity} placeholder="Legal name of the issuing entity" />
-            <TextField label="Licence" required value={iaLicence} onChange={setIaLicence} placeholder="Licence reference as issued" />
-            <label className="flex flex-col gap-1 text-sm md:col-span-2">
-              <span className="font-semibold text-fg">Authorised representatives <span aria-hidden className="text-danger-text">*</span></span>
-              <textarea
-                aria-label="Authorised representatives"
-                aria-required
-                className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:opacity-50"
-                rows={3}
-                placeholder="One name per line, or separated by commas"
-                value={iaRepresentatives}
-                onChange={(event) => setIaRepresentatives(event.target.value)}
-              />
-              <span className="text-xs text-fg-muted">People authorised to act for the issuer. Separate names with commas or new lines.</span>
-            </label>
-            <TextField label="Custodian" required value={iaCustodian} onChange={setIaCustodian} placeholder="Who holds the backing assets" />
-            <TextField label="Jurisdiction" required value={iaJurisdiction} onChange={setIaJurisdiction} placeholder="Where the issuer is authorised" />
-            <TextField label="Banking details" required value={iaBankingDetails} onChange={setIaBankingDetails} placeholder="Settlement account details" hint="Recorded with the filing; shown masked in this console, never in full." />
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="primary" size="sm" isDisabled={busy || !iaFormValid || Boolean(pendingIssuerFor(selectedAsset.id))} onPress={submitIssuerAuthorisation}>
-              File authorisation
-            </Button>
-            <Button variant="secondary" size="sm" isDisabled={busy} onPress={() => setOpenPanel(null)}>Cancel</Button>
-            {!iaFormValid ? <span className="self-center text-sm text-fg-muted">Fill in every field first.</span> : null}
-          </div>
-        </div>
-        ) : null}
-      </Modal>
-      </RoleGate>
       <Drawer
         open={selectedAsset !== null}
         title={selectedAsset ? `${selectedAsset.name} (${selectedAsset.symbol})` : 'Asset'}
@@ -923,7 +737,7 @@ export default function Assets() {
             rows={[
               { term: 'Name', value: selectedAsset.name },
               { term: 'Code', value: <span className="font-mono">{selectedAsset.symbol}</span> },
-              { term: 'Issuer', value: institutionName(selectedAsset.issuerId) },
+              { term: 'Issuer', value: issuerLabel(selectedAsset) },
               {
                 term: 'Denomination',
                 value: selectedAsset.denomination
@@ -949,66 +763,6 @@ export default function Assets() {
                 A denomination change to {approvalDenomination(pendingDenominationFor(selectedAsset.id)!) ?? 'a new currency'} is waiting for a checker in Pending asset approvals.
               </p>
             ) : null}
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold text-fg">Issuer authorisation</h3>
-              {issuerAuth.status === 'loading' || issuerAuth.status === 'idle' ? (
-                <p className="mt-2 text-sm text-fg-muted">Loading issuer authorisation…</p>
-              ) : issuerAuth.status === 'unavailable' ? (
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-                  <p className="text-fg">Issuer authorisation unavailable — {issuerAuth.error} This does not mean none is filed.</p>
-                  <Button variant="secondary" size="sm" onPress={() => loadIssuerAuth(selectedAsset.id)}>Retry</Button>
-                </div>
-              ) : issuerAuth.status === 'none' ? (
-                <div className="mt-2 flex flex-col gap-3">
-                  <p className="text-sm text-fg-muted">No issuer authorisation has been filed for this asset yet.</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <RoleGate action="mutate">
-                      <Button variant="secondary" size="sm" isDisabled={!loaded || busy || Boolean(approvalsError) || Boolean(pendingIssuerFor(selectedAsset.id))} onPress={() => setOpenPanel('issuerAuthorisation')}>File authorisation</Button>
-                    </RoleGate>
-                    {pendingIssuerFor(selectedAsset.id) ? <span className="text-sm text-fg-muted">A filing is already waiting for a checker in Pending asset approvals.</span> : approvalsError ? <span className="text-sm text-fg-muted">Filing disabled — pending approvals are unavailable, so a waiting filing cannot be ruled out.</span> : null}
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-2 flex flex-col gap-3">
-                  <LedgerDl
-                    rows={[
-                      { term: 'Status', value: issuerAuth.record.status ? <StatusBadge status={issuerAuth.record.status}>{issuerStatusLabel(issuerAuth.record.status)}</StatusBadge> : 'Status not reported' },
-                      { term: 'Legal entity', value: issuerAuth.record.legalEntity ?? 'Not recorded' },
-                      { term: 'Licence', value: issuerAuth.record.licence ?? 'Not recorded' },
-                      { term: 'Authorised representatives', value: issuerAuth.record.authorisedRepresentatives?.length ? issuerAuth.record.authorisedRepresentatives.join(', ') : 'Not recorded' },
-                      { term: 'Custodian', value: issuerAuth.record.custodian ?? 'Not recorded' },
-                      { term: 'Jurisdiction', value: issuerAuth.record.jurisdiction ?? 'Not recorded' },
-                      { term: 'Banking details', value: maskBankingDetails(issuerAuth.record.bankingDetails) },
-                    ]}
-                  />
-                  {pendingIssuerFor(selectedAsset.id) ? (
-                    <p className="text-sm text-fg-muted">
-                      {assetApprovalLabel(pendingIssuerFor(selectedAsset.id)!, selectedAsset)} — waiting for a checker in Pending asset approvals.
-                    </p>
-                  ) : null}
-                  {(issuerAuth.record.status ?? '').toUpperCase() === 'RETIRED' ? (
-                    <p className="text-sm text-fg-muted">Retired is final — no further issuer steps are available.</p>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <RoleGate action="mutate">
-                        {issuerTransitionsForStatus(issuerAuth.record.status).map((transition) => (
-                          <Button
-                            key={transition.action}
-                            variant="secondary"
-                            size="sm"
-                            isDisabled={!loaded || busy || Boolean(approvalsError) || Boolean(pendingIssuerFor(selectedAsset.id))}
-                            onPress={() => submitIssuerTransition(transition.action, transition.label)}
-                          >
-                            File: {transition.label}
-                          </Button>
-                        ))}
-                      </RoleGate>
-                      <span className="text-sm text-fg-muted">Each step files for a different checker to approve — nothing changes on filing.</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
             <div className="mt-4 flex flex-wrap gap-2">
               <RoleGate action="mutate">
                 <Button variant="secondary" size="sm" isDisabled={!loaded || Boolean(approvalsError) || Boolean(pendingDenominationFor(selectedAsset.id))} onPress={() => { setEditDenomination(selectedAsset.denomination ?? ''); setOpenPanel('denomination') }}>Edit denomination</Button>

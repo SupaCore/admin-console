@@ -64,6 +64,7 @@ export default function Reserves() {
   const [verifyResult, setVerifyResult] = useState<ReserveVerifyResult | null>(null)
   const [search, setSearch] = useState('')
   const [assetOptions, setAssetOptions] = useState<Array<{ id: string; label: string }>>([])
+  const [assetOptionsLoading, setAssetOptionsLoading] = useState(true)
   useEffect(() => {
     let cancelled = false
     fetchAssets()
@@ -71,10 +72,12 @@ export default function Reserves() {
         if (cancelled) return
         const options = rows.filter((row) => row.symbol).map((row) => ({ id: row.symbol, label: `${row.name} (${row.symbol})` })).sort((a, b) => a.label.localeCompare(b.label))
         setAssetOptions(options)
+        setAssetOptionsLoading(false)
         const fromUrl = searchParams.get('assetId')
         if (fromUrl) load(fromUrl)
       })
       .catch(() => {
+        setAssetOptionsLoading(false)
         // Picker falls back to typing the asset code; a URL asset still loads.
         const fromUrl = searchParams.get('assetId')
         if (fromUrl && !cancelled) load(fromUrl)
@@ -159,9 +162,12 @@ export default function Reserves() {
     return counts
   }, [items])
 
+  const ratioEmpty = ratio?.state === 'empty'
   const ratioText =
     ratio?.ratio === null || ratio?.ratio === undefined
-      ? 'unavailable'
+      ? ratioEmpty
+        ? (ratio?.emptyLabel?.trim() || 'No attestation yet')
+        : 'unavailable'
       : `${Number(ratio.ratio).toFixed(4)}×`
 
   return (
@@ -180,13 +186,16 @@ export default function Reserves() {
               {assetOptions.length > 0 ? (
                 <Select
                   aria-label="Asset"
-                  placeholder="Choose an asset"
+                  placeholder={assetOptionsLoading ? "Loading assets…" : "Choose an asset"}
                   selectedKey={assetInput || null}
                   onSelectionChange={(key) => { const value = key == null ? '' : String(key); setAssetInput(value); if (value) load(value) }}
                 >
                   <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                   <Select.Popover>
                     <ListBox>
+                      {assetInput && !assetOptions.some((o) => o.id === assetInput) ? (
+                        <ListBox.Item key={assetInput} id={assetInput}>{assetInput}</ListBox.Item>
+                      ) : null}
                       {assetOptions.map((option) => (
                         <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
                       ))}
@@ -217,7 +226,7 @@ export default function Reserves() {
             <MetricCard label={`Reserve ratio (${assetOptions.find((o) => o.id === assetId)?.label ?? assetId})`} value={ratioText} />
             <MetricCard
               label="Backed enough?"
-              value={ratio?.sufficient === undefined ? 'unavailable' : ratio.sufficient ? 'Yes' : 'No — below minimum'}
+              value={ratioEmpty ? 'No attestation yet' : ratio?.sufficient === undefined ? 'unavailable' : ratio.sufficient ? 'Yes' : 'No — below minimum'}
             />
             {(() => {
               const total = scopedCount(summaryCount(attestationsSummary, 'total'), items.length)
@@ -234,7 +243,7 @@ export default function Reserves() {
       ) : null}
 
       {ratio ? (
-        <LedgerSection className="mb-4" title={<>Latest ratio for {assetOptions.find((o) => o.id === ratio.assetId)?.label ?? ratio.assetId}</>}>
+        <LedgerSection className="mb-4" title={<>Latest ratio for {assetOptions.find((o) => o.id === (ratio.symbol ?? ratio.assetId))?.label ?? ratio.symbol ?? ratio.assetId}</>}>
 <div>
             <dl className="grid gap-3 text-sm md:grid-cols-4">
               <div><dt className="text-fg-muted">Ratio</dt><dd>{ratioText}</dd></div>

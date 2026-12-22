@@ -83,6 +83,7 @@ export const ADMIN_ENDPOINTS = {
    */
   settlementCreate: proxy('/api/v1/settlements', 'E08', 'B-09/B-23'),
   ledgerAccounts: bff('/ledger/accounts', 'E13', 'B-07', 'exists'),
+  ledgerAccountDetail: (id: string) => bff(`/ledger/accounts/${encodeURIComponent(id)}`, 'E13', 'B-07', 'exists'),
   /**
    * Ledger account create — gateway proxy route. The Admin BFF session
    * is injected by the gateway for this exact POST (session-inject
@@ -96,6 +97,7 @@ export const ADMIN_ENDPOINTS = {
   journalList: bff('/ledger/journals', 'E16', 'B-07', 'exists'),
   journalDetail: (id: string) => bff(`/ledger/journals/${encodeURIComponent(id)}`, 'E17', 'B-07', 'exists'),
   ledgerCorrections: bff('/ledger/corrections', 'E21', 'B-07/B-23', 'exists'),
+  ledgerCorrectionDetail: (id: string) => bff(`/ledger/corrections/${encodeURIComponent(id)}`, 'E21', 'B-07/B-23', 'exists'),
   /** E19 create correction — same path as E21, POST. MISSING until B-07/B-23. */
   correctionCreate: bff('/ledger/corrections', 'E19', 'B-07/B-23', 'exists'),
   /** E02/E03 — EXISTS proxy; Overview fallback only when E01 is unavailable. */
@@ -115,6 +117,9 @@ export const ADMIN_ENDPOINTS = {
   pricingFx: bff('/pricing/fx', 'E50', 'B-20', 'exists'),
   policy: bff('/policy', 'E60', 'B-20', 'exists'),
   complianceSummary: bff('/compliance/summary', 'E64', 'B-19/B-22', 'exists'),
+  /** Cases are their own list/detail reads — the summary does not embed them. */
+  complianceCases: bff('/compliance/cases', 'E64', 'B-19/B-22', 'exists'),
+  complianceCaseDetail: (id: string) => bff(`/compliance/cases/${encodeURIComponent(id)}`, 'E64', 'B-19/B-22', 'exists'),
   institutions: bff('/institutions', 'E76', 'B-21', 'exists'),
   users: bff('/users', 'E80', 'B-27', 'exists'),
   /** E81 role change — dual control via E22 (`role-change`), returns 202. */
@@ -158,6 +163,9 @@ export const ADMIN_ENDPOINTS = {
     bff(`/notifications/${encodeURIComponent(id)}/retry`, 'E95', 'Wave 5', 'exists'),
   /** Wave 0 persisted per-user settings (backend 12eeb175, migration 000006). */
   settings: bff('/settings', '—', 'Wave 0', 'exists'),
+  /** Profile is a separate flat GET/PUT — never nested inside /settings. */
+  settingsProfile: bff('/settings/profile', '—', 'Wave 0', 'exists'),
+  settingsPassword: bff('/settings/password', '—', 'Wave 0', 'exists'),
   /**
    * On-call escalation contacts/policies/escalations (A5 chunk 4,
    * ADR A5 §5.2/§5.3, D-57). No BFF contract row yet — contractId

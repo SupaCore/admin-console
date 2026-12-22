@@ -121,7 +121,8 @@ export type ListSummary = {
   positionsByCurrency?: Record<string, number> | null
   /** Reserves attestations: assets in scope. */
   assets?: number
-  scope?: unknown
+  /** Backend scope label, e.g. "All institutions". Render verbatim. */
+  scope?: { label?: string; institutionId?: string | null } | string | null
   regions?: string[]
 }
 

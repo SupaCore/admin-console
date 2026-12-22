@@ -40,7 +40,7 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
 
 export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
+    <div className={cn('grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
       {children}
     </div>
   )

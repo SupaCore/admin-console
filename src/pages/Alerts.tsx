@@ -120,11 +120,13 @@ export default function Alerts() {
     setAlertActionState(null)
     const call = action === 'ack' ? acknowledgeAlert : resolveAlert
     call(row.id, { idempotencyKey: newIdempotencyKey() })
-      .then(() => {
+      .then((updated) => {
+        const moved = updated.transitionedIds?.length ?? updated.transitionedCount ?? updated.groupCount ?? row.groupCount ?? 1
+        const groupNote = moved > 1 ? ` (${moved} grouped alerts)` : ''
         setAlertActionResult(
           action === 'ack'
-            ? `Alert acknowledged — ${row.title ?? shortId(row.id)}. It stays open until resolved.`
-            : `Alert resolved — ${row.title ?? shortId(row.id)}.`,
+            ? `Alert acknowledged${groupNote} — ${row.title ?? shortId(row.id)}. It stays open until resolved.`
+            : `Alert resolved${groupNote} — ${row.title ?? shortId(row.id)}.`,
         )
         load()
       })
@@ -235,11 +237,22 @@ export default function Alerts() {
   const [notificationPageSize, setNotificationPageSize] = useState(25)
   const [notificationState, setNotificationState] = useState<DataState>({ status: 'loading' })
   const [notificationLoaded, setNotificationLoaded] = useState(false)
+  // Institution + category filters (backend pass-through on
+  // GET /admin/notifications): how an operator finds the evidence
+  // for one institution's lifecycle mail in the send log.
+  const [notificationInstitutionId, setNotificationInstitutionId] = useState('')
+  const [notificationCategory, setNotificationCategory] = useState('')
 
   const loadNotifications = useCallback(() => {
     setNotificationState({ status: 'loading' })
     setNotificationLoaded(false)
-    fetchNotifications({}, { page: notificationPageNumber, pageSize: notificationPageSize })
+    fetchNotifications(
+      {
+        institutionId: notificationInstitutionId || undefined,
+        category: notificationCategory.trim() || undefined,
+      },
+      { page: notificationPageNumber, pageSize: notificationPageSize },
+    )
       .then((result) => {
         setNotifications(result.items)
         setNotificationPage(result.page)
@@ -248,7 +261,10 @@ export default function Alerts() {
           setNotificationState({
             status: 'empty',
             title: 'No notifications sent',
-            description: 'The notification send log is empty for this page.',
+            description:
+              notificationInstitutionId || notificationCategory.trim()
+                ? 'No notifications match these filters.'
+                : 'The notification send log is empty for this page.',
           })
         } else {
           setNotificationState({ status: 'empty', title: '', description: '' })
@@ -257,7 +273,7 @@ export default function Alerts() {
       .catch((error: unknown) => {
         setNotificationState(stateForError(error))
       })
-  }, [notificationPageNumber, notificationPageSize])
+  }, [notificationPageNumber, notificationPageSize, notificationInstitutionId, notificationCategory])
 
   useEffect(() => {
     loadNotifications()
@@ -338,7 +354,7 @@ export default function Alerts() {
 
   const hasData = loaded && items.length > 0
   const normStatus = (s?: string) => { const v=(s??'open').toLowerCase(); return ['firing','active','open'].includes(v)?'open':v }
-  const grouped = (() => { const m=new Map<string,{row:AlertItem;count:number}>(); for (const row of items.filter((r)=>!search.trim()||[r.title,r.detail,r.source?plainServiceName(r.source):'',r.severity,r.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))) { const k=[row.title,row.source,row.severity,normStatus(row.status)].join('|'); const e=m.get(k); if(e)e.count++; else m.set(k,{row,count:1}) } return [...m.values()] })()
+  const grouped = (() => { const m=new Map<string,{row:AlertItem;count:number}>(); for (const row of items.filter((r)=>!search.trim()||[r.title,r.detail,r.source?plainServiceName(r.source):'',r.severity,r.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))) { const k=[row.title,row.source,row.severity,normStatus(row.status)].join('|'); const e=m.get(k); const n=row.groupCount ?? row.count ?? 1; if(e)e.count+=n; else m.set(k,{row,count:n}) } return [...m.values()] })()
 
   const alertLink = (row: AlertItem): string | null => {
     // relatedEntity is the linked record reference the backend recorded.
@@ -405,6 +421,11 @@ export default function Alerts() {
 
       {activeTab === 'alerts' ? (
       <>
+      <div className="mb-6 grid gap-4 rounded-lg border border-line bg-canvas-elevated p-4 text-sm shadow-[var(--shadow)] sm:grid-cols-3 md:p-5">
+        <p><strong className="text-fg">Acknowledge</strong><span className="mt-1 block text-fg-muted">Someone is on it. The alert stays open.</span></p>
+        <p><strong className="text-fg">Resolve</strong><span className="mt-1 block text-fg-muted">The problem is fixed. The alert closes.</span></p>
+        <p><strong className="text-fg">Create incident</strong><span className="mt-1 block text-fg-muted">Track bigger work with a named owner.</span></p>
+      </div>
       <FilterBar>
           <FilterField label="Search alerts by name">
             <Input aria-label="Search alerts" placeholder="Title, detail or service" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -517,7 +538,7 @@ export default function Alerts() {
                     <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                     <td>
                       <RoleGate action="operate">
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap gap-2">
                         {status === 'open' ? (
                           <Button
                             variant="secondary"
@@ -530,7 +551,7 @@ export default function Alerts() {
                         ) : null}
                         {status !== 'resolved' ? (
                           <Button
-                            variant="secondary"
+                            variant="primary"
                             size="sm"
                             isDisabled={alertBusyId === row.id}
                             onPress={() => actOnAlert(row, 'resolve')}
@@ -894,8 +915,60 @@ export default function Alerts() {
 <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Who was actually sent what, by which channel — the real delivery record, never a
-            presumed recipient.
+            presumed recipient. Filter by institution and category to find one
+            institution&apos;s lifecycle mail; the event column names the exact
+            event that produced each send.
           </p>
+          <FilterBar>
+            <FilterField label="Institution">
+              {institutionOptions.length > 0 ? (
+                <Select
+                  aria-label="Notification institution filter"
+                  selectedKey={notificationInstitutionId}
+                  onSelectionChange={(key) => {
+                    setNotificationInstitutionId(key == null ? '' : String(key))
+                    setNotificationPageNumber(1)
+                  }}
+                >
+                  <Select.Trigger>
+                    <Select.Value />
+                    <Select.Indicator />
+                  </Select.Trigger>
+                  <Select.Popover>
+                    <ListBox>
+                      <ListBox.Item key="" id="" textValue="All institutions">All institutions</ListBox.Item>
+                      {institutionOptions.map((option) => (
+                        <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
+                          {option.label}
+                        </ListBox.Item>
+                      ))}
+                    </ListBox>
+                  </Select.Popover>
+                </Select>
+              ) : (
+                <Input
+                  aria-label="Notification institution filter"
+                  value={notificationInstitutionId}
+                  onChange={(e) => {
+                    setNotificationInstitutionId(e.target.value)
+                    setNotificationPageNumber(1)
+                  }}
+                  placeholder="Institution reference"
+                />
+              )}
+            </FilterField>
+            <FilterField label="Category">
+              <Input
+                aria-label="Notification category filter"
+                value={notificationCategory}
+                onChange={(e) => {
+                  setNotificationCategory(e.target.value)
+                  setNotificationPageNumber(1)
+                }}
+                placeholder="e.g. lifecycle"
+              />
+            </FilterField>
+          </FilterBar>
           {notificationState.status === 'loading' || !notificationLoaded ? (
             <DataStateView state={notificationState} onRetry={loadNotifications} />
           ) : notifications.length === 0 ? (
@@ -906,7 +979,9 @@ export default function Alerts() {
                 <thead>
 <tr>
                   <th scope="col">Message</th>
+                  <th scope="col">Event</th>
                   <th scope="col">Institution</th>
+                  <th scope="col">Category</th>
                   <th scope="col">Channel</th>
                   <th scope="col">Status</th>
                   <th scope="col">Recipient</th>
@@ -920,16 +995,18 @@ export default function Alerts() {
                       <td>
                         {row.subject ?? row.category ?? 'Notification'}
                         <span className="block text-xs text-fg-muted">
-                          {row.category ?? '—'} · Ref <span className="font-mono">{shortId(row.id)}</span>
+                          Ref <span className="font-mono">{shortId(row.id)}</span>
                         </span>
                       </td>
-                      <td>{institutionName(row.institutionId)}</td>
+                      <td>{row.eventType ? <span className="font-mono text-xs">{row.eventType}</span> : '—'}</td>
+                      <td>{row.institutionName ?? institutionName(row.institutionId)}</td>
+                      <td>{row.category ?? '—'}</td>
                       <td>{row.channel ?? '—'}</td>
                       <td>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
                       </td>
                       <td>{maskPii(row.recipient ?? row.to)}</td>
-                      <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
+                      <td>{formatLagosTime(row.createdAt ?? row.sentAt ?? row.queuedAt) ?? '—'}</td>
                       <td>
                         {(row.status ?? '').toLowerCase() === 'failed' ? (
                           <RoleGate action="operate">

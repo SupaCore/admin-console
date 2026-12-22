@@ -28,7 +28,7 @@ export const SEGMENT_PALETTE = [
   '#d92d20',
   '#0e7490',
   '#a21caf',
-  '#71717a',
+  '#0891b2',
   '#b54708',
   '#027a48',
 ]
@@ -39,7 +39,7 @@ const TONE_FILL: Record<ChartTone, string> = {
   danger: '#d92d20',
   warning: '#dc6803',
   info: '#175cd3',
-  muted: '#71717a',
+  muted: '#7c3aed',
 }
 
 /** Colour for one slice: semantic tone first, palette by position. */

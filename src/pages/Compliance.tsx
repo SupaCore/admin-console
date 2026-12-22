@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
@@ -18,7 +18,9 @@ import {
   stateForError,
   type DataState,
   LedgerSection,
+  LedgerDl,
   LedgerTable,
+  Modal,
   CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
@@ -26,6 +28,13 @@ import {
   decideComplianceApproval,
   fetchComplianceApprovals,
   fetchComplianceHolds,
+  fetchComplianceCase,
+  fetchComplianceCases,
+  complianceCaseId,
+  complianceCaseLabel,
+  complianceCaseOpenedAt,
+  complianceCaseSubject,
+  complianceCaseTitle,
   fetchComplianceSummary,
   fetchInstitutionsPage,
   fetchScreeningResults,
@@ -34,6 +43,7 @@ import {
   newIdempotencyKey,
   type ComplianceApproval,
   type ComplianceHold,
+  type ComplianceCase,
   type ComplianceSummary,
   type InstitutionSummary,
   type ListSummary,
@@ -105,6 +115,11 @@ export default function Compliance() {
   const [travelPage, setTravelPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [travelPageNumber, setTravelPageNumber] = useState(1)
   const [travelState, setTravelState] = useState<DataState | null>(null)
+
+  const [cases, setCases] = useState<ComplianceCase[]>([])
+  const [casesPage, setCasesPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
+  const [casesPageNumber, setCasesPageNumber] = useState(1)
+  const [casesState, setCasesState] = useState<DataState | null>(null)
   const [institutions, setInstitutions] = useState<InstitutionSummary[] | null>(null)
   const [institutionsSummary, setInstitutionsSummary] = useState<ListSummary | undefined>(undefined)
   const [institutionsError, setInstitutionsError] = useState(false)
@@ -121,6 +136,11 @@ export default function Compliance() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
+  const detailRef = useRef<HTMLDivElement>(null)
+  const viewInstitution = (id: string) => {
+    setParam('institutionId', id)
+    window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
+  }
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
@@ -209,12 +229,30 @@ export default function Compliance() {
       })
   }, [travelPageNumber, institutionId])
 
+  const loadCases = useCallback(() => {
+    if (!institutionId) {
+      setCasesState(NO_INSTITUTION)
+      return
+    }
+    setCasesState({ status: 'loading' })
+    fetchComplianceCases(institutionId, { page: casesPageNumber, pageSize: 25 })
+      .then((result) => {
+        setCases(result.items)
+        setCasesPage(result.page)
+        setCasesState(null)
+      })
+      .catch((error: unknown) => {
+        setCasesState(stateForError(error))
+      })
+  }, [casesPageNumber, institutionId])
+
   useEffect(() => {
     load()
     loadHolds()
     loadScreening()
     loadTravelRule()
-  }, [load, loadHolds, loadScreening, loadTravelRule])
+    loadCases()
+  }, [load, loadHolds, loadScreening, loadTravelRule, loadCases])
 
   // Compliance actions (Wave 4): KYB approval for the scoped
   // institution and the compliance approvals queue. Casework beyond
@@ -252,6 +290,14 @@ export default function Compliance() {
       .finally(() => setDeciding(null))
   }
   const [screeningSearch, setScreeningSearch] = useState('')
+  const [caseDetail, setCaseDetail] = useState<ComplianceCase | null>(null)
+  const [caseState, setCaseState] = useState<DataState | null>(null)
+  const openCase = (id: string) => {
+    setCaseState({ status: 'loading' })
+    fetchComplianceCase(id)
+      .then((row) => { setCaseDetail(row); setCaseState(null) })
+      .catch((error: unknown) => setCaseState(stateForError(error)))
+  }
   const institutionOptions = (institutions ?? [])
     .map((row) => {
       const id = row.institutionId ?? row.id
@@ -303,7 +349,7 @@ export default function Compliance() {
       <PageHeader
         title="Compliance"
       />
-      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
+      <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadCases(); loadHolds(); loadScreening(); loadTravelRule() }} />
       <FilterBar>
         <FilterField label="Institution (by name)">
           {institutionOptions.length > 0 ? (
@@ -341,7 +387,7 @@ export default function Compliance() {
               <Button variant="secondary" size="sm" onPress={load}>Retry</Button>
             </p>
           ) : institutions === null ? (
-            <p className="text-sm text-fg-muted">Loading institutions…</p>
+            <SkeletonMetrics count={4} />
           ) : (
             <>
               <MetricsRow>
@@ -381,7 +427,7 @@ export default function Compliance() {
                           <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                           <td>{expired ? 'Expired' : kybStateOf(row) === 'PENDING' ? 'Pending' : kybStateOf(row) === 'NOT RECORDED' ? 'Not recorded' : kybStateOf(row)}</td>
                           <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
-                          <td><Button variant="secondary" size="sm" onPress={() => setParam('institutionId', id)}>View</Button></td>
+                          <td><Button variant="secondary" size="sm" aria-label={`View ${row.name ?? 'institution'}`} onPress={() => viewInstitution(id)}>{institutionId === id ? 'Viewing' : 'View'}</Button></td>
                         </tr>
                       )
                     })}
@@ -393,6 +439,7 @@ export default function Compliance() {
         </div>
       </LedgerSection>
 
+      <div ref={detailRef} className="scroll-mt-6" />
       {decisionConfined ? (
         <LedgerSection className="mb-4" title={<>View only</>}>
           <p className="text-sm text-fg-muted">
@@ -434,7 +481,7 @@ export default function Compliance() {
                 compApprovalsState.status === 'empty' ? (
                   <p className="text-sm text-fg-muted">{compApprovalsState.description}</p>
                 ) : compApprovalsState.status === 'loading' ? (
-                  <p className="text-sm text-fg-muted">Loading decisions waiting…</p>
+                  <SkeletonMetrics count={2} />
                 ) : (
                   <p className="text-sm text-fg-muted">
                     Decisions waiting could not be loaded.{' '}
@@ -551,6 +598,132 @@ export default function Compliance() {
             </div>
           </LedgerSection>
 
+          <LedgerSection id="cases" className="mb-4" title={<>Compliance cases</>}>
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-fg-muted">View only — case decisions are made in the Compliance Console.</p>
+              {casesState ? (
+                <DataStateView state={casesState} onRetry={loadCases} />
+              ) : cases.length === 0 ? (
+                <p className="text-sm text-fg-muted">No compliance cases returned for this institution.</p>
+              ) : (
+                <>
+                  <LedgerTable label="Compliance cases">
+                    <thead><tr><th scope="col">Case</th><th scope="col">Source</th><th scope="col">Subject</th><th scope="col">Status</th><th scope="col">Assignee</th><th scope="col">SLA due</th><th scope="col">Opened</th><th scope="col">View</th></tr></thead>
+                    <tbody>
+                      {cases.map((row) => {
+                        const cid = complianceCaseId(row)
+                        const statusText = complianceCaseLabel(row.statusLabel, row.status)
+                        return (
+                          <tr key={cid}>
+                            <td>{complianceCaseTitle(row)}<span className="block font-mono text-xs text-fg-muted">{cid}</span></td>
+                            <td>{complianceCaseLabel(row.sourceLabel, row.source) ?? '—'}</td>
+                            <td>{complianceCaseSubject(row) ?? '—'}</td>
+                            <td>{statusText ? <StatusBadge status={row.status ?? statusText}>{statusText}</StatusBadge> : '—'}</td>
+                            <td>{row.assignee ?? 'Unassigned'}</td>
+                            <td>{formatLagosTime(row.slaDueAt) ?? '—'}</td>
+                            <td>{formatLagosTime(complianceCaseOpenedAt(row)) ?? '—'}</td>
+                            <td><Button variant="secondary" size="sm" aria-label={`View case ${cid}`} onPress={() => openCase(cid)}>View</Button></td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </LedgerTable>
+                  <PaginationControls
+                    page={casesPage}
+                    onPageChange={(next) => setCasesPageNumber(next)}
+                    onPageSizeChange={() => setCasesPageNumber(1)}
+                  />
+                </>
+              )}
+              {caseState ? <DataStateView state={caseState} /> : null}
+            </div>
+          </LedgerSection>
+          {caseDetail ? (
+            <Modal open title={complianceCaseTitle(caseDetail)} eyebrow="View only" onClose={() => setCaseDetail(null)}>
+              <div className="flex flex-col gap-4">
+              <LedgerDl rows={[
+                { term: 'Status', value: complianceCaseLabel(caseDetail.statusLabel, caseDetail.status) ? <StatusBadge status={caseDetail.status ?? complianceCaseLabel(caseDetail.statusLabel, caseDetail.status)}>{complianceCaseLabel(caseDetail.statusLabel, caseDetail.status)}</StatusBadge> : '—' },
+                { term: 'Source', value: complianceCaseLabel(caseDetail.sourceLabel, caseDetail.source) ?? '—' },
+                { term: 'Subject', value: complianceCaseSubject(caseDetail) ?? '—' },
+                ...(caseDetail.institutionVerified && caseDetail.institutionName ? [{ term: 'Institution', value: caseDetail.institutionName }] : []),
+                ...(complianceCaseLabel(caseDetail.priorityLabel, caseDetail.priority) ? [{ term: 'Priority', value: complianceCaseLabel(caseDetail.priorityLabel, caseDetail.priority) }] : []),
+                { term: 'Assignee', value: caseDetail.assignee ?? 'Unassigned' },
+                ...(caseDetail.openedBy ? [{ term: 'Opened by', value: caseDetail.openedBy }] : []),
+                { term: 'Opened', value: formatLagosTime(complianceCaseOpenedAt(caseDetail)) ?? '—' },
+                { term: 'SLA due', value: formatLagosTime(caseDetail.slaDueAt) ?? '—' },
+                ...(caseDetail.escalationLevel ? [{ term: 'Escalation level', value: String(caseDetail.escalationLevel) }] : []),
+                { term: 'Disposition', value: caseDetail.disposition ?? 'No disposition yet' },
+                ...(caseDetail.dispositionBy ? [{ term: 'Disposition by', value: caseDetail.dispositionBy }] : []),
+                ...(caseDetail.dispositionNote ? [{ term: 'Disposition note', value: caseDetail.dispositionNote }] : []),
+                ...(caseDetail.approvedBy ? [{ term: 'Approved by', value: caseDetail.approvedBy }] : []),
+                ...(caseDetail.screeningRef ? [{ term: 'Screening reference', value: <span className="font-mono text-xs">{caseDetail.screeningRef}</span> }] : []),
+                ...(caseDetail.screeningOutcome ? [{ term: 'Screening outcome', value: caseDetail.screeningOutcome }] : []),
+                ...(caseDetail.alertRef ? [{ term: 'Alert reference', value: <span className="font-mono text-xs">{caseDetail.alertRef}</span> }] : []),
+                { term: 'Reference', value: <span className="font-mono text-xs">{complianceCaseId(caseDetail) || '—'}</span> },
+              ]} />
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">Notes{caseDetail.notesCount != null ? ` (${caseDetail.notesCount})` : ''}</p>
+                {caseDetail.notes === undefined ? (
+                  <p className="text-sm text-fg-muted">Notes were not reported for this case.</p>
+                ) : caseDetail.notes.length === 0 ? (
+                  <p className="text-sm text-fg-muted">No notes recorded.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {caseDetail.notes.map((note, index) => (
+                      <li key={note.id ?? index} className="text-sm">
+                        <span className="block">{note.body ?? '—'}</span>
+                        <span className="block text-xs text-fg-muted">
+                          {note.author ?? 'Author not reported'}
+                          {formatLagosTime(note.at) ? ` · ${formatLagosTime(note.at)}` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {caseDetail.attachments && caseDetail.attachments.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <p className="text-sm font-medium">Attachments ({caseDetail.attachmentsCount ?? caseDetail.attachments.length})</p>
+                  <ul className="flex flex-col gap-1 text-sm">
+                    {caseDetail.attachments.map((attachment, index) => (
+                      <li key={attachment.id ?? index}>
+                        {attachment.name ?? 'Unnamed attachment'}
+                        <span className="block text-xs text-fg-muted">
+                          {[attachment.mimeType, attachment.uploadedBy, formatLagosTime(attachment.at)].filter(Boolean).join(' · ')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              <div className="flex flex-col gap-2">
+                <p className="text-sm font-medium">History</p>
+                {caseDetail.history === undefined ? (
+                  <p className="text-sm text-fg-muted">History was not reported for this case.</p>
+                ) : caseDetail.history.length === 0 ? (
+                  <p className="text-sm text-fg-muted">No history recorded.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {caseDetail.history.map((entry, index) => (
+                      <li key={index} className="text-sm">
+                        <span className="block">
+                          {entry.action ?? 'Case updated'}
+                          {entry.from || entry.to ? ` — ${entry.from ?? '—'} → ${entry.to ?? '—'}` : ''}
+                        </span>
+                        <span className="block text-xs text-fg-muted">
+                          {entry.actor ?? 'Actor not reported'}
+                          {formatLagosTime(entry.at) ? ` · ${formatLagosTime(entry.at)}` : ''}
+                          {entry.reason ? ` · ${entry.reason}` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {caseDetail.actionsNote ? <p className="text-sm text-fg-muted">{caseDetail.actionsNote}</p> : null}
+              </div>
+            </Modal>
+          ) : null}
           <LedgerSection id="holds" className="mb-4" title={<>Holds on money</>}>
 <div>
               {holdsState ? (

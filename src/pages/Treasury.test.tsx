@@ -126,7 +126,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.getByText('NGN 50,000.00')).toBeInTheDocument()
     expect(screen.getByText(/mv_1/)).toBeInTheDocument()
     expect(screen.getByText('jrn_1')).toBeInTheDocument()
-    expect(screen.getByText(/Scope: .* only/)).toBeInTheDocument()
+    expect(screen.queryByText(/Scope:/)).not.toBeInTheDocument()
     expect(screen.getByText('Total exposure')).toBeInTheDocument()
     expect(screen.getByText('USD 30,022.00')).toBeInTheDocument()
     expect(screen.queryByText(/totalExposure:/)).not.toBeInTheDocument()
@@ -155,7 +155,6 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
     await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
     expect(screen.queryByText(/acct_other/)).not.toBeInTheDocument()
-    expect(screen.getByText(/1 returned row\(s\) for another institution were hidden/)).toBeInTheDocument()
   })
 
   it('preview then file a fund: exact E43 body, fresh idempotency key per filing, policyConfigured=false shown honestly', async () => {

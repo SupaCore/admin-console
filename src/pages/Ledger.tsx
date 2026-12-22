@@ -30,7 +30,7 @@ import {
   fetchInstitutions,
   fetchJournals,
   fetchLedgerAccounts,
-  fetchLedgerBalance,
+  fetchLedgerAccount,
   humanErrorMessage,
   isApiError,
   newIdempotencyKey,
@@ -136,19 +136,10 @@ export default function Ledger() {
     setState({ status: 'loading' })
     setLoaded(false)
     if (accountId) {
-      // Single-account lookup via the E14 fallback.
-      fetchLedgerBalance(accountId)
-        .then((balance) => {
-          setItems([
-            {
-              accountId: balance.accountId,
-              institutionId: balance.institutionId ?? '',
-              currency: balance.currency ?? '',
-              type: 'account',
-              availableMinor: balance.availableMinor ?? null,
-              status: 'looked up directly',
-            },
-          ])
+      // Shareable single-account view: GET /ledger/accounts/{id}.
+      fetchLedgerAccount(accountId)
+        .then((account) => {
+          setItems([account])
           setPage({ page: 1, pageSize: 1, totalItems: 1, totalPages: 1 })
           setLoaded(true)
           setLoading(false)
@@ -565,9 +556,10 @@ export default function Ledger() {
 
       {hasData ? (
         <>
-          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+          <div className="mb-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
             <BreakdownDonut title="Accounts shown by currency" rows={visibleItems} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="shown" />
-            <BreakdownDonut title="Accounts shown by type" rows={visibleItems} labelOf={(r) => (r.type || 'unknown').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+            <BreakdownDonut title="Accounts shown by type" rows={visibleItems} labelOf={(r) => (r.type || 'Type not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+            <BreakdownDonut title="Accounts shown by status" rows={visibleItems} labelOf={(r) => (r.status || 'Status not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
           </div>
           <ExportShareBar filename="ledger-accounts.csv" headers={['account','institution','currency','type','available (minor)','status']} rows={visibleItems.map((r) => [r.accountId, institutionName(r.institutionId), r.currency, r.type, r.availableMinor ?? '', r.status ?? ''])} />
           <div >

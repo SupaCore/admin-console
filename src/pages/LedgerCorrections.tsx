@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
@@ -12,6 +12,8 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  LedgerDl,
+  LedgerSection,
   LedgerTable,
   MetricCard,
   Money,
@@ -23,6 +25,7 @@ import RefreshBar from '../components/RefreshBar'
 import {
   createCorrection,
   decideApproval,
+  fetchCorrection,
   fetchCorrections,
   newIdempotencyKey,
   type CorrectionRequest,
@@ -52,6 +55,17 @@ import { summaryCount } from '../lib/summaryCounts'
  * is labelled by ID honestly.
  */
 export default function LedgerCorrections() {
+  const { id: detailId } = useParams<{ id: string }>()
+  const [detailRow, setDetailRow] = useState<CorrectionRequest | null>(null)
+  const [detailError, setDetailError] = useState('')
+  useEffect(() => {
+    if (!detailId) { setDetailRow(null); return }
+    let cancelled = false
+    fetchCorrection(detailId)
+      .then((row) => { if (!cancelled) { setDetailRow(row); setDetailError('') } })
+      .catch(() => { if (!cancelled) setDetailError('Detail could not be loaded.') })
+    return () => { cancelled = true }
+  }, [detailId])
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<CorrectionRequest[]>([])
   const [statusTotals, setStatusTotals] = useState<{ pending: number; approved: number } | null>(null)
@@ -332,6 +346,25 @@ export default function LedgerCorrections() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
+      {detailId && loaded ? (() => {
+        const row = detailRow ?? items.find((r) => r.id === detailId)
+        return (
+          <LedgerSection className="mb-6" title={<>Correction detail</>} actions={<Link className="text-sm font-semibold text-accent-text underline" to="/ledger/corrections">Back to corrections</Link>}>
+            {row ? (
+              <LedgerDl rows={[
+                { term: 'Reason', value: <span className="whitespace-pre-wrap break-words">{row.reason}</span> },
+                { term: 'Status', value: row.status ? <StatusBadge status={row.status} /> : '—' },
+                { term: 'Original journal', value: <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>{shortId(row.journalId)}</Link> },
+                { term: 'Maker', value: row.maker ? plainActor(row.maker) : row.makerId ? plainActor(row.makerId) : 'Maker not reported' },
+                { term: 'Filed', value: formatLagosTime(row.createdAt) ?? '—' },
+                { term: 'Reference', value: <span className="font-mono text-xs">{row.id}</span> },
+              ]} />
+            ) : (
+              <><p className="text-sm text-fg-muted">{detailError || 'Loading correction detail…'}</p><p className="text-sm text-fg-muted">This correction is not on the current page of results. <Link className="font-semibold text-accent-text underline" to="/ledger/corrections">Open the corrections list</Link> and search by its reason or maker.</p></>
+            )}
+          </LedgerSection>
+        )
+      })() : null}
       {hasData ? (
         <>
           <div >
@@ -371,7 +404,7 @@ export default function LedgerCorrections() {
                       {shortId(row.journalId)}
                     </Link>
                   </td>
-                  <td>{row.reason}</td>
+<td className="max-w-[16rem]"><span className="block truncate" title={row.reason}>{row.reason}</span><Link className="text-xs font-semibold text-accent-text underline" to={row.detailRoute?.startsWith('/ledger/corrections') ? row.detailRoute : `/ledger/corrections/${encodeURIComponent(row.id)}`}>View detail</Link></td>
                   <td>
                     {row.maker ? plainActor(row.maker) : row.makerId ? plainActor(row.makerId) : 'Maker not reported'}
                   </td>

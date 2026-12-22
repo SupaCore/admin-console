@@ -94,6 +94,7 @@ export const routes: RouteObject[] = [
       { path: 'ledger', element: <Ledger /> },
       { path: 'ledger/journals/:id', element: <JournalDetail /> },
       { path: 'ledger/corrections', element: <LedgerCorrections /> },
+      { path: 'ledger/corrections/:id', element: <LedgerCorrections /> },
       { path: 'rails', element: <Rails /> },
       { path: 'rails/:rail', element: <RailDetail /> },
       { path: 'reconciliation', element: <Reconciliation /> },

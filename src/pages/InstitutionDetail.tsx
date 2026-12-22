@@ -232,68 +232,7 @@ export default function InstitutionDetail() {
           ) : null}
           {detail ? (
             <>
-              <LedgerDl
-                rows={[
-                  { term: 'Name', value: detail.name ?? '—' },
-                  { term: 'Legal name', value: detail.legalName ?? '—' },
-                  { term: 'Institution type', value: institutionTypeLabel(detail.institutionType) },
-                  { term: 'Jurisdiction', value: jurisdictionLabel(detail.jurisdiction) },
-                  { term: 'Registration number', value: detail.registrationNumber ?? '—' },
-                  {
-                    term: 'Status',
-                    value: detail.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : '—',
-                  },
-                  {
-                    term: 'KYB',
-                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus, detail.status)}</StatusBadge> : 'KYB status not reported',
-                  },
-                  {
-                    term: 'KYB expiry',
-                    value: (
-                      <>
-                        {formatLagosTime(detail.kybExpiresAt) ?? '—'}
-                        {kybExpiry === 'expired'
-                          ? ' (expired)'
-                          : kybExpiry === 'expiring'
-                            ? ' (expires within 30 days)'
-                            : ''}
-                      </>
-                    ),
-                  },
-                  {
-                    term: 'Onboarding',
-                    value: detail.onboardingStatus ? (
-                      <StatusBadge status={detail.onboardingStatus}>{lifecycleLabel(detail.onboardingStatus)}</StatusBadge>
-                    ) : (
-                      '—'
-                    ),
-                  },
-                  { term: 'Contact name', value: detail.contactName ?? detail.contact ?? '—' },
-                  { term: 'Contact email', value: detail.contactEmail ?? '—' },
-                  {
-                    term: 'Rails',
-                    value:
-                      rails.length > 0
-                        ? `${rails.join(', ')}${detailRails.length === 0 ? ' (from settlements)' : ''}`
-                        : '—',
-                  },
-                  {
-                    term: 'Corridors',
-                    value:
-                      corridors.length > 0
-                        ? `${corridors.join(', ')}${detailCorridors.length === 0 ? ' (from settlements)' : ''}`
-                        : '—',
-                  },
-                  { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
-                  { term: 'Reference', value: <span className="font-mono text-xs">{id}</span> },
-                ]}
-              />
-              <p className="mt-3 text-sm">
-                <Link className="font-semibold text-accent-text underline" to={`/kyb/${id}`}>
-                  KYB / KYC submission
-                </Link>
-              </p>
-              <LedgerSection title="Actions">
+              <LedgerSection title="Actions" className="mb-6 mt-0">
                 <div className="mb-4 flex flex-wrap items-center gap-3">
                   <Button
                     variant="primary"
@@ -373,6 +312,67 @@ export default function InstitutionDetail() {
                   </p>
                 ) : null}
               </LedgerSection>
+              <LedgerDl
+                rows={[
+                  { term: 'Name', value: detail.name ?? '—' },
+                  { term: 'Legal name', value: detail.legalName ?? '—' },
+                  { term: 'Institution type', value: institutionTypeLabel(detail.institutionType) },
+                  { term: 'Jurisdiction', value: jurisdictionLabel(detail.jurisdiction) },
+                  { term: 'Registration number', value: detail.registrationNumber ?? '—' },
+                  {
+                    term: 'Status',
+                    value: detail.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : '—',
+                  },
+                  {
+                    term: 'KYB',
+                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus, detail.status)}</StatusBadge> : 'KYB status not reported',
+                  },
+                  {
+                    term: 'KYB expiry',
+                    value: (
+                      <>
+                        {formatLagosTime(detail.kybExpiresAt) ?? '—'}
+                        {kybExpiry === 'expired'
+                          ? ' (expired)'
+                          : kybExpiry === 'expiring'
+                            ? ' (expires within 30 days)'
+                            : ''}
+                      </>
+                    ),
+                  },
+                  {
+                    term: 'Onboarding',
+                    value: detail.onboardingStatus ? (
+                      <StatusBadge status={detail.onboardingStatus}>{lifecycleLabel(detail.onboardingStatus)}</StatusBadge>
+                    ) : (
+                      '—'
+                    ),
+                  },
+                  { term: 'Contact name', value: detail.contactName ?? detail.contact ?? '—' },
+                  { term: 'Contact email', value: detail.contactEmail ?? '—' },
+                  {
+                    term: 'Rails',
+                    value:
+                      rails.length > 0
+                        ? `${rails.join(', ')}${detailRails.length === 0 ? ' (from settlements)' : ''}`
+                        : '—',
+                  },
+                  {
+                    term: 'Corridors',
+                    value:
+                      corridors.length > 0
+                        ? `${corridors.join(', ')}${detailCorridors.length === 0 ? ' (from settlements)' : ''}`
+                        : '—',
+                  },
+                  { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
+                  { term: 'Reference', value: <span className="font-mono text-xs">{id}</span> },
+                ]}
+              />
+              <p className="mt-3 text-sm">
+                <Link className="font-semibold text-accent-text underline" to={`/kyb/${id}`}>
+                  KYB / KYC submission
+                </Link>
+              </p>
               <Modal
                 open={activateOpen}
                 title="Activate institution"

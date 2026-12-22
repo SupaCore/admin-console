@@ -36,7 +36,7 @@ import {
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { NameCell } from './wave3'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
-import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
+import { groupCount, scopeLabel, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useSessionInstitutionId } from './wave5-plain'
 import { plainStatus, statusFilterOptions } from './wave3-helpers'
 
@@ -224,9 +224,7 @@ export default function ReconciliationRuns() {
         <Alert.Indicator />
         <Alert.Content>
           <Alert.Title>
-            {isAllInstitutions
-              ? 'Scope: all institutions'
-              : `Scope: ${institutionName(institutionId) === institutionId ? (institutionId === sessionInstitutionId ? 'your session institution' : 'selected institution') : institutionName(institutionId)} only`}
+            {scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))}
           </Alert.Title>
           <Alert.Description>
             {isAllInstitutions
@@ -254,7 +252,7 @@ export default function ReconciliationRuns() {
             const variance = scopedCount(groupCount(listSummary?.byStatus, 'variance', 'failed'), varianceShown)
             return (
               <>
-                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page · ${isAllInstitutions ? 'all institutions' : 'scoped institution only'}`} />
+                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page · ${scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))}`} />
                 <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `All pages, current filters · ${matchedShown} on this page` : 'On this page only'} />
                 <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `All pages, current filters · ${varianceShown} on this page` : 'On this page only'} />
                 <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint="Shown runs only" />
@@ -311,7 +309,7 @@ export default function ReconciliationRuns() {
         <FilterField label="Search runs">
           <Input aria-label="Search runs" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Institution, type or reference" />
         </FilterField>
-        <FilterField label="Institution scope">
+        <FilterField label="Institution">
           <Select
             aria-label="Institution filter"
             selectedKey={isAllInstitutions ? ALL_INSTITUTIONS : institutionId || null}

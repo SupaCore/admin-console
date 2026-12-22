@@ -65,9 +65,7 @@ export function PaginationControls({
         >
           <Select.Trigger>
             <Select.Value>
-              {({ selectedText }: { selectedText?: string }) =>
-                `${selectedText?.trim() || pageSize} per page`
-              }
+              {() => `${pageSize} per page`}
             </Select.Value>
             <Select.Indicator />
           </Select.Trigger>

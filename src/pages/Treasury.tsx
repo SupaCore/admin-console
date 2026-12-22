@@ -301,8 +301,6 @@ export default function Treasury() {
     scopeInstitutionId === '' || institutionId === scopeInstitutionId
   const positions = allPositions.filter((p) => inScope(p.institutionId))
   const movements = allMovements.filter((m) => inScope(m.institutionId))
-  const hiddenRows =
-    allPositions.length - positions.length + (allMovements.length - movements.length)
   const visibleApprovals = approvals.filter((record) => {
     if (scopeInstitutionId === '') return true
     return treasuryIntentOf(record)?.institutionId === scopeInstitutionId
@@ -562,13 +560,13 @@ export default function Treasury() {
         }}
       />
 
-      <LedgerSection className="mb-4">
+      <LedgerSection>
         <div className="grid gap-3 md:grid-cols-2">
           {institutionOptions.length > 0 ? (
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Institution scope (by name)
+              Institution
               <Select
-                aria-label="Institution scope"
+                aria-label="Institution"
                 selectedKey={scopeInstitutionId || ''}
                 onSelectionChange={(key) => {
                   const value = key == null ? '' : String(key)
@@ -591,7 +589,7 @@ export default function Treasury() {
             </label>
           ) : (
             <Field
-              label="Institution scope (institutionId)"
+              label="Institution reference"
               value={scopeInstitutionId}
               onChange={(value) => {
                 const next = new URLSearchParams(searchParams)
@@ -599,16 +597,11 @@ export default function Treasury() {
                 else next.delete('institutionId')
                 setSearchParams(next, { replace: true })
               }}
-              placeholder="institution reference — scopes balances, movements and filings"
+              placeholder="Institution reference"
             />
           )}
           <p className="self-end text-sm text-fg-muted">
-            {scopeInstitutionId
-              ? `Scope: ${institutionName(scopeInstitutionId)} only — totals below are this institution's, not the platform's.`
-              : 'No institution scope selected — rows below are every institution the backend returned, not one institution. Pick an institution to scope balances, movements and filings.'}
-            {hiddenRows > 0
-              ? ` ${hiddenRows} returned row(s) for another institution were hidden by the scope.`
-              : ''}
+{scopeInstitutionId ? institutionName(scopeInstitutionId) : 'Pick an institution to see its balances.'}
           </p>
         </div>
       </LedgerSection>
@@ -616,7 +609,7 @@ export default function Treasury() {
       {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
       {hasData ? (
         <MetricsRow>
-          <MetricCard label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint={scopeInstitutionId ? "This institution only" : "Not scoped to one institution"} />
+          <MetricCard label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint={scopeInstitutionId ? institutionName(scopeInstitutionId) : "All returned"} />
           <MetricCard label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} hint="Joined from ledger accounts" />
           <MetricCard label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} hint="No credit source configured" />
           <MetricCard
@@ -635,7 +628,7 @@ export default function Treasury() {
         </MetricsRow>
       ) : null}
       {hasData ? (
-        <div className="mb-4 grid min-w-0 gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="mb-6 mt-6 grid min-w-0 gap-6 lg:grid-cols-3 [&>*]:min-w-0">
           <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="accounts" />
           <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="filings" />
           <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'linked' : 'unlinked — investigate'} centreLabel="movements" />
@@ -663,7 +656,7 @@ export default function Treasury() {
           />
 
           {activeTab === 'balances' ? (
-          <LedgerSection className="mb-4" title={<>Prefunded balances</>}>
+          <LedgerSection title={<>Prefunded balances</>}>
 <div>
               <div className="mb-3 max-w-sm">
                 <Field label="Search balances" value={balanceSearch} onChange={setBalanceSearch} placeholder="Account, institution or currency" />
@@ -724,7 +717,7 @@ export default function Treasury() {
           {activeTab === 'actions' ? (
           <>
           <RoleGate action="mutate">
-          <LedgerSection className="mb-4" title={<>Add money to a treasury account</>}>
+          <LedgerSection title={<>Add money to a treasury account</>}>
 <div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Picker label="Fund institution" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
@@ -774,7 +767,7 @@ export default function Treasury() {
           </RoleGate>
 
           <RoleGate action="mutate">
-          <LedgerSection className="mb-4" title={<>Move money between treasury accounts</>}>
+          <LedgerSection title={<>Move money between treasury accounts</>}>
 <div className="flex flex-col gap-3">
               <div className="grid gap-3 md:grid-cols-2">
                 <Picker label="Transfer institution" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
@@ -827,10 +820,10 @@ export default function Treasury() {
 
           {activeTab === 'limits' ? (
           <>
-          <LedgerSection className="mb-4" title={<>Money limits</>}>
+          <LedgerSection title={<>Money limits</>}>
             <p className="text-sm text-fg-muted">Limits applied to each request are recorded on it — open a request and choose “View details”.</p>
           </LedgerSection>
-          <LedgerSection className="mb-4" title={<>Holds on money</>}>
+          <LedgerSection title={<>Holds on money</>}>
 <div className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">
                 {['ACTIVE', 'RELEASED', 'CAPTURED', 'EXPIRED', ''].map((status) => (
@@ -875,7 +868,7 @@ export default function Treasury() {
           ) : null}
 
           {activeTab === 'filings' ? (
-          <LedgerSection className="mb-4" title={<>Treasury requests — second-person approval</>}>
+          <LedgerSection title={<>Treasury requests — second-person approval</>}>
 <div>
               {approvalsState.status !== 'loading' && visibleApprovals.length === 0 ? (
                 <DataStateView state={approvalsState} onRetry={loadApprovals} />
@@ -963,7 +956,7 @@ export default function Treasury() {
 
           {activeTab === 'balances' ? (
           <>
-          <LedgerSection className="mb-4" title={<>Funding movements</>}>
+          <LedgerSection title={<>Funding movements</>}>
 <div>
               {movements.length === 0 ? (
                 <p className="text-sm text-fg-muted">No funding movements returned.</p>
@@ -1014,7 +1007,7 @@ export default function Treasury() {
             </div>
           </LedgerSection>
 
-          <LedgerSection className="mb-4" title={<>Reconciliation visibility</>}>
+          <LedgerSection title={<>Reconciliation visibility</>}>
 <div>
               <p className="text-sm">
                 {linkedMovements} of {movements.length} movements link to a ledger journal; {movements.length - linkedMovements} are unlinked.
@@ -1035,7 +1028,7 @@ export default function Treasury() {
             </div>
           </LedgerSection>
 
-          <LedgerSection className="mb-4" title={<>Exposure — {institutionName(scopeInstitutionId)}</>}>
+          <LedgerSection title={<>Exposure — {institutionName(scopeInstitutionId)}</>}>
             {data.exposure && Object.keys(data.exposure).length > 0 ? (
               <LedgerDl rows={[
                 { term: 'Total exposure', value: formatMinor(Number(data.exposure.totalExposureMinor ?? data.exposure.totalExposure ?? 0), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported' },

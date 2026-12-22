@@ -52,9 +52,9 @@ describe('Ledger accounts & balances (A4)', () => {
     expect(lastFetchCall(fetchMock).url).toContain('institutionId=inst_none')
   })
 
-  it('single-account lookup uses the E14 fallback; a 404 means the account does not exist', async () => {
+  it('single-account lookup uses the shareable account detail; a 404 means the account does not exist', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/api/v1/ledgers/acct_9/balances')) {
+      if (url.includes('/api/v1/admin/ledger/accounts/acct_9')) {
         return Promise.resolve(errorResponse('not found', 'account not found', 404))
       }
       return Promise.resolve(jsonResponse({ data: ACCOUNTS, page: PAGE }))
@@ -64,7 +64,7 @@ describe('Ledger accounts & balances (A4)', () => {
     // The backend's own message is shown; the state is "the account does not exist", never a zero row.
     expect(screen.getByText('account not found')).toBeInTheDocument()
     expect(screen.queryByText(/NGN 0\.00/)).not.toBeInTheDocument()
-    expect(lastFetchCall(fetchMock).url).toContain('/api/v1/ledgers/acct_9/balances')
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/ledger/accounts/acct_9'))).toBe(true)
   })
 
   it('single-account lookup with a zero balance says so explicitly', async () => {

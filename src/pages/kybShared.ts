@@ -204,7 +204,7 @@ const LIFECYCLE_LABELS: Record<string, string> = {
   WAITING: 'Waiting — no KYB decision yet',
   ADDITIONAL_INFO_REQUIRED: 'More information needed',
   UNDER_REVIEW: 'In review', PENDING_APPROVAL: 'Waiting for approval',
-  APPROVED: 'KYB approved', KYB_APPROVED: 'KYB approved — ready to activate',
+  APPROVED: 'KYB approved', KYB_APPROVED: 'KYB approved',
   APPROVED_SYNC_FAILED: 'KYB approved — sync failed',
   REJECTED: 'Rejected', EXPIRED: 'Expired', SUSPENDED: 'Suspended',
   ACTIVE: 'Active',

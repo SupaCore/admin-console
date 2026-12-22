@@ -176,16 +176,18 @@ export default function Config() {
         <>
           <MetricsRow>
             <MetricCard label="New settlements" value={pause?.active ? 'Paused' : 'Running'} hint={pause?.active ? (pause.reason ?? 'No reason recorded') : 'No pause active'} />
-            <MetricCard label="Pause check" value={data.enginePause?.verified ? 'Confirmed' : 'Unconfirmed'} hint={data.enginePause?.verified ? undefined : 'Treat state as unconfirmed'} />
+            <MetricCard label="Pause confirmed?" value={data.enginePause?.verified ? 'Confirmed' : 'Unconfirmed'} hint={data.enginePause?.verified ? undefined : 'Treat state as unconfirmed'} />
             <MetricCard label="Pause history" value={history.length} />
-            <MetricCard label="Emergency" value={pause?.emergency ? 'Active' : 'No'} />
+            <MetricCard label="Emergency pause" value={pause?.emergency ? 'Active' : 'No'} hint={pause?.emergency ? 'Ends within 1 hour' : 'Not active'} />
           </MetricsRow>
-          <LedgerSection className="mb-4" title={<>Environment</>}>
-            <div className="flex flex-col gap-2 text-sm">
-              <p>Environment: <strong>{environmentLabel()}</strong></p>
-            </div>
+          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_2fr]">
+          <LedgerSection className="mt-0" title={<>Environment</>}>
+            <dl className="grid gap-4 text-sm">
+              <div><dt className="text-fg-muted">Environment</dt><dd className="mt-1 font-semibold text-fg">{environmentLabel()}</dd></div>
+              <div><dt className="text-fg-muted">New settlements</dt><dd className="mt-1"><StatusBadge status={pause?.active ? 'paused' : 'active'}>{pause?.active ? 'Paused' : 'Running'}</StatusBadge></dd></div>
+            </dl>
           </LedgerSection>
-          <LedgerSection className="mb-4" title={<>Are new settlements paused?</>}>
+          <LedgerSection className="mt-0" title={<>Settlement pause</>}>
 <div className="flex flex-col gap-2 text-sm">
               <p>
                 New settlements:{' '}
@@ -215,11 +217,12 @@ export default function Config() {
               <p><strong>This does not stop:</strong> settlements already in progress, balances, reports or notifications.</p>
             </div>
           </LedgerSection>
+          </div>
 
           {!pause?.active ? (
           <RoleGate action="mutate">
-          <LedgerSection className="mb-4" title={<>Request a pause of all new settlements</>}>
-<div className="flex flex-col gap-3">
+          <LedgerSection title={<>Pause new settlements</>}>
+<div className="flex flex-col gap-4">
               <Alert>
                 <Alert.Indicator />
                 <Alert.Content>
@@ -265,7 +268,7 @@ export default function Config() {
 
           {pause?.active ? (
           <RoleGate action="mutate">
-          <LedgerSection className="mb-4" title={<>Request releasing the pause</>}>
+          <LedgerSection title={<>Release the pause</>}>
 <div className="flex flex-col gap-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Reason (required)
@@ -294,12 +297,12 @@ export default function Config() {
           </RoleGate>
           ) : null}
 
-          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+          <div className="mb-6 mt-6 grid gap-6 lg:grid-cols-2">
             <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => r.action} centreLabel="events" />
             <BreakdownDonut title="Pause history by actor" rows={history} labelOf={(r) => r.actor ?? r.actorId ?? 'unknown'} centreLabel="events" />
           </div>
           <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [r.action, r.actor ?? r.actorId ?? '', r.reason ?? '', r.approvalId ?? '', r.at ?? ''])} />
-          <LedgerSection className="mb-4" title={<>Pause history</>}>
+          <LedgerSection title={<>Pause history</>}>
 <div>
               {history.length === 0 ? (
                 <p className="text-sm text-fg-muted">No pause history returned.</p>

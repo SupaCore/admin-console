@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import { DataStateView, LedgerSection, PageHeader, SkeletonTable, stateForError, type DataState } from '../components/ui'
 import {
   fetchSettings,
+  fetchSettingsProfile,
   newIdempotencyKey,
+  requestPasswordEmailLink,
   saveSettings,
+  saveSettingsProfile,
+  type UserProfile,
   type UserSettings,
 } from '../api'
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider'
+import { useSessionUser } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 
 /**
@@ -16,7 +21,9 @@ import { formatLagosTime } from '../lib/money'
  *
  * Your own console preferences, persisted on the backend
  * (per-user settings, Wave 0): theme, density, landing section
- * and default page size. Nothing is stored only in this browser —
+ * and default page size. Your profile (first/last name, email) is
+ * a separate flat GET/PUT /settings/profile resource. Nothing is
+ * stored only in this browser —
  * saving writes through the gateway, and a save that cannot be
  * persisted says so plainly instead of pretending.
  */
@@ -74,6 +81,15 @@ function Picker({
 
 export default function Settings() {
   const { mode, setMode } = useTheme()
+  const sessionUser = useSessionUser()
+  const [firstName, setFirstName] = useState<string | null>(null)
+  const [lastName, setLastName] = useState<string | null>(null)
+  const [profile, setProfile] = useState<UserProfile | null>(null)
+  const [profileState, setProfileState] = useState<DataState | null>({ status: 'loading' })
+  const [profileBusy, setProfileBusy] = useState(false)
+  const [profileResult, setProfileResult] = useState<string | null>(null)
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [passwordResult, setPasswordResult] = useState<string | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [settings, setSettings] = useState<UserSettings | null>(null)
   const [draft, setDraft] = useState<UserSettings | null>(null)
@@ -86,8 +102,24 @@ export default function Settings() {
   const load = useCallback(() => {
     const modeAtLoad = modeRef.current
     setState({ status: 'loading' })
-    fetchSettings()
-      .then((loaded) => {
+    setProfileState({ status: 'loading' })
+    // Preferences and profile are separate resources
+    // (GET /settings and GET /settings/profile): load both, and a
+    // profile failure must not hide working preferences (or the
+    // other way round).
+    Promise.allSettled([fetchSettings(), fetchSettingsProfile()])
+      .then(([settingsResult, profileResult]) => {
+        if (profileResult.status === 'fulfilled') {
+          setProfile(profileResult.value)
+          setProfileState(null)
+        } else {
+          setProfileState(stateForError(profileResult.reason))
+        }
+        if (settingsResult.status === 'rejected') {
+          setState(stateForError(settingsResult.reason))
+          return
+        }
+        const loaded = settingsResult.value
         // Only a theme the user actually saved may replace the live
         // one. Backend defaults (persisted: false) must never reset
         // a dark choice made with the header toggle, and a change
@@ -193,17 +225,87 @@ export default function Settings() {
       .finally(() => setSaving(false))
   }
 
+  const savedFirst = profile?.firstName ?? ''
+  const savedLast = profile?.lastName ?? ''
+  const profileEmail = profile?.email ?? null
+  // `editable: false` (sign-in-claims fallback) is read-only, not
+  // broken: show the profile, disable editing, never offer a save
+  // the backend would refuse. Absent `editable` keeps the old
+  // behaviour for a profile that does not report it.
+  const profileReadOnly = profile?.editable === false
+  const saveProfile = () => {
+    if (!profile || profileReadOnly) return
+    setProfileBusy(true); setProfileResult(null); setProfileState(null)
+    // Flat editable fields to PUT /settings/profile only — saving
+    // the profile never rewrites preferences or discards an
+    // unsaved preferences draft.
+    saveSettingsProfile(
+      { firstName: (firstName ?? savedFirst).trim(), lastName: (lastName ?? savedLast).trim() },
+      { idempotencyKey: newIdempotencyKey() },
+    ).then((saved) => {
+        setProfile(saved)
+        setFirstName(null)
+        setLastName(null)
+        setProfileResult('Profile saved.')
+      })
+      .catch((error: unknown) => setProfileState(stateForError(error)))
+      .finally(() => setProfileBusy(false))
+  }
+  const emailPasswordLink = () => {
+    setPasswordBusy(true); setPasswordResult(null)
+    requestPasswordEmailLink({ idempotencyKey: newIdempotencyKey() })
+      .then((r) => setPasswordResult(r.message ?? `Password reset link sent${r.email || profileEmail ? ` to ${r.email ?? profileEmail}` : ' to your email'}.`))
+      .catch((error: unknown) => setSaveState(stateForError(error)))
+      .finally(() => setPasswordBusy(false))
+  }
+
   return (
     <>
       <PageHeader
         title="Settings"
       />
-      {state.status === 'loading' ? (
+      {state.status === 'loading' && profileState?.status === 'loading' ? (
         <SkeletonTable cols={2} />
-      ) : draft === null ? (
-        <DataStateView state={state} onRetry={load} />
       ) : (
-        <LedgerSection className="max-w-xl" title={<>Your preferences</>}>
+        // Profile, password and preferences are separate resources:
+        // a preferences failure must not hide a working profile
+        // (or the other way round), so each section renders — or
+        // reports its own failure — independently.
+        <div className="grid items-start gap-6 xl:grid-cols-2">
+        <LedgerSection className="mt-0" title={<>Profile</>}>
+          <div className="flex flex-col gap-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">First name<Input aria-label="First name" value={firstName ?? savedFirst} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" disabled={!profile || profileBusy || profileReadOnly} /></label>
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">Last name<Input aria-label="Last name" value={lastName ?? savedLast} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" disabled={!profile || profileBusy || profileReadOnly} /></label>
+            </div>
+            <div className="grid gap-3 text-sm sm:grid-cols-2">
+              <p><span className="block text-fg-muted">Email</span>{profileEmail ?? 'Not reported'}</p>
+              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? sessionUser.roles.join(', ') : 'Not reported'}</p>
+            </div>
+            {profileReadOnly ? (
+              <p className="text-sm text-fg-muted">
+                Your profile is read-only here
+                {profile?.source ? ` — it comes from your ${profile.source}` : ''} and
+                cannot be edited in this console.
+              </p>
+            ) : null}
+            {profileState ? <DataStateView state={profileState} onRetry={load} /> : null}
+            {profileResult ? <p className="text-sm text-fg" role="status">{profileResult}</p> : null}
+            <div><Button variant="primary" size="sm" isDisabled={!profile || profileBusy || profileReadOnly} onPress={saveProfile}>{profileBusy ? 'Saving…' : 'Save profile'}</Button></div>
+          </div>
+        </LedgerSection>
+        <LedgerSection className="mt-0" title={<>Password</>}>
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-fg-muted">We will email you a secure link to set a new password{profileEmail ? ` at ${profileEmail}` : ''}. No password is typed on this page.</p>
+            {passwordResult ? <p className="text-sm text-fg" role="status">{passwordResult}</p> : null}
+            <div><Button variant="primary" size="sm" isDisabled={passwordBusy} onPress={emailPasswordLink}>{passwordBusy ? 'Sending…' : 'Email me a password reset link'}</Button></div>
+          </div>
+        </LedgerSection>
+        <LedgerSection className="mt-0 xl:col-span-2" title={<>Your preferences</>}>
+        {draft === null ? (
+          <DataStateView state={state} onRetry={load} />
+        ) : (
+          <>
 <p className="mb-3 text-sm text-fg-muted">
               {settings?.persisted
                 ? `Last saved ${formatLagosTime(settings.updatedAt) ?? 'previously'}.`
@@ -266,7 +368,10 @@ export default function Settings() {
             {saveState ? <DataStateView state={saveState} /> : null}
             {saveResult ? <p className="text-sm text-fg">{saveResult}</p> : null}
           </div>
+          </>
+        )}
         </LedgerSection>
+        </div>
       )}
     </>
   )

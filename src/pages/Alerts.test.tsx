@@ -47,7 +47,9 @@ const NOTIFICATIONS = [
   {
     id: 'nt_1',
     institutionId: 'inst_1',
+    institutionName: 'Beta Bank',
     category: 'settlement-failure',
+    eventType: 'settlement.failed',
     subject: 'Settlement failed',
     channel: 'email',
     status: 'delivered',
@@ -97,6 +99,64 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
     await waitFor(() => expect(screen.getByText('Settlement failed')).toBeInTheDocument())
     expect(screen.getByText('o***@supacore.example')).toBeInTheDocument()
+    // The exact event and category that produced the send.
+    expect(screen.getByText('settlement.failed')).toBeInTheDocument()
+    expect(screen.getByText('settlement-failure')).toBeInTheDocument()
+    expect(screen.getByText('Beta Bank')).toBeInTheDocument()
+  })
+
+  it('filters the notification log by institution and category (lifecycle mail evidence)', async () => {
+    const user = userEvent.setup()
+    const lifecycle = [{
+      id: 'nt_life',
+      institutionId: 'inst_1',
+      institutionName: 'Beta Bank',
+      category: 'lifecycle',
+      eventType: 'institution.activated',
+      subject: 'Your institution is now active',
+      channel: 'email',
+      status: 'delivered',
+      recipient: 'admin@beta.example',
+      createdAt: '2026-12-04T09:00:00Z',
+    }]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/notifications')) {
+        return Promise.resolve(jsonResponse({
+          data: url.includes('category=lifecycle') ? lifecycle : NOTIFICATIONS,
+          page: PAGE,
+        }))
+      }
+      if (url.includes('/incidents')) return Promise.resolve(jsonResponse({ data: INCIDENTS, page: PAGE }))
+      if (url.includes('/institutions')) {
+        return Promise.resolve(jsonResponse({
+          data: [{ id: 'inst_1', name: 'Beta Bank', status: 'ACTIVE' }],
+          page: PAGE,
+        }))
+      }
+      return Promise.resolve(jsonResponse({ data: ALERTS, page: PAGE }))
+    })
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('Settlement st_9 failed at Rail dispatch.')).toBeInTheDocument())
+    await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
+    await waitFor(() => expect(screen.getByText('Settlement failed')).toBeInTheDocument())
+
+    // Institution by name, then the lifecycle category.
+    await user.click(await screen.findByRole('button', { name: /Notification institution filter/ }))
+    await user.click(await screen.findByRole('option', { name: 'Beta Bank' }))
+    fireEvent.change(screen.getByLabelText('Notification category filter'), {
+      target: { value: 'lifecycle' },
+    })
+
+    await waitFor(() =>
+      expect(screen.getByText('Your institution is now active')).toBeInTheDocument(),
+    )
+    expect(screen.getByText('institution.activated')).toBeInTheDocument()
+    const filtered = fetchMock.mock.calls
+      .map(([u]) => String(u))
+      .filter((u) => u.includes('/notifications'))
+      .at(-1)
+    expect(filtered).toContain('institutionId=inst_1')
+    expect(filtered).toContain('category=lifecycle')
   })
 
   it('shows Not found for the alert list while E92 is missing, but incidents still load', async () => {

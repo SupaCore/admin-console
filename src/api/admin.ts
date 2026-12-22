@@ -493,6 +493,8 @@ export function cancelSettlement(
 
 export type LedgerAccount = {
   accountId: string
+  id?: string
+  detailRoute?: string | null
   institutionId: string
   currency: string
   type: string
@@ -504,6 +506,12 @@ export type LedgerAccount = {
 export type LedgerFilters = {
   institutionId?: string
   currency?: string
+}
+
+export function fetchLedgerAccount(id: string): Promise<LedgerAccount> {
+  return get<LedgerAccount & { id?: string }>(ADMIN_ENDPOINTS.ledgerAccountDetail(id).path).then(
+    (row) => ({ ...row, accountId: row.accountId ?? row.id ?? id }),
+  )
 }
 
 export function fetchLedgerAccounts(
@@ -670,11 +678,16 @@ export type CorrectionRequest = {
   accountId?: string | null
   debitMinor?: number | null
   creditMinor?: number | null
+  detailRoute?: string | null
 }
 
 export type CorrectionFilters = {
   status?: string
   journalId?: string
+}
+
+export function fetchCorrection(id: string): Promise<CorrectionRequest> {
+  return get<CorrectionRequest>(ADMIN_ENDPOINTS.ledgerCorrectionDetail(id).path)
 }
 
 export function fetchCorrections(
@@ -1142,6 +1155,8 @@ export async function downloadAuditExport(
 
 export type AlertItem = {
   id: string
+  transitionedIds?: string[]
+  transitionedCount?: number
   /** Backend PR #323 grouped alert count. */
   count?: number
   groupCount?: number
@@ -1228,16 +1243,21 @@ export function assignIncident(
 export type NotificationLogItem = {
   id: string
   institutionId?: string | null
-  category?: string
-  eventType?: string
-  channel?: string
-  status?: string
-  severity?: string
-  recipient?: string
-  to?: string
-  subject?: string
-  createdAt?: string
-  updatedAt?: string
+  /** Enriched by the BFF from the institution registry; null when unresolved. */
+  institutionName?: string | null
+  category?: string | null
+  /** The lifecycle/system event that produced this send, verbatim. */
+  eventType?: string | null
+  channel?: string | null
+  status?: string | null
+  severity?: string | null
+  recipient?: string | null
+  to?: string | null
+  subject?: string | null
+  createdAt?: string | null
+  sentAt?: string | null
+  queuedAt?: string | null
+  updatedAt?: string | null
 }
 
 export type NotificationFilters = {
@@ -1502,6 +1522,10 @@ export type SecurityKeyItem = {
   expiresAt?: string | null
   lastRotatedAt?: string | null
   rotationState?: string | null
+  rotationStateLabel?: string | null
+  /** Rotated indicator when the backend reports it directly. */
+  rotated?: boolean | null
+  rotationDue?: boolean | null
 }
 
 export type SecurityKeyFilters = {
@@ -1767,6 +1791,59 @@ export function saveSettings(
   options: { idempotencyKey?: string } = {},
 ): Promise<UserSettings> {
   return put<UserSettings>(ADMIN_ENDPOINTS.settings.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+/**
+ * The signed-in user's profile — a separate flat resource at
+ * GET/PUT /settings/profile. First/last name are the editable
+ * fields; email is reported by the backend and is not sent back.
+ * It is never nested inside the /settings preferences payload.
+ *
+ * `editable: false` is a real backend state, not a load failure:
+ * when Keycloak Admin is not configured (or the directory read
+ * fails) the BFF returns the sign-in claims labelled
+ * `source: "sign-in claims"` with `editable: false` and an empty
+ * `editableFields`, and PUT would fail closed. The console must
+ * render that profile read-only instead of offering a save that
+ * cannot succeed.
+ */
+export type UserProfile = {
+  subject?: string | null
+  firstName?: string | null
+  lastName?: string | null
+  name?: string | null
+  email?: string | null
+  emailVerified?: boolean | null
+  displayName?: string | null
+  username?: string | null
+  enabled?: boolean | null
+  /** "keycloak" for a directory read, "sign-in claims" for the read-only fallback. */
+  source?: string | null
+  editable?: boolean
+  editableFields?: string[]
+  updatedAt?: string | null
+}
+
+export function fetchSettingsProfile(): Promise<UserProfile> {
+  return get<UserProfile>(ADMIN_ENDPOINTS.settingsProfile.path)
+}
+
+export function saveSettingsProfile(
+  body: { firstName: string; lastName: string },
+  options: { idempotencyKey?: string } = {},
+): Promise<UserProfile> {
+  return put<UserProfile>(ADMIN_ENDPOINTS.settingsProfile.path, body, {
+    idempotencyKey: options.idempotencyKey,
+  })
+}
+
+/** Ask the backend to email a password reset link. No password input. */
+export function requestPasswordEmailLink(
+  options: { idempotencyKey?: string } = {},
+): Promise<{ message?: string; email?: string }> {
+  return post(ADMIN_ENDPOINTS.settingsPassword.path, {}, {
     idempotencyKey: options.idempotencyKey,
   })
 }

@@ -19,7 +19,7 @@ import {
   Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { categoryLabel } from './wave5-plain'
+import { categoryDisplayLabel, categoryLabel } from './wave5-plain'
 import { activationLabelText, environmentLabelText } from '../lib/labels'
 import { labelledCountsByKey } from '../lib/dedupe'
 import { RoleGate } from '../auth/session-context'
@@ -141,7 +141,7 @@ export default function Network() {
     const q = search.trim().toLowerCase()
     if (!q) return items
     return items.filter((row) =>
-      [integrationName(row), row.integrationId, row.category, row.networkOrRail, row.type,
+      [integrationName(row), row.integrationId, row.category, row.categoryName, row.categoryLabel, row.networkOrRail, row.type,
         ...(row.supportedCurrencies ?? []), ...(row.supportedCorridors ?? [])]
         .filter(Boolean).join(' ').toLowerCase().includes(q),
     )
@@ -176,24 +176,24 @@ export default function Network() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className="mb-6 grid gap-6 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters, all pages" />
+          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters" />
           <MetricCard
             label="Active"
             value={summary?.countsByStatus?.active ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
-            hint="Platform total, all pages, filters ignored"
+            hint="Platform total"
           />
           <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total, all statuses" />
           <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
         </MetricsRow>
         <CountsChart
-          title="Integrations by status (all integrations, filters ignored)"
+          title="Integrations by status"
           counts={summary?.countsByStatus ?? listSummary?.byStatus ?? null}
           hrefFor={(key) => `/network?status=${encodeURIComponent(key)}`}
         />
       </div>
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <div className="mb-6 grid gap-6 lg:grid-cols-2">
         {(() => {
           // Backend byCategoryLabelled labels render verbatim;
           // raw category counts are the fallback for older backends.
@@ -207,7 +207,7 @@ export default function Network() {
           }
           return (
             <CountsChart
-              title="Integrations by category (all integrations, filters ignored)"
+              title="Integrations by category"
               counts={labelled?.counts ?? summary?.countsByCategory ?? listSummary?.byCategory ?? null}
               labelOf={labelled ? (key) => labelled.labels[key] ?? categoryLabel(key) : categoryLabel}
               hrefFor={(key) =>
@@ -218,7 +218,7 @@ export default function Network() {
             />
           )
         })()}
-        <CountsChart title="Corridors by status (all corridors, filters ignored)" counts={summary?.corridorsByStatus ?? null} />
+        <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
       </div>
 
       {listSummary?.truncated ? (
@@ -262,22 +262,33 @@ export default function Network() {
               <ListBox>
                 <ListBox.Item key="" id="">All categories</ListBox.Item>
                 {(() => {
+                  // Filter values stay raw category codes; the label
+                  // prefers the backend categoryLabel/categoryName
+                  // seen on a row (or byCategoryLabelled) over the code.
+                  const labels = new Map<string, string>()
+                  for (const entry of listSummary?.byCategoryLabelled ?? []) {
+                    if (entry.key?.trim() && entry.label?.trim()) labels.set(entry.key, entry.label)
+                  }
+                  for (const row of items) {
+                    const value = row.category?.trim() || row.categoryName?.trim() || row.integrationCategory?.trim()
+                    if (value) labels.set(value, categoryDisplayLabel(row))
+                  }
                   const real = [
                     ...new Set([
                       ...Object.keys(summary?.countsByCategory ?? {}),
                       ...Object.keys(listSummary?.byCategory ?? {}),
                       ...(listSummary?.byCategoryLabelled?.map((e) => e.key) ?? []),
                       ...(filters.category ? [filters.category] : []),
-                      ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
+                      ...labels.keys(),
                     ]),
-                  ].filter((c) => categoryLabel(c) !== 'Category not recorded')
+                  ].filter((c) => (labels.get(c) ?? categoryLabel(c)) !== 'Category not recorded')
                   const options = real.length
                     ? real
                     : ['stablecoins', 'banking', 'payments', 'fx', 'liquidity',
                        'custody', 'messaging', 'compliance', 'cards', 'blockchain']
-                  return options
-                })().map((c) => (
-                  <ListBox.Item key={c} id={c}>{categoryLabel(c)}</ListBox.Item>
+                  return options.map((c) => ({ value: c, label: labels.get(c) ?? categoryLabel(c) }))
+                })().map(({ value, label }) => (
+                  <ListBox.Item key={value} id={value}>{label}</ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>
@@ -342,7 +353,7 @@ export default function Network() {
                   {visible.map((row) => (
                     <tr key={row.integrationId}>
                       <td><NameCell name={integrationName(row)} code={row.integrationId} /></td>
-                      <td>{categoryLabel(row.category)}</td>
+                      <td>{categoryDisplayLabel(row)}</td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.networkOrRail ?? '—'}</td>
                       <td>{row.environment ? environmentLabelText(row.environment) : '—'}</td>
@@ -380,7 +391,7 @@ export default function Network() {
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Code</dt><dd className="font-mono">{detail.integrationId}</dd></div>
                   <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{activationLabelText(detail.activationLabel, detail.activationStatus)}</StatusBadge></dd></div>
-                  <div><dt className="text-fg-muted">Category</dt><dd>{categoryLabel(detail.category)}</dd></div>
+                  <div><dt className="text-fg-muted">Category</dt><dd>{categoryDisplayLabel(detail)}</dd></div>
                   <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ?? '—'}</dd></div>
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? environmentLabelText(detail.environment) : '—'}</dd></div>

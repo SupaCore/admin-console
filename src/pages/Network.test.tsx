@@ -43,7 +43,7 @@ describe('Network (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
     expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThan(0)
     expect(screen.queryByText('Planned (not activated)')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Integrations by status (all integrations, filters ignored)')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Integrations by status')[0]).toBeInTheDocument()
   })
   it('register files dual-control approval (202), not a created entry', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
@@ -113,7 +113,7 @@ describe('Network summary disclosure', () => {
     })
     renderWithRouter(<Network />, '/network?status=active')
     await waitFor(() => expect(screen.getByText(/Integration counts are truncated/)).toBeInTheDocument())
-    expect(screen.getAllByText('Integrations by category (all integrations, filters ignored)').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Corridors by status (all corridors, filters ignored)').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Integrations by category').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Corridors by status').length).toBeGreaterThan(0)
   })
 })
