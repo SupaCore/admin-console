@@ -33,8 +33,6 @@ import {
   complianceCaseId,
   complianceCaseLabel,
   complianceCaseOpenedAt,
-  complianceCaseSubject,
-  complianceCaseTitle,
   fetchComplianceSummary,
   fetchInstitutionsPage,
   fetchScreeningResults,
@@ -54,6 +52,14 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
+import {
+  cleanDisplayName,
+  deriveKybStatus,
+  institutionDisplayName,
+  isApprovedKyb,
+  kybExpiryState,
+  lifecycleLabel,
+} from './kybShared'
 
 /**
  * A15 Compliance oversight (`/compliance`) — Phase A3.
@@ -85,6 +91,31 @@ function countOf(value: number | { count?: number } | null | undefined): string 
   if (value === undefined || value === null) return 'unavailable'
   if (typeof value === 'number') return String(value)
   return value.count === undefined || value.count === null ? 'unavailable' : String(value.count)
+}
+
+/** Plain wording for a backend label/token: raw codes never reach the page. */
+function plainLabel(
+  label: string | null | undefined,
+  raw: string | null | undefined,
+): string | undefined {
+  const value = complianceCaseLabel(label, raw)
+  if (!value) return undefined
+  if (!/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(value) && !/^[A-Z0-9_]+$/.test(value)) {
+    return value
+  }
+  const known = lifecycleLabel(value)
+  if (known !== 'Status unknown') return known
+  return value
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((word, index) =>
+      ['KYB', 'KYC', 'AML', 'EDD'].includes(word.toUpperCase())
+        ? word.toUpperCase()
+        : index === 0
+          ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+          : word.toLowerCase(),
+    )
+    .join(' ')
 }
 
 const NO_INSTITUTION: DataState = {
@@ -301,21 +332,50 @@ export default function Compliance() {
   const institutionOptions = (institutions ?? [])
     .map((row) => {
       const id = row.institutionId ?? row.id
-      return id && row.name?.trim() ? { id, label: row.name.trim() } : null
+      // Never a blank or UUID label: legal name, else plainly unnamed.
+      return id ? { id, label: institutionDisplayName(row) } : null
     })
     .filter((row): row is { id: string; label: string } => row !== null)
     .sort((a, b) => a.label.localeCompare(b.label))
-  const kybStateOf = (row: InstitutionSummary) =>
-    (row.kybStatus ?? '').toUpperCase() ||
-    ((row.status ?? '').toUpperCase().includes('PENDING') ? 'PENDING' : 'NOT RECORDED')
-  const queue = (institutions ?? []).filter((row) => {
-    const kyb = kybStateOf(row)
-    const expired = row.kybExpiresAt ? new Date(row.kybExpiresAt).getTime() < Date.now() : false
-    return (kyb !== 'APPROVED' && kyb !== 'KYB_APPROVED') || expired
-  })
-  const approvedCount = (institutions ?? []).filter(
-    (row) => ['APPROVED','KYB_APPROVED'].includes(kybStateOf(row)) && !(row.kybExpiresAt && new Date(row.kybExpiresAt).getTime() < Date.now()),
-  ).length
+  const institutionNameById = new Map(
+    (institutions ?? []).map((row) => [
+      row.institutionId ?? row.id,
+      institutionDisplayName(row),
+    ]),
+  )
+  // Case subject/title from real names only (rewalk23 defect 3):
+  // a UUID subjectRef is an identifier, not a name — resolve it
+  // through the institution directory, else say it is unnamed.
+  // A non-UUID subject (a person/alert subject) stands as sent.
+  const caseSubject = (row: ComplianceCase): string => {
+    const verified = cleanDisplayName(row.institutionName, [
+      row.institutionId,
+      row.subjectRef,
+    ])
+    if (verified) return verified
+    const byId =
+      (row.institutionId && institutionNameById.get(row.institutionId)) ||
+      (row.subjectRef && institutionNameById.get(row.subjectRef))
+    if (byId) return byId
+    return cleanDisplayName(row.subjectRef, [row.institutionId]) ?? 'Subject not named'
+  }
+  const caseTitle = (row: ComplianceCase): string => {
+    const source = plainLabel(row.sourceLabel, row.source)
+    const subject = caseSubject(row)
+    return source ? `${source} — ${subject}` : subject
+  }
+  // One KYB derivation everywhere (rewalk23 defect 4): the same
+  // deriveKybStatus Institutions/KYB use, so PENDING_KYB,
+  // KYB_APPROVED and ACTIVE stay distinct and this queue/KPI can
+  // never contradict those pages. The old local derivation called
+  // a KYB_APPROVED institution with no explicit KYB field
+  // "NOT RECORDED" and queued it as needing attention.
+  const kybStateOf = (row: InstitutionSummary) => deriveKybStatus(row)
+  const kybApprovedUnexpired = (row: InstitutionSummary) =>
+    isApprovedKyb(kybStateOf(row)) &&
+    kybExpiryState(row.kybExpiresAt, row.kybExpired) !== 'expired'
+  const queue = (institutions ?? []).filter((row) => !kybApprovedUnexpired(row))
+  const approvedCount = (institutions ?? []).filter(kybApprovedUnexpired).length
 
   // Full-set KYB counts from the institutions summary; the returned
   // page (queue/approvedCount) is only a labelled fallback. The
@@ -326,23 +386,60 @@ export default function Compliance() {
     institutions?.length ?? 0,
   )
   const kybUnavailable = institutionsSummary?.kybScope === 'unavailable-over-200'
+  // When the returned page is the whole set, KPI counts come from
+  // the rows themselves: the summary approved group does not split
+  // out expired approvals, so total-minus-approved could claim an
+  // all-clear above an expired row in the queue (defect 10).
+  const fullSetReturned =
+    institutions !== null &&
+    institutionsTotal.scope === 'full' &&
+    institutionsTotal.value <= institutions.length
   const kybApproved = kybUnavailable
     ? null
-    : scopedCount(
-        groupCount(institutionsSummary?.kybByStatus, 'approved', 'kyb_approved'),
-        approvedCount,
-      )
-  const kybNeedsAttention =
-    kybApproved?.scope === 'full' && institutionsTotal.scope === 'full'
+    : fullSetReturned
+      ? { value: approvedCount, scope: 'full' as const }
+      : scopedCount(
+          groupCount(institutionsSummary?.kybByStatus, 'approved', 'kyb_approved'),
+          approvedCount,
+        )
+  const kybNeedsAttention = fullSetReturned
+    ? { value: queue.length, scope: 'full' as const }
+    : kybApproved?.scope === 'full' && institutionsTotal.scope === 'full'
       ? { value: Math.max(institutionsTotal.value - kybApproved.value, 0), scope: 'full' as const }
       : { value: queue.length, scope: 'page' as const }
   const kybAllClear =
     kybNeedsAttention.scope === 'full' && kybNeedsAttention.value === 0
 
-  const screeningVolume =
-    summary?.screeningVolume === undefined || summary.screeningVolume === null
+  // Screening/case/hold KPIs reconciled with the lists below them
+  // (rewalk23 defect 10): when a list has loaded in full (its
+  // reported total equals the rows returned), the rows are the
+  // evidence and the KPI counts them; a partial page keeps the
+  // summary figure, which covers more than the visible rows.
+  const screeningFull =
+    screeningState === null &&
+    screening.length > 0 &&
+    screeningPage.totalItems === screening.length
+  const screeningVolume = screeningFull
+    ? String(screening.length)
+    : summary?.screeningVolume === undefined || summary.screeningVolume === null
       ? 'unavailable'
       : String(summary.screeningVolume)
+  const sanctionsMatchesKpi = screeningFull
+    ? String(screening.filter((row) => row.reason === 'sanctions match').length)
+    : countOf(summary?.sanctionsMatches)
+  const kybFailuresKpi = screeningFull
+    ? String(screening.filter((row) => row.reason === 'KYB not completed').length)
+    : countOf(summary?.kybFailures)
+  const casesFull =
+    casesState === null && cases.length > 0 && casesPage.totalItems === cases.length
+  const openCasesKpi =
+    casesFull && cases.every((row) => typeof row.isOpen === 'boolean')
+      ? String(cases.filter((row) => row.isOpen).length)
+      : countOf(summary?.openCases)
+  const holdsKpi =
+    holdsState === null && holds.length > 0
+      ? String(Math.max(holdsPage.totalItems, holds.length))
+      : countOf(summary?.holdsCount)
 
   return (
     <>
@@ -394,7 +491,23 @@ export default function Compliance() {
                 <MetricCard label="Institutions" value={institutionsTotal.value} hint={institutionsTotal.scope === 'full' ? 'All institutions' : 'Returned page only'} />
                 <MetricCard label="KYB needs attention" value={kybNeedsAttention.value} hint={kybNeedsAttention.scope === 'full' ? 'All institutions' : 'Returned page only'} />
                 <MetricCard label="KYB approved" value={kybApproved === null ? 'Unavailable' : kybApproved.value} hint={kybApproved === null ? 'Over 200 institutions' : kybApproved.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-                <MetricCard label="Decisions waiting" value={compApprovals.length} hint="Returned queue" />
+                <MetricCard
+                  label="Decisions waiting"
+                  value={
+                    compApprovalsState.status === 'loading' && compApprovals.length === 0
+                      ? 'Unavailable'
+                      : compApprovalsState.status !== 'loading' &&
+                          compApprovalsState.status !== 'empty' &&
+                          compApprovals.length === 0
+                        ? 'Unavailable'
+                        : compApprovals.length
+                  }
+                  hint={
+                    institutionId && summary
+                      ? 'Returned queue'
+                      : 'Returned queue — choose an institution to review'
+                  }
+                />
               </MetricsRow>
               {queue.length === 0 ? (
                 kybAllClear ? (
@@ -420,14 +533,22 @@ export default function Compliance() {
                   <tbody>
                     {queue.map((row) => {
                       const id = row.institutionId ?? row.id
-                      const expired = row.kybExpiresAt ? new Date(row.kybExpiresAt).getTime() < Date.now() : false
+                      const kyb = kybStateOf(row)
+                      const expired =
+                        kybExpiryState(row.kybExpiresAt, row.kybExpired) === 'expired'
                       return (
                         <tr key={id}>
-                          <td>{row.name ?? 'Unnamed institution'}</td>
+                          <td>{institutionDisplayName(row)}</td>
                           <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
-                          <td>{expired ? 'Expired' : kybStateOf(row) === 'PENDING' ? 'Pending' : kybStateOf(row) === 'NOT RECORDED' ? 'Not recorded' : kybStateOf(row)}</td>
+                          <td>
+                            {expired && isApprovedKyb(kyb)
+                              ? 'Expired'
+                              : kyb
+                                ? lifecycleLabel(kyb, row.status)
+                                : 'KYB status not reported'}
+                          </td>
                           <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
-                          <td><Button variant="secondary" size="sm" aria-label={`View ${row.name ?? 'institution'}`} onPress={() => viewInstitution(id)}>{institutionId === id ? 'Viewing' : 'View'}</Button></td>
+                          <td><Button variant="secondary" size="sm" aria-label={`View ${institutionDisplayName(row)}`} onPress={() => viewInstitution(id)}>{institutionId === id ? 'Viewing' : 'View'}</Button></td>
                         </tr>
                       )
                     })}
@@ -534,7 +655,7 @@ export default function Compliance() {
                   label="Sanctions matches"
                   value={
                     <Link className="text-accent underline" to="#screening">
-                      {countOf(summary.sanctionsMatches)}
+                      {sanctionsMatchesKpi}
                     </Link>
                   }
                 />
@@ -542,11 +663,11 @@ export default function Compliance() {
                   label="KYB failures"
                   value={
                     <Link className="text-accent underline" to="#screening">
-                      {countOf(summary.kybFailures)}
+                      {kybFailuresKpi}
                     </Link>
                   }
                 />
-                <MetricCard label="Open cases" value={countOf(summary.openCases)} />
+                <MetricCard label="Open cases" value={openCasesKpi} />
               </MetricsRow>
               <p className="text-sm text-fg-muted">
                 Sanctions matches and KYB failures are separate findings. A
@@ -558,7 +679,7 @@ export default function Compliance() {
                   <dt className="text-fg-muted">Open holds</dt>
                   <dd>
                     <Link className="text-accent underline" to="#holds">
-                      {countOf(summary.holdsCount)}
+                      {holdsKpi}
                     </Link>
                   </dd>
                 </div>
@@ -612,17 +733,17 @@ export default function Compliance() {
                     <tbody>
                       {cases.map((row) => {
                         const cid = complianceCaseId(row)
-                        const statusText = complianceCaseLabel(row.statusLabel, row.status)
+                        const statusText = plainLabel(row.statusLabel, row.status)
                         return (
                           <tr key={cid}>
-                            <td>{complianceCaseTitle(row)}<span className="block font-mono text-xs text-fg-muted">{cid}</span></td>
-                            <td>{complianceCaseLabel(row.sourceLabel, row.source) ?? '—'}</td>
-                            <td>{complianceCaseSubject(row) ?? '—'}</td>
+                            <td>{caseTitle(row)}</td>
+                            <td>{plainLabel(row.sourceLabel, row.source) ?? '—'}</td>
+                            <td>{caseSubject(row)}</td>
                             <td>{statusText ? <StatusBadge status={row.status ?? statusText}>{statusText}</StatusBadge> : '—'}</td>
                             <td>{row.assignee ?? 'Unassigned'}</td>
                             <td>{formatLagosTime(row.slaDueAt) ?? '—'}</td>
                             <td>{formatLagosTime(complianceCaseOpenedAt(row)) ?? '—'}</td>
-                            <td><Button variant="secondary" size="sm" aria-label={`View case ${cid}`} onPress={() => openCase(cid)}>View</Button></td>
+                            <td><Button variant="secondary" size="sm" aria-label={`View case ${caseTitle(row)}`} onPress={() => openCase(cid)}>View</Button></td>
                           </tr>
                         )
                       })}
@@ -639,14 +760,17 @@ export default function Compliance() {
             </div>
           </LedgerSection>
           {caseDetail ? (
-            <Modal open title={complianceCaseTitle(caseDetail)} eyebrow="View only" onClose={() => setCaseDetail(null)}>
+            <Modal open title={caseTitle(caseDetail)} eyebrow="View only" onClose={() => setCaseDetail(null)}>
               <div className="flex flex-col gap-4">
               <LedgerDl rows={[
-                { term: 'Status', value: complianceCaseLabel(caseDetail.statusLabel, caseDetail.status) ? <StatusBadge status={caseDetail.status ?? complianceCaseLabel(caseDetail.statusLabel, caseDetail.status)}>{complianceCaseLabel(caseDetail.statusLabel, caseDetail.status)}</StatusBadge> : '—' },
-                { term: 'Source', value: complianceCaseLabel(caseDetail.sourceLabel, caseDetail.source) ?? '—' },
-                { term: 'Subject', value: complianceCaseSubject(caseDetail) ?? '—' },
-                ...(caseDetail.institutionVerified && caseDetail.institutionName ? [{ term: 'Institution', value: caseDetail.institutionName }] : []),
-                ...(complianceCaseLabel(caseDetail.priorityLabel, caseDetail.priority) ? [{ term: 'Priority', value: complianceCaseLabel(caseDetail.priorityLabel, caseDetail.priority) }] : []),
+                { term: 'Status', value: plainLabel(caseDetail.statusLabel, caseDetail.status) ? <StatusBadge status={caseDetail.status ?? plainLabel(caseDetail.statusLabel, caseDetail.status)}>{plainLabel(caseDetail.statusLabel, caseDetail.status)}</StatusBadge> : '—' },
+                { term: 'Source', value: plainLabel(caseDetail.sourceLabel, caseDetail.source) ?? '—' },
+                { term: 'Subject', value: caseSubject(caseDetail) },
+                ...(caseDetail.institutionVerified &&
+                cleanDisplayName(caseDetail.institutionName, [caseDetail.institutionId])
+                  ? [{ term: 'Institution', value: cleanDisplayName(caseDetail.institutionName, [caseDetail.institutionId]) }]
+                  : []),
+                ...(plainLabel(caseDetail.priorityLabel, caseDetail.priority) ? [{ term: 'Priority', value: plainLabel(caseDetail.priorityLabel, caseDetail.priority) }] : []),
                 { term: 'Assignee', value: caseDetail.assignee ?? 'Unassigned' },
                 ...(caseDetail.openedBy ? [{ term: 'Opened by', value: caseDetail.openedBy }] : []),
                 { term: 'Opened', value: formatLagosTime(complianceCaseOpenedAt(caseDetail)) ?? '—' },
@@ -804,12 +928,17 @@ export default function Compliance() {
                       </tr>
 </thead>
                       <tbody>
-                        {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
+                        {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''} ${(row.institutionId && institutionNameById.get(row.institutionId)) ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
                           <tr key={row.id}>
                             <td>
                               <CopyableRef id={row.id} label="screening reference" />
                             </td>
-                            <td>{row.institutionId ? <CopyableRef id={row.institutionId} label="institution reference" /> : '—'}</td>
+                            <td>
+                              {row.institutionId
+                                ? (institutionNameById.get(row.institutionId) ??
+                                  'Unnamed institution')
+                                : '—'}
+                            </td>
                             <td>
                               {row.reason === 'sanctions match' ? (
                                 <span className="text-fg">sanctions match</span>
@@ -867,8 +996,8 @@ export default function Compliance() {
                             <td>
                               <CopyableRef id={row.exchangeId ?? row.id} label="exchange reference" />
                             </td>
-                            <td>{row.originator ?? '—'}</td>
-                            <td>{row.beneficiary ?? '—'}</td>
+                            <td>{cleanDisplayName(row.originator) ?? (row.originator ? 'Name not reported' : '—')}</td>
+                            <td>{cleanDisplayName(row.beneficiary) ?? (row.beneficiary ? 'Name not reported' : '—')}</td>
                             <td>{row.asset ?? '—'}</td>
                             <td>{row.amount ?? '—'}</td>
                             <td>{row.vendor ?? 'unavailable'}</td>

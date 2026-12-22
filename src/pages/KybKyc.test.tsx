@@ -46,7 +46,7 @@ describe('KYB / KYC (Wave B)', () => {
     expect(screen.queryByRole('link', { name: 'Approve' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Onboard' })).toHaveAttribute('href', '/kyb/inst_b')
     expect(screen.getByText('Not onboarded')).toBeInTheDocument()
-    expect(screen.getByText(/3 submissions · 0 approved · 3 pending KYB/)).toBeInTheDocument()
+    expect(screen.getByText(/3 submissions · 1 approved · 2 pending KYB/)).toBeInTheDocument()
     expect(screen.getByText('checker-1')).toBeInTheDocument()
   })
 

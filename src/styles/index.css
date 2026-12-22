@@ -122,26 +122,31 @@
 
 @layer components {
   /* HeroUI controls in the Wave A anatomy: 6px controls, hairlines,
-     flat SupaCore purple primary. Token-driven for light/dark. */
-  main .button {
+     flat SupaCore purple primary. Token-driven for light/dark.
+     Deliberately NOT scoped to `main`: modals, drawers, popovers
+     and toasts render in portals outside <main>, and login /
+     header controls live outside it too — scoping left those on
+     HeroUI defaults (transparent field borders, its own muted
+     and surface palette) in both themes. */
+  .button {
     border-radius: var(--radius-control);
     font-size: 13.5px;
     font-weight: 600;
     box-shadow: none;
   }
-  main .button--primary {
+  .button--primary {
     background: var(--accent);
     color: var(--accent-fg);
   }
-  main .button--primary:hover { background: var(--accent-deep); }
-  main .button--secondary {
+  .button--primary:hover { background: var(--accent-deep); }
+  .button--secondary {
     background: var(--canvas-elevated);
     color: var(--fg);
     border: 1px solid var(--line-strong);
   }
-  main .button--secondary:hover { background: var(--canvas-subtle); }
-  main .input,
-  main .select__trigger {
+  .button--secondary:hover { background: var(--canvas-subtle); }
+  .input,
+  .select__trigger {
     border-radius: var(--radius-control);
     border: 1px solid var(--line-strong);
     background: var(--canvas-elevated);
@@ -149,16 +154,23 @@
     font-size: 14px;
     box-shadow: none;
   }
-  main .input::placeholder { color: var(--fg-muted); }
-  main .alert {
+  /* Placeholder text is real text: the passing muted token,
+     never HeroUI's lighter field-placeholder grey. */
+  .input::placeholder,
+  textarea::placeholder,
+  .select__value[data-placeholder='true'] {
+    color: var(--fg-muted);
+  }
+  .select__indicator { color: var(--fg-muted); }
+  .alert {
     border-radius: var(--radius-panel);
     border: 1px solid var(--line);
     background: var(--canvas-elevated);
     color: var(--fg);
     box-shadow: none;
   }
-  main .alert__title { font-weight: 600; color: var(--fg); }
-  main .alert__description { color: var(--fg-muted); }
+  .alert__title { font-weight: 600; color: var(--fg); }
+  .alert__description { color: var(--fg-muted); }
 }
 
 @layer components {
@@ -178,24 +190,58 @@
 
 /* Disabled controls stay readable: no 50%-opacity wash that drops
    text below contrast in either theme. Muted surface + muted text
-   (both token pairs pass on canvas-elevated) + not-allowed cursor. */
+   (fg-muted on canvas-subtle passes 4.5:1 in both themes) +
+   not-allowed cursor. HeroUI/React Aria mark disabled with
+   data-disabled / aria-disabled on plain <button>s, links, select
+   triggers and list items — not only native :disabled or an
+   explicit role="button" — so every spelling is covered.
+   pointer-events is restored (HeroUI's status-disabled sets
+   none): the control still cannot be pressed — native disabled
+   and React Aria both block activation — but the not-allowed
+   cursor shows and a title/aria-describedby reason can be
+   hovered and read instead of the button looking merely faded. */
 button:disabled,
+button[data-disabled='true'],
+button[aria-disabled='true'],
 .button[data-disabled='true'],
-[role='button'][aria-disabled='true'] {
+.button[aria-disabled='true'],
+a[aria-disabled='true'],
+a[data-disabled='true'],
+.link[aria-disabled='true'],
+[role='button'][aria-disabled='true'],
+[role='button'][data-disabled='true'],
+[role='option'][data-disabled='true'],
+[role='tab'][data-disabled='true'],
+[role='menuitem'][data-disabled='true'],
+.select__trigger[data-disabled='true'],
+.select__trigger[aria-disabled='true'],
+.list-box-item[data-disabled='true'] {
   opacity: 1 !important;
   background: var(--canvas-subtle) !important;
   color: var(--fg-muted) !important;
   border-color: var(--line-strong) !important;
   cursor: not-allowed !important;
+  pointer-events: auto !important;
   box-shadow: none !important;
 }
 input:disabled,
+input[data-disabled='true'],
+input[aria-disabled='true'],
 select:disabled,
-textarea:disabled {
+textarea:disabled,
+textarea[data-disabled='true'],
+textarea[aria-disabled='true'] {
   opacity: 1 !important;
   background: var(--canvas-subtle) !important;
   color: var(--fg-muted) !important;
   cursor: not-allowed !important;
+  pointer-events: auto !important;
+}
+.select__trigger[data-disabled='true'] .select__value,
+.select__trigger[aria-disabled='true'] .select__value,
+.select__trigger[data-disabled='true'] .select__indicator,
+.select__trigger[aria-disabled='true'] .select__indicator {
+  color: var(--fg-muted) !important;
 }
 input[type='date'],
 input[type='month'] {

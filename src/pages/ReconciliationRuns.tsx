@@ -71,6 +71,49 @@ export function formatRunBalance(value: number | undefined, currency: string | u
   })}`
 }
 
+/**
+ * Duplicate run rows (same reference) render and count once. Rows
+ * with no reference at all are kept — collapsing them on an
+ * undefined key would silently drop real runs.
+ */
+export function dedupeRuns(rows: ReconciliationRun[]): ReconciliationRun[] {
+  const seen = new Set<string>()
+  return rows.filter((row) => {
+    const key = row.runId ?? row.id
+    if (!key) return true
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
+/**
+ * Where a run's status, reported difference and balances disagree.
+ * The KPI cards count by status; this note stops a "Matched" badge
+ * sitting silently beside a non-zero difference (or vice versa).
+ */
+export function runContradiction(row: ReconciliationRun): string | null {
+  const status = (row.status ?? '').trim().toLowerCase()
+  const openBreaks =
+    row.breaksFound != null ? Math.max(row.breaksFound - (row.breaksResolved ?? 0), 0) : null
+  if (['matched', 'completed'].includes(status) && row.variance != null && row.variance !== 0) {
+    return 'Status says matched, but a difference is reported — both shown as returned.'
+  }
+  if (['matched', 'completed'].includes(status) && openBreaks != null && openBreaks > 0) {
+    return `Status says matched, but ${openBreaks} break(s) are still open — both shown as returned.`
+  }
+  if (['variance', 'failed'].includes(status) && row.variance === 0 && (openBreaks === null || openBreaks === 0)) {
+    return 'Status says differences, but the reported difference is none — both shown as returned.'
+  }
+  if (
+    row.variance != null && row.ledgerBalance != null && row.externalBalance != null &&
+    Math.abs(Math.abs(row.variance) - Math.abs(row.ledgerBalance - row.externalBalance)) > 0.01
+  ) {
+    return 'Reported difference does not match ledger balance minus outside balance — all shown as returned.'
+  }
+  return null
+}
+
 export default function ReconciliationRuns() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -145,7 +188,7 @@ export default function ReconciliationRuns() {
           : undefined,
       )
       if (runs.status === 'fulfilled') {
-        setItems([...new Map(runs.value.items.map((row) => [row.runId ?? row.id, row])).values()])
+        setItems(dedupeRuns(runs.value.items))
         setPage(runs.value.page)
         setListSummary(runs.value.meta?.summary)
         setLoaded(true)
@@ -198,9 +241,18 @@ export default function ReconciliationRuns() {
   }, [items, search, institutionName])
 
 
-  const matchedShown = visible.filter((row) => ['matched', 'completed'].includes((row.status ?? '').toLowerCase())).length
+  // Page counts come from the whole returned page, not the
+  // search-narrowed rows, so the card hints stay true while searching.
+  const matchedOnPage = items.filter((row) => ['matched', 'completed'].includes((row.status ?? '').toLowerCase())).length
+  const varianceOnPage = items.filter((row) => ['variance', 'failed'].includes((row.status ?? '').toLowerCase())).length
   const varianceShown = visible.filter((row) => ['variance', 'failed'].includes((row.status ?? '').toLowerCase())).length
-  const openDifferencesShown = visible.some((row) => row.breaksFound !== null && row.breaksFound !== undefined)
+  // Open differences is a break count only when every shown run
+  // reports its break counts; with partial reporting, summing the
+  // known rows would understate it, so fall back to the count of
+  // shown runs with differences and say so in the hint.
+  const breaksFullyReported =
+    visible.length > 0 && visible.every((row) => row.breaksFound !== null && row.breaksFound !== undefined)
+  const openDifferencesShown = breaksFullyReported
     ? visible.reduce(
         (total, row) => total + Math.max((row.breaksFound ?? 0) - (row.breaksResolved ?? 0), 0),
         0,
@@ -248,19 +300,28 @@ export default function ReconciliationRuns() {
             // difference may be counted as completed, a differing
             // one as failed — sum the synonyms so cards agree
             // with the row statuses beside them.
-            const matched = scopedCount(groupCount(listSummary?.byStatus, 'matched', 'completed'), matchedShown)
-            const variance = scopedCount(groupCount(listSummary?.byStatus, 'variance', 'failed'), varianceShown)
+            const byStatus = listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? listSummary.byStatus : undefined
+            const matched = scopedCount(groupCount(byStatus, 'matched', 'completed'), matchedOnPage)
+            const variance = scopedCount(groupCount(byStatus, 'variance', 'failed'), varianceOnPage)
+            const runScope = scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))
+            const totalMatching = summaryCount(listSummary, 'total') ?? page.totalItems
+            const kpiContradiction =
+              loaded && matched.scope === 'full' && variance.scope === 'full' &&
+              matched.value + variance.value > totalMatching
+                ? `Matched (${matched.value}) plus runs with differences (${variance.value}) exceeds runs matching filters (${totalMatching}) — the summary and the list appear to cover different scopes, so both are shown as returned.`
+                : null
             return (
               <>
-                <MetricCard label="Runs matching filters" value={loaded ? (summaryCount(listSummary, 'total') ?? page.totalItems) : '—'} hint={`${visible.length} shown on this page · ${scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))}`} />
-                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `All pages, current filters · ${matchedShown} on this page` : 'On this page only'} />
-                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `All pages, current filters · ${varianceShown} on this page` : 'On this page only'} />
-                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint="Shown runs only" />
+                <MetricCard label="Runs matching filters" value={loaded ? totalMatching : '—'} hint={`${visible.length} shown · ${runScope} · current filters`} />
+                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `${runScope} · all pages, current filters, by status · ${matchedOnPage} on this page` : 'On this page only, by status'} />
+                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `${runScope} · all pages, current filters, by status · ${varianceOnPage} on this page` : 'On this page only, by status'} />
+                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint={breaksFullyReported ? 'Shown runs only · breaks found minus resolved' : 'Shown runs with differences · break counts not reported for every shown run'} />
+                {kpiContradiction ? <p className="text-sm text-fg-muted">{kpiContradiction}</p> : null}
                 {(() => {
                   const total = summaryCount(listSummary, 'total') ?? page.totalItems
                   const other = matched.scope === 'full' && variance.scope === 'full'
                     ? Math.max(total - matched.value - variance.value, 0)
-                    : Math.max(visible.length - matchedShown - varianceShown, 0)
+                    : Math.max(items.length - matchedOnPage - varianceOnPage, 0)
                   return other > 0 ? (
                     <MetricCard label="Other runs" value={loaded ? other : '—'} hint={matched.scope === 'full' ? 'All pages — running, pending or other status, so the cards add up to Runs matching filters' : 'On this page — other status'} />
                   ) : null
@@ -269,7 +330,7 @@ export default function ReconciliationRuns() {
             )
           })()}
         </MetricsRow>
-        {listSummary?.byStatus ? (
+        {listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? (
           <CountsDonut title="Runs by status (all pages, current filters)" counts={listSummary.byStatus} centreLabel="runs" labelOf={(key) => plainStatus(key)} />
         ) : (
           <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
@@ -302,7 +363,7 @@ export default function ReconciliationRuns() {
       <FilterBar
         actions={
           <Button variant="secondary" size="sm" onPress={() => { setSearch(''); setSearchParams(new URLSearchParams()); setPageNumber(1) }}>
-            Clear all filters
+            {sessionInstitutionId ? 'Clear filters (back to your institution)' : 'Clear all filters'}
           </Button>
         }
       >
@@ -331,6 +392,9 @@ export default function ReconciliationRuns() {
               </ListBox>
             </Select.Popover>
           </Select>
+          {institutions.length === 0 ? (
+            <span className="text-sm text-fg-muted">Institution list not loaded — only the current scope and all institutions can be chosen.</span>
+          ) : null}
         </FilterField>
         <FilterField label="Status">
           <Select aria-label="Status filter" selectedKey={status} onSelectionChange={(key) => setParam('status', key == null ? '' : String(key))}>
@@ -358,7 +422,10 @@ export default function ReconciliationRuns() {
       {hasData ? (
         <>
           <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','currency','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', currencyFor(r) ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
-          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} runs on this page.</p>
+          <p className="mb-2 text-sm text-fg-muted">
+            Showing {visible.length} of {items.length} runs on this page
+            {search.trim() ? ` matching “${search.trim()}” — the cards above cover the current filters, not this search` : ''}.
+          </p>
           <div >
             <LedgerTable label="Reconciliation runs">
                 <thead>
@@ -381,7 +448,10 @@ export default function ReconciliationRuns() {
                         <NameCell name={institutionName(row.institutionId)} code={row.institutionId} />
                       </td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
-                      <td>{row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : '—'}</td>
+                      <td>
+                        {row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : '—'}
+                        {runContradiction(row) ? <span className="block text-xs text-fg-muted">{runContradiction(row)}</span> : null}
+                      </td>
                       <td>{formatRunBalance(row.ledgerBalance, currencyFor(row))}</td>
                       <td>{formatRunBalance(row.externalBalance, currencyFor(row))}</td>
                       <td>
@@ -424,6 +494,9 @@ export default function ReconciliationRuns() {
               { term: 'Breaks resolved', value: selectedRun.breaksResolved ?? '—' },
               { term: 'Started', value: formatLagosTime(selectedRun.startedAt) ?? '—' },
               { term: 'Completed', value: formatLagosTime(selectedRun.completedAt) ?? '—' },
+              ...(runContradiction(selectedRun)
+                ? [{ term: 'Check', value: runContradiction(selectedRun) as string }]
+                : []),
               { term: 'Reference', value: <span className="font-mono text-xs">{selectedRun.runId ?? selectedRun.id}</span> },
             ]}
           />

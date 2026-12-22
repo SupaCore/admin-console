@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
@@ -42,7 +42,7 @@ import {
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
-import { corridorName, listText, plainStatus } from './wave3-helpers'
+import { corridorName, listText, plainStatus, statusFilterOptions } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
 import { activationLabelText, railLabel } from '../lib/labels'
 
@@ -53,7 +53,7 @@ import { activationLabelText, railLabel } from '../lib/labels'
  * via PATCH /admin/corridors/{id}), activate/suspend (dual control),
  * pause/resume new settlements (dual control).
  */
-const STATUS_OPTIONS = ['', 'planned', 'active', 'suspended', 'deprecated']
+const STATUS_OPTIONS = ['', 'planned', 'not-activated', 'active', 'suspended', 'deprecated']
 
 type SettledValue = { corridor: string; currency: string; amountMinor: number }
 
@@ -136,6 +136,91 @@ function corridorDisplayName(row: Corridor): string {
   return currencies.length > 0 && !sameAsRoute ? `${routeText} · ${currencies.join(' / ')}` : routeText
 }
 
+export const isUuidLike = (value?: string | null): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test((value ?? '').trim())
+export const shortRefText = (value: string): string =>
+  value.trim().length > 12 ? `${value.trim().slice(0, 8)}…` : value.trim()
+
+/** Normalised status key: synonyms share one key (planned = not-activated, live = active). */
+export function corridorStatusKey(status?: string | null): string {
+  const key = (status ?? '').trim().toLowerCase().replace(/[\s_]+/g, '-')
+  if (key === 'not-activated' || key === 'under-development') return 'planned'
+  if (key === 'live') return 'active'
+  return key || 'unknown'
+}
+
+/**
+ * Where the wire disagrees with itself about one corridor: the
+ * activation status and the registry status naming different states
+ * (the planned-vs-active contradiction), or a backend label that
+ * does not match either. Returned as plain text for the row/detail;
+ * neither value is silently preferred in the note.
+ */
+export function corridorStatusConflict(row: Corridor): string | null {
+  const activation = clean(row.activationStatus)
+  const registry = clean(row.status)
+  if (activation && registry && corridorStatusKey(activation) !== corridorStatusKey(registry)) {
+    return `Also reported as ${plainStatus(registry)} (registry status) — activation status above is ${plainStatus(activation)}. Both shown as returned.`
+  }
+  const label = clean(row.activationLabel)
+  if (label && label.toLowerCase() !== plainStatus(corridorStatus(row)).toLowerCase()) {
+    return `Backend label “${label}” does not match status ${plainStatus(corridorStatus(row))} — both shown as returned.`
+  }
+  return null
+}
+
+/**
+ * Duplicate corridor rows (same code) render and count once. When
+ * duplicates disagree on status, the code is reported as conflicting
+ * instead of whichever row happened to come first winning silently.
+ */
+export function dedupeCorridors(rows: Corridor[]): {
+  items: Corridor[]
+  duplicateCount: number
+  conflictingIds: Set<string>
+} {
+  const byId = new Map<string, Corridor>()
+  const conflictingIds = new Set<string>()
+  let duplicateCount = 0
+  for (const row of rows) {
+    const existing = byId.get(row.corridorId)
+    if (!existing) {
+      byId.set(row.corridorId, row)
+      continue
+    }
+    duplicateCount += 1
+    if (corridorStatusKey(corridorStatus(existing)) !== corridorStatusKey(corridorStatus(row))) {
+      conflictingIds.add(row.corridorId)
+    }
+  }
+  return { items: [...byId.values()], duplicateCount, conflictingIds }
+}
+
+/** Status counts with synonyms merged, so chart and cards agree. */
+export function normalizeStatusCounts(
+  counts: Record<string, number> | null | undefined,
+): Record<string, number> | undefined {
+  if (!counts || Object.keys(counts).length === 0) return undefined
+  const merged: Record<string, number> = {}
+  for (const [key, value] of Object.entries(counts)) {
+    if (typeof value !== 'number') continue
+    const normalized = corridorStatusKey(key)
+    merged[normalized] = (merged[normalized] ?? 0) + value
+  }
+  return Object.keys(merged).length > 0 ? merged : undefined
+}
+
+/** Settled value per currency, duplicate overview rows summed. */
+export function aggregateSettled(values: SettledValue[]): SettledValue[] {
+  const byCurrency = new Map<string, SettledValue>()
+  for (const value of values) {
+    const existing = byCurrency.get(value.currency)
+    if (existing) existing.amountMinor += value.amountMinor
+    else byCurrency.set(value.currency, { ...value })
+  }
+  return [...byCurrency.values()]
+}
+
 const notReported = <span className="text-fg-muted">Not reported</span>
 function listOrNotReported(values: string[]) {
   return values.length > 0 ? values.join(', ') : notReported
@@ -163,6 +248,18 @@ export default function Corridors() {
   // null = settled-value join unavailable; [] = loaded, none reported.
   const [settledValues, setSettledValues] = useState<SettledValue[] | null>(null)
   const institutionOptions = useInstitutionOptions()
+  const [duplicateCorridors, setDuplicateCorridors] = useState(0)
+  const [conflictingCorridorIds, setConflictingCorridorIds] = useState<Set<string>>(new Set())
+  const loadSeq = useRef(0)
+  const detailSeq = useRef(0)
+  const institutionLabel = useCallback(
+    (id: string) => {
+      const found = institutionOptions.find((option) => option.id === id)
+      if (found) return found.label
+      return isUuidLike(id) ? `Institution not reported (ref ${shortRefText(id)})` : id
+    },
+    [institutionOptions],
+  )
 
   const filters = useMemo(
     () => ({
@@ -186,6 +283,7 @@ export default function Corridors() {
   )
 
   const load = useCallback(() => {
+    const seq = ++loadSeq.current
     const started = Date.now()
     setLoading(true)
     setState({ status: 'loading' })
@@ -211,7 +309,11 @@ export default function Corridors() {
       .catch(() => setSettledValues(null))
     fetchCorridors(filters, { page: pageNumber, pageSize })
       .then((result) => {
-        setItems(result.items)
+        if (seq !== loadSeq.current) return
+        const deduped = dedupeCorridors(result.items)
+        setItems(deduped.items)
+        setDuplicateCorridors(deduped.duplicateCount)
+        setConflictingCorridorIds(deduped.conflictingIds)
         setPage(result.page)
         setListSummary(result.meta?.summary)
         setLoaded(true)
@@ -227,6 +329,7 @@ export default function Corridors() {
         }
       })
       .catch((error: unknown) => {
+        if (seq !== loadSeq.current) return
         setLoading(false)
         setState(stateForError(error))
       })
@@ -253,15 +356,23 @@ export default function Corridors() {
   // meta.summary.byStatus counts every corridor in the registry
   // (not just this page, and not narrowed by the list filters);
   // fall back to counting this page when no summary was sent.
+  const summaryByStatus = useMemo(
+    () => normalizeStatusCounts(listSummary?.byStatus),
+    [listSummary],
+  )
   const statusCounts = useMemo(() => {
-    if (listSummary?.byStatus) return listSummary.byStatus
+    if (summaryByStatus) return summaryByStatus
     const counts: Record<string, number> = {}
-    for (const row of items) counts[corridorStatus(row)] = (counts[corridorStatus(row)] ?? 0) + 1
+    for (const row of items) {
+      const key = corridorStatusKey(corridorStatus(row))
+      counts[key] = (counts[key] ?? 0) + 1
+    }
     return counts
-  }, [items, listSummary])
-  const summaryActive = groupCount(listSummary?.byStatus, 'active')
+  }, [items, summaryByStatus])
+  const summaryActive = groupCount(summaryByStatus, 'active')
 
   const openDetail = (id: string) => {
+    const seq = ++detailSeq.current
     setSelectedId(id)
     setDetail(null)
     setRails([])
@@ -271,17 +382,23 @@ export default function Corridors() {
       fetchCorridorRails(id).catch(() => [] as CorridorRailMapping[]),
     ])
       .then(([detailResult, railsResult]) => {
+        if (seq !== detailSeq.current) return
         setDetail(detailResult)
         setRails(railsResult)
         setDetailState(null)
       })
-      .catch((error: unknown) => setDetailState(stateForError(error)))
+      .catch((error: unknown) => {
+        if (seq !== detailSeq.current) return
+        setDetailState(stateForError(error))
+      })
   }
 
   const hasData = loaded && items.length > 0
-  const activeOnPage = items.filter((r) => corridorStatus(r) === 'active').length
+  const activeOnPage = items.filter((r) => corridorStatusKey(corridorStatus(r)) === 'active').length
   const settledFor = (row: Corridor): SettledValue[] | null =>
-    settledValues === null ? null : settledValues.filter((value) => value.corridor === row.corridorId)
+    settledValues === null
+      ? null
+      : aggregateSettled(settledValues.filter((value) => value.corridor === row.corridorId))
 
   return (
     <>
@@ -292,7 +409,11 @@ export default function Corridors() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Corridors on this page" value={loaded ? items.length : '—'} />
+          <MetricCard
+            label="Corridors on this page"
+            value={loaded ? items.length : '—'}
+            hint={search.trim() ? `${visible.length} matching the search` : 'Current filters'}
+          />
           <MetricCard
             label="Active (configured)"
             value={loaded ? (summaryActive ?? activeOnPage) : '—'}
@@ -301,7 +422,7 @@ export default function Corridors() {
           <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} hint="All pages" />
         </MetricsRow>
         <CountsChart
-          title={listSummary?.byStatus ? 'Corridors by status (all corridors, filters ignored)' : 'Corridors by configured status (this page)'}
+          title={summaryByStatus ? 'Corridors by status (all corridors, filters ignored)' : 'Corridors by configured status (this page)'}
           counts={loaded ? statusCounts : null}
         />
       </div>
@@ -367,9 +488,12 @@ export default function Corridors() {
             </Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {STATUS_OPTIONS.map((s) => (
+                {filters.status && !STATUS_OPTIONS.includes(filters.status) ? (
+                  <ListBox.Item key={filters.status} id={filters.status}>{plainStatus(filters.status)}</ListBox.Item>
+                ) : null}
+                {statusFilterOptions(STATUS_OPTIONS).map(({ value: s, label }) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : plainStatus(s)}
+                    {label}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -390,6 +514,9 @@ export default function Corridors() {
               <Select.Popover>
                 <ListBox>
                   <ListBox.Item key="" id="">All institutions</ListBox.Item>
+                  {filters.institutionId && !institutionOptions.some((o) => o.id === filters.institutionId) ? (
+                    <ListBox.Item key={filters.institutionId} id={filters.institutionId}>{institutionLabel(filters.institutionId)}</ListBox.Item>
+                  ) : null}
                   {institutionOptions.map((option) => (
                     <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
                   ))}
@@ -397,7 +524,10 @@ export default function Corridors() {
               </Select.Popover>
             </Select>
           ) : (
-            <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="Institution reference" />
+            <>
+              <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="Institution reference" />
+              <span className="text-sm text-fg-muted">Institution list unavailable — type a reference only to filter by institution.</span>
+            </>
           )}
         </FilterField>
       </FilterBar>
@@ -419,6 +549,12 @@ export default function Corridors() {
             corridor registry state; settled value is counted from settlements (all time,
             the Overview scope), so a corridor can show settled value while its configured
             status is not activated.
+            {duplicateCorridors > 0
+              ? ` ${duplicateCorridors} duplicate corridor row(s) with the same code hidden.`
+              : ''}
+            {conflictingCorridorIds.size > 0
+              ? ` Duplicate rows disagreed on status for: ${[...conflictingCorridorIds].join(', ')}.`
+              : ''}
           </p>
           <div >
             <LedgerTable label="Corridors">
@@ -448,7 +584,13 @@ export default function Corridors() {
                       <td>{listOrNotReported(corridorAssets(row).map((a) => a.toUpperCase()))}</td>
                       <td>{listOrNotReported(corridorRails(row, railsByCorridor).map(railLabel))}</td>
                       <td>
-                        <StatusBadge status={corridorStatus(row)}>{activationLabelText(row.activationLabel, corridorStatus(row))}</StatusBadge>
+                        <StatusBadge status={corridorStatusKey(corridorStatus(row))}>{activationLabelText(row.activationLabel, corridorStatus(row))}</StatusBadge>
+                        {corridorStatusConflict(row) ? (
+                          <span className="block text-xs text-fg-muted">{corridorStatusConflict(row)}</span>
+                        ) : null}
+                        {conflictingCorridorIds.has(row.corridorId) ? (
+                          <span className="block text-xs text-fg-muted">Duplicate rows for this corridor reported different statuses.</span>
+                        ) : null}
                       </td>
                       <td>
                         {settled === null ? (
@@ -488,7 +630,7 @@ export default function Corridors() {
       {selectedId ? (
         <Drawer
           open
-          title={detail ? corridorDisplayName(detail) : selectedId}
+          title={detail ? corridorDisplayName(detail) : isUuidLike(selectedId) ? `Corridor (ref ${shortRefText(selectedId)})` : selectedId}
           eyebrow="Corridor detail"
           onClose={() => setSelectedId(null)}
         >
@@ -498,16 +640,16 @@ export default function Corridors() {
               <>
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
-                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatus(detail)}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge></dd></div>
+                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</dd></div>
                   <div><dt className="text-fg-muted">Route</dt><dd>{corridorRoute(detail) ? `${corridorRoute(detail)![0]} → ${corridorRoute(detail)![1]}` : 'Not reported'}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{listOrNotReported(corridorCurrencies(detail))}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listOrNotReported(corridorAssets(detail))}</dd></div>
-                  <div><dt className="text-fg-muted">Institutions taking part</dt><dd>{listText(detail.participatingInstitutions)}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the start</dt><dd>{listOrNotReported(unique(detail.sourceRails ?? []))}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the end</dt><dd>{listOrNotReported(unique(detail.destinationRails ?? []))}</dd></div>
+                  <div><dt className="text-fg-muted">Institutions taking part</dt><dd>{detail.participatingInstitutions?.length ? detail.participatingInstitutions.map(institutionLabel).join(', ') : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Rails at the start</dt><dd>{listOrNotReported(unique(detail.sourceRails ?? []).map(railLabel))}</dd></div>
+                  <div><dt className="text-fg-muted">Rails at the end</dt><dd>{listOrNotReported(unique(detail.destinationRails ?? []).map(railLabel))}</dd></div>
                   <div><dt className="text-fg-muted">How it settles</dt><dd>{listText(detail.settlementMethods)}</dd></div>
                   <div><dt className="text-fg-muted">Exchange-rate needs</dt><dd>{listText(detail.fxRequirements)}</dd></div>
-                  <div><dt className="text-fg-muted">Liquidity providers</dt><dd>{listText(detail.liquidityProviders)}</dd></div>
+                  <div><dt className="text-fg-muted">Liquidity providers</dt><dd>{detail.liquidityProviders?.length ? detail.liquidityProviders.map((provider) => (isUuidLike(provider) ? `Provider not reported (ref ${shortRefText(provider)})` : provider)).join(', ') : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Compliance checks</dt><dd>{listText(detail.complianceRequirements)}</dd></div>
                   <div><dt className="text-fg-muted">Sender/receiver data (Travel Rule)</dt><dd>{listText(detail.travelRuleRequirements)}</dd></div>
                   <div><dt className="text-fg-muted">Operating hours</dt><dd>{detail.operatingHours ?? 'Not set'}</dd></div>
@@ -516,7 +658,7 @@ export default function Corridors() {
                   <div><dt className="text-fg-muted">Settled value (all time, from settlements)</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block"><Money amountMinor={value.amountMinor} currency={value.currency} /></span>) })()}</dd></div>
                 </dl>
 
-                {corridorStatus(detail) !== 'active' && (detail.linkedSettlementsCount ?? 0) > 0 ? (
+                {corridorStatusKey(corridorStatus(detail)) !== 'active' && (detail.linkedSettlementsCount ?? 0) > 0 ? (
                   <p className="text-sm text-fg-muted">
                     This corridor is not activated in the registry, yet settlements are
                     recorded against it. Configured status and settled activity are
@@ -540,7 +682,7 @@ export default function Corridors() {
                           {rails.map((row) => (
                             <tr key={row.rail}>
                               <td>{railLabel(row.rail)}</td>
-                              <td>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge> : '—'}</td>
+                              <td>{row.activationStatus ? <StatusBadge status={corridorStatusKey(row.activationStatus)}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge> : '—'}</td>
                               <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                               <td>{listText(row.corridorsServed)}</td>
                             </tr>
@@ -561,7 +703,7 @@ export default function Corridors() {
                 </RoleGate>
                 <RoleGate action="mutate" label="Corridor activate / suspend / pause / resume">
                   <div className="flex flex-col gap-4">
-                    {corridorStatus(detail) !== 'active' ? (
+                    {corridorStatusKey(corridorStatus(detail)) !== 'active' ? (
                       <ReasonAction
                         title="Activate corridor"
                         description="Files a request for a second admin to approve. Activation is refused while go-live checks are still open — the refusal will say which."

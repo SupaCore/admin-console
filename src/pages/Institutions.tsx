@@ -16,11 +16,11 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutionsPage, type InstitutionSummary, type ListSummary } from '../api'
-import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } from '../lib/summaryCounts'
+import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { deriveKybStatus, kybExpiryState, lifecycleLabel } from './kybShared'
+import { cleanDisplayName, deriveKybStatus, institutionDisplayName, kybExpiryState, lifecycleLabel, pendingKybGroupCount } from './kybShared'
 
 /**
  * Institutions (`/institutions`) — Wave B directory.
@@ -75,7 +75,7 @@ export default function Institutions() {
         const q = query.trim().toLowerCase()
         if (
           q &&
-          !`${row.name ?? ''} ${row.legalName ?? ''} ${row.jurisdiction ?? ''} ${row.institutionType ?? ''} ${row.contactName ?? ''} ${row.contactEmail ?? ''} ${row.registrationNumber ?? ''}`
+          !`${institutionDisplayName(row)} ${cleanDisplayName(row.legalName, [row.id, row.institutionId]) ?? ''} ${row.jurisdiction ?? ''} ${row.institutionType ?? ''} ${row.contactName ?? ''} ${row.contactEmail ?? ''} ${row.registrationNumber ?? ''}`
             .toLowerCase()
             .includes(q)
         )
@@ -136,13 +136,36 @@ export default function Institutions() {
       : scopedCount(
           summary?.directoryKybPending ??
             summary?.directoryPending ??
-            pendingKybCount(summary?.kybByStatus) ??
+            pendingKybGroupCount(summary?.kybByStatus) ??
             summaryCount(summary, 'kybPending'),
           items.filter((r) => isPendingKyb(deriveKybStatus(r))).length,
         )
+    // When the returned page IS the whole set, the rows are the
+    // evidence: header counts must equal what the table shows,
+    // even if the summary groupings use other spellings or
+    // definitions (rewalk23 defects 4/10). A partial page still
+    // reads the full-set summary.
+    const fullSetReturned = total.scope === 'full' && total.value <= items.length
+    const rowPending = items.filter((r) => isPendingKyb(deriveKybStatus(r))).length
     const pageScoped =
-      total.scope === 'page' || active.scope === 'page' || pendingKyb?.scope === 'page'
-    return { total: total.value, active: active.value, suspended: suspended.value, pendingKyb, pageScoped }
+      !fullSetReturned &&
+      (total.scope === 'page' || active.scope === 'page' || pendingKyb?.scope === 'page')
+    return {
+      total: total.value,
+      active: fullSetReturned
+        ? items.filter((r) => (r.status ?? '').toUpperCase() === 'ACTIVE').length
+        : active.value,
+      suspended: fullSetReturned
+        ? items.filter((r) => (r.status ?? '').toUpperCase() === 'SUSPENDED').length
+        : suspended.value,
+      pendingKyb:
+        pendingKyb === null
+          ? null
+          : fullSetReturned
+            ? { value: rowPending, scope: 'full' as const }
+            : pendingKyb,
+      pageScoped,
+    }
   }, [items, summary])
   const hasData = loaded && items.length > 0
 
@@ -254,17 +277,26 @@ export default function Institutions() {
                           className="break-words font-semibold text-accent-text underline"
                           to={`/institutions/${id}`}
                         >
-                          {row.name ?? '—'}
+                          {institutionDisplayName(row)}
                         </Link>
-                        {row.legalName && row.legalName !== row.name ? (
-                          <span className="block text-xs text-fg-muted">{row.legalName}</span>
+                        {cleanDisplayName(row.legalName, [row.id, row.institutionId]) &&
+                        cleanDisplayName(row.legalName, [row.id, row.institutionId]) !==
+                          institutionDisplayName(row) ? (
+                          <span className="block text-xs text-fg-muted">
+                            {cleanDisplayName(row.legalName, [row.id, row.institutionId])}
+                          </span>
                         ) : null}
                       </td>
                       <td>{institutionTypeLabel(row.institutionType)}</td>
                       <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                       <td>
-                        {kyb ? <span title={row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}><StatusBadge status={kyb} className="max-w-[11rem]"><span className="truncate">{row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}</span></StatusBadge></span> : '—'}
-                        {expiry === 'expired' && !/expired/i.test(row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)) ? ' (expired)' : ''}
+                        {/* One KYB wording source: the same derived
+                            state the filter and header count use.
+                            A backend display string shown verbatim
+                            could be a raw code or contradict the
+                            derived state beside it. */}
+                        {kyb ? <span title={lifecycleLabel(kyb, row.status)}><StatusBadge status={kyb} className="max-w-[11rem]"><span className="truncate">{lifecycleLabel(kyb, row.status)}</span></StatusBadge></span> : 'KYB status not reported'}
+                        {expiry === 'expired' && !/expired/i.test(lifecycleLabel(kyb, row.status)) ? ' (expired)' : ''}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? '—'}

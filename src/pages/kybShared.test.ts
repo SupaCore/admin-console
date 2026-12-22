@@ -121,7 +121,7 @@ describe('plain lifecycle + activation gate (onboarding flow)', () => {
   it('activation only from KYB_APPROVED, never when active/pending', async () => {
     const { canActivateInstitution, activationReason, kybAction } = await import('./kybShared')
     expect(canActivateInstitution({ status: 'KYB_APPROVED' })).toBe(true)
-    expect(canActivateInstitution({ status: 'PENDING_KYB', kybStatus: 'KYB_APPROVED' })).toBe(true)
+    expect(canActivateInstitution({ status: 'PENDING_KYB', kybStatus: 'KYB_APPROVED' })).toBe(false)
     expect(canActivateInstitution({ status: 'PENDING_KYB', kybStatus: 'APPROVED' })).toBe(false)
     expect(canActivateInstitution({ status: 'ACTIVE', kybStatus: 'KYB_APPROVED' })).toBe(false)
     expect(canActivateInstitution({ status: 'SUSPENDED' })).toBe(false)

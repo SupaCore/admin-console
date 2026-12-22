@@ -27,10 +27,10 @@ import {
   type KybBackfillResult,
   type ListSummary,
 } from '../api'
-import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } from '../lib/summaryCounts'
+import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { jurisdictionLabel } from './institutionShared'
-import { kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, type KybSubmission } from './kybShared'
+import { isApprovedKyb, kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, pendingKybGroupCount, type KybSubmission } from './kybShared'
 
 /**
  * KYB / KYC (`/kyb`) — Wave B. Its own page: every submission
@@ -174,28 +174,44 @@ export default function KybKyc() {
   const counts = useMemo(() => {
     const total = scopedCount(summaryCount(summary, 'total'), items.length)
     const kybUnavailable = summary?.kybScope === 'unavailable-over-200'
+    const rowApproved = items.filter((r) => isApprovedKyb(r.kybStatus)).length
+    const rowPending = items.filter((r) => isPendingKyb(r.kybStatus)).length
+    // Same pending definition as Institutions (directory count
+    // first, then the full undecided-spelling group), so the two
+    // headers can never disagree about the same institutions.
     const approved = kybUnavailable
       ? null
       : scopedCount(
           groupCount(summary?.kybByStatus, 'approved', 'kyb_approved'),
-          items.filter((r) => r.kybStatus === 'APPROVED' || r.kybStatus === 'KYB_APPROVED').length,
+          rowApproved,
         )
     const pending = kybUnavailable
       ? null
       : scopedCount(
-          pendingKybCount(summary?.kybByStatus) ??
+          summary?.directoryKybPending ??
+            summary?.directoryPending ??
+            pendingKybGroupCount(summary?.kybByStatus) ??
             summaryCount(summary, 'kybPending'),
-          items.filter((r) => isPendingKyb(r.kybStatus)).length,
+          rowPending,
         )
+    // Returned page is the whole set: rows win over summary
+    // groupings, so the header always matches the table.
+    const fullSetReturned = total.scope === 'full' && total.value <= items.length
     return {
       total: total.value,
-      approved,
-      pending,
+      approved:
+        approved === null || !fullSetReturned
+          ? approved
+          : { value: rowApproved, scope: 'full' as const },
+      pending:
+        pending === null || !fullSetReturned
+          ? pending
+          : { value: rowPending, scope: 'full' as const },
       onboardingTotal: summaryCount(onboardingSummary, 'total'),
       expiryAttention: items.filter(
         (r) => kybExpiryState(r.kybExpiresAt, r.kybExpired, now) !== null,
       ).length,
-      pageScoped: total.scope === 'page' || approved?.scope === 'page',
+      pageScoped: !fullSetReturned && (total.scope === 'page' || approved?.scope === 'page'),
     }
   }, [items, now, summary, onboardingSummary])
 
