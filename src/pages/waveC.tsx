@@ -29,7 +29,7 @@ function toneFor(label: string): ChartTone | undefined {
   if (/^(failed|expired|rejected|blocked|down|unhealthy|critical|danger|insufficient|below|variance|break|unacknowledged|stale|approved_sync_failed)$/.test(s)) return 'danger'
   if (/^(pending|pending_kyb|waiting|awaiting|paused|suspended|degraded|open|warning|high|medium|reversed|explained|under_review|in_review|additional_info_required|info_requested|changes_requested|edd|edd_required|pending_approval)$/.test(s)) return 'warning'
   if (/^(accepted|sandbox|testnet|configured|connected|verified)$/.test(s)) return 'info'
-  if (/^(cancelled|canceled|closed|not_activated|retired)$/.test(s)) return 'accent'
+  if (/^(cancelled|canceled|closed|not_activated|retired)$/.test(s)) return 'muted'
   if (/^(inactive|low|deprecated)$/.test(s)) return 'info'
   if (/^(unknown|unavailable|not_reported)$/.test(s)) return 'warning'
   if (/^(planned|under_development)$/.test(s)) return 'accent'

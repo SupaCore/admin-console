@@ -407,31 +407,28 @@ export default function Corridors() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <MetricsRow className="lg:col-span-2">
+      <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-3">
+        <MetricsRow className="h-full auto-rows-fr lg:col-span-2 lg:grid-cols-3">
           <MetricCard
-            label="Corridors on this page"
+            label="On this page"
             value={loaded ? items.length : '—'}
             hint={search.trim() ? `${visible.length} matching the search` : 'Current filters'}
           />
           <MetricCard
-            label="Active (configured)"
+            label="Active corridors"
             value={loaded ? (summaryActive ?? activeOnPage) : '—'}
-            hint={summaryActive !== undefined ? 'All corridors, all pages, filters ignored' : 'On this page'}
+            hint={summaryActive !== undefined ? 'All corridors' : 'On this page'}
           />
-          <MetricCard label="Total matching filters" value={loaded ? page.totalItems : '—'} hint="All pages" />
+          <MetricCard label="Matching filters" value={loaded ? page.totalItems : '—'} hint="All pages" />
         </MetricsRow>
         <CountsChart
-          title={summaryByStatus ? 'Corridors by status (all corridors, filters ignored)' : 'Corridors by configured status (this page)'}
+          title="Corridors by status"
           counts={loaded ? statusCounts : null}
         />
       </div>
 
       {listSummary?.truncated ? (
-        <p className="mb-4 text-sm text-fg-muted">
-          Corridor counts are truncated: the backend flagged this summary as truncated, so the
-          grouped counts above may not cover every corridor.
-        </p>
+        <p className="mb-4 text-sm font-medium text-danger-text">Counts truncated.</p>
       ) : null}
 
       <RoleGate action="mutate" label="Create corridor">
@@ -543,19 +540,14 @@ export default function Corridors() {
 
       {hasData ? (
         <>
-          <p className="mb-2 text-sm text-fg-muted">
-            Showing {visible.length} of {items.length} on this page
-            {search.trim() ? ` matching “${search.trim()}”` : ''}. Configured status is the
-            corridor registry state; settled value is counted from settlements (all time,
-            the Overview scope), so a corridor can show settled value while its configured
-            status is not activated.
-            {duplicateCorridors > 0
-              ? ` ${duplicateCorridors} duplicate corridor row(s) with the same code hidden.`
-              : ''}
-            {conflictingCorridorIds.size > 0
-              ? ` Duplicate rows disagreed on status for: ${[...conflictingCorridorIds].join(', ')}.`
-              : ''}
-          </p>
+          {duplicateCorridors > 0 || conflictingCorridorIds.size > 0 ? (
+            <p className="mb-2 text-sm text-fg-muted">
+              {duplicateCorridors > 0 ? `${duplicateCorridors} duplicate row(s) hidden. ` : ''}
+              {conflictingCorridorIds.size > 0
+                ? `Status conflict: ${[...conflictingCorridorIds].join(', ')}.`
+                : ''}
+            </p>
+          ) : null}
           <div >
             <LedgerTable label="Corridors">
                 <thead>
@@ -565,7 +557,7 @@ export default function Corridors() {
                   <th scope="col">Currencies</th>
                   <th scope="col">Assets</th>
                   <th scope="col">Rails</th>
-                  <th scope="col">Configured status</th>
+                  <th scope="col">Status</th>
                   <th scope="col">Settled value (all time)</th>
                   <th scope="col">Detail</th>
                 </tr>
@@ -658,14 +650,6 @@ export default function Corridors() {
                   <div><dt className="text-fg-muted">Settled value (all time, from settlements)</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block"><Money amountMinor={value.amountMinor} currency={value.currency} /></span>) })()}</dd></div>
                 </dl>
 
-                {corridorStatusKey(corridorStatus(detail)) !== 'active' && (detail.linkedSettlementsCount ?? 0) > 0 ? (
-                  <p className="text-sm text-fg-muted">
-                    This corridor is not activated in the registry, yet settlements are
-                    recorded against it. Configured status and settled activity are
-                    different scopes — the settlements were counted from settlement
-                    records, not from the registry state.
-                  </p>
-                ) : null}
                 {rails.length > 0 ? (
                   <div>
                     <h3 className="mb-2 text-sm font-semibold">Rails serving this corridor</h3>

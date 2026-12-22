@@ -29,7 +29,7 @@ describe('Institutions directory (Wave B)', () => {
     expect(link).toHaveAttribute('href', '/institutions/inst_a')
     expect(screen.getByRole('link', { name: 'Bank B' })).toHaveAttribute('href', '/institutions/inst_b')
     // Expired KYB is flagged on the row.
-    expect(screen.getAllByText(/\(expired\)/)).toHaveLength(1)
+    expect(screen.getByText('Expired')).toBeInTheDocument()
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
   })
 
@@ -60,7 +60,7 @@ describe('Institutions directory (Wave B)', () => {
     // derived. ACTIVE with no KYB record is WAITING (backfill),
     // never invented approval.
     expect(screen.getByText('Waiting for review')).toBeInTheDocument()
-    expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
+    expect(screen.getByText('Active — KYB record missing')).toBeInTheDocument()
     expect(screen.getByText(/3 institutions · 1 active · 2 of 3 waiting for a KYB decision · 1 suspended/)).toBeInTheDocument()
     expect(screen.getByText('Bank')).toBeInTheDocument()
     expect(screen.getByText('Fintech')).toBeInTheDocument()
@@ -72,7 +72,7 @@ describe('Institutions directory (Wave B)', () => {
     // KYB filter offers the derived states, human-labelled.
     await user.click(screen.getByLabelText('KYB status filter'))
     expect(await screen.findByRole('option', { name: 'Waiting for review' })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: 'Waiting — no KYB decision yet' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Active — KYB record missing' })).toBeInTheDocument()
     await user.click(screen.getByRole('option', { name: 'Waiting for review' }))
     await waitFor(() => expect(screen.queryByRole('link', { name: 'Active Bank' })).not.toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'Pending Bank' })).toBeInTheDocument()
@@ -98,15 +98,17 @@ describe('Institutions directory (Wave B)', () => {
     const user = userEvent.setup()
     renderWithRouter(<Institutions />, '/institutions')
     await screen.findByRole('link', { name: 'Explicit Pending Kyb Bank' })
-    // 3 of the 5 rows show KYB "Pending" and the ACTIVE row with
-    // no KYB record shows "Waiting"; both are pending-KYB states,
-    // so the summary counts 4, with its scope.
-    expect(screen.getAllByText('Waiting for review')).toHaveLength(3)
-    expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
+    // 2 rows show KYB "Waiting for review"; the 2 ACTIVE rows
+    // with no KYB decision/expiry show "Active — KYB record
+    // missing" (never a contradictory "waiting"); all 4 are
+    // pending-KYB states, so the summary counts 4.
+    expect(screen.getAllByText('Waiting for review')).toHaveLength(2)
+    expect(screen.getAllByText('Active — KYB record missing')).toHaveLength(2)
     expect(
       screen.getByText(/5 institutions · 2 active · 4 of 5 waiting for a KYB decision · 0 suspended/),
     ).toBeInTheDocument()
-    // One canonical KYB filter state, matching the same 3 rows.
+    // Waiting-for-review filter matches the 2 undecided rows; the
+    // ACTIVE+pending row is its own record-missing state.
     await user.click(screen.getByLabelText('KYB status filter'))
     expect(await screen.findByRole('option', { name: 'Waiting for review' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'Pending KYB' })).not.toBeInTheDocument()
@@ -115,7 +117,7 @@ describe('Institutions directory (Wave B)', () => {
       expect(screen.queryByRole('link', { name: 'Derived Approved Bank' })).not.toBeInTheDocument(),
     )
     expect(screen.getByRole('link', { name: 'Explicit Pending Kyb Bank' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Explicit Pending Bank' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Explicit Pending Bank' })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Derived Pending Bank' })).toBeInTheDocument()
     expect(
       screen.queryByRole('link', { name: 'Approved Awaiting Activation Bank' }),

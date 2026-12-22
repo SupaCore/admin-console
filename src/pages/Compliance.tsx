@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
-import { RoleGate } from '../auth/session-context'
 import { useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
@@ -18,27 +17,21 @@ import {
   stateForError,
   type DataState,
   LedgerSection,
-  LedgerDl,
   LedgerTable,
-  Modal,
   CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
-  decideComplianceApproval,
   fetchComplianceApprovals,
   fetchComplianceHolds,
-  fetchComplianceCase,
   fetchComplianceCases,
   complianceCaseId,
-  complianceCaseLabel,
   complianceCaseOpenedAt,
   fetchComplianceSummary,
   fetchInstitutionsPage,
   fetchScreeningResults,
   fetchTravelRuleRecords,
   fetchWatchlist,
-  newIdempotencyKey,
   type ComplianceApproval,
   type ComplianceHold,
   type ComplianceCase,
@@ -54,12 +47,14 @@ import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import {
   cleanDisplayName,
-  deriveKybStatus,
   institutionDisplayName,
-  isApprovedKyb,
-  kybExpiryState,
-  lifecycleLabel,
+  resolveKybDisplay,
 } from './kybShared'
+import {
+  complianceCaseSubjectName,
+  complianceCaseTitleText,
+  plainComplianceLabel as plainLabel,
+} from './complianceShared'
 
 /**
  * A15 Compliance oversight (`/compliance`) — Phase A3.
@@ -84,38 +79,16 @@ import {
  *
  * NO case actions in Admin: no clearing/rejecting/escalating a case, no
  * editing a sanctions list, no reviewing KYB documents, no releasing a
- * hold. An `admin` token attempting a case mutation gets 403 `requires
- * Compliance Console`.
+ * hold, and no approving/rejecting a compliance decision waiting in the
+ * queue — for anyone, including a compliance role signed in here.
+ * Decisions live in the Compliance Console; this page only reads the
+ * queue, with Approve/Reject disabled. An `admin` token attempting a
+ * case mutation gets 403 `requires Compliance Console`.
  */
 function countOf(value: number | { count?: number } | null | undefined): string {
   if (value === undefined || value === null) return 'unavailable'
   if (typeof value === 'number') return String(value)
   return value.count === undefined || value.count === null ? 'unavailable' : String(value.count)
-}
-
-/** Plain wording for a backend label/token: raw codes never reach the page. */
-function plainLabel(
-  label: string | null | undefined,
-  raw: string | null | undefined,
-): string | undefined {
-  const value = complianceCaseLabel(label, raw)
-  if (!value) return undefined
-  if (!/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(value) && !/^[A-Z0-9_]+$/.test(value)) {
-    return value
-  }
-  const known = lifecycleLabel(value)
-  if (known !== 'Status unknown') return known
-  return value
-    .split(/[._-]+/)
-    .filter(Boolean)
-    .map((word, index) =>
-      ['KYB', 'KYC', 'AML', 'EDD'].includes(word.toUpperCase())
-        ? word.toUpperCase()
-        : index === 0
-          ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
-          : word.toLowerCase(),
-    )
-    .join(' ')
 }
 
 const NO_INSTITUTION: DataState = {
@@ -155,11 +128,10 @@ export default function Compliance() {
   const [institutionsSummary, setInstitutionsSummary] = useState<ListSummary | undefined>(undefined)
   const [institutionsError, setInstitutionsError] = useState(false)
   const sessionInstitutionId = useSessionInstitutionId()
-  // A bound admin may VIEW every institution's KYB/compliance data,
-  // but may only approve/decide for their own institution. Reads load
-  // for any selected institution; the approve form is hidden (and the
-  // backend refuses the write) when the selection is another
-  // institution. An unbound admin may approve any institution.
+  // A bound admin may VIEW every institution's KYB/compliance data.
+  // Reads load for any selected institution; KYB and compliance
+  // decisions are never made here (Compliance Console), so another
+  // institution's page is labelled view-only below.
   const decisionConfined = Boolean(
     institutionId && sessionInstitutionId && sessionInstitutionId !== institutionId,
   )
@@ -167,11 +139,6 @@ export default function Compliance() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
-  const detailRef = useRef<HTMLDivElement>(null)
-  const viewInstitution = (id: string) => {
-    setParam('institutionId', id)
-    window.setTimeout(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
-  }
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams)
     if (value) next.set(key, value)
@@ -285,18 +252,15 @@ export default function Compliance() {
     loadCases()
   }, [load, loadHolds, loadScreening, loadTravelRule, loadCases])
 
-  // Compliance actions (Wave 4): KYB approval for the scoped
-  // institution and the compliance approvals queue. Casework beyond
-  // these real endpoints (clearing a screening, releasing a hold)
-  // is deliberately not offered here.
-  const [actionState, setActionState] = useState<DataState | null>(null)
-  const [actionResult, setActionResult] = useState<string | null>(null)
+  // Decisions waiting (Wave 4): the compliance approvals queue is
+  // READ here only. Approving/rejecting lives in the Compliance
+  // Console for everyone — there is deliberately no decide handler
+  // or live button on this page, whatever role is signed in.
   const [compApprovals, setCompApprovals] = useState<ComplianceApproval[]>([])
   const [compApprovalsState, setCompApprovalsState] = useState<DataState>({ status: 'loading' })
-  const [deciding, setDeciding] = useState<string | null>(null)
   const loadCompApprovals = useCallback(() => {
     setCompApprovalsState({ status: 'loading' })
-    fetchComplianceApprovals('PENDING')
+    fetchComplianceApprovals()
       .then((items) => {
         setCompApprovals(items)
         setCompApprovalsState(
@@ -310,25 +274,7 @@ export default function Compliance() {
   useEffect(() => {
     loadCompApprovals()
   }, [loadCompApprovals])
-  const decide = (row: ComplianceApproval, decision: 'approve' | 'reject') => {
-    setDeciding(row.id)
-    decideComplianceApproval(row.id, decision, { idempotencyKey: newIdempotencyKey() })
-      .then(() => {
-        setActionResult(`${decision === 'approve' ? 'Approved' : 'Rejected'}: ${row.action ?? row.kind ?? 'compliance approval'}.`)
-        loadCompApprovals()
-      })
-      .catch((error: unknown) => setActionState(stateForError(error)))
-      .finally(() => setDeciding(null))
-  }
   const [screeningSearch, setScreeningSearch] = useState('')
-  const [caseDetail, setCaseDetail] = useState<ComplianceCase | null>(null)
-  const [caseState, setCaseState] = useState<DataState | null>(null)
-  const openCase = (id: string) => {
-    setCaseState({ status: 'loading' })
-    fetchComplianceCase(id)
-      .then((row) => { setCaseDetail(row); setCaseState(null) })
-      .catch((error: unknown) => setCaseState(stateForError(error)))
-  }
   const institutionOptions = (institutions ?? [])
     .map((row) => {
       const id = row.institutionId ?? row.id
@@ -343,37 +289,18 @@ export default function Compliance() {
       institutionDisplayName(row),
     ]),
   )
-  // Case subject/title from real names only (rewalk23 defect 3):
-  // a UUID subjectRef is an identifier, not a name — resolve it
-  // through the institution directory, else say it is unnamed.
-  // A non-UUID subject (a person/alert subject) stands as sent.
-  const caseSubject = (row: ComplianceCase): string => {
-    const verified = cleanDisplayName(row.institutionName, [
-      row.institutionId,
-      row.subjectRef,
-    ])
-    if (verified) return verified
-    const byId =
-      (row.institutionId && institutionNameById.get(row.institutionId)) ||
-      (row.subjectRef && institutionNameById.get(row.subjectRef))
-    if (byId) return byId
-    return cleanDisplayName(row.subjectRef, [row.institutionId]) ?? 'Subject not named'
-  }
-  const caseTitle = (row: ComplianceCase): string => {
-    const source = plainLabel(row.sourceLabel, row.source)
-    const subject = caseSubject(row)
-    return source ? `${source} — ${subject}` : subject
-  }
-  // One KYB derivation everywhere (rewalk23 defect 4): the same
-  // deriveKybStatus Institutions/KYB use, so PENDING_KYB,
-  // KYB_APPROVED and ACTIVE stay distinct and this queue/KPI can
-  // never contradict those pages. The old local derivation called
-  // a KYB_APPROVED institution with no explicit KYB field
-  // "NOT RECORDED" and queued it as needing attention.
-  const kybStateOf = (row: InstitutionSummary) => deriveKybStatus(row)
+  const caseSubject = (row: ComplianceCase): string =>
+    complianceCaseSubjectName(row, institutionNameById)
+  const caseTitle = (row: ComplianceCase): string =>
+    complianceCaseTitleText(row, institutionNameById)
+  // One resolved KYB state everywhere (23 Dec defect 3): an
+  // ACTIVE institution is never shown as "KYB waiting" beside a
+  // KYB expiry date — resolveKybDisplay derives the honest state
+  // (approved / expired / record missing) and names the backend
+  // contradiction where the fields disagree.
+  const kybResolvedOf = (row: InstitutionSummary) => resolveKybDisplay(row)
   const kybApprovedUnexpired = (row: InstitutionSummary) =>
-    isApprovedKyb(kybStateOf(row)) &&
-    kybExpiryState(row.kybExpiresAt, row.kybExpired) !== 'expired'
+    kybResolvedOf(row).approvedUnexpired
   const queue = (institutions ?? []).filter((row) => !kybApprovedUnexpired(row))
   const approvedCount = (institutions ?? []).filter(kybApprovedUnexpired).length
 
@@ -495,7 +422,7 @@ export default function Compliance() {
                   label="Decisions waiting"
                   value={
                     compApprovalsState.status === 'loading' && compApprovals.length === 0
-                      ? 'Unavailable'
+                      ? '…'
                       : compApprovalsState.status !== 'loading' &&
                           compApprovalsState.status !== 'empty' &&
                           compApprovals.length === 0
@@ -533,22 +460,27 @@ export default function Compliance() {
                   <tbody>
                     {queue.map((row) => {
                       const id = row.institutionId ?? row.id
-                      const kyb = kybStateOf(row)
-                      const expired =
-                        kybExpiryState(row.kybExpiresAt, row.kybExpired) === 'expired'
+                      const kyb = kybResolvedOf(row)
                       return (
                         <tr key={id}>
                           <td>{institutionDisplayName(row)}</td>
                           <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                           <td>
-                            {expired && isApprovedKyb(kyb)
-                              ? 'Expired'
-                              : kyb
-                                ? lifecycleLabel(kyb, row.status)
-                                : 'KYB status not reported'}
+                            {kyb.label}
+                            {kyb.contradiction ? (
+                              <span className="block text-xs text-fg-muted">{kyb.contradiction}</span>
+                            ) : null}
                           </td>
                           <td>{formatLagosTime(row.kybExpiresAt) ?? '—'}</td>
-                          <td><Button variant="secondary" size="sm" aria-label={`View ${institutionDisplayName(row)}`} onPress={() => viewInstitution(id)}>{institutionId === id ? 'Viewing' : 'View'}</Button></td>
+                          <td>
+                            <Link
+                              className="text-sm font-semibold text-accent-text underline"
+                              aria-label={`View ${institutionDisplayName(row)}`}
+                              to={`/compliance/institutions/${encodeURIComponent(id)}`}
+                            >
+                              View
+                            </Link>
+                          </td>
                         </tr>
                       )
                     })}
@@ -560,7 +492,6 @@ export default function Compliance() {
         </div>
       </LedgerSection>
 
-      <div ref={detailRef} className="scroll-mt-6" />
       {decisionConfined ? (
         <LedgerSection className="mb-4" title={<>View only</>}>
           <p className="text-sm text-fg-muted">
@@ -583,8 +514,7 @@ export default function Compliance() {
       ) : null}
 
       {institutionId && summary ? (
-        <RoleGate action="decideApproval">
-        <LedgerSection className="mb-4" title={<>Compliance actions</>}>
+        <LedgerSection className="mb-4" title={<>Compliance decisions</>}>
 <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">KYB decision</p>
@@ -598,6 +528,11 @@ export default function Compliance() {
             </div>
             <div className="flex flex-col gap-2">
               <p className="text-sm font-medium">Decisions waiting</p>
+              <p className="text-sm text-fg-muted">
+                Decisions are made in the Compliance Console. This queue is
+                view only in the Admin Console — Approve and Reject are
+                disabled here for everyone.
+              </p>
               {compApprovals.length === 0 ? (
                 compApprovalsState.status === 'empty' ? (
                   <p className="text-sm text-fg-muted">{compApprovalsState.description}</p>
@@ -605,7 +540,12 @@ export default function Compliance() {
                   <SkeletonMetrics count={2} />
                 ) : (
                   <p className="text-sm text-fg-muted">
-                    Decisions waiting could not be loaded.{' '}
+                    Decisions waiting could not be loaded
+                    {'message' in compApprovalsState && compApprovalsState.message
+                      ? `: ${compApprovalsState.message}`
+                      : 'detail' in compApprovalsState && compApprovalsState.detail
+                        ? `: ${compApprovalsState.detail}`
+                        : '.'}{' '}
                     <Button variant="secondary" size="sm" onPress={loadCompApprovals}>Retry</Button>
                   </p>
                 )
@@ -627,8 +567,8 @@ export default function Compliance() {
                           <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                           <td>
                             <div className="flex gap-2">
-                              <Button variant="primary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'approve')}>Approve</Button>
-                              <Button variant="secondary" size="sm" isDisabled={deciding === row.id} onPress={() => decide(row, 'reject')}>Reject</Button>
+                              <Button variant="primary" size="sm" isDisabled>Approve</Button>
+                              <Button variant="secondary" size="sm" isDisabled>Reject</Button>
                             </div>
                           </td>
                         </tr>
@@ -636,13 +576,9 @@ export default function Compliance() {
                     </tbody>
                 </LedgerTable>
               )}
-              <p className="text-sm text-fg-muted">You cannot decide something you filed yourself — the backend refuses it.</p>
             </div>
-            {actionState ? <DataStateView state={actionState} /> : null}
-            {actionResult ? <p className="text-sm text-fg">{actionResult}</p> : null}
           </div>
         </LedgerSection>
-        </RoleGate>
       ) : null}
 
       {summary ? (
@@ -743,7 +679,7 @@ export default function Compliance() {
                             <td>{row.assignee ?? 'Unassigned'}</td>
                             <td>{formatLagosTime(row.slaDueAt) ?? '—'}</td>
                             <td>{formatLagosTime(complianceCaseOpenedAt(row)) ?? '—'}</td>
-                            <td><Button variant="secondary" size="sm" aria-label={`View case ${caseTitle(row)}`} onPress={() => openCase(cid)}>View</Button></td>
+                            <td><Link className="text-sm font-semibold text-accent-text underline" aria-label={`View case ${caseTitle(row)}`} to={`/compliance/cases/${encodeURIComponent(cid)}?institutionId=${encodeURIComponent(institutionId)}`}>View</Link></td>
                           </tr>
                         )
                       })}
@@ -756,98 +692,8 @@ export default function Compliance() {
                   />
                 </>
               )}
-              {caseState ? <DataStateView state={caseState} /> : null}
             </div>
           </LedgerSection>
-          {caseDetail ? (
-            <Modal open title={caseTitle(caseDetail)} eyebrow="View only" onClose={() => setCaseDetail(null)}>
-              <div className="flex flex-col gap-4">
-              <LedgerDl rows={[
-                { term: 'Status', value: plainLabel(caseDetail.statusLabel, caseDetail.status) ? <StatusBadge status={caseDetail.status ?? plainLabel(caseDetail.statusLabel, caseDetail.status)}>{plainLabel(caseDetail.statusLabel, caseDetail.status)}</StatusBadge> : '—' },
-                { term: 'Source', value: plainLabel(caseDetail.sourceLabel, caseDetail.source) ?? '—' },
-                { term: 'Subject', value: caseSubject(caseDetail) },
-                ...(caseDetail.institutionVerified &&
-                cleanDisplayName(caseDetail.institutionName, [caseDetail.institutionId])
-                  ? [{ term: 'Institution', value: cleanDisplayName(caseDetail.institutionName, [caseDetail.institutionId]) }]
-                  : []),
-                ...(plainLabel(caseDetail.priorityLabel, caseDetail.priority) ? [{ term: 'Priority', value: plainLabel(caseDetail.priorityLabel, caseDetail.priority) }] : []),
-                { term: 'Assignee', value: caseDetail.assignee ?? 'Unassigned' },
-                ...(caseDetail.openedBy ? [{ term: 'Opened by', value: caseDetail.openedBy }] : []),
-                { term: 'Opened', value: formatLagosTime(complianceCaseOpenedAt(caseDetail)) ?? '—' },
-                { term: 'SLA due', value: formatLagosTime(caseDetail.slaDueAt) ?? '—' },
-                ...(caseDetail.escalationLevel ? [{ term: 'Escalation level', value: String(caseDetail.escalationLevel) }] : []),
-                { term: 'Disposition', value: caseDetail.disposition ?? 'No disposition yet' },
-                ...(caseDetail.dispositionBy ? [{ term: 'Disposition by', value: caseDetail.dispositionBy }] : []),
-                ...(caseDetail.dispositionNote ? [{ term: 'Disposition note', value: caseDetail.dispositionNote }] : []),
-                ...(caseDetail.approvedBy ? [{ term: 'Approved by', value: caseDetail.approvedBy }] : []),
-                ...(caseDetail.screeningRef ? [{ term: 'Screening reference', value: <span className="font-mono text-xs">{caseDetail.screeningRef}</span> }] : []),
-                ...(caseDetail.screeningOutcome ? [{ term: 'Screening outcome', value: caseDetail.screeningOutcome }] : []),
-                ...(caseDetail.alertRef ? [{ term: 'Alert reference', value: <span className="font-mono text-xs">{caseDetail.alertRef}</span> }] : []),
-                { term: 'Reference', value: <span className="font-mono text-xs">{complianceCaseId(caseDetail) || '—'}</span> },
-              ]} />
-              <div className="flex flex-col gap-2">
-                <p className="text-sm font-medium">Notes{caseDetail.notesCount != null ? ` (${caseDetail.notesCount})` : ''}</p>
-                {caseDetail.notes === undefined ? (
-                  <p className="text-sm text-fg-muted">Notes were not reported for this case.</p>
-                ) : caseDetail.notes.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No notes recorded.</p>
-                ) : (
-                  <ul className="flex flex-col gap-2">
-                    {caseDetail.notes.map((note, index) => (
-                      <li key={note.id ?? index} className="text-sm">
-                        <span className="block">{note.body ?? '—'}</span>
-                        <span className="block text-xs text-fg-muted">
-                          {note.author ?? 'Author not reported'}
-                          {formatLagosTime(note.at) ? ` · ${formatLagosTime(note.at)}` : ''}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {caseDetail.attachments && caseDetail.attachments.length > 0 ? (
-                <div className="flex flex-col gap-2">
-                  <p className="text-sm font-medium">Attachments ({caseDetail.attachmentsCount ?? caseDetail.attachments.length})</p>
-                  <ul className="flex flex-col gap-1 text-sm">
-                    {caseDetail.attachments.map((attachment, index) => (
-                      <li key={attachment.id ?? index}>
-                        {attachment.name ?? 'Unnamed attachment'}
-                        <span className="block text-xs text-fg-muted">
-                          {[attachment.mimeType, attachment.uploadedBy, formatLagosTime(attachment.at)].filter(Boolean).join(' · ')}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              <div className="flex flex-col gap-2">
-                <p className="text-sm font-medium">History</p>
-                {caseDetail.history === undefined ? (
-                  <p className="text-sm text-fg-muted">History was not reported for this case.</p>
-                ) : caseDetail.history.length === 0 ? (
-                  <p className="text-sm text-fg-muted">No history recorded.</p>
-                ) : (
-                  <ul className="flex flex-col gap-2">
-                    {caseDetail.history.map((entry, index) => (
-                      <li key={index} className="text-sm">
-                        <span className="block">
-                          {entry.action ?? 'Case updated'}
-                          {entry.from || entry.to ? ` — ${entry.from ?? '—'} → ${entry.to ?? '—'}` : ''}
-                        </span>
-                        <span className="block text-xs text-fg-muted">
-                          {entry.actor ?? 'Actor not reported'}
-                          {formatLagosTime(entry.at) ? ` · ${formatLagosTime(entry.at)}` : ''}
-                          {entry.reason ? ` · ${entry.reason}` : ''}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-              {caseDetail.actionsNote ? <p className="text-sm text-fg-muted">{caseDetail.actionsNote}</p> : null}
-              </div>
-            </Modal>
-          ) : null}
           <LedgerSection id="holds" className="mb-4" title={<>Holds on money</>}>
 <div>
               {holdsState ? (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Alert, Button, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
@@ -36,7 +36,7 @@ import {
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { NameCell } from './wave3'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
-import { groupCount, scopeLabel, scopedCount, summaryCount } from '../lib/summaryCounts'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useSessionInstitutionId } from './wave5-plain'
 import { plainStatus, statusFilterOptions } from './wave3-helpers'
 
@@ -272,20 +272,6 @@ export default function ReconciliationRuns() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <Alert className="mb-4">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>
-            {scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))}
-          </Alert.Title>
-          <Alert.Description>
-            {isAllInstitutions
-              ? 'Runs below cover every institution. Use the picker to narrow to one institution.'
-              : `Runs below are for ${institutionName(institutionId) === institutionId ? 'the scoped institution' : institutionName(institutionId)}${institutionId === sessionInstitutionId ? ' — your session institution, which is why this page opens pre-filtered to it' : ' — the institution selected in the picker'}. Use the picker to change institution or show all institutions.`}
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
-
       {/* Cards, chart and table all read the same visible runs, so
           they can never disagree. (The network summary counts
           cross-institution runs only — a different dataset — and is
@@ -303,7 +289,6 @@ export default function ReconciliationRuns() {
             const byStatus = listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? listSummary.byStatus : undefined
             const matched = scopedCount(groupCount(byStatus, 'matched', 'completed'), matchedOnPage)
             const variance = scopedCount(groupCount(byStatus, 'variance', 'failed'), varianceOnPage)
-            const runScope = scopeLabel(listSummary) ?? (isAllInstitutions ? 'All institutions' : institutionName(institutionId))
             const totalMatching = summaryCount(listSummary, 'total') ?? page.totalItems
             const kpiContradiction =
               loaded && matched.scope === 'full' && variance.scope === 'full' &&
@@ -312,10 +297,10 @@ export default function ReconciliationRuns() {
                 : null
             return (
               <>
-                <MetricCard label="Runs matching filters" value={loaded ? totalMatching : '—'} hint={`${visible.length} shown · ${runScope} · current filters`} />
-                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `${runScope} · all pages, current filters, by status · ${matchedOnPage} on this page` : 'On this page only, by status'} />
-                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `${runScope} · all pages, current filters, by status · ${varianceOnPage} on this page` : 'On this page only, by status'} />
-                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint={breaksFullyReported ? 'Shown runs only · breaks found minus resolved' : 'Shown runs with differences · break counts not reported for every shown run'} />
+                <MetricCard label="Runs matching filters" value={loaded ? totalMatching : '—'} />
+                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} />
+                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} />
+                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} />
                 {kpiContradiction ? <p className="text-sm text-fg-muted">{kpiContradiction}</p> : null}
                 {(() => {
                   const total = summaryCount(listSummary, 'total') ?? page.totalItems
@@ -323,7 +308,7 @@ export default function ReconciliationRuns() {
                     ? Math.max(total - matched.value - variance.value, 0)
                     : Math.max(items.length - matchedOnPage - varianceOnPage, 0)
                   return other > 0 ? (
-                    <MetricCard label="Other runs" value={loaded ? other : '—'} hint={matched.scope === 'full' ? 'All pages — running, pending or other status, so the cards add up to Runs matching filters' : 'On this page — other status'} />
+                    <MetricCard label="Other runs" value={loaded ? other : '—'} />
                   ) : null
                 })()}
               </>
@@ -331,7 +316,7 @@ export default function ReconciliationRuns() {
           })()}
         </MetricsRow>
         {listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? (
-          <CountsDonut title="Runs by status (all pages, current filters)" counts={listSummary.byStatus} centreLabel="runs" labelOf={(key) => plainStatus(key)} />
+          <CountsDonut title="Runs by status" counts={listSummary.byStatus} centreLabel="runs" labelOf={(key) => plainStatus(key)} />
         ) : (
           <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
         )}
@@ -422,10 +407,6 @@ export default function ReconciliationRuns() {
       {hasData ? (
         <>
           <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','currency','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', currencyFor(r) ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
-          <p className="mb-2 text-sm text-fg-muted">
-            Showing {visible.length} of {items.length} runs on this page
-            {search.trim() ? ` matching “${search.trim()}” — the cards above cover the current filters, not this search` : ''}.
-          </p>
           <div >
             <LedgerTable label="Reconciliation runs">
                 <thead>
@@ -500,10 +481,6 @@ export default function ReconciliationRuns() {
               { term: 'Reference', value: <span className="font-mono text-xs">{selectedRun.runId ?? selectedRun.id}</span> },
             ]}
           />
-          <p className="mt-3 text-sm text-fg-muted">
-            Balances are major-unit amounts as returned, formatted with the currency above.
-            Where no currency is reported, none is invented.
-          </p>
         </Drawer>
       ) : null}
     </>

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { configure, screen, waitFor } from '@testing-library/react'
+import { cleanup, configure, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 configure({ asyncUtilTimeout: 10000 })
 
 import Settings from './Settings'
 import Compliance from './Compliance'
+import ComplianceCaseDetail from './ComplianceCaseDetail'
 import Network from './Network'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import { ADMIN_ENDPOINTS, integrationCategory } from '../api'
@@ -15,6 +16,7 @@ import {
   errorResponse,
   installFetchMock,
   jsonResponse,
+  renderAt,
   renderWithRouter,
 } from '../test-helpers'
 
@@ -233,7 +235,6 @@ describe('verifier contracts — Compliance cases list/detail', () => {
   }
 
   it('fetches the cases list and detail, rendering the real fields', async () => {
-    const user = userEvent.setup()
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('/compliance/cases/case_1')) {
         return Promise.resolve(jsonResponse({ data: CASE_DETAIL }))
@@ -284,16 +285,26 @@ describe('verifier contracts — Compliance cases list/detail', () => {
     expect(listCall).toBeTruthy()
     expect(listCall).toContain('institutionId=inst_b')
 
-    // Detail: fetched by id; disposition, notes and history only
-    // exist on the detail response.
-    await user.click(screen.getByRole('button', { name: 'View case Sanctions match — Beta Bank' }))
+    // Detail: View navigates to the dedicated nested detail page
+    // (23 Dec defect 1 — no modal); disposition, notes and history
+    // only exist on the detail response fetched by id there.
+    expect(
+      screen.getByRole('link', { name: 'View case Sanctions match — Beta Bank' }),
+    ).toHaveAttribute('href', '/compliance/cases/case_1?institutionId=inst_b')
+    cleanup()
+    renderAt(
+      <ComplianceCaseDetail />,
+      '/compliance/cases/:caseId',
+      '/compliance/cases/case_1?institutionId=inst_b',
+      { ...TEST_SESSION_USER, institutionId: 'inst_b' },
+    )
     await waitFor(() => expect(screen.getByText('escalate')).toBeInTheDocument())
     expect(screen.getByText('Officer Two')).toBeInTheDocument()
     expect(screen.getByText('Counterparty matched a sanctions entry.')).toBeInTheDocument()
     expect(screen.getByText('Documents requested from the institution.')).toBeInTheDocument()
     expect(screen.getByText(/case\.assigned/)).toBeInTheDocument()
     expect(screen.getByText(/Picked up for review/)).toBeInTheDocument()
-    expect(screen.getAllByText('Officer One').length).toBeGreaterThan(1)
+    expect(screen.getAllByText(/Officer One/).length).toBeGreaterThan(1)
     expect(
       fetchMock.mock.calls.some(([u]) => String(u).includes('/api/v1/admin/compliance/cases/case_1')),
     ).toBe(true)

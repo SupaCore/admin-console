@@ -525,15 +525,6 @@ export default function Ledger() {
           {page.totalItems} account{page.totalItems === 1 ? '' : 's'} match these filters.
         </p>
       ) : null}
-      {loaded ? (
-        <p className="mb-3 text-sm text-fg-muted">
-          Currency below is the <strong>ledger currency code</strong> on the account. The{' '}
-          <Link className="font-semibold text-accent-text underline" to="/assets">asset registry</Link>{' '}
-          is a separate list — a ledger currency such as TESTUSD or USDC can exist here without a
-          registered asset there, and the row says which when the registry could be read. Account
-          balances alone cannot prove a trial balance; use the Journals view for debit/credit totals.
-        </p>
-      ) : null}
       {accountId ? (
         <div className="mb-4">
           <Button variant="secondary" size="sm" onPress={() => setParam('accountId', '')}>

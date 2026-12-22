@@ -44,13 +44,13 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThan(0)
     expect(screen.queryByText('Planned (not activated)')).not.toBeInTheDocument()
     expect(screen.queryByText('live')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Corridors by configured status (this page)')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('Corridors by status')[0]).toBeInTheDocument()
   })
   it('search filters by name/route', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('NG-US')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Search corridors'), 'zzz')
-    await waitFor(() => expect(screen.getByText(/Showing 0 of 1/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('NG-US')).not.toBeInTheDocument())
   })
   it('detail offers activate/pause/resume filings and the edit form', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
@@ -127,11 +127,11 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.getAllByText('NGN → USD').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('USDC')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Stellar')).toBeInTheDocument())
-    expect(screen.getByText('Configured status')).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Status' })).toBeInTheDocument()
     expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Not activated')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('NGN 12,345.00')).toBeInTheDocument())
-    expect(screen.getByText(/settled value is counted from settlements/)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Settled value (all time)' })).toBeInTheDocument()
     // From/To filters are empty optional filters, not entered NG/US values.
     const from = screen.getByLabelText('Origin jurisdiction filter') as HTMLInputElement
     const to = screen.getByLabelText('Destination jurisdiction filter') as HTMLInputElement
@@ -168,7 +168,7 @@ describe('Corridors summary disclosure', () => {
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<Corridors />, '/corridors?status=active')
-    await waitFor(() => expect(screen.getByText(/Corridor counts are truncated/)).toBeInTheDocument())
-    expect(screen.getAllByText('Corridors by status (all corridors, filters ignored)').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByText(/Counts truncated/)).toBeInTheDocument())
+    expect(screen.getAllByText('Corridors by status').length).toBeGreaterThan(0)
   })
 })

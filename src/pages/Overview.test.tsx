@@ -77,7 +77,7 @@ describe('Overview (A1)', () => {
 
     const confirmed = screen.getByText('Completed settlements (all time)').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
-    expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument()
+    expect(screen.getByText('Settlements by status')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
     // Founder walk: horizontal gap was fine, cards were choked
     // vertically — row gap is larger than the column gap.
@@ -91,6 +91,31 @@ describe('Overview (A1)', () => {
     expect(within(screen.getByText('Rail health').closest('section') as HTMLElement).getByRole('link', { name: /view all/i })).toHaveAttribute('href', '/rails')
     expect(fetchCallsTo(fetchMock, '/api/v1/admin/overview')).toHaveLength(1)
     expect(fetchCallsTo(fetchMock, '/api/v1/analytics/executive')).toHaveLength(1)
+  })
+
+  it('settled volume today comes from the BFF today block, per currency', async () => {
+    mockOverviewAndExecutive(
+      {
+        ...OVERVIEW_BODY,
+        today: {
+          date: '2026-12-23',
+          timezone: 'UTC',
+          settlements: 4,
+          settledCount: 3,
+          settledVolumeByCurrency: [
+            { currency: 'NGN', amountMinor: 125000 },
+            { currency: 'USD', amountMinor: 5000 },
+          ],
+          source: 'settlement-engine',
+        },
+      },
+      { dailyVolume: 0, daily: [] },
+    )
+    renderWithRouter(<Overview />)
+    await waitFor(() =>
+      expect(screen.getAllByText('NGN 1,250.00 · USD 50.00').length).toBeGreaterThan(0),
+    )
+    expect(screen.getByText('3 settled · 4 today (UTC)')).toBeInTheDocument()
   })
 
   it('uses BFF-embedded analyticsExecutive without the direct analytics proxy', async () => {
@@ -130,9 +155,9 @@ describe('Overview (A1)', () => {
   it('renders horizontal status bars linked to filtered lists', async () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status')).toBeInTheDocument())
 
-    const byStatus = screen.getByText('Settlements by status (all time, whole platform)').closest('section')
+    const byStatus = screen.getByText('Settlements by status').closest('section')
     expect(byStatus).not.toBeNull()
     expect(within(byStatus as HTMLElement).getByRole('link', { name: /failed/i })).toHaveAttribute(
       'href',
@@ -155,7 +180,7 @@ describe('Overview (A1)', () => {
   it('renders unavailable — never a fake zero — for figures with no backend source', async () => {
     mockOverviewAndExecutive({ settlementsByStatus: { pending: 3 } })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status')).toBeInTheDocument())
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
     expect(screen.queryByText('NGN 0.00')).not.toBeInTheDocument()
   })

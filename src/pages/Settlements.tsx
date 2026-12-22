@@ -609,18 +609,6 @@ export default function Settlements() {
           />
         </MetricsRow>
       ) : null}
-      {loaded ? (
-        <p className="mb-3 text-sm text-fg-muted">
-          {page.totalItems.toLocaleString('en-US')} settlement{page.totalItems === 1 ? '' : 's'} match
-          these filters{' '}
-          {dateScoped
-            ? 'in the selected date range'
-            : 'across all time — there is no date limit unless you set From/To'}
-          . Overview&rsquo;s by-status counts come from a separate overview/analytics source and
-          call completed settlements &ldquo;confirmed&rdquo;, so its total can differ from this
-          list; this list is the settlement record count for the filters above.
-        </p>
-      ) : null}
 
       {hasData ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-2">

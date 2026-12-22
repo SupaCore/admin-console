@@ -97,18 +97,27 @@ export function assetDisplayLabel(
   return isUuidLike(id) ? `Asset not reported (ref ${shortRefText(id)})` : id
 }
 
-/** Verifier/attested-by: resolve institution UUIDs, shorten unknown UUIDs. */
+/**
+ * Verifier/attested-by, name first: the name the backend sent, then
+ * the institution directory, then the asset issuer when the verifier
+ * is the issuer. A short reference is shown only when no name exists
+ * anywhere — never a raw ID as the headline.
+ */
 export function verifierDisplayLabel(
   verifier: string | null | undefined,
   institutionName: (id: string | null | undefined) => string,
+  nameHint?: string | null,
+  issuer?: { id?: string | null; name?: string | null },
 ): string {
+  const hint = nameHint?.trim()
+  if (hint && !isUuidLike(hint)) return hint
   const value = verifier?.trim()
   if (!value) return 'Verifier not reported'
   if (!isUuidLike(value)) return value
   const resolved = institutionName(value)
-  return resolved.startsWith('Institution not reported')
-    ? `Verifier not reported (ref ${shortRefText(value)})`
-    : resolved
+  if (!resolved.startsWith('Institution not reported')) return resolved
+  if (issuer?.id === value && issuer.name?.trim()) return issuer.name.trim()
+  return `Verifier not reported (ref ${shortRefText(value)})`
 }
 
 /**
@@ -141,6 +150,17 @@ export default function Reserves() {
   const [assetOptionsUnavailable, setAssetOptionsUnavailable] = useState(false)
   const institutionName = useInstitutionNames()
   const assetOptions = useMemo(() => assetOptionsFrom(assetDirectory), [assetDirectory])
+  const verifierLabel = (row: Attestation): string => {
+    const asset = assetDirectory.find(
+      (candidate) =>
+        candidate.id === row.assetId ||
+        candidate.symbol?.trim().toLowerCase() === (row.assetId ?? assetId).trim().toLowerCase(),
+    )
+    return verifierDisplayLabel(row.verifier, institutionName, row.verifierName, {
+      id: asset?.issuerId,
+      name: asset?.issuerName ?? asset?.issuerShortName,
+    })
+  }
   const requestSeq = useRef(0)
   useEffect(() => {
     let cancelled = false
@@ -257,14 +277,14 @@ export default function Reserves() {
     const q = search.trim().toLowerCase()
     if (!q) return dedupedItems
     return dedupedItems.filter((row) =>
-      [row.attestationId, assetDisplayLabel(row.assetId ?? assetId, assetDirectory), verifierDisplayLabel(row.verifier, institutionName), row.status].filter(Boolean).join(' ').toLowerCase().includes(q),
+      [row.attestationId, assetDisplayLabel(row.assetId ?? assetId, assetDirectory), verifierLabel(row), row.status].filter(Boolean).join(' ').toLowerCase().includes(q),
     )
   }, [dedupedItems, search, assetDirectory, assetId, institutionName])
 
   const verifierCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const row of dedupedItems) {
-      const key = verifierDisplayLabel(row.verifier, institutionName)
+      const key = verifierLabel(row)
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts
@@ -323,13 +343,9 @@ export default function Reserves() {
                     onChange={(e) => setAssetInput(e.target.value)}
                     placeholder={assetOptionsLoading ? "Loading assets…" : "e.g. TESTUSD"}
                   />
-                  <span className="text-sm text-fg-muted">
-                    {assetOptionsLoading
-                      ? 'Loading assets… you can type the asset code meanwhile.'
-                      : assetOptionsUnavailable
-                        ? 'Asset list unavailable — type the asset code (for example TESTUSD), not an asset reference.'
-                        : 'Type the asset code, for example TESTUSD.'}
-                  </span>
+                  {assetOptionsUnavailable && !assetOptionsLoading ? (
+                    <span className="text-sm text-fg-muted">Asset list unavailable</span>
+                  ) : null}
                 </>
               )}
             </FilterField>
@@ -341,10 +357,9 @@ export default function Reserves() {
           </div>
       </div>
 
-      {!assetId ? <p className="mb-4 text-sm text-fg-muted">Choose an asset to see its reserve ratio and attestations. No asset is pre-selected.</p> : null}
       {assetId ? (
-        <div className="mb-4 grid gap-4 lg:grid-cols-3">
-          <MetricsRow className="lg:col-span-2">
+        <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-3">
+          <MetricsRow className="h-full auto-rows-fr lg:col-span-2 lg:grid-cols-2">
             <MetricCard label={`Reserve ratio (${selectedAssetLabel})`} value={ratioText} />
             <MetricCard
               label="Backed enough?"
@@ -360,17 +375,17 @@ export default function Reserves() {
               )
             })()}
           </MetricsRow>
-          <BreakdownDonut title="Attestations shown by verifier" rows={visible} labelOf={(r) => verifierDisplayLabel(r.verifier, institutionName)} centreLabel="shown" />
+          <BreakdownDonut title="By verifier" rows={visible} labelOf={(r) => verifierLabel(r)} centreLabel="shown" />
         </div>
       ) : null}
 
       {ratio ? (
-        <LedgerSection className="mb-4" title={<>Latest ratio for {assetDisplayLabel(ratio.assetId ?? assetId, assetDirectory, ratio.symbol)}</>}>
+        <LedgerSection className="mb-4" title={<>Latest ratio · {assetDisplayLabel(ratio.assetId ?? assetId, assetDirectory, ratio.symbol)}</>}>
 <div>
-            <dl className="grid gap-3 text-sm md:grid-cols-4">
-              <div><dt className="text-fg-muted">Ratio</dt><dd>{ratioText}</dd></div>
-              <div>
-                <dt className="text-fg-muted">Reserves held</dt>
+            <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-5">
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Ratio</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-fg">{ratioText}</dd></div>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3">
+                <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Reserves held</dt>
                 <dd>
                   {ratio.reserveMinor === null || ratio.reserveMinor === undefined
                     ? 'unavailable'
@@ -379,8 +394,8 @@ export default function Reserves() {
                       : ratio.reserveMinor.toLocaleString()}
                 </dd>
               </div>
-              <div>
-                <dt className="text-fg-muted">Issued</dt>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3">
+                <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Issued</dt>
                 <dd>
                   {ratio.liabilityMinor === null || ratio.liabilityMinor === undefined
                     ? 'unavailable'
@@ -389,12 +404,12 @@ export default function Reserves() {
                       : ratio.liabilityMinor.toLocaleString()}
                 </dd>
               </div>
-              <div><dt className="text-fg-muted">Verified at</dt><dd>{formatLagosTime(ratio.verifiedAt) ?? 'Not recorded on the ratio'}</dd></div>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verifier</dt><dd className="mt-1 font-medium text-fg">{verifierDisplayLabel(ratio.attestedBy, institutionName, ratio.verifierName)}</dd></div>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verified at</dt><dd className="mt-1 font-medium text-fg">{formatLagosTime(ratio.verifiedAt) ?? 'Not recorded'}</dd></div>
             </dl>
             {ratio.ratio !== null && ratio.ratio !== undefined && ratio.reserveMinor != null && ratio.liabilityMinor != null && ratio.liabilityMinor !== 0 && Math.abs(Number(ratio.ratio) - ratio.reserveMinor / ratio.liabilityMinor) > 0.0001 ? (
-              <p className="mt-2 text-sm text-fg-muted">
-                The reported ratio does not match reserves held ÷ issued from the same record
-                ({(ratio.reserveMinor / ratio.liabilityMinor).toFixed(4)}×) — both are shown as returned.
+              <p className="mt-2 text-sm font-medium text-danger-text">
+                Ratio differs from reserves ÷ issued ({(ratio.reserveMinor / ratio.liabilityMinor).toFixed(4)}×).
               </p>
             ) : null}
           </div>
@@ -407,7 +422,7 @@ export default function Reserves() {
             {verifyConfirm ? (
               <Modal open title="Confirm verification" eyebrow="Reserve evidence" onClose={() => setVerifyConfirm(false)}>
               <div className="flex flex-col gap-2">
-                <p className="text-sm">Confirm verification for {selectedAssetLabel} against {dedupedItems.length} attestation(s), ratio {ratioText}. This marks the evidence verified in the audit trail.</p>
+                <p className="text-sm">{selectedAssetLabel} · {dedupedItems.length} attestation(s) · ratio {ratioText}</p>
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" isDisabled={verifyPending} onPress={submitVerify}>
                     {verifyPending ? 'Verifying…' : 'Confirm verification'}
@@ -429,7 +444,7 @@ export default function Reserves() {
                 >
                   Review &amp; verify
                 </Button>
-                {!assetId ? <span className="ml-2 text-sm text-fg-muted">Choose an asset first.</span> : dedupedItems.length === 0 ? <span className="ml-2 text-sm text-fg-muted">No attestation recorded — there is nothing to verify, so verification is disabled.</span> : ratio?.ratio === null || ratio?.ratio === undefined ? <span className="ml-2 text-sm text-fg-muted">Reserve ratio unavailable — verification is disabled until evidence exists.</span> : null}
+                {!assetId ? <span className="ml-2 text-sm text-fg-muted">Choose an asset first</span> : dedupedItems.length === 0 ? <span className="ml-2 text-sm text-fg-muted">No attestation yet</span> : ratio?.ratio === null || ratio?.ratio === undefined ? <span className="ml-2 text-sm text-fg-muted">Ratio unavailable</span> : null}
               </div>
             )}
             {verifyState ? <DataStateView state={verifyState} /> : null}
@@ -440,7 +455,7 @@ export default function Reserves() {
                   <Alert.Title>Verification passed for {assetDisplayLabel(verifyResult.assetId ?? assetId, assetDirectory, ratio?.symbol)}</Alert.Title>
                   <Alert.Description>
                     Ratio {verifyResult.ratio !== undefined ? `${Number(verifyResult.ratio).toFixed(4)}×` : 'unavailable'}
-                    {verifyResult.attestedBy ? ` · attested by ${verifierDisplayLabel(verifyResult.attestedBy, institutionName)}` : ''}
+                    {verifyResult.attestedBy ? ` · attested by ${verifierDisplayLabel(verifyResult.attestedBy, institutionName, verifyResult.attestedByName ?? verifyResult.verifierName)}` : ''}
                     {verifyResult.independentChecked
                       ? ` · cross-checked against ${verifyResult.independentSource ?? 'independent source'}`
                       : ' · no independent source cross-check ran'}
@@ -467,21 +482,20 @@ export default function Reserves() {
             </FilterField>
           </FilterBar>
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
-            <ChartCard title="Reserve ratio over time">
+            <ChartCard title="Ratio over time">
               <AreaChart
+                compact
                 valueLabel="Reserve ratio"
                 emptyText="No ratio history yet for the attestations shown."
                 data={visible.filter((r) => r.ratio !== null && r.ratio !== undefined).map((r) => ({ label: formatLagosTime(r.verifiedAt ?? r.createdAt) ?? `Ref ${shortRefText(r.attestationId)}`, value: Number(r.ratio), valueText: `${Number(r.ratio).toFixed(4)}×` }))}
               />
             </ChartCard>
-            <BreakdownDonut title="Attestations shown by status" rows={visible} labelOf={(r) => statusLabel(r.status ?? 'unknown')} centreLabel="shown" />
+            <BreakdownDonut title="By status" rows={visible} labelOf={(r) => statusLabel(r.status ?? 'unknown')} centreLabel="shown" />
           </div>
-          <ExportShareBar filename={`reserves-${ratio?.symbol?.trim() || (isUuidLike(assetId) ? 'asset' : assetId)}.csv`} headers={['asset','ratio','reserves held (minor)','issued (minor)','currency','verifier','status','recorded','reference']} rows={visible.map((r) => [assetDisplayLabel(r.assetId ?? assetId, assetDirectory), r.ratio ?? '', r.reserveMinor ?? '', r.liabilityMinor ?? '', r.currency ?? '', verifierDisplayLabel(r.verifier, institutionName), r.status ?? '', r.verifiedAt ?? r.createdAt ?? '', r.attestationId])} />
-          <p className="mb-2 text-sm text-fg-muted">
-            Showing {visible.length} of {dedupedItems.length} returned attestations for {selectedAssetLabel}
-            {search.trim() ? ` matching “${search.trim()}”` : ''}
-            {duplicateAttestations > 0 ? ` · ${duplicateAttestations} duplicate row(s) with the same reference hidden` : ''}.
-          </p>
+          <ExportShareBar filename={`reserves-${ratio?.symbol?.trim() || (isUuidLike(assetId) ? 'asset' : assetId)}.csv`} headers={['asset','ratio','reserves held (minor)','issued (minor)','currency','verifier','status','recorded','reference']} rows={visible.map((r) => [assetDisplayLabel(r.assetId ?? assetId, assetDirectory), r.ratio ?? '', r.reserveMinor ?? '', r.liabilityMinor ?? '', r.currency ?? '', verifierLabel(r), r.status ?? '', r.verifiedAt ?? r.createdAt ?? '', r.attestationId])} />
+          {duplicateAttestations > 0 ? (
+            <p className="mb-2 text-sm text-fg-muted">{duplicateAttestations} duplicate row(s) hidden</p>
+          ) : null}
           <div >
             <LedgerTable label="Reserve attestations">
                 <thead>
@@ -515,7 +529,7 @@ export default function Reserves() {
                             ? <Money amountMinor={row.liabilityMinor} currency={row.currency} />
                             : row.liabilityMinor.toLocaleString()}
                       </td>
-                      <td>{verifierDisplayLabel(row.verifier, institutionName)}</td>
+                      <td>{verifierLabel(row)}</td>
                       <td>{row.status ? <StatusBadge status={row.status}>{statusLabel(row.status)}</StatusBadge> : 'Recorded'}</td>
                       <td>{formatLagosTime(row.verifiedAt ?? row.createdAt) ?? '—'}</td>
                       <td><CopyableRef id={row.attestationId} label="attestation reference" /></td>

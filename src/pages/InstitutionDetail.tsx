@@ -31,7 +31,7 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { shortId } from './wave5-plain'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { activationReason, canActivateInstitution, deriveKybStatus, kybExpiryState, lifecycleLabel } from './kybShared'
+import { activationReason, canActivateInstitution, deriveKybStatus, kybExpiryState, lifecycleLabel, resolveKybDisplay } from './kybShared'
 
 /**
  * Institution detail page (`/institutions/:id`) — Wave B.
@@ -325,7 +325,7 @@ export default function InstitutionDetail() {
                   },
                   {
                     term: 'KYB',
-                    value: kybStatus ? <StatusBadge status={kybStatus}>{lifecycleLabel(kybStatus, detail.status)}</StatusBadge> : 'KYB status not reported',
+                    value: (() => { const kyb = resolveKybDisplay(detail); return (<><StatusBadge status={kyb.status ?? 'unknown'}>{kyb.label}</StatusBadge>{kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}</>) })(),
                   },
                   {
                     term: 'KYB expiry',

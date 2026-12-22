@@ -152,7 +152,7 @@ describe('rewalk23 cluster B — Compliance page (defects 3, 4, 10)', () => {
     expect(screen.queryByText('Alpha Bank')).not.toBeInTheDocument()
     expect(screen.queryByText('NOT RECORDED')).not.toBeInTheDocument()
     expect(screen.queryByText('DRAFT')).not.toBeInTheDocument()
-    expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
+    expect(screen.getByText('Active — KYB record missing')).toBeInTheDocument()
     expect(screen.getByText('Waiting for review')).toBeInTheDocument()
     expect(screen.getByText('Expired')).toBeInTheDocument()
     // KPIs follow the 3 queue rows / 1 approved-unexpired, not the

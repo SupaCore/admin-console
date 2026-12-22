@@ -20,7 +20,7 @@ import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summ
 import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { cleanDisplayName, deriveKybStatus, institutionDisplayName, kybExpiryState, lifecycleLabel, pendingKybGroupCount } from './kybShared'
+import { cleanDisplayName, institutionDisplayName, lifecycleLabel, kybExpiryState, pendingKybGroupCount, resolveKybDisplay } from './kybShared'
 
 /**
  * Institutions (`/institutions`) — Wave B directory.
@@ -81,7 +81,7 @@ export default function Institutions() {
         )
           return false
         if (statusFilter && (row.status ?? '').toLowerCase() !== statusFilter) return false
-        if (kybFilter && (deriveKybStatus(row) ?? '').toLowerCase() !== kybFilter) return false
+        if (kybFilter && (resolveKybDisplay(row, now).status ?? '').toLowerCase() !== kybFilter) return false
         if (
           jurisdictionFilter &&
           (row.jurisdiction ?? '').toLowerCase() !== jurisdictionFilter
@@ -89,7 +89,7 @@ export default function Institutions() {
           return false
         return true
       }),
-    [items, query, statusFilter, kybFilter, jurisdictionFilter],
+    [items, query, statusFilter, kybFilter, jurisdictionFilter, now],
   )
   const statuses = useMemo(
     () =>
@@ -102,10 +102,10 @@ export default function Institutions() {
     () =>
       [
         ...new Set(
-          items.map((r) => (deriveKybStatus(r) ?? '').toLowerCase()).filter(Boolean),
+          items.map((r) => (resolveKybDisplay(r, now).status ?? '').toLowerCase()).filter(Boolean),
         ),
-      ].map((value) => ({ value, label: lifecycleLabel(value) })),
-    [items],
+      ].map((value) => ({ value, label: value === 'waiting' ? 'Active — KYB record missing' : lifecycleLabel(value) })),
+    [items, now],
   )
   const jurisdictions = useMemo(
     () =>
@@ -138,7 +138,7 @@ export default function Institutions() {
             summary?.directoryPending ??
             pendingKybGroupCount(summary?.kybByStatus) ??
             summaryCount(summary, 'kybPending'),
-          items.filter((r) => isPendingKyb(deriveKybStatus(r))).length,
+          items.filter((r) => isPendingKyb(resolveKybDisplay(r, now).status)).length,
         )
     // When the returned page IS the whole set, the rows are the
     // evidence: header counts must equal what the table shows,
@@ -146,7 +146,7 @@ export default function Institutions() {
     // definitions (rewalk23 defects 4/10). A partial page still
     // reads the full-set summary.
     const fullSetReturned = total.scope === 'full' && total.value <= items.length
-    const rowPending = items.filter((r) => isPendingKyb(deriveKybStatus(r))).length
+    const rowPending = items.filter((r) => isPendingKyb(resolveKybDisplay(r, now).status)).length
     const pageScoped =
       !fullSetReturned &&
       (total.scope === 'page' || active.scope === 'page' || pendingKyb?.scope === 'page')
@@ -166,7 +166,7 @@ export default function Institutions() {
             : pendingKyb,
       pageScoped,
     }
-  }, [items, summary])
+  }, [items, summary, now])
   const hasData = loaded && items.length > 0
 
   const filterSelect = (
@@ -268,7 +268,7 @@ export default function Institutions() {
               <tbody>
                 {filtered.map((row) => {
                   const id = row.institutionId ?? row.id
-                  const kyb = deriveKybStatus(row)
+                  const kyb = resolveKybDisplay(row, now)
                   const expiry = kybExpiryState(row.kybExpiresAt, row.kybExpired, now)
                   return (
                     <tr key={id}>
@@ -295,8 +295,8 @@ export default function Institutions() {
                             A backend display string shown verbatim
                             could be a raw code or contradict the
                             derived state beside it. */}
-                        {kyb ? <span title={lifecycleLabel(kyb, row.status)}><StatusBadge status={kyb} className="max-w-[11rem]"><span className="truncate">{lifecycleLabel(kyb, row.status)}</span></StatusBadge></span> : 'KYB status not reported'}
-                        {expiry === 'expired' && !/expired/i.test(lifecycleLabel(kyb, row.status)) ? ' (expired)' : ''}
+                        <span title={kyb.contradiction ?? kyb.label}><StatusBadge status={kyb.status ?? 'unknown'} className="max-w-[14rem]"><span className="truncate">{kyb.label}</span></StatusBadge></span>
+                        {kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? '—'}

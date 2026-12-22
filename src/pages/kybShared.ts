@@ -127,6 +127,86 @@ export function pendingKybGroupCount(
   return total
 }
 
+/**
+ * Resolved KYB display state — one honest state when the fields
+ * contradict each other (23 Dec defect: an ACTIVE institution
+ * shown as "KYB waiting" beside a KYB expiry date).
+ *
+ * - Approved + expired (date passed or backend flag) is Expired,
+ *   never "approved" and never "waiting".
+ * - ACTIVE + waiting/pending + a future expiry date: an expiry
+ *   date only exists because KYB was approved until that date, so
+ *   the state shown is KYB approved — with `contradiction` naming
+ *   the backend record that must be fixed (status ACTIVE and
+ *   kybExpiresAt set, but kybStatus still waiting/pending).
+ * - ACTIVE + waiting/pending + a past expiry is Expired.
+ * - ACTIVE with no KYB decision and no expiry is not "waiting"
+ *   (nothing is in a queue) and approval is never invented from
+ *   ACTIVE alone: "Active — KYB record missing", needs attention.
+ */
+export type ResolvedKyb = {
+  status: string | undefined
+  label: string
+  approvedUnexpired: boolean
+  needsAttention: boolean
+  contradiction?: string
+}
+const WAITING_KYB_STATES = new Set(['WAITING', 'PENDING'])
+export function resolveKybDisplay(
+  row: {
+    status?: string | null
+    institutionStatus?: string | null
+    kybStatus?: string | null
+    kybExpiresAt?: string | null
+    kybExpired?: boolean
+  },
+  now: number = Date.now(),
+): ResolvedKyb {
+  const derived = deriveKybStatus(row)
+  const lifecycle = (row.status ?? row.institutionStatus ?? '').trim().toUpperCase()
+  const expiry = kybExpiryState(row.kybExpiresAt, row.kybExpired, now)
+  const hasExpiryDate = Boolean(row.kybExpiresAt && !Number.isNaN(new Date(row.kybExpiresAt).getTime()))
+  if (expiry === 'expired' && (isApprovedKyb(derived) || WAITING_KYB_STATES.has(derived ?? '') || derived === 'EXPIRED')) {
+    return {
+      status: 'EXPIRED',
+      label: 'Expired',
+      approvedUnexpired: false,
+      needsAttention: true,
+      contradiction:
+        lifecycle === 'ACTIVE' && WAITING_KYB_STATES.has(derived ?? '')
+          ? 'Backend record needs fixing: institution is ACTIVE and its KYB expiry has passed, but kybStatus still says waiting.'
+          : undefined,
+    }
+  }
+  if (lifecycle === 'ACTIVE' && (derived === undefined || WAITING_KYB_STATES.has(derived))) {
+    if (hasExpiryDate && expiry !== 'expired') {
+      return {
+        status: 'APPROVED',
+        label: 'KYB approved',
+        approvedUnexpired: true,
+        needsAttention: false,
+        contradiction:
+          'Backend record needs fixing: institution is ACTIVE with a KYB expiry date recorded, but kybStatus still says waiting — the KYB decision record was not updated.',
+      }
+    }
+    return {
+      status: 'WAITING',
+      label: 'Active — KYB record missing',
+      approvedUnexpired: false,
+      needsAttention: true,
+      contradiction:
+        'Backend record needs fixing: institution is ACTIVE but no KYB decision or expiry is recorded.',
+    }
+  }
+  const approvedUnexpired = isApprovedKyb(derived) && expiry !== 'expired'
+  return {
+    status: derived,
+    label: derived ? lifecycleLabel(derived, lifecycle) : 'KYB status not reported',
+    approvedUnexpired,
+    needsAttention: !approvedUnexpired,
+  }
+}
+
 export type KybAction = 'view' | 'onboard' | 'activate'
 
 /**

@@ -340,7 +340,7 @@ describe('Ledger accounts & balances (A4)', () => {
     expect(screen.getByText(/Institution B · USDC SETTLEMENT account/)).toBeInTheDocument()
     expect(screen.getByText('ledger only — not in asset registry')).toBeInTheDocument()
     expect(screen.getByText('in asset registry')).toBeInTheDocument()
-    expect(screen.getByText(/ledger currency code/)).toBeInTheDocument()
+    expect(screen.queryByText(/ledger currency code/)).not.toBeInTheDocument()
     // Status header precedes Detail, and the Details button sits under Detail.
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
     expect(headers.indexOf('Status')).toBeLessThan(headers.indexOf('Detail'))
