@@ -61,17 +61,21 @@ export function PaginationControls({
             const next = Number(key)
             if (Number.isFinite(next)) onPageSizeChange(next)
           }}
-          className="w-24"
+          className="w-32"
         >
           <Select.Trigger>
-            <Select.Value />
+            <Select.Value>
+              {({ selectedText }: { selectedText?: string }) =>
+                `${selectedText?.trim() || pageSize} per page`
+              }
+            </Select.Value>
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
               {[25, 50, 100].map((size) => (
-                <ListBox.Item key={String(size)} id={String(size)}>
-                  {String(size)}
+                <ListBox.Item key={String(size)} id={String(size)} textValue={`${size} per page`}>
+                  {`${size} per page`}
                 </ListBox.Item>
               ))}
             </ListBox>

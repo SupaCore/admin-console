@@ -20,6 +20,8 @@ const PLAIN_STATUS: Record<string, string> = {
   suspended: 'Suspended',
   deprecated: 'Retired',
   unknown: 'Status not reported',
+  'not-deployed': 'Not deployed in staging',
+  not_deployed: 'Not deployed in staging',
 }
 export function plainStatus(status?: string | null): string {
   if (!status) return 'Status not reported'

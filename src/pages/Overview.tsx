@@ -18,7 +18,7 @@ import RefreshBar from '../components/RefreshBar'
 import { formatLagosTime, formatMinor } from '../lib/money'
 import { pendingKybCount } from '../lib/summaryCounts'
 import { dedupeBy, dedupeExact } from '../lib/dedupe'
-import { approvalActionLabel } from './wave5-plain'
+import { approvalActionLabel, plainServiceName } from './wave5-plain'
 import { environmentLabelText, NOT_LIVE_LABEL, railLabel as canonicalRailLabel } from '../lib/labels'
 import { useSessionUser } from '../auth/session-context'
 import {
@@ -392,7 +392,7 @@ export default function Overview() {
   const confirmed = byStatus?.confirmed
   const failed = byStatus?.failed
   const pending = byStatus?.pending
-  const pendingApprovals = approvals.data?.page.totalItems
+  const pendingApprovals = overview?.counts?.directoryPending ?? approvals.data?.page.totalItems
   const needsAttention =
     failed != null && pendingApprovals != null
       ? failed + pendingApprovals
@@ -402,6 +402,7 @@ export default function Overview() {
   // KYB-KYC; counts.kybPending is only the fallback when the group
   // was not sent.
   const pendingKyb =
+    overview?.counts?.directoryKybPending ??
     pendingKybCount(overview?.counts?.kybByStatus) ??
     overview?.counts?.kybPending ??
     null
@@ -442,11 +443,36 @@ export default function Overview() {
   const failedRows = dedupeBy(failedList.data ?? [], (row) => row.id)
   const approvalRows = dedupeBy(approvals.data?.items ?? [], (row) => row.approvalId)
   const alertRows = dedupeBy(alerts.data?.items ?? [], (row) => row.id)
+  const alertGroups = (() => {
+    const groups = new Map<string, { row: AlertItem; count: number }>()
+    for (const row of alertRows) {
+      const key = [row.title ?? '', row.source ?? '', row.severity ?? '', row.status ?? ''].join('|')
+      const existing = groups.get(key)
+      const rowCount = row.count ?? row.groupCount ?? 1
+      if (existing) existing.count += rowCount
+      else groups.set(key, { row, count: rowCount })
+    }
+    return [...groups.values()]
+  })()
   const railRows = dedupeBy(rails.data ?? [], (row) => row.rail?.toLowerCase())
-  const corridorBars = dedupeExact(
-    (overview?.valueByCorridor ?? []).filter((row) => row != null),
-    (row) => [row.corridor, row.currency, row.amountMinor],
-  )
+  // One bar per corridor + currency: split rows summed, never duplicate bars.
+  const corridorBars = (() => {
+    const byKey = new Map<string, { corridor: string; currency: string; amountMinor: number }>()
+    for (const row of overview?.valueByCorridor ?? []) {
+      if (!row?.corridor) continue
+      const currency = (row.currency ?? '').toUpperCase()
+      const key = `${row.corridor}|${currency}`
+      const existing = byKey.get(key)
+      if (existing) existing.amountMinor += row.amountMinor ?? 0
+      else byKey.set(key, { corridor: row.corridor, currency, amountMinor: row.amountMinor ?? 0 })
+    }
+    const perCorridor = new Map<string, number>()
+    for (const row of byKey.values()) perCorridor.set(row.corridor, (perCorridor.get(row.corridor) ?? 0) + 1)
+    return [...byKey.values()].map((row) => ({
+      ...row,
+      label: (perCorridor.get(row.corridor) ?? 0) > 1 && row.currency ? `${row.corridor} (${row.currency})` : row.corridor,
+    }))
+  })()
   const auditRows = dedupeBy(audit.data ?? [], (row) => row.recordId)
   const railBars = dedupeExact(
     (overview?.valueByRail ?? []).filter((row) => row != null),
@@ -552,8 +578,8 @@ export default function Overview() {
                 value={overview.counts.institutions ?? <Unavailable />}
                 hint={
                   pendingKyb != null
-                    ? `${pendingKyb} pending KYB`
-                    : 'Pending KYB unavailable'
+                    ? `${pendingKyb} waiting for a KYB decision`
+                    : 'KYB decision count unavailable'
                 }
                 href="/institutions"
               />
@@ -647,7 +673,7 @@ export default function Overview() {
           {overview?.valueByCorridor ? (
             <HorizontalBars
               bars={corridorBars.map((row) => ({
-                label: row.corridor,
+                label: row.label,
                 value: row.amountMinor,
                 valueText: valueText(row.amountMinor, row.currency),
                 href: `/settlements?corridor=${encodeURIComponent(row.corridor)}`,
@@ -706,7 +732,7 @@ export default function Overview() {
           title="Pending approvals"
           actions={
             pendingApprovals != null ? (
-              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting</StatusBadge>
+              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting · all pending</StatusBadge>
             ) : undefined
           }
           loading={approvals.loading}
@@ -716,6 +742,8 @@ export default function Overview() {
           {approvalRows.length === 0 ? (
             <Empty>Nothing waiting for a checker.</Empty>
           ) : (
+            <>
+            <p className="mb-1 text-xs text-fg-muted">Showing {approvalRows.length} of {pendingApprovals ?? approvalRows.length} pending approvals (whole platform). The Approvals page count covers its own queue and filters, so the two can differ.</p>
             <ol className="border-t border-line">
               {approvalRows.map((row: ApprovalRecord, index: number) => (
                 <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
@@ -737,6 +765,7 @@ export default function Overview() {
                 </li>
               ))}
             </ol>
+            </>
           )}
         </ChartCard>
 
@@ -767,14 +796,14 @@ export default function Overview() {
           error={alerts.error}
           onRetry={alerts.reload}
         >
-          {alertRows.length === 0 ? (
+          {alertGroups.length === 0 ? (
             <Empty>No open alerts.</Empty>
           ) : (
             <ul className="divide-y divide-line">
-              {alertRows.map((row: AlertItem) => (
+              {alertGroups.map(({ row, count }) => (
                 <li key={row.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
-                    <p className="break-words text-sm font-medium text-fg">{row.title ?? 'Alert'}</p>
+                    <p className="break-words text-sm font-medium text-fg">{row.title ?? 'Alert'}{count > 1 ? <span className="text-fg-muted"> ×{count}</span> : null}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {row.source ?? 'Source not recorded'}
                       {row.createdAt ? ` · ${formatLagosTime(row.createdAt) ?? ''}` : ''}
@@ -820,7 +849,7 @@ export default function Overview() {
               >
                 {down.length > 0 ? `${down.length} service${down.length === 1 ? '' : 's'} down` : 'No deployed service is down'}
                 {notDeployed.length > 0
-                  ? ` · ${notDeployed.length} not deployed in staging yet (${notDeployed.map((s) => s.name).join(', ')})`
+                  ? ` · ${notDeployed.length} not deployed in staging yet (${notDeployed.map((s) => plainServiceName(s.name)).join(', ')})`
                   : ''}{' '}
                 — <Link to="/health" className="font-medium text-accent-text hover:underline">see System health</Link>. Settlement pause state does not mean every service is up.
               </p>

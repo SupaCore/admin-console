@@ -34,7 +34,13 @@ const LOGIN_ERRORS: Record<string, string> = {
 
 function friendlyError(code: string | null): string | null {
   if (!code) return null
-  return LOGIN_ERRORS[code] ?? `Sign-in failed (${code}). Please try again.`
+  const normalised = code.trim().toLowerCase().replace(/[_-]+/g, ' ')
+  if (LOGIN_ERRORS[normalised]) return LOGIN_ERRORS[normalised]
+  if (/expir|already used|invalid.*state|state.*invalid/.test(normalised)) {
+    return 'That sign-in link has expired or was already used. Please sign in again.'
+  }
+  // Never show the raw callback code — it means nothing to the reader.
+  return 'Sign-in could not be completed. Please sign in again.'
 }
 
 export default function Login() {
@@ -90,7 +96,7 @@ export default function Login() {
           ) : null}
           <Button variant="primary" className="w-full">
             <Link href={loginUrl(next)} onPress={() => clearLoginRedirectGuard()}>
-              Sign in
+              {error ? 'Sign in again' : 'Sign in'}
             </Link>
           </Button>
         </Card.Content>

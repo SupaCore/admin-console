@@ -99,8 +99,8 @@ export default function Health() {
             />
             <MetricCard
               label="Services up"
-              value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length}`}
-              hint="Checked with the services they depend on"
+              value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length - notDeployed.length} deployed`}
+              hint={notDeployed.length ? `${notDeployed.length} not deployed in staging yet — not counted above` : 'Checked with the services they depend on'}
             />
             <MetricCard label="Services reported" value={services.length === 0 ? 'unavailable' : services.length} />
             <MetricCard
@@ -112,7 +112,7 @@ export default function Health() {
           </MetricsRow>
 
           {down.length > 0 || degraded.length > 0 ? (
-            <p role="alert" className="mb-4 rounded-lg border border-danger/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">
+            <p role={down.length > 0 ? 'alert' : undefined} className={`mb-4 rounded-lg border bg-canvas-elevated px-4 py-3 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}>
               <strong className="text-fg">
                 {down.length} service{down.length === 1 ? '' : 's'} down:
               </strong>{' '}
@@ -169,7 +169,7 @@ export default function Health() {
                           </td>
                           <td>
                             <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'} variant={isNotDeployed ? 'neutral' : undefined}>
-                              {isUp ? 'Up' : isNotDeployed ? 'Not deployed' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : row.status ? row.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Status unclear'}
+                              {row.deploymentLabel?.trim() ? row.deploymentLabel : isUp ? 'Up' : isNotDeployed ? 'Not deployed in staging' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : row.status ? row.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Status unclear'}
                             </StatusBadge>
                             {row.httpStatus ? <span className="block text-xs text-fg-muted">Server reply code {row.httpStatus}</span> : null}
                             {!isUp && !isNotDeployed ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}

@@ -82,7 +82,8 @@ describe('Settlement detail (A3)', () => {
   it('renders "not reported" for steps the backend did not return', async () => {
     renderDetail(detailBody({ timeline: undefined, journalId: null, railReference: null }))
     await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
-    expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)
+    expect(screen.getByText(/No step detail reported yet/)).toBeInTheDocument()
+    expect(screen.queryByText(/inferred/)).not.toBeInTheDocument()
   })
 
   it('shows loading, 404 and 403 states', async () => {
@@ -199,9 +200,10 @@ describe('Settlement detail (A3)', () => {
       auditRecordIds: [],
     }))
     await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
-    // Steps are derived from the completed status, labelled inferred.
-    expect(screen.getAllByText('Done (inferred from the completed status)')).toHaveLength(14)
-    expect(screen.getByText(/derived from its overall status \(completed\)/)).toBeInTheDocument()
+    // Collapsed: one summary line, no repeated inferred steps.
+    expect(screen.getByText('Completed — all steps finished.')).toBeInTheDocument()
+    expect(screen.queryByText(/inferred/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('list')).not.toBeInTheDocument()
     // Missing rail/corridor/FX/fee/updated say so; the real completed
     // timestamp is shown under its own label, not as "Updated".
     expect(screen.getByText('Rail: Not reported')).toBeInTheDocument()

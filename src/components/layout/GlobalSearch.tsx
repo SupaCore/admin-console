@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { HiOutlineMagnifyingGlass } from 'react-icons/hi2'
 import { cn } from '../../lib/cn'
 import { primaryNav } from '../../config/navigation'
@@ -17,11 +17,14 @@ type Suggestion = { kind: string; label: string; hint: string; href: string }
  */
 export function GlobalSearch({ roles }: { roles?: string[] }) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const inputRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [highlight, setHighlight] = useState(0)
   const [institutions, setInstitutions] = useState<Array<{ id: string; name: string }>>([])
+
+  useEffect(() => { setQuery(''); setOpen(false); setHighlight(0) }, [pathname])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

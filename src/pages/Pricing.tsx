@@ -3,7 +3,7 @@ import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, Stat
 import RefreshBar from '../components/RefreshBar'
 import { Input } from '@heroui/react'
 import {
-  fetchFeeSchedules,
+  fetchFeeSchedulesPage,
   fetchFxQuotes,
   fetchInstitutions,
   fetchRoutingRules,
@@ -47,7 +47,7 @@ export default function Pricing() {
   const institutions = useSection(() => fetchInstitutions(), [])
   const fx = useSection(() => fetchFxQuotes(), [refreshKey])
   const fees = useSection(
-    institutionId ? () => fetchFeeSchedules(institutionId) : null,
+    institutionId ? () => fetchFeeSchedulesPage(institutionId) : null,
     [institutionId, refreshKey],
   )
   const routing = useSection(() => fetchRoutingRules(), [refreshKey])
@@ -76,7 +76,7 @@ export default function Pricing() {
 
   const needle = search.trim().toLowerCase()
   const visibleFx = (fx.data ?? []).filter((q) => !needle || [q.pair, q.fromCurrency, q.toCurrency, q.source].filter(Boolean).join(' ').toLowerCase().includes(needle))
-  const visibleFees = (fees.data ?? []).filter((row) => !needle || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(needle))
+  const visibleFees = (fees.data?.items ?? []).filter((row) => !needle || [row.name, row.feeType, row.currency, row.corridor, row.asset].filter(Boolean).join(' ').toLowerCase().includes(needle))
   const visibleRouting = (routing.data ?? []).filter((row) => !needle || [row.name, row.corridor, row.rail, row.provider, row.condition, row.action].filter(Boolean).join(' ').toLowerCase().includes(needle))
   return (
     <>
@@ -109,7 +109,7 @@ export default function Pricing() {
       </div>
       <MetricsRow>
         <MetricCard label="Exchange rates (platform)" value={fx.state ? 'Unavailable' : fx.data?.length ?? '—'} hint={fx.state ? 'Could not be read — not zero' : fx.data?.length === 0 ? 'None configured' : fx.data?.some(isStale) ? 'Some rates are stale' : fx.data?.some((q) => freshness(q) === 'unknown') ? 'Some rates have no expiry reported — freshness unknown' : fx.data?.some((q) => freshness(q) === 'expiring-soon') ? 'Some rates expire within an hour' : 'Current'} />
-        <MetricCard label="Fee schedules" value={fees.state ? 'Unavailable' : fees.data?.length ?? '—'} hint={fees.state ? 'Could not be read — not zero' : fees.data?.length === 0 ? `None configured for ${institutionName}` : institutionName} />
+        <MetricCard label="Fee schedules" value={fees.state ? 'Unavailable' : fees.data?.items.length ?? '—'} hint={fees.state ? 'Could not be read — not zero' : fees.data?.items.length === 0 ? `None configured for ${institutionName}` : institutionName} />
         <MetricCard label="Routing rules (platform)" value={routing.state ? 'Unavailable' : routing.data?.length ?? '—'} hint={routing.state ? 'Could not be read — not zero' : routing.data?.length === 0 ? 'None configured' : undefined} />
         <MetricCard label="Stale rates" value={fx.state ? 'Unavailable' : fx.data?.filter(isStale).length ?? '—'} hint="Expired — do not use" />
       </MetricsRow>
@@ -131,7 +131,7 @@ export default function Pricing() {
         title="Exchange rates"
         section={fx}
         isEmpty={(fx.data ?? []).length === 0}
-        emptyText="No exchange rates are configured. That is a real zero — not a failed read, and not a zero rate. Settlements needing FX cannot be priced until a rate is configured."
+        emptyText="No exchange rates yet. Add a rate before settlements that need currency conversion can be priced."
       >
         <LedgerTable label="Exchange rates">
             <thead>
@@ -184,12 +184,12 @@ export default function Pricing() {
       <SectionCard
         title="Fees"
         section={fees}
-        isEmpty={Boolean(institutionId) && (fees.data ?? []).length === 0}
-        emptyText={`No fee schedules are configured for ${institutionName || 'this institution'} — a real zero, not a failed read. Create the first one below; a checker must approve it.`}
+        isEmpty={Boolean(institutionId) && ((fees.data?.items ?? []).length === 0 || fees.data?.state === 'empty')}
+        emptyText={fees.data?.state === 'empty' && fees.data.emptyLabel ? fees.data.emptyLabel : `No fee schedules yet for ${institutionName || 'this institution'}. Create the first one below; a checker must approve it.`}
       >
         {!institutionId ? (
           <p className="text-sm text-fg-muted">Pick an institution to see its fees.</p>
-        ) : (fees.data ?? []).length > 0 ? (
+        ) : (fees.data?.items ?? []).length > 0 ? (
           <LedgerTable label="Fee schedules">
               <thead>
                 <tr>
@@ -241,7 +241,7 @@ export default function Pricing() {
         title="Routing"
         section={routing}
         isEmpty={(routing.data ?? []).length === 0}
-        emptyText="No routing rules are configured — a real zero, not a failed read. Create one below; a checker must approve it before it takes effect."
+        emptyText="No routing rules yet. Create one below; a checker must approve it before it takes effect."
       >
         <LedgerTable label="Routing rules">
             <thead>
@@ -277,7 +277,7 @@ export default function Pricing() {
         institutions={institutions.data ?? []}
         institutionId={institutionId}
         onInstitutionChange={setInstitutionId}
-        fees={fees.data ?? []}
+        fees={fees.data?.items ?? []}
         routing={routing.data ?? []}
         onSubmitted={() => setRefreshKey((k) => k + 1)}
       />

@@ -110,7 +110,10 @@ export default function Reserves() {
                     status: 'empty',
                     title: `No attestations for ${trimmed}`,
                     description:
-                      'No reserve attestation has been recorded for this asset. That is not evidence reserves are verified — it means there is nothing to verify yet.',
+                      attestations.value.meta?.summary?.state === 'empty' &&
+                      attestations.value.meta.summary.emptyLabel
+                        ? attestations.value.meta.summary.emptyLabel
+                        : 'No reserve attestation has been recorded for this asset yet, so there is nothing to verify.',
                   }
                 : null,
             )
@@ -330,7 +333,7 @@ export default function Reserves() {
             <ChartCard title="Reserve ratio over time">
               <AreaChart
                 valueLabel="Reserve ratio"
-                emptyText="No ratio history in the attestations shown."
+                emptyText="No ratio history yet for the attestations shown."
                 data={visible.filter((r) => r.ratio !== null && r.ratio !== undefined).map((r) => ({ label: formatLagosTime(r.verifiedAt ?? r.createdAt) ?? r.attestationId, value: Number(r.ratio), valueText: `${Number(r.ratio).toFixed(4)}×` }))}
               />
             </ChartCard>

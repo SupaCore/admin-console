@@ -58,6 +58,8 @@ export type OverviewData = {
     institutionsByStatus?: Record<string, number> | null
     kybByStatus?: Record<string, number> | null
     kybPending?: number | null
+    directoryPending?: number | null
+    directoryKybPending?: number | null
     corridors?: number | null
     corridorsByStatus?: Record<string, number> | null
     network?: number | null
@@ -1140,6 +1142,9 @@ export async function downloadAuditExport(
 
 export type AlertItem = {
   id: string
+  /** Backend PR #323 grouped alert count. */
+  count?: number
+  groupCount?: number
   severity?: string
   category?: string
   title?: string
@@ -1263,6 +1268,7 @@ export type HealthService = {
   checkedAt?: string | null
   /** Last successful dependency-checked `/ready` — a down service shows this, never "unknown" without a timestamp. */
   lastSuccessfulCheckAt?: string | null
+  deploymentLabel?: string
 }
 
 export type HealthData = {
@@ -1322,6 +1328,7 @@ export type PeriodReport = {
   monthEndClose?: MonthEndClose | null
   /** meta.unavailable from the envelope — mismatch/unverified notes. */
   unavailable?: string[]
+  warnings?: string[]
 }
 
 export type ReportFilters = {
@@ -1345,7 +1352,15 @@ export function fetchReport(filters: ReportFilters): Promise<PeriodReport> {
   return requestEnvelope<PeriodReport>(
     `${ADMIN_ENDPOINTS.reports.path}${suffix ? `?${suffix}` : ''}`,
     'GET',
-  ).then((env) => ({ ...env.data, unavailable: env.meta?.unavailable ?? [] }))
+  ).then((env) => {
+    // Backend PR #323: render only one warning source —
+    // data.warnings wins, meta.unavailable is the fallback.
+    const warnings =
+      env.data?.warnings && env.data.warnings.length > 0
+        ? env.data.warnings
+        : (env.meta?.warnings ?? env.meta?.unavailable ?? [])
+    return { ...env.data, warnings, unavailable: warnings }
+  })
 }
 
 export type MonthEndClose = {

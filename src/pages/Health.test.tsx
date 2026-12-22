@@ -56,7 +56,7 @@ describe('System health (A20, E96)', () => {
     expect(screen.getByText(/1 service down:/)).toBeInTheDocument()
     // Gateway + queues.
     expect(screen.getByText('Services up')).toBeInTheDocument()
-    expect(screen.getByText('1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('1 of 2 deployed')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
   })
@@ -77,8 +77,9 @@ describe('System health (A20, E96)', () => {
     }
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: body })))
     renderWithRouter(<Health />, '/health')
-    await waitFor(() => expect(screen.getByText('Not deployed')).toBeInTheDocument())
-    expect(screen.getByText(/not deployed in staging yet/)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Not deployed in staging')).toBeInTheDocument())
+    expect(screen.getAllByText(/not deployed in staging yet/).length).toBeGreaterThan(0)
+    expect(screen.getByText('1 of 1 deployed')).toBeInTheDocument()
     expect(screen.queryByText(/service down:/)).not.toBeInTheDocument()
     expect(screen.queryByText('Down')).not.toBeInTheDocument()
   })

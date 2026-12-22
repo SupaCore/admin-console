@@ -326,12 +326,16 @@ export default function Reports() {
               {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
 <p className="mb-3 text-sm text-fg-muted">
               {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
-              {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated by the backend. '}
+              {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated. '}
               Settlements = succeeded + failed + other (pending/cancelled/reversed).
-              {(report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u))) ? ' Ledger check: analytics and ledger figures disagree (a mismatch) — treat these figures with care.' : (report.unavailable ?? []).length > 0 ? ' Some figures could not be read and are shown as unavailable.' : ''}
-              {typeof report.ledgerReconciliation?.detail === 'string' && cleanText(report.ledgerReconciliation.detail)
-                ? ` Ledger check: ${cleanText(report.ledgerReconciliation.detail)}`
-                : ''}
+              {(() => {
+                const mismatch = (report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u)))
+                const detail = typeof report.ledgerReconciliation?.detail === 'string' ? cleanText(report.ledgerReconciliation.detail) : null
+                if (mismatch) return ' Ledger check: analytics and ledger figures disagree (a mismatch) — treat these figures with care.'
+                if (detail) return ` Ledger check: ${detail}`
+                if ((report.unavailable ?? []).length > 0) return ' Some figures could not be read and are shown as unavailable.'
+                return ''
+              })()}
             </p>
 <div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
@@ -394,10 +398,6 @@ export default function Reports() {
               <p className="text-sm text-fg-muted">No daily breakdown returned for this period.</p>
             )}
             <p className="text-sm text-fg-muted">
-              Ledger check:{' '}
-              {report.ledgerReconciliation
-                ? 'figures were compared with the ledger (detail in the audit trail).'
-                : 'unavailable for this period.'}{' '}
               Treasury:{' '}
               {report.treasuryReports
                 ? 'returned for the chosen institution.'

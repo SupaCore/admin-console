@@ -8,6 +8,7 @@ export type MetricCardProps = {
   hint?: ReactNode
   href?: string
   className?: string
+  compact?: boolean
 }
 
 /**
@@ -16,12 +17,12 @@ export type MetricCardProps = {
  * Labels and hints wrap instead of truncating: a stat card must
  * never hide part of its label ("Live rou…") in a narrow column.
  */
-export function MetricCard({ label, value, hint, href, className }: MetricCardProps) {
+export function MetricCard({ label, value, hint, href, className, compact }: MetricCardProps) {
   const displayValue = typeof value === 'number' ? value.toLocaleString('en-GB') : value
   const body = (
     <>
       <p className="text-[13px] font-medium leading-snug text-fg-muted break-words">{label}</p>
-      <div className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg break-words sm:text-[28px]">
+      <div className={compact ? 'mt-1 text-base font-semibold leading-snug text-fg break-words' : 'mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg break-words sm:text-[28px]'}>
         {displayValue}
       </div>
       {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted break-words">{hint}</div> : null}

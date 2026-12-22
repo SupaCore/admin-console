@@ -16,7 +16,7 @@
  * "unavailable" instead of a fake zero.
  */
 import { ADMIN_ENDPOINTS } from './endpoints'
-import { get, getArray, getList, post, patch } from './client'
+import { get, getArray, getList, post, patch, requestEnvelope } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage, PageParams } from './types'
 import { normaliseApproval, type ApprovalRecord } from './admin'
@@ -628,6 +628,8 @@ export type ReserveRatio = {
   sufficient?: boolean
   currency?: string | null
   verifiedAt?: string | null
+  state?: string
+  emptyLabel?: string
 }
 
 export type ReserveVerifyResult = {
@@ -701,10 +703,31 @@ export type FeeSchedule = {
  * page-wide Promise.all) hung the whole Pricing page. Callers pass
  * the institution the user picked by name.
  */
-export function fetchFeeSchedules(institutionId: string): Promise<FeeSchedule[]> {
-  return getArray<FeeSchedule>(
+export type FeeSchedulesPage = {
+  items: FeeSchedule[]
+  state?: string
+  emptyLabel?: string
+}
+
+export function fetchFeeSchedulesPage(institutionId: string): Promise<FeeSchedulesPage> {
+  return requestEnvelope<FeeSchedule[] | { items?: FeeSchedule[]; state?: string; emptyLabel?: string }>(
     `${ADMIN_ENDPOINTS.feeSchedules.path}?institutionId=${encodeURIComponent(institutionId)}`,
-  )
+    'GET',
+  ).then((env) => {
+    const data = env.data
+    const items = Array.isArray(data) ? data : (data?.items ?? [])
+    const summary = env.meta?.summary
+    return {
+      items: items.filter((item) => item !== null && item !== undefined),
+      state: (!Array.isArray(data) ? data?.state : undefined) ?? summary?.state,
+      emptyLabel:
+        (!Array.isArray(data) ? data?.emptyLabel : undefined) ?? summary?.emptyLabel,
+    }
+  })
+}
+
+export function fetchFeeSchedules(institutionId: string): Promise<FeeSchedule[]> {
+  return fetchFeeSchedulesPage(institutionId).then((page) => page.items)
 }
 
 export type RoutingRule = {
@@ -1093,6 +1116,7 @@ export type InstitutionSummary = {
   jurisdiction?: string
   status?: string
   kybStatus?: string
+  kybStatusDisplay?: string
   kybExpiresAt?: string | null
   kybExpired?: boolean
   onboardingStatus?: string
@@ -1152,6 +1176,7 @@ export function fetchInstitutionDetail(id: string): Promise<InstitutionDetail> {
       jurisdiction: raw?.jurisdiction ?? nested?.jurisdiction,
       status: raw?.status ?? nested?.status,
       kybStatus: raw?.kybStatus ?? nested?.kybStatus,
+      kybStatusDisplay: raw?.kybStatusDisplay ?? nested?.kybStatusDisplay,
       kybExpiresAt: raw?.kybExpiresAt ?? nested?.kybExpiresAt,
       kybExpired: raw?.kybExpired ?? nested?.kybExpired,
       onboardingStatus: raw?.onboardingStatus ?? nested?.onboardingStatus,
