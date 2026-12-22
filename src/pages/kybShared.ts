@@ -5,7 +5,7 @@ import type { InstitutionSummary, OnboardingCase } from '../api'
  * `kybStatus` always wins. When the backend has not enriched the
  * row yet, derive a display fallback from the institution status
  * so the list, filter and detail agree instead of showing blank:
- * PENDING_KYB → PENDING, ACTIVE → APPROVED, SUSPENDED → SUSPENDED.
+ * PENDING_KYB → PENDING, ACTIVE alone never invents approval, SUSPENDED → SUSPENDED.
  * Expiry is never derived — it only comes from a real field.
  *
  * An explicit value is canonicalised the same way: a row whose
@@ -55,6 +55,76 @@ export function deriveKybStatus(row: {
     default:
       return undefined
   }
+}
+
+/**
+ * Institution display name (rewalk23 defect 3): a blank name, a
+ * UUID, or the institution's own id is not a name and must never
+ * be shown as one. Fall back to the legal name, then say plainly
+ * that the institution is unnamed (the backend owes `name` on
+ * GET /api/v1/admin/institutions for such a row).
+ */
+const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export function isUuidLike(value: string | null | undefined): boolean {
+  return UUID_LIKE.test((value ?? '').trim())
+}
+export function cleanDisplayName(
+  value: string | null | undefined,
+  ownIds: Array<string | null | undefined> = [],
+): string | undefined {
+  const name = value?.trim()
+  if (!name || isUuidLike(name)) return undefined
+  if (ownIds.some((id) => id?.trim() && id.trim() === name)) return undefined
+  return name
+}
+export function institutionDisplayName(row: {
+  name?: string | null
+  legalName?: string | null
+  id?: string | null
+  institutionId?: string | null
+}): string {
+  const ids = [row.id, row.institutionId]
+  return (
+    cleanDisplayName(row.name, ids) ??
+    cleanDisplayName(row.legalName, ids) ??
+    'Unnamed institution'
+  )
+}
+
+/** Clean KYB approval (either spelling); expiry is checked separately. */
+export function isApprovedKyb(status: string | null | undefined): boolean {
+  return ['APPROVED', 'KYB_APPROVED'].includes(
+    (status ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_'),
+  )
+}
+
+/**
+ * Pending-KYB count from a summary `kybByStatus` group, matching
+ * the row definition exactly: every state `deriveKybStatus`
+ * canonicalises to PENDING (pending_kyb / draft / in_review /
+ * changes_requested / under_review / pending_approval /
+ * submitted), plus waiting and additional-info. The narrower
+ * shared helper misses the undecided onboarding spellings, which
+ * made headers undercount the pending rows beneath them
+ * (rewalk23 defects 4/10). Undefined when the group is absent.
+ */
+const PENDING_KYB_GROUP_KEYS = new Set([
+  'pending', 'pending_kyb', 'draft', 'in_review', 'changes_requested',
+  'under_review', 'pending_approval', 'submitted', 'waiting',
+  'additional_info_required', 'additional_info',
+])
+export function pendingKybGroupCount(
+  group: Record<string, number> | null | undefined,
+): number | undefined {
+  if (!group || typeof group !== 'object') return undefined
+  let total = 0
+  for (const [key, value] of Object.entries(group)) {
+    const normalised = key.trim().toLowerCase().replace(/[\s-]+/g, '_')
+    if (PENDING_KYB_GROUP_KEYS.has(normalised) && typeof value === 'number') {
+      total += value
+    }
+  }
+  return total
 }
 
 export type KybAction = 'view' | 'onboard' | 'activate'
@@ -147,15 +217,34 @@ export function mergeSubmissions(
       const onboardingStatus = row.onboardingStatus ?? record?.status
       return {
         institutionId,
-        name: row.name ?? institutionId,
-        legalName: row.legalName,
+        name: institutionDisplayName(row),
+        legalName: cleanDisplayName(row.legalName, [row.id, row.institutionId]),
         jurisdiction: row.jurisdiction,
         institutionStatus: row.status,
         institutionType: row.institutionType,
         contactName: row.contactName,
         contactEmail: row.contactEmail,
         registrationNumber: row.registrationNumber,
-        kybStatus: deriveKybStatus(row),
+        // No explicit KYB field on the institution row: the latest
+        // onboarding case is the decision record the BFF derives
+        // kybStatus from, so mirror it here. Without this an
+        // ACTIVE institution with an APPROVED case (and a
+        // PENDING_KYB one likewise) showed WAITING/PENDING in the
+        // list and header counts while its detail said approved
+        // (rewalk23 defect 4). An explicit row field still wins.
+        kybStatus: row.kybStatus?.trim()
+          ? deriveKybStatus(row)
+          : record?.status?.trim() &&
+              !NOT_ONBOARDED_STATES.has(record.status.trim().toUpperCase()) &&
+              // An undecided case never overrides a KYB_APPROVED
+              // lifecycle; a decided case always speaks for itself.
+              ((row.status ?? '').trim().toUpperCase() !== 'KYB_APPROVED' ||
+                isApprovedKyb(record.status) ||
+                ['REJECTED', 'EXPIRED', 'SUSPENDED'].includes(
+                  record.status.trim().toUpperCase(),
+                ))
+            ? deriveKybStatus({ kybStatus: record.status })
+            : deriveKybStatus(row),
         kybExpiresAt: row.kybExpiresAt,
         kybExpired: row.kybExpired,
         onboardingStatus,
@@ -224,8 +313,9 @@ export function lifecycleLabel(
 }
 
 /**
- * Activation gate: an institution may be activated only from KYB_APPROVED
- * (institution lifecycle state, or the KYB record carrying that state) and
+ * Activation gate: an institution may be activated only from lifecycle
+ * KYB_APPROVED (the filing gate 409s otherwise, even when the KYB record
+ * already says approved) and
  * never when already ACTIVE. The backend enforces the same gate; this stops
  * the button offering what the lifecycle cannot take. Reinstatement from
  * SUSPENDED is a separate path and is not activation.
@@ -237,7 +327,7 @@ export function canActivateInstitution(row: {
   const kyb = (row.kybStatus ?? '').trim().toUpperCase().replace(/[\s-]+/g, '_')
   if (['ACTIVE', 'SUSPENDED', 'REJECTED'].includes(status)) return false
   if (['REJECTED', 'EXPIRED', 'SUSPENDED'].includes(kyb)) return false
-  return status === 'KYB_APPROVED' || kyb === 'KYB_APPROVED'
+  return status === 'KYB_APPROVED' && kyb !== 'REJECTED'
 }
 export function activationReason(row: {
   status?: string | null; institutionStatus?: string | null; kybStatus?: string | null
@@ -245,5 +335,12 @@ export function activationReason(row: {
   const status = (row.status ?? row.institutionStatus ?? '').trim().toUpperCase()
   if (status === 'ACTIVE') return 'Already active.'
   if (canActivateInstitution(row)) return ''
+  // KYB approved is not ACTIVE, and the two must never be blurred:
+  // if the KYB record says approved but the lifecycle has not
+  // reached KYB approved, say exactly that instead of claiming
+  // KYB approval is still missing under a "KYB approved" badge.
+  if (isApprovedKyb(row.kybStatus)) {
+    return `KYB is approved, but this institution is not yet marked ready to activate — now ${lifecycleLabel(status || row.kybStatus).toLowerCase()}. It is not active.`
+  }
   return `Activation needs KYB approved first — now ${lifecycleLabel(status || row.kybStatus).toLowerCase()}.`
 }

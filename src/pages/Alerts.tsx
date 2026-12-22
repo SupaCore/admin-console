@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Input, ListBox, Select } from '@heroui/react'
+import { Alert, Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   FilterBar,
@@ -40,7 +41,9 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { groupCount, isOpenAlert, scopedCount, summaryCount } from '../lib/summaryCounts'
-import { cleanText, isValidEmail, maskPii, plainActor, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { cleanText, isValidEmail, maskPii, plainActor, plainEventType, plainServiceName, shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
+import { dedupeBy } from '../lib/dedupe'
 
 /**
  * Alerts, incidents & notifications (`/alerts`) — Wave 5.
@@ -54,6 +57,53 @@ import { cleanText, isValidEmail, maskPii, plainActor, plainServiceName, shortId
  * compliance, …) can never be fabricated by hand.
  */
 type AlertsTab = 'alerts' | 'incidents' | 'notifications'
+
+const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+
+/**
+ * Backend free text (alert/incident title + detail, notification
+ * subject) in plain language (rewalk23 defect 12): a JSON blob is
+ * never dumped on screen — its human message field is used when it
+ * has one, otherwise the blob is omitted rather than shown raw;
+ * UUIDs become short refs; snake_case words become plain words
+ * (short codes like st_9 stay, they are references, not prose).
+ * Returns null when there is nothing plain to show.
+ */
+function plainRecordText(value: string | null | undefined): string | null {
+  let text = cleanText(value)
+  if (!text) return null
+  if (/^[{[]/.test(text)) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      const record =
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null
+      const message = record
+        ? [record.message, record.detail, record.reason, record.error, record.title]
+            .map((v) => cleanText(v))
+            .find(Boolean)
+        : null
+      if (!message) return null
+      text = message
+    } catch {
+      return null
+    }
+  }
+  return maskPii(
+    text
+      .replace(UUID_IN_TEXT, (id) => `(ref ${shortId(id)})`)
+      .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' ')),
+  )
+}
+
+/** Plain label for a category/channel/status code, e.g. settlement-failure. */
+function plainCodeLabel(value: string | null | undefined, fallback = 'Not reported'): string {
+  const text = cleanText(value)
+  if (!text) return fallback
+  if (text.toLowerCase() === 'sms') return 'SMS'
+  return canonicalLabel(text, fallback)
+}
 
 export default function Alerts() {
   const institutionName = useInstitutionNames()
@@ -111,27 +161,33 @@ export default function Alerts() {
   }, [load])
 
   // Acknowledge / resolve one alert.
-  const [alertBusyId, setAlertBusyId] = useState<string | null>(null)
+  const [alertBusy, setAlertBusy] = useState<{ id: string; action: 'ack' | 'resolve' } | null>(null)
   const [alertActionResult, setAlertActionResult] = useState<string | null>(null)
   const [alertActionState, setAlertActionState] = useState<DataState | null>(null)
 
-  const actOnAlert = (row: AlertItem, action: 'ack' | 'resolve') => {
-    setAlertBusyId(row.id)
+  const actOnAlert = (row: AlertItem, action: 'ack' | 'resolve', groupedCount = 1) => {
+    setAlertBusy({ id: row.id, action })
+    setAlertActionResult(null)
     setAlertActionState(null)
     const call = action === 'ack' ? acknowledgeAlert : resolveAlert
     call(row.id, { idempotencyKey: newIdempotencyKey() })
       .then((updated) => {
         const moved = updated.transitionedIds?.length ?? updated.transitionedCount ?? updated.groupCount ?? row.groupCount ?? 1
-        const groupNote = moved > 1 ? ` (${moved} grouped alerts)` : ''
+        const groupNote =
+          moved > 1
+            ? ` (${moved} grouped alerts)`
+            : groupedCount > 1
+              ? ` (1 of ${groupedCount} grouped alerts — the rest may still need attention)`
+              : ''
         setAlertActionResult(
           action === 'ack'
-            ? `Alert acknowledged${groupNote} — ${row.title ?? shortId(row.id)}. It stays open until resolved.`
-            : `Alert resolved${groupNote} — ${row.title ?? shortId(row.id)}.`,
+            ? `Alert acknowledged${groupNote} — ${plainRecordText(row.title) ?? `ref ${shortId(row.id)}`}. It stays open until resolved.`
+            : `Alert resolved${groupNote} — ${plainRecordText(row.title) ?? `ref ${shortId(row.id)}`}.`,
         )
         load()
       })
       .catch((error: unknown) => setAlertActionState(stateForError(error)))
-      .finally(() => setAlertBusyId(null))
+      .finally(() => setAlertBusy(null))
   }
 
   // Incidents + assign + create-from-alert.
@@ -180,7 +236,7 @@ export default function Alerts() {
 
   const submitAssign = () => {
     if (!assignTarget || !ownerId.trim()) {
-      setAssignState({ status: 'error', message: 'An owner ID is required.' })
+      setAssignState({ status: 'error', message: 'An owner is required — enter their user ID.' })
       return
     }
     setAssignState({ status: 'loading' })
@@ -190,7 +246,7 @@ export default function Alerts() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then((updated) => {
-        setAssignResult(`Incident ${updated.id} assigned to ${updated.owner ?? ownerId.trim()}.`)
+        setAssignResult(`Incident ${shortId(updated.id)} assigned to ${plainActor(updated.owner ?? ownerId.trim())}.`)
         setAssignState(null)
         setAssignTarget(null)
         setOwnerId('')
@@ -205,6 +261,9 @@ export default function Alerts() {
   // Create incident from an alert (E93a).
   const [createTitle, setCreateTitle] = useState('')
   const [createAlertId, setCreateAlertId] = useState('')
+  // Title of the alert this incident is linked from, so the form
+  // can name it instead of prefilling a raw alert UUID into an input.
+  const [createAlertTitle, setCreateAlertTitle] = useState('')
   const [createState, setCreateState] = useState<DataState | null>(null)
   const [createResult, setCreateResult] = useState<string | null>(null)
 
@@ -219,10 +278,15 @@ export default function Alerts() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then((created) => {
-        setCreateResult(`Incident ${created.id} created from alert ${createAlertId.trim() || '—'}.`)
+        setCreateResult(
+          createAlertId.trim()
+            ? `Incident ${shortId(created.id)} created from alert ${shortId(createAlertId.trim())}.`
+            : `Incident ${shortId(created.id)} created without a linked alert.`,
+        )
         setCreateState(null)
         setCreateTitle('')
         setCreateAlertId('')
+        setCreateAlertTitle('')
         loadIncidents()
       })
       .catch((error: unknown) => {
@@ -249,7 +313,7 @@ export default function Alerts() {
     fetchNotifications(
       {
         institutionId: notificationInstitutionId || undefined,
-        category: notificationCategory.trim() || undefined,
+        category: notificationCategory.trim().toLowerCase().replace(/\s+/g, '-') || undefined,
       },
       { page: notificationPageNumber, pageSize: notificationPageSize },
     )
@@ -330,7 +394,7 @@ export default function Alerts() {
         setSendResult(
           result.replayed
             ? 'This exact message was already sent — nothing was sent again.'
-            : `Message sent to ${maskPii(sendForm.to.trim())} by ${sendForm.channel}. Delivery is tracked in the log below.`,
+            : `Message sent to ${maskPii(sendForm.to.trim())} by ${plainCodeLabel(sendForm.channel)}. Delivery is tracked in the log below.`,
         )
         setSendState(null)
         setSendConfirm(false)
@@ -345,7 +409,7 @@ export default function Alerts() {
     setRetryBusyId(row.id)
     retryNotification(row.id, { idempotencyKey: newIdempotencyKey() })
       .then(() => {
-        setSendResult(`Redelivery requested for ${row.subject ?? shortId(row.id)}.`)
+        setSendResult(`Redelivery requested for ${plainRecordText(row.subject) ?? `ref ${shortId(row.id)}`}.`)
         loadNotifications()
       })
       .catch((error: unknown) => setSendState(stateForError(error)))
@@ -353,8 +417,39 @@ export default function Alerts() {
   }
 
   const hasData = loaded && items.length > 0
-  const normStatus = (s?: string) => { const v=(s??'open').toLowerCase(); return ['firing','active','open'].includes(v)?'open':v }
-  const grouped = (() => { const m=new Map<string,{row:AlertItem;count:number}>(); for (const row of items.filter((r)=>!search.trim()||[r.title,r.detail,r.source?plainServiceName(r.source):'',r.severity,r.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))) { const k=[row.title,row.source,row.severity,normStatus(row.status)].join('|'); const e=m.get(k); const n=row.groupCount ?? row.count ?? 1; if(e)e.count+=n; else m.set(k,{row,count:n}) } return [...m.values()] })()
+  const normStatus = (s?: string) => { const v=(s??'open').trim().toLowerCase(); return ['firing','active','open'].includes(v)?'open':v }
+  // Same record returned twice (join fan-out) is one alert, not two:
+  // rows, page-fallback counts and the search all read the deduped set.
+  const uniqueItems = dedupeBy(items, (row) => row.id)
+  const duplicateRowsRemoved = items.length - uniqueItems.length
+  const rowAlertCount = (row: AlertItem) => {
+    const n = row.groupCount ?? row.count
+    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
+  }
+  const groupRows = (rows: AlertItem[]) => {
+    const m = new Map<string, { row: AlertItem; count: number }>()
+    for (const row of rows) {
+      const k = [row.title, row.source, row.severity, normStatus(row.status)].join('|')
+      const e = m.get(k)
+      if (e) e.count += rowAlertCount(row)
+      else m.set(k, { row, count: rowAlertCount(row) })
+    }
+    return [...m.values()]
+  }
+  const searchedItems = uniqueItems.filter(
+    (r) =>
+      !search.trim() ||
+      [plainRecordText(r.title), plainRecordText(r.detail), r.source ? plainServiceName(r.source) : '', r.severity, normStatus(r.status)]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+  )
+  const grouped = groupRows(searchedItems)
+  const groupedAll = groupRows(uniqueItems)
+  const representedOnPage = uniqueItems.reduce((sum, row) => sum + rowAlertCount(row), 0)
+  const uniqueIncidents = dedupeBy(incidents, (row) => row.id)
+  const uniqueNotifications = dedupeBy(notifications, (row) => row.id)
 
   const alertLink = (row: AlertItem): string | null => {
     // relatedEntity is the linked record reference the backend recorded.
@@ -372,18 +467,18 @@ export default function Alerts() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadIncidents(); loadNotifications() }} />
 
       <MetricsRow>
-        <MetricCard label="Alerts matching" value={loaded ? page.totalItems : '—'} hint={loaded ? `All pages, current filters · ${items.length} on this page${grouped.length !== items.length ? ` grouped into ${grouped.length} rows` : ''}` : 'Loading'} />
+        <MetricCard label="Alerts matching" value={loaded ? page.totalItems : '—'} hint={loaded ? `All pages, current filters · ${uniqueItems.length} row${uniqueItems.length === 1 ? '' : 's'} on this page${representedOnPage !== uniqueItems.length ? ` representing ${representedOnPage} alerts` : ''}${groupedAll.length !== uniqueItems.length ? `, grouped into ${groupedAll.length} rows` : ''}${duplicateRowsRemoved > 0 ? ` · ${duplicateRowsRemoved} duplicate row${duplicateRowsRemoved === 1 ? '' : 's'} removed` : ''}` : 'Loading'} />
         {(() => {
           // Open = summary.open (not resolved, not suppressed —
           // acknowledged alerts still count); the page fallback uses
           // the same definition, not just open/firing/active.
           const open = scopedCount(
             summaryCount(listSummary, 'open'),
-            items.filter((r) => isOpenAlert(r)).length,
+            uniqueItems.filter((r) => isOpenAlert(r)).length,
           )
           const critical = scopedCount(
             groupCount(listSummary?.bySeverity, 'critical'),
-            items.filter((r) => (r.severity ?? '').toLowerCase() === 'critical').length,
+            uniqueItems.filter((r) => (r.severity ?? '').trim().toLowerCase() === 'critical').length,
           )
           const stale = summaryCount(listSummary, 'stale')
           return (
@@ -407,7 +502,7 @@ export default function Alerts() {
             </>
           )
         })()}
-        <MetricCard label="Incidents" value={incidentLoaded ? incidentPage.totalItems : '—'} hint="All incidents, all pages · every incident needs an owner" />
+        <MetricCard label="Incidents" value={incidentLoaded ? incidentPage.totalItems : '—'} hint={incidentStatusFilter ? `${plainCodeLabel(incidentStatusFilter)} incidents, all pages · every incident needs an owner` : 'All incidents, all pages · every incident needs an owner'} />
       </MetricsRow>
       <SectionTabs
         tabs={[
@@ -434,7 +529,7 @@ export default function Alerts() {
             <Select
               aria-label="Severity filter"
               selectedKey={severityFilter}
-              onSelectionChange={(key) => setSeverityFilter(key == null ? '' : String(key))}
+              onSelectionChange={(key) => { setSeverityFilter(key == null ? '' : String(key)); setPageNumber(1) }}
             >
               <Select.Trigger>
                 <Select.Value />
@@ -443,8 +538,8 @@ export default function Alerts() {
               <Select.Popover>
                 <ListBox>
                   {['', 'critical', 'major', 'warning', 'info'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All severities' : s[0].toUpperCase() + s.slice(1)}
+                    <ListBox.Item key={s} id={s} textValue={s === '' ? 'All severities' : plainCodeLabel(s)}>
+                      {s === '' ? 'All severities' : plainCodeLabel(s)}
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -455,7 +550,7 @@ export default function Alerts() {
             <Select
               aria-label="Status filter"
               selectedKey={statusFilter}
-              onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+              onSelectionChange={(key) => { setStatusFilter(key == null ? '' : String(key)); setPageNumber(1) }}
             >
               <Select.Trigger>
                 <Select.Value />
@@ -464,8 +559,8 @@ export default function Alerts() {
               <Select.Popover>
                 <ListBox>
                   {['', 'open', 'acknowledged', 'resolved'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
+                    <ListBox.Item key={s} id={s} textValue={s === '' ? 'All statuses' : plainCodeLabel(s)}>
+                      {s === '' ? 'All statuses' : plainCodeLabel(s)}
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -474,6 +569,8 @@ export default function Alerts() {
           </FilterField>
       </FilterBar>
 
+      {alertActionResult ? <p className="mb-3 text-sm text-fg" role="status">{alertActionResult}</p> : null}
+      {alertActionState ? <DataStateView state={alertActionState} /> : null}
       {loading ? (
         <SkeletonTable cols={6} />
       ) : !hasData ? (
@@ -482,12 +579,11 @@ export default function Alerts() {
 
       {hasData ? (
         <>
-          {alertActionResult ? <p className="mb-3 text-sm text-fg">{alertActionResult}</p> : null}
-          {alertActionState ? <DataStateView state={alertActionState} /> : null}
           <p className="mb-2 text-sm text-fg-muted">
-            {items.length} alert{items.length === 1 ? '' : 's'} on this page
-            {grouped.length !== items.length ? `, grouped into ${grouped.length} rows (duplicates combined)` : ''}
-            {search.trim() ? ' matching your search on this page' : ''} · {page.totalItems} in total across all pages.
+            {search.trim()
+              ? `${searchedItems.length} of ${uniqueItems.length} rows on this page match your search (search checks this page only), shown as ${grouped.length} row${grouped.length === 1 ? '' : 's'}`
+              : `${uniqueItems.length} row${uniqueItems.length === 1 ? '' : 's'} on this page${representedOnPage !== uniqueItems.length ? ` representing ${representedOnPage} alerts` : ''}${grouped.length !== uniqueItems.length ? `, grouped into ${grouped.length} rows (duplicates combined)` : ''}`}
+            {' '}· {page.totalItems} matching the filters across all pages.
           </p>
           <LedgerTable label="Alerts">
             <thead>
@@ -501,15 +597,23 @@ export default function Alerts() {
             </tr>
 </thead>
             <tbody>
+              {grouped.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-fg-muted">
+                    No alerts on this page match “{search.trim()}”. Clear the search, or check
+                    another page — search only checks this page.
+                  </td>
+                </tr>
+              ) : null}
               {grouped.map(({ row, count }) => {
                 const link = alertLink(row)
                 const status = normStatus(row.status)
                 return (
                   <tr key={row.id}>
                     <td>
-                      {row.title ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
-                      {cleanText(row.detail) ? (
-                        <span className="block text-xs text-fg-muted">{maskPii(row.detail)}</span>
+                      {plainRecordText(row.title) ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
+                      {plainRecordText(row.detail) ? (
+                        <span className="block text-xs text-fg-muted">{plainRecordText(row.detail)}</span>
                       ) : null}
                       <span className="block text-xs text-fg-muted">
                         Ref <span className="font-mono">{shortId(row.id)}</span>
@@ -528,7 +632,14 @@ export default function Alerts() {
                     </td>
                     <td>
                       <StatusBadge status={status} />
-                      {row.acknowledgedAt ? (
+                      {status === 'acknowledged' ? (
+                        <span className="block text-xs text-fg-muted">
+                          Someone is on it — still open
+                          {row.acknowledgedAt ? ` · acknowledged ${formatLagosTime(row.acknowledgedAt)}` : ''}
+                        </span>
+                      ) : status === 'resolved' ? (
+                        <span className="block text-xs text-fg-muted">Closed</span>
+                      ) : row.acknowledgedAt ? (
                         <span className="block text-xs text-fg-muted">
                           Acknowledged {formatLagosTime(row.acknowledgedAt)}
                         </span>
@@ -543,23 +654,23 @@ export default function Alerts() {
                           <Button
                             variant="secondary"
                             size="sm"
-                            isDisabled={alertBusyId === row.id}
-                            onPress={() => actOnAlert(row, 'ack')}
+                            isDisabled={alertBusy?.id === row.id}
+                            onPress={() => actOnAlert(row, 'ack', count)}
                           >
-                            Acknowledge
+                            {alertBusy?.id === row.id && alertBusy.action === 'ack' ? 'Acknowledging…' : 'Acknowledge'}
                           </Button>
                         ) : null}
                         {status !== 'resolved' ? (
                           <Button
                             variant="primary"
                             size="sm"
-                            isDisabled={alertBusyId === row.id}
-                            onPress={() => actOnAlert(row, 'resolve')}
+                            isDisabled={alertBusy?.id === row.id}
+                            onPress={() => actOnAlert(row, 'resolve', count)}
                           >
-                            Resolve
+                            {alertBusy?.id === row.id && alertBusy.action === 'resolve' ? 'Resolving…' : 'Resolve'}
                           </Button>
                         ) : null}
-                        <Button variant="secondary" size="sm" onPress={() => { setCreateTitle(row.title ?? 'Alert incident'); setCreateAlertId(row.id); setActiveTab('incidents') }}>Create incident</Button>
+                        <Button variant="secondary" size="sm" isDisabled={alertBusy?.id === row.id} onPress={() => { setCreateTitle(plainRecordText(row.title) ?? 'Alert incident'); setCreateAlertId(row.id); setCreateAlertTitle(plainRecordText(row.title) ?? 'Alert'); setActiveTab('incidents') }}>Create incident</Button>
                       </div>
                       </RoleGate>
                     </td>
@@ -593,7 +704,7 @@ export default function Alerts() {
             <Select
               aria-label="Incident status filter"
               selectedKey={incidentStatusFilter}
-              onSelectionChange={(key) => setIncidentStatusFilter(key == null ? '' : String(key))}
+              onSelectionChange={(key) => { setIncidentStatusFilter(key == null ? '' : String(key)); setIncidentPageNumber(1) }}
             >
               <Select.Trigger>
                 <Select.Value />
@@ -602,8 +713,8 @@ export default function Alerts() {
               <Select.Popover>
                 <ListBox>
                   {['', 'open', 'acknowledged', 'resolved', 'closed'].map((s) => (
-                    <ListBox.Item key={s} id={s}>
-                      {s === '' ? 'All statuses' : s}
+                    <ListBox.Item key={s} id={s} textValue={s === '' ? 'All statuses' : plainCodeLabel(s)}>
+                      {s === '' ? 'All statuses' : plainCodeLabel(s)}
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -629,15 +740,15 @@ export default function Alerts() {
                 </tr>
 </thead>
                 <tbody>
-                  {incidents.map((row) => (
+                  {uniqueIncidents.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        {row.title ?? 'Incident'}
+                        {plainRecordText(row.title) ?? 'Incident'}
                         <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="incident reference" /></span>
                       </td>
-                      <td>{row.status ?? '—'}</td>
-                      <td>{row.severity ?? 'unavailable'}</td>
-                      <td>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">unassigned</span>}</td>
+                      <td>{row.status ? <StatusBadge status={row.status} /> : 'Not reported'}</td>
+                      <td>{row.severity ? <StatusBadge status={row.severity} /> : 'Not reported'}</td>
+                      <td>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">Unassigned — needs an owner</span>}</td>
                       <td>{row.assignedBy ? plainActor(row.assignedBy) : 'Not reported'}</td>
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                       <td>
@@ -662,20 +773,20 @@ export default function Alerts() {
             </>
           )}
           {assignTarget ? (
-            <Modal open title="Assign incident" eyebrow={assignTarget.title ?? 'Incident'} onClose={() => setAssignTarget(null)}>
+            <Modal open title="Assign incident" eyebrow={plainRecordText(assignTarget.title) ?? 'Incident'} onClose={() => setAssignTarget(null)}>
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Assign incident <CopyableRef id={assignTarget.id} label="incident reference" /> — an alert with
-                no owner and no runbook is noise; assignment is part of the contract.
+                Assign incident <CopyableRef id={assignTarget.id} label="incident reference" /> — give it a
+                named owner so someone is accountable for it.
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
-                  Owner ID
-                  <Input aria-label="Incident owner ID" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} placeholder="owner user id" />
+                  Owner (user ID)
+                  <Input aria-label="Incident owner ID" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} placeholder="Owner user ID" />
                 </label>
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Note (optional)
-                  <Input aria-label="Assignment note" value={assignNote} onChange={(e) => setAssignNote(e.target.value)} placeholder="note" />
+                  <Input aria-label="Assignment note" value={assignNote} onChange={(e) => setAssignNote(e.target.value)} placeholder="Anything the owner should know" />
                 </label>
               </div>
               <div className="flex gap-2">
@@ -700,12 +811,27 @@ export default function Alerts() {
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Title
-              <Input aria-label="Incident title" value={createTitle} onChange={(e) => setCreateTitle(e.target.value)} placeholder="e.g. Settlement st_9 failed at Rail dispatch" />
+              <Input aria-label="Incident title" value={createTitle} onChange={(e) => setCreateTitle(e.target.value)} placeholder="e.g. Settlement failed at rail dispatch" />
             </label>
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Alert ID (optional)
-              <Input aria-label="Alert ID" value={createAlertId} onChange={(e) => setCreateAlertId(e.target.value)} placeholder="alert id" />
-            </label>
+            {createAlertId && createAlertTitle ? (
+              <div className="flex flex-col gap-1 text-sm text-fg-muted">
+                Linked alert
+                <p className="text-sm text-fg">
+                  {createAlertTitle}{' '}
+                  <span className="text-xs text-fg-muted">(ref {shortId(createAlertId)})</span>
+                </p>
+                <div>
+                  <Button variant="secondary" size="sm" onPress={() => { setCreateAlertId(''); setCreateAlertTitle('') }}>
+                    Clear linked alert
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <label className="flex flex-col gap-1 text-sm text-fg-muted">
+                Alert reference (optional)
+                <Input aria-label="Alert ID" value={createAlertId} onChange={(e) => setCreateAlertId(e.target.value)} placeholder="Alert reference, if you have it" />
+              </label>
+            )}
           </div>
           <div>
             <Button variant="primary" size="sm" isDisabled={!createTitle.trim()} onPress={submitCreate}>
@@ -868,7 +994,7 @@ export default function Alerts() {
                 <Alert.Content>
                   <Alert.Title>Send this message?</Alert.Title>
                   <Alert.Description>
-                    {sendForm.category} message by {sendForm.channel} to {maskPii(sendForm.to)} for{' '}
+                    {plainCodeLabel(sendForm.category)} message by {plainCodeLabel(sendForm.channel)} to {maskPii(sendForm.to)} for{' '}
                     {institutionName(sendForm.institutionId)}: “{sendForm.subject}”. This cannot be
                     unsent.
                   </Alert.Description>
@@ -916,8 +1042,8 @@ export default function Alerts() {
           <p className="text-sm text-fg-muted">
             Who was actually sent what, by which channel — the real delivery record, never a
             presumed recipient. Filter by institution and category to find one
-            institution&apos;s lifecycle mail; the event column names the exact
-            event that produced each send.
+            institution&apos;s lifecycle mail; the event column names, in plain
+            words, the event that produced each send (exact code underneath).
           </p>
           <FilterBar>
             <FilterField label="Institution">
@@ -965,7 +1091,7 @@ export default function Alerts() {
                   setNotificationCategory(e.target.value)
                   setNotificationPageNumber(1)
                 }}
-                placeholder="e.g. lifecycle"
+                placeholder="e.g. Lifecycle"
               />
             </FilterField>
           </FilterBar>
@@ -990,18 +1116,40 @@ export default function Alerts() {
                 </tr>
 </thead>
                 <tbody>
-                  {notifications.map((row) => (
+                  {uniqueNotifications.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        {row.subject ?? row.category ?? 'Notification'}
+                        {plainRecordText(row.subject) ?? (row.category ? plainCodeLabel(row.category) : 'Notification')}
                         <span className="block text-xs text-fg-muted">
                           Ref <span className="font-mono">{shortId(row.id)}</span>
                         </span>
                       </td>
-                      <td>{row.eventType ? <span className="font-mono text-xs">{row.eventType}</span> : '—'}</td>
-                      <td>{row.institutionName ?? institutionName(row.institutionId)}</td>
-                      <td>{row.category ?? '—'}</td>
-                      <td>{row.channel ?? '—'}</td>
+                      <td>
+                        {row.eventType ? (
+                          <>
+                            {/* Plain event name, unless the subject already
+                                says exactly that — then the exact code
+                                alone avoids repeating the same words. */}
+                            {plainEventType(row.eventType).toLowerCase() !==
+                            (plainRecordText(row.subject) ?? '').toLowerCase()
+                              ? plainEventType(row.eventType)
+                              : null}
+                            <span className="block font-mono text-xs text-fg-muted">{row.eventType}</span>
+                          </>
+                        ) : '—'}
+                      </td>
+                      <td>{plainRecordText(row.institutionName) ?? institutionName(row.institutionId)}</td>
+                      <td>
+                        {row.category ? (
+                          <>
+                            {plainCodeLabel(row.category)}
+                            {plainCodeLabel(row.category) !== row.category ? (
+                              <span className="block font-mono text-xs text-fg-muted">{row.category}</span>
+                            ) : null}
+                          </>
+                        ) : '—'}
+                      </td>
+                      <td>{row.channel ? plainCodeLabel(row.channel) : '—'}</td>
                       <td>
                         {row.status ? <StatusBadge status={row.status} /> : '—'}
                       </td>
@@ -1016,7 +1164,7 @@ export default function Alerts() {
                             isDisabled={retryBusyId === row.id}
                             onPress={() => retryOne(row)}
                           >
-                            Retry
+                            {retryBusyId === row.id ? 'Retrying…' : 'Retry'}
                           </Button>
                           </RoleGate>
                         ) : null}

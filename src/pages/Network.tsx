@@ -14,14 +14,15 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
+  CopyableRef,
   Drawer,
   LedgerTable,
   Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { categoryDisplayLabel, categoryLabel } from './wave5-plain'
-import { activationLabelText, environmentLabelText } from '../lib/labels'
-import { labelledCountsByKey } from '../lib/dedupe'
+import { categoryDisplayLabel, categoryLabel, cleanText, shortId } from './wave5-plain'
+import { activationLabelText, assetCodeLabel, canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
+import { dedupeBy, labelledCountsByKey } from '../lib/dedupe'
 import { RoleGate } from '../auth/session-context'
 import {
   createIntegration,
@@ -43,7 +44,7 @@ import {
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
-import { currencyListText, integrationName, listText, plainStatus, statusFilterOptions } from './wave3-helpers'
+import { currencyListText, integrationName, plainStatus, statusFilterOptions } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
 
 /**
@@ -58,6 +59,79 @@ const STATUS_OPTIONS = [
   '', 'planned', 'under-development', 'configured', 'connected',
   'verified', 'active', 'suspended', 'deprecated',
 ]
+
+const UUID_IN_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+
+/**
+ * Backend free text in plain language (rewalk23 defect 12): JSON is
+ * never dumped (its human message field is used, else omitted),
+ * UUIDs become short refs, snake_case becomes plain words.
+ */
+function plainRecordText(value: string | null | undefined): string | null {
+  let text = cleanText(value)
+  if (!text) return null
+  if (/^[{[]/.test(text)) {
+    try {
+      const parsed: unknown = JSON.parse(text)
+      const record =
+        parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+          ? (parsed as Record<string, unknown>)
+          : null
+      const message = record
+        ? [record.message, record.detail, record.reason, record.error, record.title]
+            .map((v) => cleanText(v))
+            .find(Boolean)
+        : null
+      if (!message) return null
+      text = message
+    } catch {
+      return null
+    }
+  }
+  return text
+    .replace(UUID_IN_TEXT, (id) => `(ref ${shortId(id)})`)
+    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' '))
+}
+
+/** Capability value: plain label for a code, verbatim for a sentence. */
+function plainCapabilityValue(value: string): string {
+  const raw = cleanText(value)
+  const text = plainRecordText(value)
+  if (!raw || !text) return 'Not reported'
+  // A single code token (probabilistic_finality) gets a plain
+  // capitalised label; a real sentence stays verbatim.
+  return /\s/.test(raw) ? text : canonicalLabel(text, 'Not reported')
+}
+
+/**
+ * How many raw count keys share each plain label. A chart bar that
+ * merges synonyms under one label (planned + not_activated, both
+ * "Planned — Not Activated") must not link to just one raw key —
+ * the filtered rows would not add up to the bar's count.
+ */
+function integrationDisplayName(row: {
+  integrationId: string
+  name?: string
+  networkOrRail?: string
+}): string {
+  return (
+    plainRecordText(row.name) ??
+    (row.networkOrRail ? railLabel(row.networkOrRail) : null) ??
+    `Integration (ref ${shortId(row.integrationId)})`
+  )
+}
+
+function labelKeyCounts(
+  counts: Record<string, number> | null | undefined,
+  labelOf: (key: string) => string,
+): Map<string, number> {
+  const perLabel = new Map<string, number>()
+  for (const key of Object.keys(counts ?? {})) {
+    const label = labelOf(key)
+    perLabel.set(label, (perLabel.get(label) ?? 0) + 1)
+  }
+  return perLabel
+}
 
 export default function Network() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -137,15 +211,18 @@ export default function Network() {
     load()
   }, [load])
 
+  // Same integration returned twice is one row, not two.
+  const uniqueItems = useMemo(() => dedupeBy(items, (row) => row.integrationId), [items])
+  const duplicateRowsRemoved = items.length - uniqueItems.length
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return items
-    return items.filter((row) =>
+    if (!q) return uniqueItems
+    return uniqueItems.filter((row) =>
       [integrationName(row), row.integrationId, row.category, row.categoryName, row.categoryLabel, row.networkOrRail, row.type,
         ...(row.supportedCurrencies ?? []), ...(row.supportedCorridors ?? [])]
         .filter(Boolean).join(' ').toLowerCase().includes(q),
     )
-  }, [items, search])
+  }, [uniqueItems, search])
 
   const openDetail = (id: string) => {
     setSelectedId(id)
@@ -181,44 +258,77 @@ export default function Network() {
           <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters" />
           <MetricCard
             label="Active"
-            value={summary?.countsByStatus?.active ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
-            hint="Platform total"
+            value={groupCount(summary?.countsByStatus, 'active') ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
+            hint={summary?.countsByStatus || listSummary?.byStatus ? 'Whole registry — filters below do not change this' : 'Not reported'}
           />
           <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total, all statuses" />
           <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
         </MetricsRow>
-        <CountsChart
-          title="Integrations by status"
-          counts={summary?.countsByStatus ?? listSummary?.byStatus ?? null}
-          hrefFor={(key) => `/network?status=${encodeURIComponent(key)}`}
-        />
+        {(() => {
+          const statusCounts = summary?.countsByStatus ?? listSummary?.byStatus ?? null
+          const perLabel = labelKeyCounts(statusCounts, (key) => plainStatus(key))
+          return (
+            <div>
+              <CountsChart
+                title="Integrations by status"
+                counts={statusCounts}
+                hrefFor={(key) =>
+                  (perLabel.get(plainStatus(key)) ?? 0) > 1
+                    ? undefined
+                    : `/network?status=${encodeURIComponent(key)}`
+                }
+              />
+              {statusCounts ? (
+                <p className="mt-1 text-xs text-fg-muted">
+                  Whole registry — the filters below change the table, not this chart.
+                </p>
+              ) : null}
+            </div>
+          )
+        })()}
       </div>
       <div className="mb-6 grid gap-6 lg:grid-cols-2">
         {(() => {
           // Backend byCategoryLabelled labels render verbatim;
           // raw category counts are the fallback for older backends.
           const labelled = labelledCountsByKey(listSummary?.byCategoryLabelled)
+          const categoryCounts =
+            labelled?.counts ?? summary?.countsByCategory ?? listSummary?.byCategory ?? null
+          const labelOf = labelled
+            ? (key: string) => labelled.labels[key] ?? categoryLabel(key)
+            : categoryLabel
           // A bar merging several raw keys under one label must
           // not link to just one of them; single-key bars link
           // with the raw key, never the label.
-          const keysPerLabel = new Map<string, number>()
-          for (const label of Object.values(labelled?.labels ?? {})) {
-            keysPerLabel.set(label, (keysPerLabel.get(label) ?? 0) + 1)
-          }
+          const keysPerLabel = labelKeyCounts(categoryCounts, labelOf)
           return (
-            <CountsChart
-              title="Integrations by category"
-              counts={labelled?.counts ?? summary?.countsByCategory ?? listSummary?.byCategory ?? null}
-              labelOf={labelled ? (key) => labelled.labels[key] ?? categoryLabel(key) : categoryLabel}
-              hrefFor={(key) =>
-                labelled && (keysPerLabel.get(labelled.labels[key] ?? '') ?? 0) > 1
-                  ? undefined
-                  : `/network?category=${encodeURIComponent(key)}`
-              }
-            />
+            <div>
+              <CountsChart
+                title="Integrations by category"
+                counts={categoryCounts}
+                labelOf={labelOf}
+                hrefFor={(key) =>
+                  (keysPerLabel.get(labelOf(key)) ?? 0) > 1
+                    ? undefined
+                    : `/network?category=${encodeURIComponent(key)}`
+                }
+              />
+              {categoryCounts ? (
+                <p className="mt-1 text-xs text-fg-muted">
+                  Whole registry — the filters below change the table, not this chart.
+                </p>
+              ) : null}
+            </div>
           )
         })()}
-        <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
+        <div>
+          <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
+          {summary?.corridorsByStatus ? (
+            <p className="mt-1 text-xs text-fg-muted">
+              Platform total — the filters below change the table, not this chart.
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {listSummary?.truncated ? (
@@ -273,6 +383,11 @@ export default function Network() {
                     const value = row.category?.trim() || row.categoryName?.trim() || row.integrationCategory?.trim()
                     if (value) labels.set(value, categoryDisplayLabel(row))
                   }
+                  // Only categories the backend actually reported —
+                  // never an invented fallback list — plus the
+                  // current prefilled filter, which must always be
+                  // visible/selectable even when its label is
+                  // "Category not recorded".
                   const real = [
                     ...new Set([
                       ...Object.keys(summary?.countsByCategory ?? {}),
@@ -281,14 +396,29 @@ export default function Network() {
                       ...(filters.category ? [filters.category] : []),
                       ...labels.keys(),
                     ]),
-                  ].filter((c) => (labels.get(c) ?? categoryLabel(c)) !== 'Category not recorded')
-                  const options = real.length
-                    ? real
-                    : ['stablecoins', 'banking', 'payments', 'fx', 'liquidity',
-                       'custody', 'messaging', 'compliance', 'cards', 'blockchain']
-                  return options.map((c) => ({ value: c, label: labels.get(c) ?? categoryLabel(c) }))
+                  ].filter(
+                    (c) =>
+                      c === filters.category ||
+                      (labels.get(c) ?? categoryLabel(c)) !== 'Category not recorded',
+                  )
+                  const base = real.map((c) => ({
+                    value: c,
+                    label: labels.get(c) ?? categoryLabel(c),
+                  }))
+                  // Two raw codes with one plain label (stablecoin /
+                  // stablecoins) are distinct filters; disambiguate
+                  // in plain words instead of identical options.
+                  const perLabel = new Map<string, number>()
+                  for (const o of base) perLabel.set(o.label, (perLabel.get(o.label) ?? 0) + 1)
+                  return base.map((o) => ({
+                    value: o.value,
+                    label:
+                      (perLabel.get(o.label) ?? 0) > 1
+                        ? `${o.label} (${o.value.replace(/[-_]+/g, ' ')})`
+                        : o.label,
+                  }))
                 })().map(({ value, label }) => (
-                  <ListBox.Item key={value} id={value}>{label}</ListBox.Item>
+                  <ListBox.Item key={value} id={value} textValue={label}>{label}</ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>
@@ -303,21 +433,54 @@ export default function Network() {
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {statusFilterOptions(STATUS_OPTIONS).map(({ value: s, label }) => (
-                  <ListBox.Item key={s} id={s}>{label}</ListBox.Item>
+                {statusFilterOptions(
+                  filters.status && !STATUS_OPTIONS.includes(filters.status)
+                    ? [...STATUS_OPTIONS, filters.status]
+                    : STATUS_OPTIONS,
+                ).map(({ value: s, label }) => (
+                  <ListBox.Item key={s} id={s} textValue={label}>{label}</ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>
           </Select>
         </FilterField>
         <FilterField label="Environment">
-          <Input aria-label="Environment filter" value={filters.environment ?? ''} onChange={(e) => setFilter('environment', e.target.value)} placeholder="sandbox" />
+          <Select
+            aria-label="Environment filter"
+            selectedKey={filters.environment ?? ''}
+            onSelectionChange={(key) => setFilter('environment', key == null ? '' : String(key))}
+          >
+            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {[
+                  '',
+                  'sandbox',
+                  'testnet',
+                  'staging',
+                  'production',
+                  ...(filters.environment &&
+                  !['sandbox', 'testnet', 'staging', 'production'].includes(filters.environment)
+                    ? [filters.environment]
+                    : []),
+                ].map((env) => (
+                  <ListBox.Item
+                    key={env}
+                    id={env}
+                    textValue={env === '' ? 'All environments' : environmentLabelText(env)}
+                  >
+                    {env === '' ? 'All environments' : environmentLabelText(env)}
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
         </FilterField>
         <FilterField label="Country">
-          <Input aria-label="Jurisdiction filter" value={filters.jurisdiction ?? ''} onChange={(e) => setFilter('jurisdiction', e.target.value)} placeholder="NG" />
+          <Input aria-label="Jurisdiction filter" value={(filters.jurisdiction ?? '').toUpperCase()} onChange={(e) => setFilter('jurisdiction', e.target.value.toUpperCase())} placeholder="NG" />
         </FilterField>
         <FilterField label="Corridor code">
-          <Input aria-label="Corridor filter" value={filters.corridorId ?? ''} onChange={(e) => setFilter('corridorId', e.target.value)} placeholder="NG-US" />
+          <Input aria-label="Corridor filter" value={(filters.corridorId ?? '').toUpperCase()} onChange={(e) => setFilter('corridorId', e.target.value.toUpperCase())} placeholder="NG-US" />
         </FilterField>
       </FilterBar>
 
@@ -333,7 +496,12 @@ export default function Network() {
       {hasData ? (
         <>
           <p className="mb-2 text-sm text-fg-muted">
-            Showing {visible.length} of {items.length} on this page · {page.totalItems} matching in total{search.trim() ? ` matching “${search.trim()}”` : ''}.
+            {search.trim()
+              ? `Showing ${visible.length} of ${uniqueItems.length} rows on this page matching “${search.trim()}” (search checks this page only) · ${page.totalItems} matching the filters in total.`
+              : `Showing ${visible.length} of ${uniqueItems.length} rows on this page · ${page.totalItems} matching the filters in total.`}
+            {duplicateRowsRemoved > 0
+              ? ` ${duplicateRowsRemoved} duplicate row${duplicateRowsRemoved === 1 ? '' : 's'} removed.`
+              : ''}
           </p>
           <div >
             <LedgerTable label="Integrations">
@@ -350,12 +518,20 @@ export default function Network() {
                 </tr>
 </thead>
                 <tbody>
+                  {visible.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-fg-muted">
+                        No integrations on this page match “{search.trim()}”. Clear the search, or
+                        check another page — search only checks this page.
+                      </td>
+                    </tr>
+                  ) : null}
                   {visible.map((row) => (
                     <tr key={row.integrationId}>
-                      <td><NameCell name={integrationName(row)} code={row.integrationId} /></td>
+                      <td><NameCell name={integrationDisplayName(row)} code={row.integrationId} /></td>
                       <td>{categoryDisplayLabel(row)}</td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
-                      <td>{row.networkOrRail ?? '—'}</td>
+                      <td>{row.networkOrRail ? railLabel(row.networkOrRail) : '—'}</td>
                       <td>{row.environment ? environmentLabelText(row.environment) : '—'}</td>
                       <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                       <td>
@@ -380,7 +556,14 @@ export default function Network() {
       {selectedId ? (
         <Drawer
           open
-          title={detail ? integrationName(detail) : selectedId}
+          title={
+            detail
+              ? integrationDisplayName(detail)
+              : (() => {
+                  const row = uniqueItems.find((r) => r.integrationId === selectedId)
+                  return row ? integrationDisplayName(row) : 'Integration detail'
+                })()
+          }
           eyebrow="Integration detail"
           onClose={() => setSelectedId(null)}
         >
@@ -389,24 +572,24 @@ export default function Network() {
             {detail ? (
               <>
                 <dl className="grid gap-3 text-sm">
-                  <div><dt className="text-fg-muted">Code</dt><dd className="font-mono">{detail.integrationId}</dd></div>
+                  <div><dt className="text-fg-muted">Code</dt><dd><CopyableRef id={detail.integrationId} label="integration code" /></dd></div>
                   <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{activationLabelText(detail.activationLabel, detail.activationStatus)}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Category</dt><dd>{categoryDisplayLabel(detail)}</dd></div>
-                  <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ?? '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ? railLabel(detail.networkOrRail) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? environmentLabelText(detail.environment) : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Assets</dt><dd>{listText(detail.supportedAssets)}</dd></div>
+                  <div><dt className="text-fg-muted">Assets</dt><dd>{detail.supportedAssets?.length ? detail.supportedAssets.map(assetCodeLabel).join(', ') : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{currencyListText(detail.supportedCurrencies)}</dd></div>
-                  <div><dt className="text-fg-muted">Countries</dt><dd>{listText(detail.supportedJurisdictions)}</dd></div>
+                  <div><dt className="text-fg-muted">Countries</dt><dd>{detail.supportedJurisdictions?.length ? detail.supportedJurisdictions.map((c) => c.trim().toUpperCase()).join(', ') : '—'}</dd></div>
                   <div>
                     <dt className="text-fg-muted">Corridors</dt>
                     <dd>
                       {detail.supportedCorridors?.length ? detail.supportedCorridors.map((c) => (
-                        <Link key={c} className="mr-2 text-accent underline" to="/corridors">{c}</Link>
+                        <Link key={c} className="mr-2 text-accent underline" to="/corridors">{c.trim().toUpperCase()}</Link>
                       )) : '—'}
                     </dd>
                   </div>
-                  <div><dt className="text-fg-muted">Compliance checks</dt><dd>{listText(detail.complianceRequirements)}</dd></div>
+                  <div><dt className="text-fg-muted">Compliance checks</dt><dd>{detail.complianceRequirements?.length ? detail.complianceRequirements.map((c) => canonicalLabel(c, 'Check not reported')).join(', ') : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Version</dt><dd>{detail.version ?? '—'}</dd></div>
                 </dl>
 
@@ -417,7 +600,7 @@ export default function Network() {
                       ? ` · credential missing (${health.credential.missingCredentialName}) — named only, never shown`
                       : ''}
                     {health.goLiveGate ? ` · go-live: ${plainStatus(health.goLiveGate)}` : ''}
-                    {health.gateBlockingReason ? ` — ${health.gateBlockingReason}` : ''}
+                    {plainRecordText(health.gateBlockingReason) ? ` — ${plainRecordText(health.gateBlockingReason)}` : ''}
                   </p>
                 ) : null}
 
@@ -437,7 +620,7 @@ export default function Network() {
                             .map(([key, value]) => (
                               <tr key={key}>
                                 <td>{plainStatus(key.replace(/([A-Z])/g, ' $1'))}</td>
-                                <td>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : String(value)}</td>
+                                <td>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : plainCapabilityValue(String(value))}</td>
                               </tr>
                             ))}
                         </tbody>
@@ -462,10 +645,10 @@ export default function Network() {
                         title="Activate integration"
                         description="Files a request for a second admin to approve. Activation is refused while go-live checks are open — the refusal will name them."
                         buttonLabel="Review & file activation"
-                        confirmLabel={`activate ${integrationName(detail)}`}
+                        confirmLabel={`activate ${integrationDisplayName(detail)}`}
                         onSubmit={async (reason) => {
                           const approval = await fileIntegrationLifecycle(detail.integrationId, 'activate', { reason }, { idempotencyKey: newIdempotencyKey() })
-                          return <ApprovalReceipt approval={approval} what={`Activating ${integrationName(detail)}`} />
+                          return <ApprovalReceipt approval={approval} what={`Activating ${integrationDisplayName(detail)}`} />
                         }}
                       />
                     ) : (
@@ -473,10 +656,10 @@ export default function Network() {
                         title="Suspend integration"
                         description="Files a request for a second admin to approve. Only an active integration can be suspended."
                         buttonLabel="Review & file suspension"
-                        confirmLabel={`suspend ${integrationName(detail)}`}
+                        confirmLabel={`suspend ${integrationDisplayName(detail)}`}
                         onSubmit={async (reason) => {
                           const approval = await fileIntegrationLifecycle(detail.integrationId, 'suspend', { reason }, { idempotencyKey: newIdempotencyKey() })
-                          return <ApprovalReceipt approval={approval} what={`Suspending ${integrationName(detail)}`} />
+                          return <ApprovalReceipt approval={approval} what={`Suspending ${integrationDisplayName(detail)}`} />
                         }}
                       />
                     )}
@@ -494,7 +677,7 @@ export default function Network() {
 function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
   const [form, setForm] = useState({
     id: '', name: '', category: '', networkOrRail: '', type: '', adapterIds: '',
-    environment: 'sandbox', currencies: '', corridors: '', jurisdictions: '', notes: '',
+    environment: 'Sandbox', currencies: '', corridors: '', jurisdictions: '', notes: '',
   })
   const set = (key: keyof typeof form) => (value: string) => setForm((f) => ({ ...f, [key]: value }))
   return (
@@ -516,9 +699,9 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
               networkOrRail: form.networkOrRail.trim(),
               type: form.type.trim() || undefined,
               adapterIds: csvList(form.adapterIds),
-              environment: form.environment.trim() || 'sandbox',
+              environment: form.environment.trim().toLowerCase() || 'sandbox',
               supportedCurrencies: csvList(form.currencies.toUpperCase()),
-              supportedCorridors: csvList(form.corridors),
+              supportedCorridors: csvList(form.corridors.toUpperCase()),
               supportedJurisdictions: csvList(form.jurisdictions.toUpperCase()),
               notes: form.notes.trim() || undefined,
               reason,
@@ -539,9 +722,9 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
           <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" hint="Short code you choose." />
           <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. Stablecoins" />
           <FormField label="Network / rail" value={form.networkOrRail} onChange={set('networkOrRail')} placeholder="e.g. Circle" />
-          <FormField label="Type" value={form.type} onChange={set('type')} placeholder="e.g. api" />
-          <FormField label="Environment" value={form.environment} onChange={set('environment')} placeholder="sandbox" />
-          <FormField label="Adapter names" value={form.adapterIds} onChange={set('adapterIds')} placeholder="e.g. circle" hint="Comma separated." />
+          <FormField label="Type" value={form.type} onChange={set('type')} placeholder="e.g. API" />
+          <FormField label="Environment" value={form.environment} onChange={set('environment')} placeholder="Sandbox" hint="Sandbox, Testnet, Staging or Production." />
+          <FormField label="Adapter names" value={form.adapterIds} onChange={set('adapterIds')} placeholder="e.g. Circle" hint="Comma separated." />
           <FormField label="Currencies" value={form.currencies} onChange={set('currencies')} placeholder="Currency codes, comma separated" hint="Comma separated." />
           <FormField label="Corridor codes" value={form.corridors} onChange={set('corridors')} placeholder="NG-US" hint="Comma separated." />
           <FormField label="Countries" value={form.jurisdictions} onChange={set('jurisdictions')} placeholder="NG, US" hint="Comma separated." />
@@ -581,7 +764,7 @@ function EditIntegrationForm({
       title="Edit integration"
       description="Name, notes and version apply at once. Changing category, network/rail, type, assets, currencies, corridors or countries files a request for a second admin — the receipt will say which happened. Only fields you change are sent."
       buttonLabel="Review & save edit"
-      confirmLabel={`edit ${integrationName(detail)}`}
+      confirmLabel={`edit ${integrationDisplayName(detail)}`}
       onSubmit={async (reason) => {
         const patch: Parameters<typeof updateIntegration>[1] = { reason }
         if (form.name.trim() && form.name.trim() !== (detail.name ?? '')) patch.name = form.name.trim()
@@ -603,7 +786,7 @@ function EditIntegrationForm({
         const result = await updateIntegration(detail.integrationId, patch, { idempotencyKey: newIdempotencyKey() })
         onDone()
         if (result.kind === 'approval') {
-          return <ApprovalReceipt approval={result.approval} what={`Editing ${integrationName(detail)}`} />
+          return <ApprovalReceipt approval={result.approval} what={`Editing ${integrationDisplayName(detail)}`} />
         }
         onApplied(result.integration)
         return (
@@ -611,7 +794,7 @@ function EditIntegrationForm({
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Title>Edit applied</Alert.Title>
-              <Alert.Description>{integrationName(result.integration)} was updated and written to the audit trail.</Alert.Description>
+              <Alert.Description>{integrationDisplayName(result.integration)} was updated and written to the audit trail.</Alert.Description>
             </Alert.Content>
           </Alert>
         )
@@ -621,9 +804,9 @@ function EditIntegrationForm({
         <FormField label="Name (applies at once)" value={form.name} onChange={set('name')} />
         <FormField label="Version (applies at once)" value={form.version} onChange={set('version')} />
         <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
-        <FormField label="Category (needs second admin)" value={form.category} onChange={set('category')} />
-        <FormField label="Network / rail (needs second admin)" value={form.networkOrRail} onChange={set('networkOrRail')} />
-        <FormField label="Type (needs second admin)" value={form.type} onChange={set('type')} />
+        <FormField label="Category (needs second admin)" value={form.category} onChange={set('category')} hint={`Shown as ${categoryDisplayLabel(detail)}.`} />
+        <FormField label="Network / rail (needs second admin)" value={form.networkOrRail} onChange={set('networkOrRail')} hint={detail.networkOrRail ? `Shown as ${railLabel(detail.networkOrRail)}.` : undefined} />
+        <FormField label="Type (needs second admin)" value={form.type} onChange={set('type')} hint={detail.type ? `Shown as ${plainStatus(detail.type)}.` : undefined} />
         <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} hint="Comma separated." />
         <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} hint="Comma separated." />
         <FormField label="Corridor codes (needs second admin)" value={form.corridors} onChange={set('corridors')} hint="Comma separated." />

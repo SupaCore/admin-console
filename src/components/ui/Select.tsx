@@ -1,5 +1,6 @@
-import { useEffect, useState, type ComponentProps, type ReactElement } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ListBox, Select as HeroSelect } from '@heroui/react'
+import { canonicalLabel } from '../../lib/labels'
 
 /**
  * Shared Select (W4, Stage 1 — design system).
@@ -42,54 +43,182 @@ function ConsoleSelectInner(props: ConsoleSelectProps): ReactElement {
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * Value with one pin: while the option list is still loading, React
- * Aria falls back to showing the selected KEY — for institution /
- * asset pickers that key is a raw UUID flashing on screen. Show a
- * plain loading label instead; the name replaces it when options land.
+ * An opaque id is never a label: a UUID, a long hex string, or a
+ * prefixed id carrying digits (`inst_9f3ka82mz`). Readable keys
+ * (`pending_review`, `NG-US`, `TESTUSD`, `25`, `P1`) are labels
+ * in waiting and are plain-labelled at once instead.
  */
+function isOpaqueKey(key: string): boolean {
+  const text = key.trim()
+  if (UUID_LIKE.test(text)) return true
+  if (/^[0-9a-f]{16,}$/i.test(text)) return true
+  return (
+    text.length >= 8 &&
+    !/\s/.test(text) &&
+    /[a-z]/i.test(text) &&
+    /\d/.test(text) &&
+    /[-_]/.test(text)
+  )
+}
+
+/** Plain label for a readable key: PENDING_KYB → "Pending KYB". */
+function readableKeyLabel(key: string): string {
+  const text = key.trim()
+  // A corridor / jurisdiction pair is a code, not two words:
+  // NG-US must not become "Ng us" or "NG US".
+  if (/^[A-Z]{2}-[A-Z]{2}$/.test(text)) return text
+  if (text.includes('@')) return text
+  // A shouting status word is not a code: ACTIVE / FAILED / OPEN
+  // lower first (canonicalLabel keeps short all-caps as codes,
+  // which is right for NG / GBP / SOL but not for a status).
+  // Asset codes still resolve through canonicalLabel's map
+  // (testusd → TESTUSD, matic → MATIC).
+  if (/^[A-Z0-9_-]+$/.test(text) && !/^[A-Z]{2,3}$/.test(text)) {
+    return canonicalLabel(text.toLowerCase())
+  }
+  return canonicalLabel(text.replace(/:/g, ' '))
+}
+
+const RAW_TOKEN =
+  /^(?:[A-Z0-9]+(?:[_-][A-Z0-9]+)*|[a-z0-9]+(?:[_-][a-z0-9]+)+|[a-z]+|[a-z]+(?:[A-Z][a-z]+)+)$/
+
+/**
+ * The selected option's own label, plain-labelled when the call
+ * site echoed the backend token as the label ("open",
+ * "timing-difference", "PENDING"). A proper name ("Beta Bank")
+ * and a plain phrase pass through verbatim.
+ */
+function plainSelectedText(text: string): string {
+  const trimmed = text.trim()
+  return RAW_TOKEN.test(trimmed) ? readableKeyLabel(trimmed) : text
+}
+
+type ValueRenderProps = {
+  selectedText: string
+  isPlaceholder: boolean
+  defaultChildren?: ReactNode
+  state?: {
+    selectedKey?: unknown
+    value?: unknown
+    selectionManager?: { selectedKeys?: Iterable<unknown> }
+  }
+}
+
+function selectedKeyOf(state: ValueRenderProps['state']): unknown {
+  return (
+    state?.selectedKey ??
+    state?.value ??
+    (state?.selectionManager?.selectedKeys
+      ? [...state.selectionManager.selectedKeys][0]
+      : undefined)
+  )
+}
+
+/**
+ * Value label (re-walk 23 Dec, defect 1). Rules, in order:
+ *
+ * - A call-site render prop / static label wins, unless it echoes
+ *   the raw key or a raw backend token — then it is sanitised
+ *   like the default label. (PaginationControls' "25 per page"
+ *   is a real label and is kept.)
+ * - No selection: the call site's placeholder ("Choose an
+ *   asset", "Loading assets…") via React Aria's
+ *   `defaultChildren`. The old wrapper ignored it and always
+ *   showed a generic "Select an option".
+ * - A selected option's label is shown plain-labelled, never as
+ *   the raw token the option echoed.
+ * - While the option list is still loading, React Aria has no
+ *   label for the selected key. A readable key is plain-labelled
+ *   at once; an opaque id shows "Loading choice…" and, if the
+ *   name never lands, settles on a short ref — never the full
+ *   id, and never spinning forever. The loading window is per
+ *   selection: changing to a new unloaded id restarts it (the
+ *   old mount-only timer showed the ref label immediately for
+ *   any selection made more than 3s after mount).
+ */
+function SelectValueLabel({
+  selectedText,
+  isPlaceholder,
+  defaultChildren,
+  state,
+  userChildren,
+}: ValueRenderProps & { userChildren?: ReactNode | ((props: never) => ReactNode) }) {
+  const selectedKey = selectedKeyOf(state)
+  const keyText =
+    selectedKey === null || selectedKey === undefined ? '' : String(selectedKey).trim()
+  const hasSelection = keyText !== ''
+  const opaque = hasSelection && isOpaqueKey(keyText)
+
+  // Per-selection loading window (state adjusted during render
+  // when the key changes, so the first paint for a new key is
+  // already "Loading choice…", not a stale ref label).
+  const [windowFor, setWindowFor] = useState<{ key: string; timedOut: boolean }>({
+    key: keyText,
+    timedOut: false,
+  })
+  if (windowFor.key !== keyText) {
+    setWindowFor({ key: keyText, timedOut: false })
+  }
+  useEffect(() => {
+    if (!opaque) return
+    const timer = window.setTimeout(
+      () => setWindowFor({ key: keyText, timedOut: true }),
+      3000,
+    )
+    return () => window.clearTimeout(timer)
+  }, [keyText, opaque])
+  const timedOut = windowFor.key === keyText && windowFor.timedOut
+
+  const fallback = (): ReactNode => {
+    const text = selectedText?.trim() ?? ''
+    if (text && !isOpaqueKey(text)) return plainSelectedText(text)
+    // A selection whose option has not landed also reports
+    // isPlaceholder (no selected item yet) — the selection wins
+    // over the placeholder, or an unloaded id would read as
+    // "Select an item" instead of loading.
+    if (hasSelection) {
+      if (opaque) {
+        return timedOut ? `Selected (ref ${keyText.slice(0, 8)}…)` : 'Loading choice…'
+      }
+      return readableKeyLabel(keyText)
+    }
+    if (isPlaceholder) {
+      return defaultChildren ?? 'Select an option'
+    }
+    return defaultChildren ?? 'Select an option'
+  }
+
+  if (typeof userChildren === 'function') {
+    const result = (userChildren as (props: ValueRenderProps) => ReactNode)({
+      selectedText,
+      isPlaceholder,
+      defaultChildren,
+      state,
+    })
+    if (typeof result !== 'string') return <>{result}</>
+    const text = result.trim()
+    // Keep a real label; sanitise an echo of the key / raw token.
+    if (text && text !== keyText && !isOpaqueKey(text) && !RAW_TOKEN.test(text)) {
+      return <>{result}</>
+    }
+    return <>{fallback()}</>
+  }
+  if (userChildren !== undefined && userChildren !== null) {
+    return <>{userChildren}</>
+  }
+  return <>{fallback()}</>
+}
+
 function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
   const { children, ...rest } = props
-  // "Loading choice…" must always resolve: if the option list
-  // landed without the selected key (or never lands), the label
-  // settles on an honest unavailable text instead of spinning
-  // forever. The selection itself is untouched.
-  const [timedOut, setTimedOut] = useState(false)
-  useEffect(() => {
-    const timer = window.setTimeout(() => setTimedOut(true), 3000)
-    return () => window.clearTimeout(timer)
-  }, [])
-  if (children) return <HeroSelect.Value {...rest}>{children}</HeroSelect.Value>
   return (
     <HeroSelect.Value {...rest}>
-      {({ selectedText, state }) => {
-        const st = state as
-          | {
-              selectedKey?: unknown
-              value?: unknown
-              selectionManager?: { selectedKeys?: Iterable<unknown> }
-            }
-          | undefined
-        const selectedKey =
-          st?.selectedKey ??
-          st?.value ??
-          (st?.selectionManager?.selectedKeys
-            ? [...st.selectionManager.selectedKeys][0]
-            : undefined)
-        const hasSelection = selectedKey !== null && selectedKey !== undefined && selectedKey !== ''
-        if (hasSelection && (!selectedText?.trim() || UUID_LIKE.test(selectedText.trim()))) {
-          const keyText = String(selectedKey).trim()
-          // A plain readable key IS the label (per-page "25", a
-          // status code): show it at once instead of loading /
-          // "name unavailable" forever.
-          if (keyText && !UUID_LIKE.test(keyText)) {
-            return /^[A-Z][A-Z0-9_\s-]+$/.test(keyText)
-              ? keyText.toLowerCase().replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
-              : keyText
-          }
-          return timedOut ? `Selected (ref ${keyText.slice(0, 8)}…)` : 'Loading choice…'
-        }
-        return selectedText?.trim() ? selectedText : 'Select an option'
-      }}
+      {(renderProps: ValueRenderProps) => (
+        <SelectValueLabel
+          {...renderProps}
+          userChildren={children as ReactNode | ((props: never) => ReactNode)}
+        />
+      )}
     </HeroSelect.Value>
   )
 }

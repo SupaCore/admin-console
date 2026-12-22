@@ -32,7 +32,10 @@ import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
 import {
   activationReason,
   canActivateInstitution,
+  cleanDisplayName,
   deriveKybStatus,
+  institutionDisplayName,
+  isApprovedKyb,
   kybAction,
   kybExpiryState,
   lifecycleLabel,
@@ -88,12 +91,43 @@ export default function KybKycDetail() {
       const merged = mergeSubmissions(institutions, onboarding).find(
         (row) => row.institutionId === institutionId,
       )
-      if (merged) {
+      if (merged && detailResult.status === 'fulfilled') {
+        // The institution detail record is authoritative for this
+        // institution; the list row can be staler or thinner.
+        // Preferring the list row made this page contradict the
+        // institution page (name, lifecycle, KYB) for the same
+        // institution (rewalk23 defects 3/4). Fields the detail
+        // does not carry still fall back to the merged row, and
+        // KYB approval still never implies ACTIVE.
+        const d = detailResult.value
+        const detailName = institutionDisplayName(d)
+        setSubmission({
+          ...merged,
+          name: detailName !== 'Unnamed institution' ? detailName : merged.name,
+          legalName:
+            cleanDisplayName(d.legalName, [d.id, institutionId]) ?? merged.legalName,
+          jurisdiction: d.jurisdiction ?? merged.jurisdiction,
+          institutionStatus: d.status ?? merged.institutionStatus,
+          institutionType: d.institutionType ?? merged.institutionType,
+          contactName: d.contactName ?? merged.contactName,
+          contactEmail: d.contactEmail ?? merged.contactEmail,
+          registrationNumber: d.registrationNumber ?? merged.registrationNumber,
+          kybStatus: d.kybStatus?.trim() ? deriveKybStatus(d) : merged.kybStatus,
+          kybExpiresAt: d.kybExpiresAt ?? merged.kybExpiresAt,
+          kybExpired: d.kybExpired ?? merged.kybExpired,
+          onboardingStatus: d.onboardingStatus ?? merged.onboardingStatus,
+        })
+        setState({ status: 'empty', title: '', description: '' })
+      } else if (merged) {
         setSubmission(merged)
         setState({ status: 'empty', title: '', description: '' })
       } else if (detailResult.status === 'fulfilled') {
         const d = detailResult.value
-        const cases = (d.onboarding ?? []).map((c) => ({
+        const cases = [...(d.onboarding ?? [])]
+          .sort((a, b) =>
+            (b.updatedAt ?? b.createdAt ?? '').localeCompare(a.updatedAt ?? a.createdAt ?? ''),
+          )
+          .map((c) => ({
           id: c.id ?? c.onboardingId,
           institutionId,
           status: c.status,
@@ -106,15 +140,27 @@ export default function KybKycDetail() {
         }))
         setSubmission({
           institutionId,
-          name: d.name ?? institutionId,
-          legalName: d.legalName,
+          name: institutionDisplayName(d),
+          legalName: cleanDisplayName(d.legalName, [d.id, institutionId]),
           jurisdiction: d.jurisdiction,
           institutionStatus: d.status,
           institutionType: d.institutionType,
           contactName: d.contactName,
           contactEmail: d.contactEmail,
           registrationNumber: d.registrationNumber,
-          kybStatus: deriveKybStatus(d),
+          kybStatus:
+            !d.kybStatus?.trim() &&
+            cases[0]?.status?.trim() &&
+            !['NOT_STARTED', 'NOT_ONBOARDED', 'NONE'].includes(
+              cases[0].status.trim().toUpperCase(),
+            ) &&
+            ((d.status ?? '').trim().toUpperCase() !== 'KYB_APPROVED' ||
+              isApprovedKyb(cases[0].status) ||
+              ['REJECTED', 'EXPIRED', 'SUSPENDED'].includes(
+                cases[0].status.trim().toUpperCase(),
+              ))
+              ? deriveKybStatus({ kybStatus: cases[0].status })
+              : deriveKybStatus(d),
           kybExpiresAt: d.kybExpiresAt,
           kybExpired: d.kybExpired,
           onboardingStatus: d.onboardingStatus ?? cases[0]?.status,
@@ -124,7 +170,11 @@ export default function KybKycDetail() {
           decidedAt: cases[0]?.decidedAt ?? null,
           createdAt: d.createdAt,
           onboarding: cases[0] ?? null,
-          onboarded: cases.length > 0 || Boolean(d.onboardingStatus),
+          onboarded:
+            cases.length > 0 ||
+            !['', 'NOT_STARTED', 'NOT_ONBOARDED', 'NONE'].includes(
+              (d.onboardingStatus ?? '').trim().toUpperCase(),
+            ),
         })
         setState({ status: 'empty', title: '', description: '' })
       } else {
@@ -213,7 +263,7 @@ export default function KybKycDetail() {
         title={submission?.name ?? 'KYB / KYC submission'}
         breadcrumbs={[
           { label: 'KYB / KYC', href: '/kyb' },
-          { label: submission?.name ?? institutionId },
+          { label: submission?.name ?? 'KYB / KYC submission' },
         ]}
         actions={
           submission ? (
@@ -249,7 +299,7 @@ export default function KybKycDetail() {
           <LedgerDl
             rows={[
               { term: 'Institution', value: submission.name },
-              { term: 'Legal name', value: submission.legalName ?? detail?.legalName ?? '—' },
+              { term: 'Legal name', value: submission.legalName ?? cleanDisplayName(detail?.legalName, [institutionId]) ?? '—' },
               {
                 term: 'Institution type',
                 value: institutionTypeLabel(submission.institutionType ?? detail?.institutionType),

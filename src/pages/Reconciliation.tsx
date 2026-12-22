@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
@@ -35,6 +35,8 @@ import {
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
 import { groupCount, isOpenBreak, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
+import { plainStatus } from './wave3-helpers'
 
 /**
  * A9 Reconciliation — breaks (`/reconciliation`) — Phase A2.
@@ -46,6 +48,39 @@ import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } f
  * resolution + note; it writes an audit record.
  */
 const STATUS_OPTIONS = ['', 'open', 'explained', 'resolved']
+
+export const isUuidLike = (value?: string | null): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test((value ?? '').trim())
+export const shortRefText = (value: string): string =>
+  value.trim().length > 12 ? `${value.trim().slice(0, 8)}…` : value.trim()
+/** A reference cell: short ref for UUIDs, the value itself otherwise. */
+export function refDisplay(value?: string | null): string {
+  const clean = value?.trim()
+  if (!clean) return 'Not reported'
+  return isUuidLike(clean) ? shortRefText(clean) : clean
+}
+/** Duplicate break rows (same reference) render and count once. */
+export function dedupeBreaks(rows: ReconciliationBreak[]): ReconciliationBreak[] {
+  const seen = new Set<string>()
+  return rows.filter((row) => {
+    if (!row.breakId) return true
+    if (seen.has(row.breakId)) return false
+    seen.add(row.breakId)
+    return true
+  })
+}
+/**
+ * Variance implied by the two sides, when both report an amount.
+ * Null when either side is missing — never a guessed difference.
+ */
+export function sideVarianceMinor(detail: {
+  railSide?: Record<string, unknown> | null
+  ledgerSide?: Record<string, unknown> | null
+}): number | null {
+  const rail = detail.railSide?.amountMinor
+  const ledger = detail.ledgerSide?.amountMinor
+  return typeof rail === 'number' && typeof ledger === 'number' ? rail - ledger : null
+}
 
 function SideTable({ title, side }: { title: string; side: Record<string, unknown> | null | undefined }) {
   if (!side) return <p className="text-sm text-fg-muted">{title}: unavailable</p>
@@ -66,7 +101,7 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
             <tbody>
               {entries.map(([key, value]) => (
                 <tr key={key}>
-                  <td>{key}</td>
+                  <td>{canonicalLabel(key)}</td>
                   <td>
                     {typeof value === 'number' && key.toLowerCase().includes('minor') ? (
                       typeof side.currency === 'string' && side.currency.trim() ? (
@@ -75,7 +110,15 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
                         <span className="font-mono text-xs">{value.toLocaleString()} minor units (currency not reported)</span>
                       )
                     ) : (
-                      <span className="font-mono text-xs">{String(value ?? '—')}</span>
+                      <span className="font-mono text-xs" title={typeof value === 'string' ? value : undefined}>
+                        {value === null || value === undefined
+                          ? 'Not reported'
+                          : typeof value === 'object'
+                            ? JSON.stringify(value)
+                            : typeof value === 'string' && isUuidLike(value)
+                              ? shortRefText(value)
+                              : String(value)}
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -160,7 +203,7 @@ export default function Reconciliation() {
     fetchBreaks(filters, { page: pageNumber, pageSize })
       .then((result) => {
         if (!latest.isLatest(requestId)) return
-        setItems(result.items)
+        setItems(dedupeBreaks(result.items))
         setPage(result.page)
         setListSummary(result.meta?.summary)
         setLoaded(true)
@@ -187,18 +230,22 @@ export default function Reconciliation() {
     load()
   }, [load])
 
+  const detailSeq = useRef(0)
   const openDetail = (breakId: string) => {
+    const seq = ++detailSeq.current
     setSelectedId(breakId)
     setDetail(null)
-    setResolveResult(null)
+    if (breakId !== selectedId) setResolveResult(null)
     setResolveState(null)
     setDetailState({ status: 'loading' })
     fetchBreakDetail(breakId)
       .then((result) => {
+        if (seq !== detailSeq.current) return
         setDetail(result)
         setDetailState(null)
       })
       .catch((error: unknown) => {
+        if (seq !== detailSeq.current) return
         setDetailState(stateForError(error))
       })
   }
@@ -216,9 +263,12 @@ export default function Reconciliation() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then(() => {
-        setResolveResult(`Break ${selectedId} resolved as “${resolveResolution}”.`)
+        setResolveResult(`Break ${shortRefText(selectedId)} resolved as “${resolveResolution}”.`)
         setResolveState(null)
         load()
+        // Refresh the open detail too, so its status cannot keep
+        // showing the pre-resolution state beside the receipt.
+        openDetail(selectedId)
       })
       .catch((error: unknown) => {
         setResolveState(stateForError(error))
@@ -239,9 +289,21 @@ export default function Reconciliation() {
     items.filter((row) => isOpenBreak(row.status)).length,
   )
   const resolvedCount = scopedCount(
-    groupCount(listSummary?.byStatus, 'resolved'),
+    listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0
+      ? groupCount(listSummary.byStatus, 'resolved')
+      : undefined,
     countOnPage('resolved'),
   )
+  const institutionLabel = institutionId ? institutionName(institutionId) : 'No institution chosen'
+  const kpiScope = `${institutionLabel} · current filters`
+  const summaryTotal = summaryCount(listSummary, 'total')
+  const kpiContradiction =
+    loaded && openCount.scope === 'full' && resolvedCount.scope === 'full' &&
+    openCount.value + resolvedCount.value > page.totalItems
+      ? `Open (${openCount.value}) plus resolved (${resolvedCount.value}) exceeds breaks matching these filters (${page.totalItems}) — the summary and the list appear to cover different scopes, so both are shown as returned.`
+      : loaded && summaryTotal !== undefined && summaryTotal !== page.totalItems
+        ? `The summary total (${summaryTotal}) differs from breaks matching these filters (${page.totalItems}) — the two appear to cover different scopes, so both are shown as returned.`
+        : null
 
   return (
     <>
@@ -251,22 +313,20 @@ export default function Reconciliation() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
-        <MetricCard label="Breaks matching" value={loaded ? page.totalItems : '—'} hint="All pages" />
+        <MetricCard label="Breaks matching" value={loaded ? page.totalItems : '—'} hint={`All pages · ${kpiScope}`} />
         <MetricCard
           label="Open breaks"
           value={loaded ? openCount.value : '—'}
           hint={
             openCount.scope === 'full'
-              ? listSummary?.oldestOpenAgeDays
-                ? `All pages · oldest unresolved ${listSummary.oldestOpenAgeDays} days`
-                : 'All pages'
-              : 'On this page'
+              ? `All pages · ${kpiScope} · not resolved (explained still counts)${listSummary?.oldestOpenAgeDays != null ? ` · oldest unresolved ${listSummary.oldestOpenAgeDays} days` : ''}`
+              : 'On this page · not resolved (explained still counts)'
           }
         />
         <MetricCard
           label="Resolved"
           value={loaded ? resolvedCount.value : '—'}
-          hint={resolvedCount.scope === 'full' ? 'All pages' : 'On this page'}
+          hint={resolvedCount.scope === 'full' ? `All pages · ${kpiScope}` : 'On this page'}
         />
         <MetricCard
           label="Open breaks (all institutions)"
@@ -274,6 +334,7 @@ export default function Reconciliation() {
           hint="Platform total"
         />
       </MetricsRow>
+      {kpiContradiction ? <p className="mb-4 text-sm text-fg-muted">{kpiContradiction}</p> : null}
       <FilterBar>
         <FilterField label="Institution">
           {institutionOptions.length > 0 ? (
@@ -295,7 +356,12 @@ export default function Reconciliation() {
               </Select.Popover>
             </Select>
           ) : (
-            <Input aria-label="Institution ID filter" placeholder="Institution reference" value={institutionId} onChange={(e) => setFilter('institutionId', e.target.value)} />
+            <>
+              <Input aria-label="Institution ID filter" placeholder="Institution reference" value={institutionId} onChange={(e) => setFilter('institutionId', e.target.value)} />
+              <span className="text-sm text-fg-muted">
+                Institution list unavailable — breaks are scoped to {institutionLabel}. Type a reference only to change institution.
+              </span>
+            </>
           )}
         </FilterField>
         <FilterField label="Search breaks">
@@ -315,7 +381,7 @@ export default function Reconciliation() {
               <ListBox>
                 {STATUS_OPTIONS.map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s}
+                    {s === '' ? 'All statuses' : plainStatus(s)}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -356,6 +422,10 @@ export default function Reconciliation() {
             <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency?.trim() || 'Not reported'} centreLabel="shown" />
             <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => (r.ageDays ?? 0) === 0 ? 'today' : (r.ageDays ?? 0) <= 7 ? '1–7 days' : (r.ageDays ?? 0) <= 30 ? '8–30 days' : 'over 30 days'} centreLabel="shown" />
           </div>
+          <p className="mb-2 text-sm text-fg-muted">
+            Showing {visibleItems.length} of {items.length} breaks on this page for {institutionLabel}
+            {search.trim() ? ` matching “${search.trim()}” — the cards above cover all pages under the current filters, not this search` : ''}.
+          </p>
           <ExportShareBar filename="reconciliation-breaks.csv" headers={['break','settlement','rail reference','batch','variance (minor)','currency','age days','status']} rows={visibleItems.map((r) => [r.breakId, r.settlementId ?? '', r.railReference ?? '', r.batchId ?? '', r.varianceMinor ?? '', r.currency ?? '', r.ageDays ?? '', r.status ?? ''])} />
           <div >
           <LedgerTable label="Reconciliation breaks">
@@ -386,8 +456,8 @@ export default function Reconciliation() {
                         <span className="text-fg-muted">Not reported</span>
                       )}
                     </td>
-                    <td>{row.railReference ?? <span className="text-fg-muted">Not reported</span>}</td>
-                    <td>{row.batchId ?? <span className="text-fg-muted">Not reported</span>}</td>
+                    <td>{row.railReference ? <span title={row.railReference}>{refDisplay(row.railReference)}</span> : <span className="text-fg-muted">Not reported</span>}</td>
+                    <td>{row.batchId ? <span title={row.batchId}>{refDisplay(row.batchId)}</span> : <span className="text-fg-muted">Not reported</span>}</td>
                     <td>
                       {row.varianceMinor === null || row.varianceMinor === undefined ? (
                         <span className="text-fg-muted">unavailable</span>
@@ -423,9 +493,10 @@ export default function Reconciliation() {
       ) : null}
 
       {selectedId ? (
-        <Drawer open title={`Break ${selectedId} — both sides`} eyebrow="Reconciliation break" onClose={() => setSelectedId(null)}>
+        <Drawer open title={`Break ${shortRefText(selectedId)} — both sides`} eyebrow="Reconciliation break" onClose={() => setSelectedId(null)}>
 <div className="flex flex-col gap-4">
             {detailState ? <DataStateView state={detailState} /> : null}
+            {resolveResult ? <p className="text-sm text-fg">{resolveResult}</p> : null}
             {detail ? (
               <>
                 <div className="grid gap-4">
@@ -441,11 +512,20 @@ export default function Reconciliation() {
                   ) : (
                     `${detail.varianceMinor.toLocaleString()} minor units (currency not reported)`
                   )}{' '}
-                  · Status: {detail.status}
+                  · Status: {plainStatus(detail.status)}
                   {detail.auditRecordIds && detail.auditRecordIds.length > 0
-                    ? ` · Audit records: ${detail.auditRecordIds.join(', ')}`
+                    ? ` · Audit records: ${detail.auditRecordIds.map(shortRefText).join(', ')}`
                     : ''}
                 </p>
+                {(() => {
+                  const implied = sideVarianceMinor(detail)
+                  return implied !== null && detail.varianceMinor != null && Math.abs(implied) !== Math.abs(detail.varianceMinor) ? (
+                    <p className="text-sm text-fg-muted">
+                      The reported variance does not match rail side minus ledger side
+                      ({implied.toLocaleString()} minor units) — both are shown as returned.
+                    </p>
+                  ) : null
+                })()}
                 {detail.status !== 'resolved' ? (
                   <RoleGate action="mutate">
                   <div className="flex flex-col gap-3 border-t border-line pt-4">
@@ -482,7 +562,6 @@ export default function Reconciliation() {
                       <Button variant="primary" size="sm" onPress={submitResolve}>Resolve break</Button>
                     </div>
                     {resolveState ? <DataStateView state={resolveState} /> : null}
-                    {resolveResult ? <p className="text-sm text-fg">{resolveResult}</p> : null}
                     <Alert>
                       <Alert.Indicator />
                       <Alert.Content>

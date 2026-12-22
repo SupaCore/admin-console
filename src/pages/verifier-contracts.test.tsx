@@ -286,7 +286,7 @@ describe('verifier contracts — Compliance cases list/detail', () => {
 
     // Detail: fetched by id; disposition, notes and history only
     // exist on the detail response.
-    await user.click(screen.getByRole('button', { name: 'View case case_1' }))
+    await user.click(screen.getByRole('button', { name: 'View case Sanctions match — Beta Bank' }))
     await waitFor(() => expect(screen.getByText('escalate')).toBeInTheDocument())
     expect(screen.getByText('Officer Two')).toBeInTheDocument()
     expect(screen.getByText('Counterparty matched a sanctions entry.')).toBeInTheDocument()
@@ -368,10 +368,10 @@ describe('verifier contracts — Network category name/label preference', () => 
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<Network />, '/network')
-    await waitFor(() => expect(screen.getByText('Bank Rail')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Bank Rail').length).toBeGreaterThan(0))
     // Label verbatim in the table; name-only row shows its name, not "Category not recorded".
     expect(screen.getAllByText('Banking & rails').length).toBeGreaterThan(0)
-    expect(screen.getByText('Foreign exchange desk')).toBeInTheDocument()
+    expect(screen.getAllByText('Foreign exchange desk').length).toBeGreaterThan(0)
     expect(screen.queryByText('Category not recorded')).not.toBeInTheDocument()
 
     await user.click(screen.getAllByRole('button', { name: 'View detail' })[0])
