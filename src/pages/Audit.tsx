@@ -212,7 +212,7 @@ export default function Audit() {
         </FilterField>
       </FilterBar>
 
-      <LedgerSection className="mb-4" title={<>Export</>}>
+      <LedgerSection title={<>Export records</>}>
 <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             Download exactly the records matching the filters above, as CSV or regulator JSON.
@@ -265,7 +265,7 @@ export default function Audit() {
 
       {hasData ? (
         <>
-          <div >
+          <LedgerSection title={<>Records</>}>
           <LedgerTable label="Audit trail">
             <thead>
 <tr>
@@ -325,42 +325,19 @@ export default function Audit() {
               ))}
             </tbody>
           </LedgerTable>
-          </div>
+          </LedgerSection>
           {selected ? (
             <Drawer open title={`${plainAction(selected.action)} — detail`} eyebrow="Audit record" onClose={() => setSelected(null)}>
-<div className="flex flex-col gap-1 text-sm">
-                <p>Who: {selected.actorName?.trim() || plainActor(selected.actorId)} ({selected.actorRole ?? 'no role recorded'})</p>
-                <p>Actor ID: <span className="font-mono">{selected.actorId ?? '—'}</span></p>
-                <p>Action code: <span className="font-mono">{selected.action}</span></p>
-                <p>
-                  Target: {selected.targetType ?? '—'}{' '}
-                  <span className="font-mono">{selected.targetId ?? ''}</span>
-                </p>
-                <p>Outcome: {cleanText(selected.outcome ?? selected.result) ?? 'Outcome not reported'}</p>
-                <p>IP address: {selected.ipAddress ?? 'not recorded'}</p>
-                <p>Session: <span className="font-mono">{selected.sessionId ?? 'not recorded'}</span></p>
-                {selected.before !== undefined && selected.before !== null ? (
-                  <details>
-                    <summary className="cursor-pointer">Before — show full value</summary>
-                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(selected.before, null, 2)}</pre>
-                  </details>
-                ) : <p>Before: not reported</p>}
-                {selected.after !== undefined && selected.after !== null ? (
-                  <details>
-                    <summary className="cursor-pointer">After — show full value</summary>
-                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all font-mono text-xs">{JSON.stringify(selected.after, null, 2)}</pre>
-                  </details>
-                ) : <p>After: not reported</p>}
-                {selected.reason ? <p>Reason: {selected.reason}</p> : null}
-                <p>Record ID: <span className="font-mono">{selected.recordId}</span></p>
-                <p>Request ID: <span className="font-mono">{selected.requestId ?? '—'}</span></p>
-                <p>When: {formatLagosTime(selected.createdAt) ?? '—'}</p>
+<div className="flex flex-col gap-4 text-sm">
                 <LedgerDl
                   rows={[
                     { term: 'Who', value: `${selected.actorName?.trim() || plainActor(selected.actorId)} (${selected.actorRole ?? 'no role recorded'})` },
                     { term: 'Institution', value: institutionName(selected.institutionId) },
                     { term: 'Outcome', value: selected.outcome || selected.result ? <StatusBadge status={selected.outcome ?? selected.result} /> : '—' },
                     { term: 'When', value: formatLagosTime(selected.createdAt) ?? '—' },
+                    { term: 'Reason', value: selected.reason ?? '—' },
+                    { term: 'Target', value: `${selected.targetType ?? '—'} ${selected.targetId ?? ''}`.trim() },
+                    { term: 'Reference', value: <span className="font-mono text-xs">{selected.recordId}</span> },
                   ]}
                 />
               </div>

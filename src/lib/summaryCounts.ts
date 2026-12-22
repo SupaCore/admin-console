@@ -13,6 +13,13 @@ import type { ListSummary } from '../api/types'
 
 export type CountScope = 'full' | 'page'
 
+/** Backend scope label verbatim (e.g. "All institutions"), if sent. */
+export function scopeLabel(summary: ListSummary | undefined | null): string | undefined {
+  const scope = summary?.scope
+  if (typeof scope === 'string') return scope.trim() || undefined
+  return scope?.label?.trim() || undefined
+}
+
 export type ScopedCount = { value: number; scope: CountScope }
 
 /** One numeric summary field, e.g. `summaryCount(s, 'open')`. */

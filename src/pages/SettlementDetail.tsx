@@ -215,19 +215,11 @@ export default function SettlementDetail() {
         <MetricCard compact label="Institution" value={institutionDisplay} hint={institutionRef ? `Ref ${institutionRef}` : undefined} />
         <MetricCard compact label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail || 'Rail not reported'} />
       </MetricsRow>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <LedgerSection title={<>Summary</>}>
-<div className="flex flex-col gap-1 text-sm">
-            <p>
-              Amount: <Money amountMinor={detail.amountMinor} currency={detail.currency} />
-            </p>
-            <p>
-              Status: <StatusBadge status={detail.status} />
-            </p>
-            <p>Institution: {institutionDisplay}{institutionRef ? ` (ref ${institutionRef})` : ''}</p>
+<div className="flex flex-col gap-2.5 text-sm leading-relaxed">
             <p>Rail: {detail.rail || (isInternalSettlement(detail) ? 'No rail — internal' : 'Not reported')}</p>
             <p>Corridor: {detail.corridor || (isInternalSettlement(detail) ? 'No corridor — internal' : 'Not reported')}</p>
-            <p>Created: {formatLagosTime(detail.createdAt) ?? 'Not reported'}</p>
             <p>Updated: {formatLagosTime(detail.updatedAt) ?? 'Not reported'}</p>
             {detail.submittedAt ? <p>Submitted: {formatLagosTime(detail.submittedAt) ?? 'Not reported'}</p> : null}
             {detail.completedAt ? <p>Completed: {formatLagosTime(detail.completedAt) ?? 'Not reported'}</p> : null}
@@ -291,7 +283,7 @@ export default function SettlementDetail() {
           </div>
         </LedgerSection>
 
-        <LedgerSection title={<>What happened, step by step</>}>
+        <LedgerSection title={<>Progress reported</>}>
 <div>
             {!hasTimeline ? (
               <div className="text-sm">
@@ -310,9 +302,6 @@ export default function SettlementDetail() {
                   {detail.completedAt || detail.settledAt || detail.updatedAt
                     ? ` Last reported ${formatLagosTime(detail.completedAt ?? detail.settledAt ?? detail.updatedAt) ?? ''}.`
                     : ''}
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-fg-muted">
-                  {COMPOSED_FLOW_STEPS.map((s) => STEP_LABEL[s] ?? s).join(' → ')}
                 </p>
               </div>
             ) : (
@@ -347,7 +336,7 @@ export default function SettlementDetail() {
         </LedgerSection>
       </div>
 
-      <LedgerSection className="mt-4" title={<>Actions</>}>
+      <LedgerSection className="mt-6" title={<>Actions</>}>
 <div className="flex flex-col gap-3">
           <RoleGate action="mutate">
           <div className="flex flex-wrap gap-2">

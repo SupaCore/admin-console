@@ -64,7 +64,7 @@ describe('Settlement detail (A3)', () => {
     // 14 names; the page renders the enumerated list, and the discrepancy is
     // recorded in the A1 PR for the backend to resolve.
     renderDetail()
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     const steps = within(screen.getByRole('list')).getAllByRole('listitem')
     expect(steps).toHaveLength(14)
     // Plain-language step labels, in backend order.
@@ -75,13 +75,13 @@ describe('Settlement detail (A3)', () => {
     // Linked journal, rail reference, reconciliation + audit links.
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByText('SWIFT-REF-1')).toBeInTheDocument()
-    // Summary metric plus the detail amount.
-    expect(screen.getAllByText('NGN 1,250.00').length).toBeGreaterThanOrEqual(2)
+    // Amount shown once, in the metric card.
+    expect(screen.getAllByText('NGN 1,250.00')).toHaveLength(1)
   })
 
   it('renders "not reported" for steps the backend did not return', async () => {
     renderDetail(detailBody({ timeline: undefined, journalId: null, railReference: null }))
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     expect(screen.getByText(/No step detail reported yet/)).toBeInTheDocument()
     expect(screen.queryByText(/inferred/)).not.toBeInTheDocument()
   })
@@ -98,7 +98,7 @@ describe('Settlement detail (A3)', () => {
 
   it('retry and reverse are unavailable until the status allows them, and make NO mutation call', async () => {
     renderDetail()
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /Retry settlement/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /Reverse settlement/ })).toBeDisabled()
     expect(screen.getByTitle('Only a failed settlement can be retried')).toBeInTheDocument()
@@ -117,7 +117,7 @@ describe('Settlement detail (A3)', () => {
       return Promise.resolve(jsonResponse({ data: detailBody({ status: 'failed' }) }))
     })
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Retry settlement/ }))
     fireEvent.change(screen.getByLabelText('Retry reason'), { target: { value: 'Rail is back.' } })
     await user.click(screen.getByRole('button', { name: 'Request retry' }))
@@ -136,7 +136,7 @@ describe('Settlement detail (A3)', () => {
       return Promise.resolve(jsonResponse({ data: detailBody() }))
     })
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: /Cancel settlement/ }))
     // The confirm form (with its required reason field) appears; nothing is sent yet.
@@ -161,7 +161,7 @@ describe('Settlement detail (A3)', () => {
 
   it('cancel is disabled with a reason once the settlement is submitted', async () => {
     renderDetail(detailBody({ status: 'confirmed' }))
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     const cancel = screen.getByRole('button', { name: /Cancel settlement/ })
     expect(cancel).toBeDisabled()
     expect(screen.getByText(/Too late to cancel/)).toBeInTheDocument()
@@ -177,7 +177,7 @@ describe('Settlement detail (A3)', () => {
       return Promise.resolve(jsonResponse({ data: detailBody() }))
     })
     renderAt(<SettlementDetail />, '/settlements/:id', '/settlements/st_1')
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: /Cancel settlement/ }))
     fireEvent.change(screen.getByLabelText('Cancel reason'), { target: { value: 'Operator error.' } })
     await user.click(screen.getByRole('button', { name: 'Confirm cancellation' }))
@@ -199,7 +199,7 @@ describe('Settlement detail (A3)', () => {
       reconciliationId: null,
       auditRecordIds: [],
     }))
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     // Collapsed: one summary line, no repeated inferred steps.
     expect(screen.getByText('Completed — all steps finished.')).toBeInTheDocument()
     expect(screen.queryByText(/inferred/)).not.toBeInTheDocument()
@@ -226,7 +226,7 @@ describe('Settlement detail (A3)', () => {
       feeMinor: 25,
       feeCurrency: 'NGN',
     }))
-    await waitFor(() => expect(screen.getByText('What happened, step by step')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
     expect(screen.getByText('Rail: xrpl')).toBeInTheDocument()
     expect(screen.getByText('Corridor: NG-US')).toBeInTheDocument()
     expect(screen.getByText(/FX:.*@ 1\.5/)).toBeInTheDocument()

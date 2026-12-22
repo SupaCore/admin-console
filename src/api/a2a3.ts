@@ -622,6 +622,7 @@ export function fetchAttestationsPage(assetId: string): Promise<ListPage<Attesta
 
 export type ReserveRatio = {
   assetId: string
+  symbol?: string | null
   ratio?: string | number | null
   reserveMinor?: number | null
   liabilityMinor?: number | null
@@ -941,9 +942,8 @@ export function fetchRiskLimits(institutionId: string): Promise<RiskLimit[]> {
  * not `{count}` objects. `sanctionsMatches` counts persisted decisions
  * with reason `"sanctions match"` (risk 100); `kybFailures` counts
  * decisions with reason `"KYB not completed"` (risk 90) — separate
- * findings, never one labelled as the other. `openCases` and
- * `holdsCount` are null: no cases/holds store exists anywhere, so the
- * page renders "unavailable", never a fake zero. `travelRuleStatus`
+ * findings, never one labelled as the other. A null count renders
+ * "unavailable", never a fake zero. `travelRuleStatus`
  * counts the persisted Travel Rule records and names the vendors that
  * actually carried them.
  */
@@ -957,7 +957,9 @@ export type ComplianceSummary = {
   kybFailures?: number
   sanctionsListEntries?: number | null
   amlAlertsOpen?: number | null
-  /** No cases store exists — E64 returns null. */
+  /** Real open-case count when the backend reports it. The cases
+   * themselves are fetched from GET /compliance/cases — the summary
+   * does not embed them. */
   openCases?: number | null
   /** No holds store exists — E64 returns null. */
   holdsCount?: number | null
@@ -966,6 +968,144 @@ export type ComplianceSummary = {
     vendors?: string[]
     latestAt?: string | null
   } | null
+}
+
+export type ComplianceCaseNote = {
+  id?: string
+  author?: string | null
+  body?: string | null
+  at?: string | null
+}
+
+export type ComplianceCaseAttachment = {
+  id?: string
+  name?: string | null
+  mimeType?: string | null
+  sizeBytes?: number | null
+  uploadedBy?: string | null
+  at?: string | null
+}
+
+export type ComplianceCaseHistoryEntry = {
+  at?: string | null
+  actor?: string | null
+  action?: string | null
+  from?: string | null
+  to?: string | null
+  reason?: string | null
+}
+
+/**
+ * One compliance case, exactly as the Admin BFF serves it
+ * (`complianceCaseRow` + detail extras in walk22.go). There is no
+ * title/type/description: a case is identified by its `sourceLabel`
+ * and its `subjectRef`. `subjectRef` is NOT always an institution —
+ * it can be a person or an alert subject — so `institutionId` /
+ * `institutionName` are null unless the backend verified the
+ * subject against the institution registry
+ * (`institutionVerified`). Nullable fields arrive as JSON null,
+ * never omitted-and-invented. The detail response adds `notes`,
+ * `attachments` (metadata only), `history`, `dispositionBy` and
+ * `dispositionNote`; the list row carries only the counts.
+ */
+export type ComplianceCase = {
+  id?: string
+  caseId?: string
+  subjectRef?: string | null
+  institutionId?: string | null
+  institutionVerified?: boolean
+  institutionName?: string | null
+  institutionShortName?: string | null
+  source?: string | null
+  sourceLabel?: string | null
+  alertRef?: string | null
+  priority?: string | null
+  priorityLabel?: string | null
+  status?: string | null
+  statusLabel?: string | null
+  isOpen?: boolean
+  assignee?: string | null
+  openedBy?: string | null
+  openedAt?: string | null
+  slaDueAt?: string | null
+  escalationLevel?: number | null
+  disposition?: string | null
+  dispositionBy?: string | null
+  dispositionNote?: string | null
+  approvedBy?: string | null
+  screeningRef?: string | null
+  screeningOutcome?: string | null
+  notesCount?: number | null
+  attachmentsCount?: number | null
+  detailRoute?: string | null
+  actionsAvailable?: string[]
+  actionsNote?: string | null
+  /** Detail only. */
+  notes?: ComplianceCaseNote[]
+  /** Detail only — metadata, never a storage reference. */
+  attachments?: ComplianceCaseAttachment[]
+  /** Detail only. */
+  history?: ComplianceCaseHistoryEntry[]
+  [key: string]: unknown
+}
+
+function cleanCaseText(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+/** Case reference under whichever field name the backend sent it. */
+export function complianceCaseId(row: Partial<ComplianceCase> | null | undefined): string {
+  return cleanCaseText(row?.id) ?? cleanCaseText(row?.caseId) ?? ''
+}
+
+/**
+ * Who/what the case is about: the verified institution name when
+ * the backend resolved one, otherwise the raw `subjectRef` (a
+ * person or alert subject stands on its own — never dressed up as
+ * an institution).
+ */
+export function complianceCaseSubject(
+  row: Partial<ComplianceCase> | null | undefined,
+): string | undefined {
+  return cleanCaseText(row?.institutionName) ?? cleanCaseText(row?.subjectRef)
+}
+
+/** Human case title from the real fields: source, then subject. */
+export function complianceCaseTitle(row: Partial<ComplianceCase> | null | undefined): string {
+  const source = cleanCaseText(row?.sourceLabel) ?? cleanCaseText(row?.source)
+  const subject = complianceCaseSubject(row)
+  if (source && subject) return `${source} — ${subject}`
+  return source ?? subject ?? 'Compliance case'
+}
+
+/** When the case opened: `openedAt` (the only opened timestamp sent). */
+export function complianceCaseOpenedAt(
+  row: Partial<ComplianceCase> | null | undefined,
+): string | undefined {
+  return cleanCaseText(row?.openedAt)
+}
+
+/** Backend display label preferred over the raw token. */
+export function complianceCaseLabel(
+  label: string | null | undefined,
+  raw: string | null | undefined,
+): string | undefined {
+  return cleanCaseText(label) ?? cleanCaseText(raw)
+}
+
+/** Cases list for one institution — fetched, never read off the summary. */
+export function fetchComplianceCases(
+  institutionId: string,
+  pageParams: PageParams = {},
+): Promise<ListPage<ComplianceCase>> {
+  return getList<ComplianceCase>(
+    ADMIN_ENDPOINTS.complianceCases.path,
+    buildListQuery(pageParams, { institutionId }),
+  )
+}
+
+export function fetchComplianceCase(id: string): Promise<ComplianceCase> {
+  return get<ComplianceCase>(ADMIN_ENDPOINTS.complianceCaseDetail(id).path)
 }
 
 export function fetchComplianceSummary(institutionId: string): Promise<ComplianceSummary> {
@@ -1353,16 +1493,28 @@ export type IntegrationFilters = {
   corridorId?: string
 }
 
-/** Category under whichever field name the backend sent it. */
+/**
+ * Preferred category display source: the backend's `categoryLabel`
+ * first, then `categoryName`, then the alternate/raw fields. The raw
+ * `category` code (sometimes a bare letter) must never shadow a real
+ * name/label the backend sent.
+ */
 export function integrationCategory(row: Partial<Integration> | null | undefined): string | undefined {
   const value =
-    row?.category ?? row?.categoryName ?? row?.integrationCategory ?? row?.categoryLabel
+    row?.categoryLabel ?? row?.categoryName ?? row?.integrationCategory ?? row?.category
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
 function normaliseIntegration<T extends Integration>(row: T): T {
-  const category = integrationCategory(row)
-  return category && row.category !== category ? { ...row, category } : row
+  // Fill a missing raw category from the alternate fields so filters
+  // and the edit form still have a value, but never overwrite a raw
+  // category code with its display label — filtering/editing send
+  // the code back, display prefers categoryLabel/categoryName.
+  if (typeof row.category === 'string' && row.category.trim()) return row
+  const fallback = row.categoryName ?? row.integrationCategory ?? row.categoryLabel
+  return typeof fallback === 'string' && fallback.trim()
+    ? { ...row, category: fallback.trim() }
+    : row
 }
 
 /** Grouped counts as a map or as [{category|status|key, count}] rows. */

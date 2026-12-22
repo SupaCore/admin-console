@@ -86,9 +86,9 @@ function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
               ? keyText.toLowerCase().replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
               : keyText
           }
-          return timedOut ? 'Select an option' : 'Loading choice…'
+          return timedOut ? `Selected (ref ${keyText.slice(0, 8)}…)` : 'Loading choice…'
         }
-        return selectedText
+        return selectedText?.trim() ? selectedText : 'Select an option'
       }}
     </HeroSelect.Value>
   )

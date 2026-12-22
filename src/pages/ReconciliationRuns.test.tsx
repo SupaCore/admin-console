@@ -23,7 +23,7 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   it('lists runs name-first with cards from the shown runs and currency balances', async () => {
     mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
     await waitFor(() => expect(screen.getAllByText(/Acme Bank/).length).toBeGreaterThanOrEqual(1))
-    expect(screen.getByText('Scope: Acme Bank only')).toBeInTheDocument()
+    expect(screen.getAllByText('Acme Bank').length).toBeGreaterThan(0)
     expect(screen.getByText(/your session institution, which is why this page opens pre-filtered/)).toBeInTheDocument()
     expect(screen.getByText('Matched runs').parentElement?.textContent).toContain('1')
     expect(screen.getByText('None — matched')).toBeInTheDocument()
@@ -58,7 +58,7 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
   })
   it('all-institutions scope omits the institution filter', async () => {
     mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs?institutionId=all')
-    await waitFor(() => expect(screen.getByText('Scope: all institutions')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('All institutions').length).toBeGreaterThan(0))
     const runsCall = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/reconciliation/runs'))
     expect(runsCall).toBeDefined()
     expect(runsCall).not.toContain('institutionId=')

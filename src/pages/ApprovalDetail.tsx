@@ -6,6 +6,7 @@ import {
   DiffView,
   LedgerDl,
   LedgerSection,
+  Modal,
   PageHeader,
   SkeletonTable,
   StatusBadge,
@@ -41,6 +42,7 @@ export default function ApprovalDetail() {
   const [reason, setReason] = useState('')
   const [formState, setFormState] = useState<DataState | null>(null)
   const [formResult, setFormResult] = useState<string | null>(null)
+  const [decision, setDecision] = useState<'approve' | 'reject' | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -84,6 +86,7 @@ export default function ApprovalDetail() {
         )
         setFormState(null)
         setReason('')
+        setDecision(null)
       })
       .catch((error: unknown) => setFormState(stateForError(error)))
   }
@@ -98,7 +101,15 @@ export default function ApprovalDetail() {
         breadcrumbs={[{ label: 'Approvals', href: '/approvals' }, { label: shortId(id) }]}
         actions={
           record ? (
-            <StatusBadge status={record.status.toLowerCase()}>{record.status}</StatusBadge>
+            <span className="flex flex-wrap items-center justify-end gap-2">
+              <StatusBadge status={record.status.toLowerCase()}>{record.status}</StatusBadge>
+              {record.status === 'PENDING' ? (
+                <RoleGate action="decideApproval">
+                  <button type="button" className={drawerButtonClass('primary')} disabled={isMaker} onClick={() => setDecision('approve')}>Approve</button>
+                  <button type="button" className={drawerButtonClass('danger')} disabled={isMaker} onClick={() => setDecision('reject')}>Reject</button>
+                </RoleGate>
+              ) : null}
+            </span>
           ) : undefined
         }
       />
@@ -159,49 +170,25 @@ export default function ApprovalDetail() {
               <DiffView rows={approvalDiff(record)} />
             )}
           </LedgerSection>
-          {record.status === 'PENDING' ? (
-            <LedgerSection title="Decision">
-              <RoleGate action="decideApproval">
-                {isMaker ? (
-                  <p className="mb-3 text-sm font-medium text-danger-text" role="alert">
-                    You filed this request — a different person must decide it.
-                  </p>
-                ) : null}
-                <label className="flex max-w-xl flex-col gap-1 text-sm text-fg-muted">
+          {record.status === 'PENDING' && isMaker ? (
+            <p className="mt-4 text-sm font-medium text-danger-text" role="alert">You filed this request — a different person must decide it.</p>
+          ) : null}
+          {decision ? (
+            <Modal open title={decision === 'approve' ? 'Approve this request' : 'Reject this request'} eyebrow="Decision" onClose={() => setDecision(null)}>
+              <div className="flex flex-col gap-4">
+                <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Decision reason (required)
-                  <Input
-                    aria-label="Decision reason"
-                    value={reason}
-                    onChange={(e) => setReason(e.target.value)}
-                    placeholder="Why approve or reject?"
-                  />
+                  <Input aria-label="Decision reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder={decision === 'approve' ? 'Why approve?' : 'Why reject?'} />
                 </label>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={drawerButtonClass('primary')}
-                    disabled={isMaker || !reason.trim() || formState?.status === 'loading'}
-                    onClick={() => decide('approve')}
-                  >
-                    Approve
+                {formState && formState.status !== 'loading' ? <DataStateView state={formState} /> : null}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={drawerButtonClass(decision === 'approve' ? 'primary' : 'danger')} disabled={!reason.trim() || formState?.status === 'loading'} onClick={() => decide(decision)}>
+                    {formState?.status === 'loading' ? 'Saving…' : decision === 'approve' ? 'Approve' : 'Reject'}
                   </button>
-                  <button
-                    type="button"
-                    className={drawerButtonClass('danger')}
-                    disabled={isMaker || !reason.trim() || formState?.status === 'loading'}
-                    onClick={() => decide('reject')}
-                  >
-                    Reject
-                  </button>
-                  <Link className={drawerButtonClass()} to="/approvals">
-                    Back to Approvals
-                  </Link>
+                  <button type="button" className={drawerButtonClass()} onClick={() => setDecision(null)}>Cancel</button>
                 </div>
-                {formState && formState.status !== 'loading' ? (
-                  <DataStateView state={formState} />
-                ) : null}
-              </RoleGate>
-            </LedgerSection>
+              </div>
+            </Modal>
           ) : null}
         </>
       ) : null}

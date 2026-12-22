@@ -111,7 +111,7 @@ describe('kybExpiryState', () => {
 describe('plain lifecycle + activation gate (onboarding flow)', () => {
   it('labels are plain, never raw codes', async () => {
     const { lifecycleLabel } = await import('./kybShared')
-    expect(lifecycleLabel('KYB_APPROVED')).toBe('KYB approved — ready to activate')
+    expect(lifecycleLabel('KYB_APPROVED')).toBe('KYB approved')
     expect(lifecycleLabel('PENDING_KYB')).toBe('Pending KYB')
     expect(lifecycleLabel('CHANGES_REQUESTED')).toBe('More information needed')
     expect(lifecycleLabel('EDD_REQUIRED')).toBe('Extra checks needed (EDD)')

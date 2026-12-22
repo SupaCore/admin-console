@@ -228,10 +228,6 @@ export default function Reconciliation() {
   const [search, setSearch] = useState('')
   const visibleItems = items.filter((row) => !search.trim() || [row.breakId, row.settlementId, row.railReference, row.batchId, row.status, row.currency].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   const hasData = loaded && items.length > 0
-  const scopeName = institutionId
-    ? (institutionOptions.find((option) => option.id === institutionId)?.label ?? institutionName(institutionId))
-    : null
-  const isSessionScope = Boolean(institutionId) && institutionId === sessionInstitutionId
   const countOnPage = (status: string) =>
     items.filter((row) => (row.status ?? '').toLowerCase() === status).length
   // Full-set status counts from meta.summary (this institution,
@@ -254,23 +250,10 @@ export default function Reconciliation() {
         actions={<Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
-      <Alert className="mb-4">
-        <Alert.Indicator />
-        <Alert.Content>
-          <Alert.Title>
-            {scopeName ? `Scope: ${scopeName} only` : 'Scope: choose an institution'}
-          </Alert.Title>
-          <Alert.Description>
-            {scopeName
-              ? `Breaks below are for ${scopeName}${isSessionScope ? ' — your session institution, which is why this page opens pre-filtered to it' : ' — the institution selected in the picker'}. The breaks endpoint requires one institution, so there is no all-institutions list here; use the picker to change institution. Overview's open-break count covers all institutions, so it can differ from the open count for this institution.`
-              : 'Breaks are per institution and the endpoint requires one institution. Pick an institution below; there is no all-institutions list here.'}
-          </Alert.Description>
-        </Alert.Content>
-      </Alert>
       <MetricsRow>
-        <MetricCard label="Breaks matching — this institution" value={loaded ? page.totalItems : '—'} hint="All pages" />
+        <MetricCard label="Breaks matching" value={loaded ? page.totalItems : '—'} hint="All pages" />
         <MetricCard
-          label="Open — this institution"
+          label="Open breaks"
           value={loaded ? openCount.value : '—'}
           hint={
             openCount.scope === 'full'
@@ -281,18 +264,18 @@ export default function Reconciliation() {
           }
         />
         <MetricCard
-          label="Resolved — this institution"
+          label="Resolved"
           value={loaded ? resolvedCount.value : '—'}
           hint={resolvedCount.scope === 'full' ? 'All pages' : 'On this page'}
         />
         <MetricCard
-          label="Open breaks — all institutions (Overview)"
+          label="Open breaks (all institutions)"
           value={overviewOpenBreaks ?? 'Not reported'}
-          hint="All-institution scope, unlike the cards beside it"
+          hint="Platform total"
         />
       </MetricsRow>
       <FilterBar>
-        <FilterField label="Institution scope (by name)">
+        <FilterField label="Institution">
           {institutionOptions.length > 0 ? (
             <Select
               aria-label="Institution filter"

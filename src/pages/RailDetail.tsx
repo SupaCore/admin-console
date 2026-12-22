@@ -125,7 +125,6 @@ export default function RailDetail() {
             <MetricCard label="Corridors" value={(detail.corridors ?? []).length} />
             <MetricCard label="Live corridors" value={(detail.corridors ?? []).filter((c) => c.goLiveGate === 'live').length} />
             <MetricCard label="Settlements moving" value={detail.inFlightSettlements?.length ?? 0} hint="A pause never cancels these" />
-            <MetricCard label="Paused" value={detail.paused ? 'Yes' : 'No'} />
           </MetricsRow>
           <LedgerSection className="mb-4" title={<>Corridors on this rail</>}>
 <div>
@@ -172,7 +171,7 @@ export default function RailDetail() {
             </div>
           </LedgerSection>
 
-          <LedgerSection className="mb-4" title={<>Settlements still moving on this rail</>}>
+          <LedgerSection className="mb-4" title={<>Settlements moving</>}>
 <div>
               {detail.inFlightSettlements && detail.inFlightSettlements.length > 0 ? (
                 <LedgerTable label="In-flight settlements">
@@ -238,10 +237,10 @@ export default function RailDetail() {
           </LedgerSection>
 
           <RoleGate action="mutate">
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="mt-6 grid gap-6 lg:grid-cols-2">
               <ReasonAction
                 title="Pause new settlements"
-                description="Files a pause request for a second admin to approve. Until they approve, nothing is paused. Once approved, new settlements are blocked; ones already moving finish normally. Only one pause can be active at a time — if another is active, this will say so."
+                description="A second admin must approve. New settlements then stop; ones already moving finish."
                 buttonLabel="Review & file pause"
                 confirmLabel={pauseScope === 'rail' ? `pause rail ${rail}` : `pause corridor ${pauseCorridor || '(choose one)'}`}
                 onSubmit={async (reason) => {
@@ -295,7 +294,7 @@ export default function RailDetail() {
 
               <ReasonAction
                 title="Resume settlements"
-                description="Files a resume request for a second admin to approve. Use when a pause is active and the rail or corridor is safe to reopen."
+                description="A second admin must approve before settlements restart."
                 buttonLabel="Review & file resume"
                 confirmLabel={pauseScope === 'rail' ? `resume rail ${rail}` : `resume corridor ${pauseCorridor || '(choose above)'}`}
                 onSubmit={async (reason) => {

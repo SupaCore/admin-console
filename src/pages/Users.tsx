@@ -439,7 +439,9 @@ export default function Users() {
                     <td>{formatLagosTime(row.lastSeenAt) ?? 'Not recorded'}</td>
                     <td>{row.liveSessionCount ?? 'Not reported'}</td>
                     <td>
-                      <span className="flex flex-wrap gap-2">
+                      <details className="relative inline-block text-left">
+                        <summary aria-label={`Actions for ${displayName(row)}`} className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line bg-canvas-elevated text-lg leading-none text-fg hover:bg-canvas-subtle [&::-webkit-details-marker]:hidden">⋯</summary>
+                        <span className="absolute right-0 z-30 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-line bg-canvas-elevated p-2 shadow-[var(--shadow)]">
                         <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
                           View sessions
                         </Button>
@@ -497,7 +499,8 @@ export default function Users() {
                             )
                           })()}
                         </RoleGate>
-                      </span>
+                        </span>
+                      </details>
                     </td>
                   </tr>
                 ))}

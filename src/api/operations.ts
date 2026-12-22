@@ -1,5 +1,4 @@
-import { get, getArray, getList, post, put } from './client'
-import { isApiError } from './errors'
+import { getArray, getList, post, put } from './client'
 import { buildListQuery } from './pagination'
 import type { ListPage } from './types'
 import { ADMIN_ENDPOINTS } from './endpoints'
@@ -61,6 +60,8 @@ export type AssetRecord = {
   assetClass?: string
   jurisdiction?: string
   issuerId?: string
+  issuerShortName?: string | null
+  issuerName?: string | null
   /**
    * ISO 4217 alpha-3 denomination currency recorded in the registry.
    * Absent/null on assets registered before it was recorded — render
@@ -77,13 +78,6 @@ export type AssetRecord = {
   status?: string
   createdAt?: string
   representations?: AssetRepresentation[] | null
-  /**
-   * Issuer authorisation summary when the asset list embeds it.
-   * `null` means the backend reported none filed; absent means not
-   * reported in the list — the detail readback decides, and an
-   * unavailable readback is never shown as "none".
-   */
-  issuerAuthorisation?: IssuerAuthorisationRecord | null
 }
 
 /** Representation decimals recorded on the asset, default 2. */
@@ -197,24 +191,8 @@ export type AssetApproval = {
   maker?: string
   status?: string
   createdAt?: string
-  /**
-   * Proposed record: full asset shape for `asset-update` filings,
-   * the issuer authorisation record for `issuer-authorisation`
-   * filings. Banking details may ride the payload for the checker
-   * backend-side; the UI only ever shows them masked.
-   */
-  payload?: {
-    denomination?: string
-    name?: string
-    symbol?: string
-    legalEntity?: string
-    licence?: string
-    authorisedRepresentatives?: string[]
-    custodian?: string
-    bankingDetails?: string
-    jurisdiction?: string
-    status?: string
-  } | null
+  /** Proposed record for `asset-update` filings (full asset shape). */
+  payload?: { denomination?: string; name?: string; symbol?: string } | null
 }
 
 /** Proposed denomination on a pending asset-update filing, if stated. */
@@ -369,265 +347,3 @@ export function completeOnboardingStep(
 
 /** Onboarding step set (certification-engine onboarding.go). */
 export const ONBOARDING_STEPS = ['KYB', 'TECHNICAL', 'COMPLIANCE', 'CERTIFICATION'] as const
-
-/* --- Issuer authorisation (maker-checker, per asset) --- */
-
-/**
- * Lifecycle: a filed authorisation lands as ISSUER_PENDING after a
- * different checker approves the filing, then ISSUER_APPROVED
- * (approve-issuer) -> ACTIVE (activate-issuer) <-> SUSPENDED
- * (suspend-issuer / resume-issuer); RETIRED (retire-issuer) is
- * terminal. Every step files a pending approval (202) — filing
- * itself changes nothing.
- */
-export type IssuerAuthorisationStatus =
-  | 'ISSUER_PENDING'
-  | 'ISSUER_APPROVED'
-  | 'ACTIVE'
-  | 'SUSPENDED'
-  | 'RETIRED'
-
-export type IssuerAuthorisationRecord = {
-  assetId?: string
-  legalEntity?: string
-  licence?: string
-  authorisedRepresentatives?: string[]
-  custodian?: string
-  /** Sensitive: the UI shows this masked only, never in full. */
-  bankingDetails?: string
-  jurisdiction?: string
-  status?: string
-  createdAt?: string
-  updatedAt?: string
-}
-
-export type IssuerAuthorisationFiling = {
-  legalEntity: string
-  licence: string
-  authorisedRepresentatives: string[]
-  custodian: string
-  bankingDetails: string
-  jurisdiction: string
-}
-
-export type IssuerTransitionAction =
-  | 'approve-issuer'
-  | 'activate-issuer'
-  | 'suspend-issuer'
-  | 'resume-issuer'
-  | 'retire-issuer'
-
-/** Plain-English status label; unknown values are humanised, never guessed. */
-export function issuerStatusLabel(status: string | null | undefined): string {
-  switch ((status ?? '').toUpperCase()) {
-    case 'ISSUER_PENDING':
-      return 'Pending issuer approval'
-    case 'ISSUER_APPROVED':
-      return 'Issuer approved'
-    case 'ACTIVE':
-      return 'Active'
-    case 'SUSPENDED':
-      return 'Suspended'
-    case 'RETIRED':
-      return 'Retired'
-    case '':
-      return 'Status not reported'
-    default:
-      return status!
-        .toLowerCase()
-        .replace(/[_-]+/g, ' ')
-        .replace(/^\w/, (c) => c.toUpperCase())
-  }
-}
-
-/**
- * Column label from the embedded summary. Absent summary is "not
- * reported" (open details for the readback) — only an explicit
- * backend `null` reads as none filed.
- */
-export function issuerAuthorisationColumnLabel(asset: AssetRecord): string {
-  if (asset.issuerAuthorisation === null) return 'None filed'
-  const status = asset.issuerAuthorisation?.status
-  if (status) return issuerStatusLabel(status)
-  if (asset.issuerAuthorisation) return 'Filed — status not reported'
-  return 'Not reported — open details'
-}
-
-/** Transition filings available from a status, in plain English. */
-export function issuerTransitionsForStatus(
-  status: string | null | undefined,
-): { action: IssuerTransitionAction; label: string }[] {
-  switch ((status ?? '').toUpperCase()) {
-    case 'ISSUER_PENDING':
-      return [{ action: 'approve-issuer', label: 'Approve issuer' }]
-    case 'ISSUER_APPROVED':
-      return [
-        { action: 'activate-issuer', label: 'Activate' },
-        { action: 'retire-issuer', label: 'Retire' },
-      ]
-    case 'ACTIVE':
-      return [
-        { action: 'suspend-issuer', label: 'Suspend' },
-        { action: 'retire-issuer', label: 'Retire' },
-      ]
-    case 'SUSPENDED':
-      return [
-        { action: 'resume-issuer', label: 'Resume' },
-        { action: 'retire-issuer', label: 'Retire' },
-      ]
-    default:
-      return []
-  }
-}
-
-/** Representatives typed as a comma- or newline-separated list. */
-export function parseRepresentatives(input: string): string[] {
-  return input
-    .split(/[,\n]/)
-    .map((name) => name.trim())
-    .filter((name) => name.length > 0)
-}
-
-/**
- * Banking details are never shown in full: at most the last four
- * characters, so a checker can tell a record is on file without
- * the console displaying the account details.
- */
-export function maskBankingDetails(value: string | null | undefined): string {
-  const compact = (value ?? '').replace(/\s+/g, '')
-  if (!compact) return 'Not recorded'
-  if (compact.length < 8) return 'Recorded — hidden for safety'
-  return `•••• ${compact.slice(-4)} (hidden for safety)`
-}
-
-/**
- * Readback for one asset. 404 means no record has been filed and
- * resolves `null`; every other failure throws so the UI can show
- * "unavailable" — unavailable is never the same as none.
- */
-export async function fetchIssuerAuthorisation(
-  assetId: string,
-): Promise<IssuerAuthorisationRecord | null> {
-  try {
-    return await get<IssuerAuthorisationRecord>(
-      ADMIN_ENDPOINTS.issuerAuthorisation(assetId).path,
-    )
-  } catch (error) {
-    if (isApiError(error) && error.status === 404) return null
-    throw error
-  }
-}
-
-/**
- * File an issuer authorisation (maker step). All fields are
- * required; nothing is invented or defaulted. Returns the pending
- * approval (202) — the record lands as ISSUER_PENDING only after a
- * different checker approves it in Pending asset approvals.
- */
-export function fileIssuerAuthorisation(
-  assetId: string,
-  body: IssuerAuthorisationFiling,
-  options: { idempotencyKey?: string } = {},
-): Promise<unknown> {
-  const cleaned: IssuerAuthorisationFiling = {
-    legalEntity: body.legalEntity.trim(),
-    licence: body.licence.trim(),
-    authorisedRepresentatives: body.authorisedRepresentatives
-      .map((name) => name.trim())
-      .filter((name) => name.length > 0),
-    custodian: body.custodian.trim(),
-    bankingDetails: body.bankingDetails.trim(),
-    jurisdiction: body.jurisdiction.trim(),
-  }
-  if (
-    !cleaned.legalEntity ||
-    !cleaned.licence ||
-    cleaned.authorisedRepresentatives.length === 0 ||
-    !cleaned.custodian ||
-    !cleaned.bankingDetails ||
-    !cleaned.jurisdiction
-  ) {
-    return Promise.reject(
-      new Error(
-        'Legal entity, licence, at least one authorised representative, custodian, banking details and jurisdiction are all required.',
-      ),
-    )
-  }
-  return post(ADMIN_ENDPOINTS.issuerAuthorisation(assetId).path, cleaned, options)
-}
-
-/** File one lifecycle transition for checker approval (202). */
-export function fileIssuerTransition(
-  assetId: string,
-  action: IssuerTransitionAction,
-  options: { idempotencyKey?: string } = {},
-): Promise<unknown> {
-  return post(ADMIN_ENDPOINTS.issuerAuthorisationTransition(assetId, action).path, {}, options)
-}
-
-/** Why the Approve button is disabled for the maker. Exact copy. */
-export const SELF_APPROVAL_REASON = 'You filed this — a different checker must approve'
-
-/**
- * Maker-checker self-approval check: the signed-in user filed this
- * approval, so they cannot approve it (rejecting stays allowed).
- * Unknown maker or unknown user never blocks on a guess — the
- * backend still enforces separation.
- */
-export function isSelfApproval(
-  approval: Pick<AssetApproval, 'maker'>,
-  sessionSub: string | null | undefined,
-): boolean {
-  return Boolean(sessionSub && approval.maker && approval.maker === sessionSub)
-}
-
-const ISSUER_ACTION_LABELS: Record<string, string> = {
-  file: 'Issuer authorisation filed',
-  'approve-issuer': 'Approve issuer',
-  'activate-issuer': 'Activate issuer',
-  'suspend-issuer': 'Suspend issuer',
-  'resume-issuer': 'Resume issuer',
-  'retire-issuer': 'Retire issuer',
-}
-
-/**
- * Plain-English label for a pending asset approval, with a payload
- * summary for issuer-authorisation filings. Banking details are
- * masked here too — the full value never reaches the queue UI.
- */
-export function assetApprovalLabel(
-  approval: AssetApproval,
-  asset?: Pick<AssetRecord, 'name' | 'symbol' | 'denomination'> | null,
-): string {
-  const assetLabel = asset ? `${asset.name} (${asset.symbol})` : 'asset'
-  if (approval.kind === 'issuer-authorisation') {
-    const actionLabel =
-      ISSUER_ACTION_LABELS[approval.action ?? ''] ?? 'Issuer authorisation change'
-    const payload = approval.payload
-    const summary = payload
-      ? [
-          payload.legalEntity,
-          payload.licence ? `licence ${payload.licence}` : null,
-          payload.jurisdiction,
-          payload.custodian ? `custodian ${payload.custodian}` : null,
-          payload.authorisedRepresentatives?.length
-            ? `representatives ${payload.authorisedRepresentatives.join(', ')}`
-            : null,
-          payload.bankingDetails
-            ? `banking ${maskBankingDetails(payload.bankingDetails)}`
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      : ''
-    return summary
-      ? `${actionLabel} — ${assetLabel} · ${summary}`
-      : `${actionLabel} — ${assetLabel}`
-  }
-  const proposed = approval.kind === 'asset-update' ? approvalDenomination(approval) : null
-  if (proposed) {
-    return `Denomination change to ${proposed} — ${assetLabel} (currently ${asset?.denomination ?? 'not recorded'})`
-  }
-  const action = (approval.action ?? 'change').replace(/[_-]+/g, ' ')
-  return `${action.charAt(0).toUpperCase()}${action.slice(1)} — ${assetLabel}`
-}

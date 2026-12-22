@@ -409,7 +409,7 @@ export default function Oncall() {
         {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact(s) hold multiple tiers (single point of failure).`:''}{missing.length?` No enabled ${missing.join('/')} contact on this page.`:''} Ack/escalation timings are in Policies (P1 5/10 min, P2 15/30 min, P3 4h/next business day by default).</p>:null })()}
         <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => e.status} centreLabel="escalations" />
       </div>
-      <LedgerSection className="mb-4">
+      <LedgerSection>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
             Institution (blank = all)
@@ -466,7 +466,7 @@ export default function Oncall() {
       />
 
       {activeTab === 'contacts' ? (
-      <LedgerSection className="mb-4" title={<>Escalation contacts</>}>
+      <LedgerSection title={<>Escalation contacts</>}>
 <div className="flex flex-col gap-3">
           <FilterBar>
             <FilterField label="Search contacts by name">
@@ -659,7 +659,7 @@ export default function Oncall() {
       ) : null}
 
       {activeTab === 'policies' ? (
-      <LedgerSection className="mb-4" title={<>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</>}>
+      <LedgerSection title={<>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</>}>
 <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
             The timers in force: an institution's own policy wins, then the platform policy, then
@@ -760,7 +760,7 @@ export default function Oncall() {
       ) : null}
 
       {activeTab === 'escalations' ? (
-      <LedgerSection className="mb-4" title={<>Escalations</>}>
+      <LedgerSection title={<>Escalations</>}>
 <div className="flex flex-col gap-3">
           {escalationState.status === 'loading' || !escalationsLoaded ? (
             <DataStateView state={escalationState} onRetry={loadEscalations} />

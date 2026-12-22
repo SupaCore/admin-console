@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { LedgerDl, LedgerSection, Modal, drawerButtonClass } from '../../components/ui'
+import { LedgerDl, Modal, drawerButtonClass } from '../../components/ui'
 import {
   MoneyInput,
   PendingToast,
@@ -140,23 +140,16 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
   return (
     <>
       <PendingToast toast={toast} onDismiss={dismiss} />
-      <LedgerSection
-        title="Create institution"
-        actions={
-          <button
-            type="button"
-            className={drawerButtonClass('primary')}
-            onClick={() => {
-              setStep(1)
-              setOpen(true)
-            }}
-          >
-            Create institution
-          </button>
-        }
+      <button
+        type="button"
+        className={drawerButtonClass('primary')}
+        onClick={() => {
+          setStep(1)
+          setOpen(true)
+        }}
       >
-        <span />
-      </LedgerSection>
+        Create institution
+      </button>
       <Modal
         open={open}
         title="Create institution"

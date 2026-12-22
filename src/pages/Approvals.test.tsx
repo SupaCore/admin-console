@@ -55,11 +55,11 @@ describe('Approvals (Wave B)', () => {
     await waitFor(() => expect(screen.getByText('What changes')).toBeInTheDocument())
     expect(screen.getByText('Demo Bank Ltd')).toBeInTheDocument()
     expect(screen.getByText('JPY 500,000')).toBeInTheDocument()
-    // Approve/Reject stay disabled until a reason is typed.
-    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
-    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified.' } })
+    // Decision sits top-right; reason is asked in the modal.
     await user.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(screen.getAllByRole('button', { name: 'Approve' }).at(-1)).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Decision reason'), { target: { value: 'Verified.' } })
+    await user.click(screen.getAllByRole('button', { name: 'Approve' }).at(-1)!)
     await waitFor(() => expect(screen.getByText(/ap_1 approved/)).toBeInTheDocument())
     const approveCalls = fetchMock.mock.calls.filter(([u]) => (u as string).includes('/approve'))
     expect(approveCalls).toHaveLength(1)

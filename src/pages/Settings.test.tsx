@@ -83,7 +83,9 @@ describe('Settings — persisted preferences (Wave 5)', () => {
       </ThemeProvider>,
       '/settings',
     )
-    await waitFor(() => expect(screen.getByText(/migration 000006/)).toBeInTheDocument())
+    // Profile and preferences are separate resources; both report
+    // their own failure instead of one hiding the other.
+    await waitFor(() => expect(screen.getAllByText(/migration 000006/).length).toBeGreaterThan(0))
     expect(screen.queryByText(/Settings saved/)).not.toBeInTheDocument()
   })
 

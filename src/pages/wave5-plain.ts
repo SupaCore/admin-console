@@ -53,6 +53,29 @@ export function categoryLabel(category: string | null | undefined): string {
   return canonicalLabel(text, 'Category not recorded')
 }
 
+/**
+ * Display label for an integration row: the backend's
+ * `categoryLabel` verbatim first, then `categoryName`, and only
+ * then the raw `category` code. A raw code must never shadow a
+ * real name/label.
+ */
+export function categoryDisplayLabel(row: {
+  category?: string | null
+  categoryName?: string | null
+  categoryLabel?: string | null
+  integrationCategory?: string | null
+} | null | undefined): string {
+  const label = cleanText(row?.categoryLabel)
+  if (label && !/^[a-z]$/i.test(label)) return label
+  const name = cleanText(row?.categoryName) ?? cleanText(row?.integrationCategory)
+  if (name && !/^[a-z]$/i.test(name)) {
+    // A real name ("Banking rails") renders verbatim; a bare code
+    // sent under the name field ("fx") still gets its plain label.
+    return /\s/.test(name) || /[A-Z]/.test(name) ? name : categoryLabel(name)
+  }
+  return categoryLabel(row?.category)
+}
+
 /** Policy display name; a UUID is a reference, not a name. */
 export function policyNameLabel(name: string | null | undefined): string {
   const text = cleanText(name)

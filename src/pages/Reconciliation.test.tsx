@@ -98,7 +98,7 @@ describe('Reconciliation breaks (A9)', () => {
     expect(calls.some((url) => url.includes('/api/v1/admin/reconciliation/variances/brk_1/resolve'))).toBe(true)
   })
 
-  it('scope banner, side-joined currency/refs, and all-institution overview count', async () => {
+  it('no scope banner, side-joined currency/refs, and all-institution overview count', async () => {
     const resolved = [{
       breakId: 'brk_9', varianceMinor: 100, ageDays: 1, status: 'resolved',
       railSide: { amountMinor: 10100, currency: 'NGN', reference: 'rail_ref_1' },
@@ -111,13 +111,11 @@ describe('Reconciliation breaks (A9)', () => {
     })
     renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('brk_9')).toBeInTheDocument())
-    await waitFor(() => expect(screen.getByText('Scope: TEST Institution A only')).toBeInTheDocument())
-    expect(screen.getByText(/your session institution, which is why this page opens pre-filtered/)).toBeInTheDocument()
-    expect(screen.getByText(/no all-institutions list here/)).toBeInTheDocument()
+    expect(screen.queryByText(/Scope:/)).not.toBeInTheDocument()
     // This institution: 0 open / 1 resolved. All institutions (Overview): 1 open.
-    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('0')
-    expect(screen.getByText('Resolved — this institution').parentElement?.textContent).toContain('1')
-    await waitFor(() => expect(screen.getByText('Open breaks — all institutions (Overview)').parentElement?.textContent).toContain('1'))
+    expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('0')
+    expect(screen.getAllByText('Resolved')[0].parentElement?.textContent).toContain('1')
+    await waitFor(() => expect(screen.getByText('Open breaks (all institutions)').parentElement?.textContent).toContain('1'))
     // Currency joined from the break sides: chart says NGN, never Unknown.
     expect(screen.getAllByText('NGN').length).toBeGreaterThanOrEqual(1) // chart legend badge keeps the NGN acronym
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
@@ -157,8 +155,8 @@ describe('Reconciliation Open count (summary.open definition)', () => {
       }))
     })
     renderWithRouter(<Reconciliation />, '/reconciliation')
-    await waitFor(() => expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('5'))
-    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('All pages')
+    await waitFor(() => expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('5'))
+    expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('All pages')
   })
 
   it('page fallback counts explained breaks as open (not resolved)', async () => {
@@ -174,7 +172,7 @@ describe('Reconciliation Open count (summary.open definition)', () => {
     })
     renderWithRouter(<Reconciliation />, '/reconciliation')
     await waitFor(() => expect(screen.getByText('brk_exp')).toBeInTheDocument())
-    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('2')
-    expect(screen.getByText('Open — this institution').parentElement?.textContent).toContain('On this page')
+    expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('2')
+    expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('On this page')
   })
 })
