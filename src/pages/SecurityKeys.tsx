@@ -127,7 +127,7 @@ export default function SecurityKeys() {
     )
       .then((created) => {
         setRotateResult(
-          `Rotation requested for ${rotateTarget.name ?? `key ${shortId(rotateTarget.id)}`} (approval ${shortId(created.approvalId)}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the rotation itself is a backend/Vault operation.`,
+          `Rotation requested for ${rotateTarget.name ?? `key ${shortId(rotateTarget.id)}`} (approval ${shortId(created.approvalId)}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the key itself is changed by the platform team after approval.`,
         )
         setRotateState(null)
         setRotateTarget(null)

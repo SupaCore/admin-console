@@ -134,7 +134,9 @@ export default function Institutions() {
     const pendingKyb = kybUnavailable
       ? null
       : scopedCount(
-          pendingKybCount(summary?.kybByStatus) ??
+          summary?.directoryKybPending ??
+            summary?.directoryPending ??
+            pendingKybCount(summary?.kybByStatus) ??
             summaryCount(summary, 'kybPending'),
           items.filter((r) => isPendingKyb(deriveKybStatus(r))).length,
         )
@@ -195,8 +197,8 @@ export default function Institutions() {
           <p className="break-words py-2 text-sm leading-relaxed text-fg" aria-live="polite">
             {counts.total} institutions · {counts.active} active ·{' '}
             {counts.pendingKyb === null
-              ? 'pending KYB count unavailable (over 200 institutions)'
-              : `${counts.pendingKyb.value} of ${counts.total} pending KYB`}{' '}
+              ? 'KYB decision count unavailable (over 200 institutions)'
+              : `${counts.pendingKyb.value} of ${counts.total} waiting for a KYB decision`}{' '}
             · {counts.suspended} suspended
             {counts.pageScoped ? ' (counts cover the returned page only)' : ''}
             {summary && counts.total > items.length
@@ -260,8 +262,8 @@ export default function Institutions() {
                       <td>{institutionTypeLabel(row.institutionType)}</td>
                       <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                       <td>
-                        {kyb ? <StatusBadge status={kyb}>{lifecycleLabel(kyb, row.status)}</StatusBadge> : '—'}
-                        {expiry === 'expired' ? ' (expired)' : ''}
+                        {kyb ? <StatusBadge status={kyb}>{row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)}</StatusBadge> : '—'}
+                        {expiry === 'expired' && !/expired/i.test(row.kybStatusDisplay?.trim() || lifecycleLabel(kyb, row.status)) ? ' (expired)' : ''}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? '—'}

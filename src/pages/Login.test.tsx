@@ -62,7 +62,9 @@ describe('Login page (B-03)', () => {
     // Exact title text: the description also contains "Sign-in failed", so a
     // case-insensitive regex would match two elements.
     expect(screen.getByText('Sign-in failed')).toBeInTheDocument()
-    expect(screen.getByText(/weird-code/)).toBeInTheDocument()
+    expect(screen.queryByText(/weird-code/)).not.toBeInTheDocument()
+    expect(screen.getByText(/could not be completed/i)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /sign in again/i })).toBeInTheDocument()
   })
 
   it('shows no error when the callback did not fail', () => {

@@ -61,6 +61,8 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
   expired: 'danger',
   cancelled: 'neutral',
   unknown: 'neutral',
+  'not-deployed': 'neutral',
+  not_deployed: 'neutral',
   inactive: 'neutral',
   low: 'neutral',
   closed: 'neutral',
@@ -89,6 +91,7 @@ const PLAIN_LIFECYCLE: Record<string, string> = {
   INFO_REQUESTED: 'More information needed',
   EDD_REQUIRED: 'Extra checks needed (EDD)',
   APPROVED_SYNC_FAILED: 'KYB approved — sync failed',
+  NOT_DEPLOYED: 'Not deployed in staging',
 }
 export function statusLabel(status: string): string {
   const plain = PLAIN_LIFECYCLE[status.trim().toUpperCase().replace(/[\s-]+/g, '_')]

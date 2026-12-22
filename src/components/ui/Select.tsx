@@ -55,7 +55,7 @@ function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
   // forever. The selection itself is untouched.
   const [timedOut, setTimedOut] = useState(false)
   useEffect(() => {
-    const timer = window.setTimeout(() => setTimedOut(true), 8000)
+    const timer = window.setTimeout(() => setTimedOut(true), 3000)
     return () => window.clearTimeout(timer)
   }, [])
   if (children) return <HeroSelect.Value {...rest}>{children}</HeroSelect.Value>
@@ -77,7 +77,16 @@ function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
             : undefined)
         const hasSelection = selectedKey !== null && selectedKey !== undefined && selectedKey !== ''
         if (hasSelection && (!selectedText?.trim() || UUID_LIKE.test(selectedText.trim()))) {
-          return timedOut ? 'Selected — name unavailable' : 'Loading choice…'
+          const keyText = String(selectedKey).trim()
+          // A plain readable key IS the label (per-page "25", a
+          // status code): show it at once instead of loading /
+          // "name unavailable" forever.
+          if (keyText && !UUID_LIKE.test(keyText)) {
+            return /^[A-Z][A-Z0-9_\s-]+$/.test(keyText)
+              ? keyText.toLowerCase().replace(/[_-]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+              : keyText
+          }
+          return timedOut ? 'Select an option' : 'Loading choice…'
         }
         return selectedText
       }}

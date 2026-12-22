@@ -139,7 +139,7 @@ export function AppSidebar({
           </div>
         ) : null}
       </div>
-      <nav className="sidebar-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4" aria-label="Primary">
+      <nav className="sidebar-nav relative z-0 min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-6" aria-label="Primary">
         {groups.map((group) => {
           const open = !collapsed.has(group.section)
           return (
@@ -188,7 +188,7 @@ export function AppSidebar({
         })}
       </nav>
       {quickActions.length > 0 ? (
-        <div className="shrink-0 border-t border-line px-4 py-3">
+        <div className="relative z-10 shrink-0 border-t border-line bg-sidebar px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(0,0,0,0.35)]">
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-rail-muted">
             Quick actions
           </p>

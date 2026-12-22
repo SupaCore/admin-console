@@ -43,6 +43,7 @@ export type EnvelopeMeta = {
   source: string
   /** Upstream sources that failed while the rest of the page succeeded. */
   unavailable?: string[]
+  warnings?: string[]
   /**
    * Full-set counts for a list response (backend walk21, PR #309):
    * computed over the whole filtered set — or, where the backend
@@ -100,6 +101,11 @@ export type ListSummary = {
   kybByStatus?: Record<string, number> | null
   kybPending?: number | null
   kybScope?: string
+  /** Backend PR #323 directory headlines + empty state. */
+  directoryPending?: number | null
+  directoryKybPending?: number | null
+  state?: string
+  emptyLabel?: string
   /** Keys with a severity (warning/critical/expired/revoked/unhealthy). */
   expiring30d?: number
   oldestOpenAgeDays?: number

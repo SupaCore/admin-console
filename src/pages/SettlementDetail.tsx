@@ -76,24 +76,6 @@ function stepFor(timeline: TimelineStep[] | undefined, stepName: string): Timeli
   return timeline?.find((s) => s.step === stepName)
 }
 
-/**
- * Step state derived from the overall status when the backend
- * returned no per-step timeline (founder walk 16 Dec 2026: a
- * Completed settlement showed all 14 steps "not reported").
- * A completed/confirmed (or later reversed) settlement has by
- * definition run the pipeline to commit, so its steps read
- * "Done (inferred…)". For failed/cancelled/in-progress settlements
- * which step stopped is genuinely unknown, so steps stay
- * "not reported" and the page says why — never a guessed step.
- */
-function derivedStepLabel(status: string): string {
-  if (['completed', 'confirmed', 'reversed'].includes(status)) {
-    return 'Done (inferred from the completed status)'
-  }
-  if (status === 'failed') return 'not reported — the settlement failed, but no step detail was returned'
-  if (status === 'cancelled') return 'not reported — the settlement was cancelled'
-  return 'not reported'
-}
 
 export default function SettlementDetail() {
   const { id } = useParams<{ id: string }>()
@@ -215,6 +197,11 @@ export default function SettlementDetail() {
   const retryable = status === 'failed'
   const reversible = status === 'completed'
   const hasTimeline = Boolean(detail.timeline && detail.timeline.length > 0)
+  const rawInstitution = institutionName(detail.institutionId)
+  const institutionDisplay = rawInstitution.startsWith('Institution not reported')
+    ? 'Not reported'
+    : rawInstitution
+  const institutionRef = rawInstitution.match(/\(ref ([^)]+)\)/)?.[1]
 
   return (
     <>
@@ -225,8 +212,8 @@ export default function SettlementDetail() {
       <MetricsRow>
         <MetricCard label="Amount" value={<Money amountMinor={detail.amountMinor} currency={detail.currency} />} />
         <MetricCard label="Status" value={<StatusBadge status={detail.status} />} />
-        <MetricCard label="Institution" value={institutionName(detail.institutionId)} />
-        <MetricCard label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail || 'Rail not reported'} />
+        <MetricCard compact label="Institution" value={institutionDisplay} hint={institutionRef ? `Ref ${institutionRef}` : undefined} />
+        <MetricCard compact label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail || 'Rail not reported'} />
       </MetricsRow>
       <div className="grid gap-4 lg:grid-cols-2">
         <LedgerSection title={<>Summary</>}>
@@ -237,7 +224,7 @@ export default function SettlementDetail() {
             <p>
               Status: <StatusBadge status={detail.status} />
             </p>
-            <p>Institution: {institutionName(detail.institutionId)}</p>
+            <p>Institution: {institutionDisplay}{institutionRef ? ` (ref ${institutionRef})` : ''}</p>
             <p>Rail: {detail.rail || (isInternalSettlement(detail) ? 'No rail — internal' : 'Not reported')}</p>
             <p>Corridor: {detail.corridor || (isInternalSettlement(detail) ? 'No corridor — internal' : 'Not reported')}</p>
             <p>Created: {formatLagosTime(detail.createdAt) ?? 'Not reported'}</p>
@@ -307,44 +294,55 @@ export default function SettlementDetail() {
         <LedgerSection title={<>What happened, step by step</>}>
 <div>
             {!hasTimeline ? (
-              <p className="mb-3 text-sm text-fg-muted">
-                The backend did not return per-step detail for this settlement, so the steps
-                below are derived from its overall status
-                {detail.status ? ` (${detail.status.toLowerCase()})` : ''} and timestamps —
-                not a per-step report.
-                {detail.createdAt
-                  ? ` Created ${formatLagosTime(detail.createdAt) ?? detail.createdAt}.`
-                  : ''}
-                {detail.completedAt || detail.settledAt || detail.updatedAt
-                  ? ` Last reported ${formatLagosTime(detail.completedAt ?? detail.settledAt ?? detail.updatedAt) ?? ''}.`
-                  : ''}
+              <div className="text-sm">
+                <p className="text-fg">
+                  {['completed', 'confirmed', 'reversed'].includes(status)
+                    ? 'Completed — all steps finished.'
+                    : status === 'failed'
+                      ? 'Failed — which step stopped was not reported.'
+                      : status === 'cancelled'
+                        ? 'Cancelled — no step detail was reported.'
+                        : 'No step detail reported yet.'}
+                </p>
+                <p className="mt-1 text-xs text-fg-muted">
+                  No per-step report was returned, so steps are not listed one by one.
+                  {detail.createdAt ? ` Created ${formatLagosTime(detail.createdAt) ?? detail.createdAt}.` : ''}
+                  {detail.completedAt || detail.settledAt || detail.updatedAt
+                    ? ` Last reported ${formatLagosTime(detail.completedAt ?? detail.settledAt ?? detail.updatedAt) ?? ''}.`
+                    : ''}
+                </p>
+                <p className="mt-2 text-xs leading-relaxed text-fg-muted">
+                  {COMPOSED_FLOW_STEPS.map((s) => STEP_LABEL[s] ?? s).join(' → ')}
+                </p>
+              </div>
+            ) : (
+              <ol className="flex flex-col text-sm">
+                {COMPOSED_FLOW_STEPS.map((stepName, index) => {
+                  const step = stepFor(detail.timeline, stepName)
+                  if (!step) return null
+                  return (
+                    <li key={stepName} className="flex flex-wrap items-baseline gap-x-2 border-b border-line py-1.5 last:border-0">
+                      <span className="font-mono text-xs text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="font-medium text-fg">{STEP_LABEL[stepName] ?? stepName}</span>
+                      <span className="text-fg-muted">{STEP_STATUS_LABEL[step.status] ?? step.status}</span>
+                      {step.startedAt || step.endedAt ? (
+                        <span className="text-xs text-fg-muted">
+                          {step.startedAt ? formatLagosTime(step.startedAt) : '—'} → {step.endedAt ? formatLagosTime(step.endedAt) : '—'}
+                        </span>
+                      ) : null}
+                      {step.error ? (
+                        <span className="w-full text-xs text-danger-text">{step.error.code}: {step.error.message}</span>
+                      ) : null}
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+            {hasTimeline && detail.timeline!.length < COMPOSED_FLOW_STEPS.length ? (
+              <p className="mt-2 text-xs text-fg-muted">
+                {COMPOSED_FLOW_STEPS.length - detail.timeline!.length} step(s) not reported.
               </p>
             ) : null}
-            <ol className="flex flex-col gap-2 text-sm">
-              {COMPOSED_FLOW_STEPS.map((stepName, index) => {
-                const step = stepFor(detail.timeline, stepName)
-                return (
-                  <li key={stepName} className="flex flex-col gap-0.5 border-b border-line pb-2 last:border-0">
-                    <span>
-                      <span className="font-mono text-fg-muted">{String(index + 1).padStart(2, '0')}. </span>
-                      {STEP_LABEL[stepName] ?? stepName} —{' '}
-                      <strong>{step ? STEP_STATUS_LABEL[step.status] ?? step.status : derivedStepLabel(status)}</strong>
-                    </span>
-                    {step?.error ? (
-                      <span className="text-danger-text">
-                        {step.error.code}: {step.error.message}
-                      </span>
-                    ) : null}
-                    {step?.startedAt || step?.endedAt ? (
-                      <span className="text-xs text-fg-muted">
-                        {step.startedAt ? formatLagosTime(step.startedAt) : '—'} →{' '}
-                        {step.endedAt ? formatLagosTime(step.endedAt) : '—'}
-                      </span>
-                    ) : null}
-                  </li>
-                )
-              })}
-            </ol>
           </div>
         </LedgerSection>
       </div>

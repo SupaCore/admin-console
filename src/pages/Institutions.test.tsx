@@ -61,7 +61,7 @@ describe('Institutions directory (Wave B)', () => {
     // never invented approval.
     expect(screen.getByText('Waiting for review')).toBeInTheDocument()
     expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
-    expect(screen.getByText(/3 institutions · 1 active · 2 of 3 pending KYB · 1 suspended/)).toBeInTheDocument()
+    expect(screen.getByText(/3 institutions · 1 active · 2 of 3 waiting for a KYB decision · 1 suspended/)).toBeInTheDocument()
     expect(screen.getByText('Bank')).toBeInTheDocument()
     expect(screen.getByText('Fintech')).toBeInTheDocument()
     // Odd stored jurisdiction displays as-is; known codes are human.
@@ -104,7 +104,7 @@ describe('Institutions directory (Wave B)', () => {
     expect(screen.getAllByText('Waiting for review')).toHaveLength(3)
     expect(screen.getByText('Waiting — no KYB decision yet')).toBeInTheDocument()
     expect(
-      screen.getByText(/5 institutions · 2 active · 4 of 5 pending KYB · 0 suspended/),
+      screen.getByText(/5 institutions · 2 active · 4 of 5 waiting for a KYB decision · 0 suspended/),
     ).toBeInTheDocument()
     // One canonical KYB filter state, matching the same 3 rows.
     await user.click(screen.getByLabelText('KYB status filter'))
@@ -155,7 +155,7 @@ describe('Institutions directory (Wave B)', () => {
     renderWithRouter(<Institutions />, '/institutions')
     await screen.findByRole('link', { name: 'Pending Bank 0' })
     expect(
-      screen.getByText(/25 institutions · 3 active · 22 of 25 pending KYB · 0 suspended/),
+      screen.getByText(/25 institutions · 3 active · 22 of 25 waiting for a KYB decision · 0 suspended/),
     ).toBeInTheDocument()
     // KYB column agrees with the header: 22 Pending badges.
     expect(screen.getAllByText('Waiting for review')).toHaveLength(22)
@@ -197,7 +197,7 @@ describe('Institutions directory (Wave B)', () => {
     renderWithRouter(<Institutions />, '/institutions')
     await screen.findByRole('link', { name: 'Bank A' })
     expect(
-      screen.getByText(/140 institutions · 120 active · 15 of 140 pending KYB · 5 suspended/),
+      screen.getByText(/140 institutions · 120 active · 15 of 140 waiting for a KYB decision · 5 suspended/),
     ).toBeInTheDocument()
     expect(screen.getByText(/showing first 2 in the list below/)).toBeInTheDocument()
   })

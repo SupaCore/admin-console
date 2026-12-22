@@ -415,6 +415,7 @@ export function unavailableItems(value: unknown): string[] {
   else collect(value)
   const plain = (text: string) =>
     text
+      .replace(/\bbackend\b/gi, 'platform')
       .replace(/\bmtls\b/gi, 'mTLS certificates')
       .replace(/\bmle\b/gi, 'MLE keys')
       .replace(/\boauth\b/gi, 'OAuth credentials')
