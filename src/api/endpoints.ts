@@ -268,6 +268,14 @@ export const ADMIN_ENDPOINTS = {
    */
   institutionStatus: (id: string) =>
     bff(`/institutions/${encodeURIComponent(id)}/status`, 'E75', 'Wave B', 'exists'),
+  /**
+   * KYB backfill — admin-only, idempotent. Creates the missing
+   * waiting KYB decision record (and compliance-engine DRAFT) for
+   * every institution that has none; existing records are never
+   * overwritten and no approval is invented. 200 when every
+   * institution was handled, 207 with a `failed` list otherwise.
+   */
+  institutionKybBackfill: bff('/institutions/kyb-backfill', '—', 'KYB backfill', 'exists'),
   /** E116/E121/E122/E124/E125 — Integration Registry reads (MISSING until B-46). */
   integrationDetail: (id: string) => bff(`/integrations/${encodeURIComponent(id)}`, 'E116', 'B-46', 'exists'),
   integrationHealth: (id: string) =>
