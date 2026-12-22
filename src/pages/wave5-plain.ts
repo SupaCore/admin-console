@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchInstitutions } from '../api'
 import { useSessionUser } from '../auth/session-context'
+import { canonicalLabel } from '../lib/labels'
 
 /**
  * Wave 5 plain-language helpers for the remaining console pages
@@ -49,16 +50,7 @@ export function categoryLabel(category: string | null | undefined): string {
   if (!text || /^[a-z]$/i.test(text)) return 'Category not recorded'
   const known = CATEGORY_LABELS[text.toLowerCase()]
   if (known) return known
-  const acronyms: Record<string, string> = {
-    cbdc: 'CBDC', dlt: 'DLT', swift: 'SWIFT', iso: 'ISO', fx: 'FX',
-    kyc: 'KYC', kyb: 'KYB', aml: 'AML', api: 'API', mfi: 'MFI',
-    psp: 'PSP', emi: 'EMI', xrpl: 'XRPL',
-  }
-  const words = text.replace(/[-_]+/g, ' ').trim().split(/\s+/).filter(Boolean)
-  if (!words.length) return 'Category not recorded'
-  return words
-    .map((w) => acronyms[w.toLowerCase()] ?? (w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()))
-    .join(' ')
+  return canonicalLabel(text, 'Category not recorded')
 }
 
 /** Policy display name; a UUID is a reference, not a name. */
@@ -190,6 +182,18 @@ const ACTION_LABELS: Record<string, string> = {
 }
 
 /** Plain label for a dual-control / audit action code. */
+/**
+ * Approval action label: backend `actionLabel` verbatim when
+ * present (backend PR #321), else the plain local label.
+ */
+export function approvalActionLabel(row: {
+  action?: string | null
+  actionLabel?: string | null
+}): string {
+  const label = cleanText(row.actionLabel)
+  return label ?? plainAction(row.action)
+}
+
 export function plainAction(action: string | null | undefined): string {
   action = cleanText(action) ?? undefined
   if (!action) return 'Action not reported'
@@ -274,7 +278,10 @@ export function plainServiceName(service: string | null | undefined): string {
 
 const FIGURE_LABELS: Record<string, string> = {
   totalVolume: 'Total settled volume',
-  totalVolumeMinor: 'Total settled volume (minor units)',
+  // Same figure as totalVolume (both minor units, formatted as
+  // money by the page) — one label so the pair collapses to
+  // one row instead of duplicating the volume.
+  totalVolumeMinor: 'Total settled volume',
   other: 'Other (pending/cancelled/reversed)',
   settlements: 'Settlements',
   settlementCount: 'Settlements',
@@ -285,6 +292,9 @@ const FIGURE_LABELS: Record<string, string> = {
   cancelled: 'Cancelled',
   reversed: 'Reversed',
   days: 'Days with activity',
+  daysWithActivity: 'Days with activity',
+  activeDays: 'Days with activity',
+  dayCount: 'Days with activity',
   completedCount: 'Completed',
   failedCount: 'Failed',
   pendingCount: 'Pending',
@@ -295,29 +305,17 @@ const FIGURE_LABELS: Record<string, string> = {
   activeInstitutions: 'Active institutions',
 }
 
-/** Plain label for a report figure key. */
+/** Plain label for a report figure key — never a raw camelCase key. */
 export function plainFigureLabel(key: string): string {
   const known = FIGURE_LABELS[key]
   if (known) return known
-  const acronyms: Record<string, string> = {
-    kyb: 'KYB', kyc: 'KYC', fx: 'FX', aml: 'AML', api: 'API',
-    pvp: 'PvP', dvp: 'DvP', usd: 'USD', ngn: 'NGN', eur: 'EUR',
-    gbp: 'GBP', jpy: 'JPY', id: 'ID',
-  }
   const minorSuffix = /Minor$/.test(key) ? ' (minor units)' : ''
   const base = minorSuffix ? key.replace(/Minor$/, '') : key
-  const words = base
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/[-_]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((w, i) =>
-      acronyms[w.toLowerCase()] ??
-      (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : w.toLowerCase()),
-    )
-    .join(' ')
-  return words ? words + minorSuffix : key
+  const words = canonicalLabel(base, '')
+  const sentence = words
+    ? words.split(' ').map((w, i) => (i === 0 || /^[A-Z]{2,}$/.test(w) || w === 'DvP' || w === 'PvP' ? w : w.toLowerCase())).join(' ')
+    : ''
+  return sentence ? sentence + minorSuffix : 'Figure'
 }
 
 /**
@@ -392,4 +390,78 @@ export function expiryLabel(expiresAt: string | null | undefined, status?: strin
   const formatted = when.toLocaleString('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
   if ((status ?? '').toUpperCase() === 'PENDING' && when.getTime() < Date.now()) return `Expired ${formatted} — refresh`
   return formatted
+}
+
+/**
+ * Structured items for an unavailable-sources banner. The backend
+ * may send one run-on string ("mtls: no source; mle: no source,
+ * oauth: no source") or a list; either way the UI renders one
+ * plain item per source, never a run-on sentence. Splitting is
+ * conservative: semicolons, newlines, and commas that introduce a
+ * known source name.
+ */
+export function unavailableItems(value: unknown): string[] {
+  const raw: string[] = []
+  const collect = (entry: unknown) => {
+    if (typeof entry === 'string') raw.push(entry)
+    else if (entry && typeof entry === 'object') {
+      const record = entry as Record<string, unknown>
+      const name = cleanText(record.source ?? record.name ?? record.kind)
+      const detail = cleanText(record.detail ?? record.reason ?? record.message)
+      if (name || detail) raw.push([name, detail].filter(Boolean).join(': '))
+    }
+  }
+  if (Array.isArray(value)) value.forEach(collect)
+  else collect(value)
+  const plain = (text: string) =>
+    text
+      .replace(/\bmtls\b/gi, 'mTLS certificates')
+      .replace(/\bmle\b/gi, 'MLE keys')
+      .replace(/\boauth\b/gi, 'OAuth credentials')
+      .replace(/[-_]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const items: string[] = []
+  for (const entry of raw) {
+    for (const part of entry.split(/[;\n]+/)) {
+      for (const piece of part.split(/,\s*(?=(?:mtls|mle|oauth|webhook|trust|federation)\b)/i)) {
+        const item = plain(piece.replace(/[.]$/, ''))
+        if (item && !items.includes(item)) items.push(/^mTLS\b/.test(item) ? item : item.charAt(0).toUpperCase() + item.slice(1))
+      }
+    }
+  }
+  return items
+}
+
+/**
+ * One row per plain report figure. Backend synonym pairs
+ * (totalVolume / totalVolumeMinor, settlements /
+ * settlementCount, days / daysWithActivity) describe the same
+ * figure and must collapse to a single row — in the table and
+ * in the CSV, which reads the same collapsed entries. The
+ * formatted figure wins: totalVolume (money-formatted by the
+ * page) is preferred over its totalVolumeMinor twin whichever
+ * order the payload sent them. "Days with activity" is the
+ * daily table's day count, the same single figure as the
+ * metric card.
+ */
+export function collapseReportFigures(
+  entries: Array<[string, unknown]>,
+  dailyCount: number,
+): Array<[string, unknown]> {
+  const byLabel = new Map<string, [string, unknown]>()
+  for (const [key, value] of entries) {
+    const label = plainFigureLabel(key)
+    if (label === 'Days with activity') {
+      if (!byLabel.has(label)) byLabel.set(label, [key, dailyCount])
+      continue
+    }
+    const existing = byLabel.get(label)
+    if (!existing) {
+      byLabel.set(label, [key, value])
+    } else if (existing[0] === 'totalVolumeMinor' && key === 'totalVolume') {
+      byLabel.set(label, [key, value])
+    }
+  }
+  return [...byLabel.values()]
 }

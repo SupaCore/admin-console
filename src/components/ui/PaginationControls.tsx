@@ -16,9 +16,21 @@ export function PaginationControls({
   onPageChange: (page: number) => void
   onPageSizeChange: (pageSize: number) => void
 }) {
-  const { page: current, pageSize, totalItems } = page
-  // Never let a stale totalPages contradict totalItems in the footer.
-  const totalPages = Math.max(page.totalPages, totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 0)
+  const { pageSize, totalItems } = page
+  // totalItems is the truth: a stale totalPages (0 items yet
+  // 5 pages) must not render "Page 1 of 5" with Next enabled.
+  // Clamp to the computed page count; no items is one page.
+  const totalPages =
+    totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 1
+  const current = Math.min(Math.max(page.page, 1), Math.max(totalPages, 1))
+  // One text node: JSX fragments around expressions rendered as
+  // "Page1of1" in the acceptance walk — spacing must not depend
+  // on how the fragments collapse.
+  const pageText =
+    `Page ${current.toLocaleString('en-GB')} of ${Math.max(totalPages, 1).toLocaleString('en-GB')}` +
+    (totalItems > 0
+      ? ` — showing ${((current - 1) * pageSize + 1).toLocaleString('en-GB')}–${Math.min(current * pageSize, totalItems).toLocaleString('en-GB')} of ${totalItems.toLocaleString('en-GB')} items`
+      : ' — no items')
   return (
     <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-line px-1 pt-4">
       <Button
@@ -30,13 +42,12 @@ export function PaginationControls({
         Previous
       </Button>
       <span className="min-w-0 flex-1 text-sm text-fg-muted sm:flex-none" aria-live="polite">
-        Page {current.toLocaleString('en-GB')} of {Math.max(totalPages, 1).toLocaleString('en-GB')}
-        {totalItems > 0 ? ` — showing ${((current - 1) * pageSize + 1).toLocaleString('en-GB')}–${Math.min(current * pageSize, totalItems).toLocaleString('en-GB')} of ${totalItems.toLocaleString('en-GB')} items` : ' — no items'}
+        {pageText}
       </span>
       <Button
         variant="secondary"
         size="sm"
-        isDisabled={current >= totalPages || totalPages === 0}
+        isDisabled={current >= totalPages}
         onPress={() => onPageChange(current + 1)}
       >
         Next

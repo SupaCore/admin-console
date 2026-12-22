@@ -1,5 +1,6 @@
 import { cn } from '../../lib/cn'
 import { statusBadgeVariants, type StatusBadgeVariant } from '../../lib/variants'
+import { canonicalLabel, NOT_LIVE_LABEL } from '../../lib/labels'
 
 /**
  * Semantic status pills (Wave 1): green success, amber pending or
@@ -8,6 +9,8 @@ import { statusBadgeVariants, type StatusBadgeVariant } from '../../lib/variants
  */
 const STATUS_MAP: Record<string, StatusBadgeVariant> = {
   confirmed: 'success',
+  matched: 'success',
+  variance: 'danger',
   completed: 'success',
   success: 'success',
   executed: 'success',
@@ -65,6 +68,7 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
 
 export function statusVariantFor(status: string): StatusBadgeVariant {
   const key = status.toLowerCase()
+  if (key === 'runs with differences') return 'danger'
   const direct = STATUS_MAP[key] ?? STATUS_MAP[key.replace(/_+/g, ' ')]
   if (direct) return direct
   // Compound states take the colour of their leading word:
@@ -74,25 +78,11 @@ export function statusVariantFor(status: string): StatusBadgeVariant {
   return STATUS_MAP[head] ?? 'neutral'
 }
 
-const STATUS_ACRONYMS = new Set([
-  'KYB',
-  'KYC',
-  'XRPL',
-  'API',
-  'EMI',
-  'PSP',
-  'MFI',
-  'AML',
-  'FX',
-  'USD',
-  'NGN',
-])
-
 /** Human status label: PENDING_KYB → "Pending KYB", never "Pending Kyb". */
 const PLAIN_LIFECYCLE: Record<string, string> = {
-  PLANNED: 'Planned — not live',
-  NOT_ACTIVATED: 'Not activated',
-  UNDER_DEVELOPMENT: 'Under development — not live',
+  PLANNED: NOT_LIVE_LABEL,
+  NOT_ACTIVATED: NOT_LIVE_LABEL,
+  UNDER_DEVELOPMENT: NOT_LIVE_LABEL,
   KYB_APPROVED: 'KYB approved — ready to activate',
   PENDING_KYB: 'Pending KYB',
   CHANGES_REQUESTED: 'More information needed',
@@ -103,15 +93,13 @@ const PLAIN_LIFECYCLE: Record<string, string> = {
 export function statusLabel(status: string): string {
   const plain = PLAIN_LIFECYCLE[status.trim().toUpperCase().replace(/[\s-]+/g, '_')]
   if (plain) return plain
-  return status
-    .split(/[_\s-]+/)
-    .filter(Boolean)
-    .map((word) =>
-      STATUS_ACRONYMS.has(word.toUpperCase())
-        ? word.toUpperCase()
-        : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
-    )
-    .join(' ')
+  if (status.trim().toLowerCase() === 'unknown') return 'Not reported'
+  // Shouting snake-case (ROTATION_DUE, ACTIVE) is a status, not a
+  // code: lower it first so canonical casing title-cases words
+  // instead of keeping short all-caps words (Rotation DUE).
+  // Acronyms/assets still resolve via canonicalLabel's maps.
+  const text = status.trim()
+  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text)
 }
 
 export function StatusBadge({
@@ -129,7 +117,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold',
+        'inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold leading-tight',
         statusBadgeVariants[resolved],
         className,
       )}

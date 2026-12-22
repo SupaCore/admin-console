@@ -27,6 +27,13 @@ router.subscribe((state) => {
   }
 })
 
+// Release the pre-paint transition hold after the first frame.
+requestAnimationFrame(() => {
+  requestAnimationFrame(() => {
+    document.documentElement.classList.remove('theme-no-transitions')
+  })
+})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <TelemetryErrorBoundary>

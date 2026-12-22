@@ -77,7 +77,7 @@ describe('Overview (A1)', () => {
 
     const confirmed = screen.getByText('Completed settlements (all time)').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
-    expect(screen.getByText('By status (all time)')).toBeInTheDocument()
+    expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
     // Founder walk: horizontal gap was fine, cards were choked
     // vertically — row gap is larger than the column gap.
@@ -130,9 +130,9 @@ describe('Overview (A1)', () => {
   it('renders horizontal status bars linked to filtered lists', async () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
 
-    const byStatus = screen.getByText('By status (all time)').closest('section')
+    const byStatus = screen.getByText('Settlements by status (all time, whole platform)').closest('section')
     expect(byStatus).not.toBeNull()
     expect(within(byStatus as HTMLElement).getByRole('link', { name: /failed/i })).toHaveAttribute(
       'href',
@@ -155,7 +155,7 @@ describe('Overview (A1)', () => {
   it('renders unavailable — never a fake zero — for figures with no backend source', async () => {
     mockOverviewAndExecutive({ settlementsByStatus: { pending: 3 } })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
     expect(screen.queryByText('NGN 0.00')).not.toBeInTheDocument()
   })
@@ -237,7 +237,7 @@ describe('Overview (A1)', () => {
       if (url.includes('/api/v1/admin/settlements'))
         return Promise.resolve(list([{ id: 'stl-1', institutionId: 'inst-1', rail: 'swift', corridor: 'NG-KE', amountMinor: 4825000, currency: 'USD', status: 'confirmed', createdAt: '2026-12-14T09:42:00Z' }]))
       if (url.includes('/api/v1/admin/approvals'))
-        return Promise.resolve(list([{ approvalId: 'ap-1', action: 'treasury.transfer', targetType: 'treasury', targetId: 'inst-1', makerId: 'maker-1', status: 'PENDING', reason: 'fund', createdAt: '2026-12-14T09:18:00Z', expiresAt: '2026-12-15T09:18:00Z', requiredSignoffs: 1, decisions: [] }], 1))
+        return Promise.resolve(list([{ approvalId: 'ap-1', action: 'treasury.transfer', actionLabel: 'Treasury Transfer Approval', targetType: 'treasury', targetId: 'inst-1', makerId: 'maker-1', status: 'PENDING', reason: 'fund', createdAt: '2026-12-14T09:18:00Z', expiresAt: '2026-12-15T09:18:00Z', requiredSignoffs: 1, decisions: [] }], 1))
       if (url.includes('/api/v1/admin/alerts'))
         return Promise.resolve(list([{ id: 'al-1', title: 'Settlement rail degraded', severity: 'critical', status: 'open', source: 'settlement-engine', createdAt: '2026-12-14T08:57:00Z' }]))
       if (url.includes('/api/v1/admin/health'))
@@ -255,7 +255,7 @@ describe('Overview (A1)', () => {
     // Institution name leads, not the raw ID; status is a semantic pill.
     expect((await screen.findAllByText('Atlas Payments Ltd')).length).toBeGreaterThan(0)
     expect(screen.getByText('98.6%')).toBeInTheDocument()
-    expect(screen.getByText('Treasury transfer')).toBeInTheDocument()
+    expect(screen.getByText('Treasury Transfer Approval')).toBeInTheDocument()
     expect(screen.getByText('Settlement rail degraded')).toBeInTheDocument()
     expect(screen.getByText('USD 842,300.00')).toBeInTheDocument()
     expect(screen.getByText(/USD 1,200\.00 reserved/)).toBeInTheDocument()

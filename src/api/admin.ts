@@ -24,6 +24,11 @@ export type OverviewData = {
    * unavailable to the BFF — never a fabricated zero. */
   analyticsExecutive?: AnalyticsExecutive
   settlementsByStatus?: Record<string, number>
+  /** Backend PR #321: whose settlements the by-status counts cover
+   * ('all institutions' / 'your institution only'); null when the
+   * counts themselves are unavailable. */
+  settlementsScope?: string | null
+  settlementsTotal?: number | null
   valueByRail?: Array<{ rail: string; currency: string; amountMinor: number }>
   valueByCorridor?: Array<{ corridor: string; currency: string; amountMinor: number }>
   openBreaks?: { count: number; oldestAgeDays: number }
@@ -719,6 +724,8 @@ export type ApprovalDecision = {
 export type ApprovalRecord = {
   approvalId: string
   action: string
+  /** Backend PR #321 plain action label; prefer over local casing. */
+  actionLabel?: string | null
   targetType: string
   targetId: string
   makerId: string
@@ -1464,7 +1471,11 @@ export type SecurityKeyItem = {
   id: string
   kind?: string
   name?: string
-  owner?: string
+  /** Owner name, or null when the backend could not name the owner
+   * (then ownerId carries the reference — never drop it). */
+  owner?: string | null
+  ownerName?: string | null
+  ownerId?: string | null
   fingerprint?: string
   algorithm?: string
   source?: string

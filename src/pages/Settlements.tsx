@@ -35,6 +35,7 @@ import {
   type SettlementSummary,
 } from '../api'
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
+import { railLabel as canonicalRailLabel } from '../lib/labels'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import type { ListSummary, PageInfo } from '../api'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
@@ -60,12 +61,8 @@ import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from '.
 // neither vocabulary is unfilterable.
 const STATUS_OPTIONS = ['', 'pending', 'accepted', 'completed', 'confirmed', 'failed', 'reversed', 'cancelled']
 
-const RAIL_NAMES: Record<string, string> = {
-  xrpl: 'XRPL', swift: 'SWIFT', sandbox: 'Sandbox', stellar: 'Stellar',
-  circle: 'Circle', mastercard: 'Mastercard', visa: 'Visa', sepa: 'SEPA',
-}
 function railLabel(rail: string): string {
-  return RAIL_NAMES[rail.trim().toLowerCase()] ?? rail
+  return canonicalRailLabel(rail)
 }
 const SORT_OPTIONS = [
   { value: 'createdAt:desc', label: 'Created — newest first' },

@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { integerRatioPercent } from '../../lib/ratios'
 
 /**
- * Hand-rolled horizontal SVG bar chart — no charting dependency (Phase A1,
+ * Hand-rolled horizontal bar chart — no charting dependency (Phase A1,
  * founder addition: analytics graphs on the dashboard).
  *
  * Rules (roadmap A1 / BFF contract §2.1–§2.2):
@@ -18,10 +18,8 @@ import { integerRatioPercent } from '../../lib/ratios'
  * - A missing backend field means the chart is NOT rendered at all — the
  *   caller renders "unavailable" instead. A backend zero is a real zero and
  *   renders as a zero-width bar with its "0" label, never hidden.
- * - Bars link to the same filtered lists as the numbers (`href`). The chart
- *   is a visual duplicate of the adjacent data list, so the SVG is
- *   `aria-hidden` and the list stays the keyboard / screen-reader
- *   equivalent.
+ * - Bars link to the same filtered lists as the numbers (`href`), and
+ *   every label wraps in full (no fixed-width truncation).
  */
 
 export type ChartTone = 'accent' | 'success' | 'danger' | 'warning' | 'info' | 'muted'
@@ -40,29 +38,25 @@ export type ChartBar = {
 }
 
 const TONE_FILL: Record<ChartTone, string> = {
-  accent: 'var(--accent)',
-  success: 'var(--success)',
-  danger: 'var(--danger)',
-  warning: 'var(--warning)',
-  info: 'var(--info)',
-  muted: 'var(--fg-muted)',
+  accent: '#6b2bff',
+  success: '#1f9d55',
+  danger: '#d92d20',
+  warning: '#dc6803',
+  info: '#175cd3',
+  muted: '#71717a',
 }
 
-const LABEL_WIDTH = 150
-const BAR_MAX_WIDTH = 280
-const VALUE_GAP = 8
-const VALUE_WIDTH = 120
-const VIEW_WIDTH = LABEL_WIDTH + BAR_MAX_WIDTH + VALUE_GAP + VALUE_WIDTH
-const ROW_HEIGHT = 30
-const BAR_HEIGHT = 16
-const FONT_SIZE = 12
+const BAR_PALETTE = [
+  '#6b2bff', '#175cd3', '#1f9d55', '#dc6803',
+  '#0e7490', '#a21caf', '#d92d20', '#71717a',
+]
 
 export function BarChart({
   title,
   bars,
   emptyText = 'No data to chart.',
 }: {
-  /** Chart title, used as the SVG accessible title. */
+  /** Chart title, used as the list accessible label. */
   title: string
   bars: ChartBar[]
   /** Shown when `bars` is empty (a real empty result, not a missing field). */
@@ -71,59 +65,42 @@ export function BarChart({
   if (bars.length === 0) {
     return <p className="text-sm text-fg-muted">{emptyText}</p>
   }
-
   const max = Math.max(...bars.map((bar) => bar.value))
-  const height = bars.length * ROW_HEIGHT
-
   return (
-    <svg
-      aria-hidden="true"
-      viewBox={`0 0 ${VIEW_WIDTH} ${height}`}
-      width="100%"
-      height={height}
-      className="mb-3"
-      role="presentation"
-    >
-      <title>{title}</title>
+    <ul aria-label={title} className="mb-3 flex flex-col gap-2.5">
       {bars.map((bar, index) => {
-        const y = index * ROW_HEIGHT
-        const barWidth = (integerRatioPercent(bar.value, max) / 100) * BAR_MAX_WIDTH
-        const fill = bar.tone
-          ? TONE_FILL[bar.tone]
-          : ['var(--accent)', 'var(--info)', 'var(--success)', 'var(--warning)', '#0e7490', '#a21caf', 'var(--danger)', 'var(--fg-muted)'][
-              index % 8
-            ]
+        const width = integerRatioPercent(bar.value, max)
+        const fill = bar.tone ? TONE_FILL[bar.tone] : BAR_PALETTE[index % BAR_PALETTE.length]
         const row = (
-          <g key={`${bar.label}-${bar.valueText}`}>
-            <text x={0} y={y + 19} fontSize={FONT_SIZE} style={{ fill: 'var(--fg)' }}>
-              {bar.label}
-            </text>
-            <rect
-              x={LABEL_WIDTH}
-              y={y + 6}
-              width={barWidth}
-              height={BAR_HEIGHT}
-              rx={3}
-              style={{ fill }}
-            />
-            <text
-              x={LABEL_WIDTH + BAR_MAX_WIDTH + VALUE_GAP}
-              y={y + 19}
-              fontSize={FONT_SIZE}
-              style={{ fill: 'var(--fg-muted)' }}
-            >
-              {bar.valueText}
-            </text>
-          </g>
+          <>
+            <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
+              {/* Labels wrap in full — the old fixed-width SVG label
+                  column truncated/overlapped long corridor and
+                  category names (22 Dec re-walk). */}
+              <span className="min-w-0 break-words text-fg">{bar.label}</span>
+              <span className="shrink-0 font-mono text-xs text-fg-muted">{bar.valueText}</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded bg-canvas-subtle" aria-hidden>
+              <div
+                data-testid="bar-chart-fill"
+                className="h-full rounded"
+                style={{ width: `${width}%`, background: fill }}
+              />
+            </div>
+          </>
         )
-        return bar.href ? (
-          <Link key={`${bar.label}-${bar.valueText}`} to={bar.href}>
-            {row}
-          </Link>
-        ) : (
-          row
+        return (
+          <li key={`${bar.label}-${bar.valueText}-${index}`}>
+            {bar.href ? (
+              <Link to={bar.href} className="block rounded-[var(--radius-control)] hover:opacity-90">
+                {row}
+              </Link>
+            ) : (
+              row
+            )}
+          </li>
         )
       })}
-    </svg>
+    </ul>
   )
 }

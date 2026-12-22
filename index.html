@@ -4,6 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>SupaCore Admin Console</title>
     <script>
       // Pre-paint theme: persisted choice, else prefers-color-scheme.
@@ -14,6 +15,12 @@
         if (dark) document.documentElement.classList.add('dark')
         document.documentElement.dataset.theme = dark ? 'dark' : 'light'
         document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+        // Paint the right background immediately (no light flash
+        // behind a slow CSS bundle) and hold transitions off until
+        // the app's first paint, so a dark reload does not animate
+        // every surface from light to dark.
+        document.documentElement.style.background = dark ? '#0a0a0b' : '#fafafa'
+        document.documentElement.classList.add('theme-no-transitions')
       } catch (e) {}
     </script>
     <style>

@@ -12,6 +12,7 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
+  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -322,7 +323,7 @@ export default function Config() {
                         <td>{row.actor ?? row.actorId ?? '—'}</td>
                         <td>{row.reason ?? '—'}</td>
                         <td>
-                          <span className="font-mono">{row.approvalId ?? '—'}</span>
+                          {row.approvalId ? <CopyableRef id={row.approvalId} label="approval reference" /> : '—'}
                         </td>
                         <td>{formatLagosTime(row.at) ?? '—'}</td>
                       </tr>

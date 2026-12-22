@@ -20,6 +20,8 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { categoryLabel } from './wave5-plain'
+import { activationLabelText, environmentLabelText } from '../lib/labels'
+import { labelledCountsByKey } from '../lib/dedupe'
 import { RoleGate } from '../auth/session-context'
 import {
   createIntegration,
@@ -41,7 +43,7 @@ import {
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
-import { currencyListText, integrationName, listText, plainStatus } from './wave3-helpers'
+import { currencyListText, integrationName, listText, plainStatus, statusFilterOptions } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
 
 /**
@@ -192,7 +194,30 @@ export default function Network() {
         />
       </div>
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        <CountsChart title="Integrations by category (all integrations, filters ignored)" counts={summary?.countsByCategory ?? listSummary?.byCategory ?? null} labelOf={categoryLabel} hrefFor={(key) => `/network?category=${encodeURIComponent(key)}`} />
+        {(() => {
+          // Backend byCategoryLabelled labels render verbatim;
+          // raw category counts are the fallback for older backends.
+          const labelled = labelledCountsByKey(listSummary?.byCategoryLabelled)
+          // A bar merging several raw keys under one label must
+          // not link to just one of them; single-key bars link
+          // with the raw key, never the label.
+          const keysPerLabel = new Map<string, number>()
+          for (const label of Object.values(labelled?.labels ?? {})) {
+            keysPerLabel.set(label, (keysPerLabel.get(label) ?? 0) + 1)
+          }
+          return (
+            <CountsChart
+              title="Integrations by category (all integrations, filters ignored)"
+              counts={labelled?.counts ?? summary?.countsByCategory ?? listSummary?.byCategory ?? null}
+              labelOf={labelled ? (key) => labelled.labels[key] ?? categoryLabel(key) : categoryLabel}
+              hrefFor={(key) =>
+                labelled && (keysPerLabel.get(labelled.labels[key] ?? '') ?? 0) > 1
+                  ? undefined
+                  : `/network?category=${encodeURIComponent(key)}`
+              }
+            />
+          )
+        })()}
         <CountsChart title="Corridors by status (all corridors, filters ignored)" counts={summary?.corridorsByStatus ?? null} />
       </div>
 
@@ -236,14 +261,22 @@ export default function Network() {
             <Select.Popover>
               <ListBox>
                 <ListBox.Item key="" id="">All categories</ListBox.Item>
-                {[
-                  ...new Set([
-                    'stablecoins', 'banking', 'payments', 'fx', 'liquidity',
-                    'custody', 'messaging', 'compliance', 'cards', 'blockchain',
-                    ...(filters.category ? [filters.category] : []),
-                    ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
-                  ]),
-                ].map((c) => (
+                {(() => {
+                  const real = [
+                    ...new Set([
+                      ...Object.keys(summary?.countsByCategory ?? {}),
+                      ...Object.keys(listSummary?.byCategory ?? {}),
+                      ...(listSummary?.byCategoryLabelled?.map((e) => e.key) ?? []),
+                      ...(filters.category ? [filters.category] : []),
+                      ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
+                    ]),
+                  ].filter((c) => categoryLabel(c) !== 'Category not recorded')
+                  const options = real.length
+                    ? real
+                    : ['stablecoins', 'banking', 'payments', 'fx', 'liquidity',
+                       'custody', 'messaging', 'compliance', 'cards', 'blockchain']
+                  return options
+                })().map((c) => (
                   <ListBox.Item key={c} id={c}>{categoryLabel(c)}</ListBox.Item>
                 ))}
               </ListBox>
@@ -259,8 +292,8 @@ export default function Network() {
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {STATUS_OPTIONS.map((s) => (
-                  <ListBox.Item key={s} id={s}>{s === '' ? 'All statuses' : plainStatus(s)}</ListBox.Item>
+                {statusFilterOptions(STATUS_OPTIONS).map(({ value: s, label }) => (
+                  <ListBox.Item key={s} id={s}>{label}</ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>
@@ -312,10 +345,10 @@ export default function Network() {
                       <td>{categoryLabel(row.category)}</td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.networkOrRail ?? '—'}</td>
-                      <td>{row.environment ? plainStatus(row.environment) : '—'}</td>
+                      <td>{row.environment ? environmentLabelText(row.environment) : '—'}</td>
                       <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                       <td>
-                        <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
+                        <StatusBadge status={row.activationStatus}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge>
                       </td>
                       <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.integrationId)}>View detail</Button>
@@ -346,11 +379,11 @@ export default function Network() {
               <>
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Code</dt><dd className="font-mono">{detail.integrationId}</dd></div>
-                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainStatus(detail.activationStatus)}</StatusBadge></dd></div>
+                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{activationLabelText(detail.activationLabel, detail.activationStatus)}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Category</dt><dd>{categoryLabel(detail.category)}</dd></div>
                   <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ?? '—'}</dd></div>
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? plainStatus(detail.environment) : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? environmentLabelText(detail.environment) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listText(detail.supportedAssets)}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{currencyListText(detail.supportedCurrencies)}</dd></div>
                   <div><dt className="text-fg-muted">Countries</dt><dd>{listText(detail.supportedJurisdictions)}</dd></div>

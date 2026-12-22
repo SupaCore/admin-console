@@ -26,7 +26,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { summaryCount } from '../lib/summaryCounts'
-import { cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
+import { approvalActionLabel, cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
 
 /**
  * Approvals (`/approvals`) — Wave B. Name-first reactive
@@ -88,7 +88,7 @@ export default function Approvals() {
         if (queue === 'mine' && !(row.status === 'PENDING' && row.makerId !== sessionUser?.sub)) return false
         const q = query.trim().toLowerCase()
         if (!q) return true
-        return `${plainAction(row.action)} ${row.reason} ${row.targetType} ${plainActor(row.makerId)} ${row.approvalId} ${row.targetId}`
+        return `${approvalActionLabel(row)} ${row.reason} ${row.targetType} ${plainActor(row.makerId)} ${row.approvalId} ${row.targetId}`
           .toLowerCase()
           .includes(q)
       }),
@@ -221,7 +221,7 @@ export default function Approvals() {
                         className="font-semibold text-accent-text underline"
                         to={`/approvals/${row.approvalId}`}
                       >
-                        {plainAction(row.action)}
+                        {approvalActionLabel(row)}
                       </Link>
                       <span className="block text-xs text-fg-muted">
                         {cleanText((row.payload as any)?.name) ?? cleanText((row.payload as any)?.legalName) ?? cleanText((row.payload as any)?.email) ?? (row.targetType === 'institution' ? institutionName(row.targetId) : cleanText(row.targetType)?.replace(/[-_]+/g, ' ') ?? 'Target not reported')}{' '}

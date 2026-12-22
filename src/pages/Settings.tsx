@@ -93,15 +93,30 @@ export default function Settings() {
         // a dark choice made with the header toggle, and a change
         // made while this load was in flight wins over both.
         const userChangedDuringLoad = modeRef.current !== modeAtLoad
+        // An explicit choice on this device (header toggle /
+        // Settings picker, persisted in localStorage) wins over
+        // the account record: a stale backend theme must never
+        // reset a dark choice on reload. The account theme only
+        // applies when this device has no saved choice.
+        let localChoice: string | null = null
+        try {
+          localChoice = localStorage.getItem('supacore-theme')
+        } catch {
+          localChoice = null
+        }
+        const hasLocalChoice =
+          localChoice === 'light' || localChoice === 'dark' || localChoice === 'system'
         const effectiveTheme = userChangedDuringLoad
           ? (modeRef.current as UserSettings['theme'])
-          : loaded.persisted
-            ? loaded.theme
-            : (modeAtLoad as UserSettings['theme'])
+          : hasLocalChoice
+            ? (modeAtLoad as UserSettings['theme'])
+            : loaded.persisted
+              ? loaded.theme
+              : (modeAtLoad as UserSettings['theme'])
         const merged = { ...loaded, theme: effectiveTheme }
         setSettings(merged)
         setDraft(merged)
-        if (!userChangedDuringLoad && loaded.persisted) {
+        if (!userChangedDuringLoad && !hasLocalChoice && loaded.persisted) {
           setMode(loaded.theme as ThemeMode)
         }
         setState({ status: 'empty', title: '', description: '' })

@@ -49,7 +49,9 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
     expect(screen.getByText('Runs matching filters').parentElement?.textContent).toContain('4')
     expect(screen.getByText('Matched runs').parentElement?.textContent).toContain('3')
-    expect(screen.getByText('Runs with differences').parentElement?.textContent).toContain('1')
+    // Card, donut legend and row badge now share the one synonym label.
+    expect(screen.getAllByText('Runs with differences').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText('Runs with differences')[0].parentElement?.textContent).toContain('1')
     expect(screen.getByText('Open differences (shown)').parentElement?.textContent).toContain('1')
     // The cross-institution network summary is a different dataset and is not read.
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/reconciliation/network/summary'))).toBe(false)

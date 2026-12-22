@@ -41,14 +41,28 @@ function applyResolved(resolved: ResolvedTheme) {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(() => {
     if (typeof window === 'undefined') return 'system'
-    const stored = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
+    let stored: ThemeMode | null = null
+    try {
+      stored = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
+    } catch {
+      stored = null
+    }
     return stored === 'light' || stored === 'dark' || stored === 'system' ? stored : 'system'
   })
   const [resolved, setResolved] = useState<ResolvedTheme>(() => resolveMode(mode))
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next)
-    localStorage.setItem(STORAGE_KEY, next)
+    try {
+      localStorage.setItem(STORAGE_KEY, next)
+    } catch {
+      // Storage unavailable: theme still applies for this session.
+    }
+    // Apply now, not in an effect after paint — a lag here reads
+    // as a slow/flashing theme change.
+    const resolvedNext = resolveMode(next)
+    setResolved(resolvedNext)
+    applyResolved(resolvedNext)
   }, [])
 
   const toggle = useCallback(() => {

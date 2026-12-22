@@ -38,12 +38,35 @@ export function getApiBaseUrl(): string {
  * Deployments on a production-looking host that are not production
  * MUST set VITE_ENVIRONMENT_LABEL at build time.
  */
-export function environmentLabel(): string {
-  const override = (import.meta.env.VITE_ENVIRONMENT_LABEL as string | undefined)?.trim()
-  if (override) return override
-  const host = typeof window !== 'undefined' ? window.location.hostname : ''
-  const api = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+export function environmentLabel(
+  hostname?: string,
+  override?: string,
+  apiUrl?: string,
+): string {
+  const label = (
+    override ??
+    (import.meta.env.VITE_ENVIRONMENT_LABEL as string | undefined)
+  )?.trim()
+  if (label) return label
+  const host = (
+    hostname ?? (typeof window !== 'undefined' ? window.location.hostname : '')
+  ).toLowerCase()
+  const api = (apiUrl ?? (import.meta.env.VITE_API_URL as string | undefined) ?? '').toLowerCase()
   if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.local')) return 'Local'
-  if (host.includes('staging') || api.includes('staging')) return 'Staging'
-  return 'Production'
+  // The staging deployment lives on admin.supacore.xyz / api.supacore.xyz
+  // (neither hostname contains "staging"), which is how the pill came
+  // to read "Production" on staging. A production deployment MUST set
+  // VITE_ENVIRONMENT_LABEL=Production at build time; without that
+  // explicit label we never claim Production — Staging is the safe
+  // default for every unlabelled host.
+  if (
+    host.includes('staging') ||
+    api.includes('staging') ||
+    host === 'supacore.xyz' ||
+    host.endsWith('.supacore.xyz') ||
+    api.includes('.supacore.xyz')
+  ) {
+    return 'Staging'
+  }
+  return 'Staging'
 }

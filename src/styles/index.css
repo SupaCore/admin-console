@@ -94,7 +94,8 @@
   }
   .ledger-table td {
     padding: 9px 12px;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
     border-bottom: 1px solid var(--line);
     vertical-align: middle;
     background: var(--canvas-elevated);
@@ -201,4 +202,45 @@ input[type='month'] {
   color-scheme: inherit;
   min-width: 0;
   max-width: 100%;
+}
+
+/* Acceptance re-walk 22 Dec 2026 */
+@layer components {
+  /* Sidebar nav scrolls on its own (quick actions stay pinned
+     below it, never overlapped) with a visible scrollbar cue. */
+  .sidebar-nav {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    scrollbar-gutter: stable;
+  }
+  .sidebar-nav::-webkit-scrollbar { width: 8px; }
+  .sidebar-nav::-webkit-scrollbar-thumb {
+    background: var(--line-strong);
+    border-radius: 999px;
+  }
+  .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+
+  /* Filter controls never force the bar wider than its column:
+     inputs/selects shrink to the field on phone and PC alike. */
+  .filter-field > * { min-width: 0; max-width: 100%; }
+  .filter-field input,
+  .filter-field .select,
+  .filter-field .select__trigger { width: 100%; min-width: 0; }
+
+  /* Table cells wrap at word boundaries; only a genuinely long
+     unbroken token (a ref) may break, and badges never break
+     mid-word (StatusBadge is nowrap). */
+  .ledger-table td {
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+}
+
+/* No theme transition flash on reload: transitions stay off until
+   the app has painted once with the persisted theme applied
+   (index.html adds .theme-no-transitions, main.tsx removes it). */
+.theme-no-transitions *,
+.theme-no-transitions *::before,
+.theme-no-transitions *::after {
+  transition: none !important;
 }

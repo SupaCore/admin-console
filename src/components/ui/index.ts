@@ -3,6 +3,7 @@ export { Money } from './Money'
 export { PageHeader } from './PageHeader'
 export type { Breadcrumb } from './PageHeader'
 export { PaginationControls } from './PaginationControls'
+export { CopyableRef, shortRef } from './CopyableRef'
 export { ListBox, Select } from './Select'
 export { ThemeToggle } from './ThemeToggle'
 export {

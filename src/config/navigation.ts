@@ -86,6 +86,20 @@ export function groupedNav(items: NavItem[]): Array<{ section: string; items: Na
   return groups
 }
 
+/** The single active nav item for a route: longest href wins, so
+ * /ledger/corrections lights Ledger corrections only (never Ledger
+ * as well) and /reconciliation/runs lights Runs only. Sidebar and
+ * top tabs share this so they can never disagree. */
+export function activeNavItem(items: NavItem[], pathname: string): NavItem | undefined {
+  return items
+    .filter(
+      (item) =>
+        item.href === pathname ||
+        (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]
+}
+
 /** Header context (detail routes included). Page h1 remains authoritative. */
 export const routeTitles: Record<string, string> = {
   '/': 'Overview',

@@ -20,11 +20,11 @@ export function MetricCard({ label, value, hint, href, className }: MetricCardPr
   const displayValue = typeof value === 'number' ? value.toLocaleString('en-GB') : value
   const body = (
     <>
-      <p className="text-[13px] font-medium leading-snug text-fg-muted [overflow-wrap:anywhere]">{label}</p>
-      <div className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg [overflow-wrap:anywhere] sm:text-[28px]">
+      <p className="text-[13px] font-medium leading-snug text-fg-muted break-words">{label}</p>
+      <div className="mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg break-words sm:text-[28px]">
         {displayValue}
       </div>
-      {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted [overflow-wrap:anywhere]">{hint}</div> : null}
+      {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted break-words">{hint}</div> : null}
     </>
   )
   const shellClass = cn(

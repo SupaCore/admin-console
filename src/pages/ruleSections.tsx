@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Input, ListBox, Select } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   PaginationControls,
@@ -162,11 +163,16 @@ export function InstitutionPicker({
         </Select.Trigger>
         <Select.Popover>
           <ListBox>
+            {value && !institutions.some((inst) => (inst.institutionId ?? inst.id) === value) ? (
+              <ListBox.Item key={value} id={value} textValue="Selected institution">
+                Selected institution (ref {value.slice(0, 8)}…)
+              </ListBox.Item>
+            ) : null}
             {institutions.map((inst) => {
               const id = inst.institutionId ?? inst.id
               return (
-                <ListBox.Item key={id} id={id} textValue={inst.name ?? id}>
-                  {inst.name ?? id}
+                <ListBox.Item key={id} id={id} textValue={inst.name ?? 'Unnamed institution'}>
+                  {inst.name ?? `Unnamed institution (ref ${id.slice(0, 8)}…)`}
                 </ListBox.Item>
               )
             })}

@@ -76,6 +76,10 @@ export type ListSummary = {
   byGate?: Record<string, number> | null
   byKind?: Record<string, number> | null
   byCategory?: Record<string, number> | null
+  /** Backend PR #321 labelled breakdowns: [{key,label,count}] whose
+   * labels are already plain — render verbatim, never re-case. */
+  byCategoryLabelled?: Array<{ key: string; label: string; count: number }> | null
+  byActivationLabel?: Array<{ key: string; label: string; count: number }> | null
   byEnvironment?: Record<string, number> | null
   byChannel?: Record<string, number> | null
   byAssetClass?: Record<string, number> | null

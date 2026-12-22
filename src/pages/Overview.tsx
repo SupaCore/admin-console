@@ -17,6 +17,9 @@ import type { ChartTone } from '../components/charts/BarChart'
 import RefreshBar from '../components/RefreshBar'
 import { formatLagosTime, formatMinor } from '../lib/money'
 import { pendingKybCount } from '../lib/summaryCounts'
+import { dedupeBy, dedupeExact } from '../lib/dedupe'
+import { approvalActionLabel } from './wave5-plain'
+import { environmentLabelText, NOT_LIVE_LABEL, railLabel as canonicalRailLabel } from '../lib/labels'
 import { useSessionUser } from '../auth/session-context'
 import {
   fetchAnalyticsExecutive,
@@ -128,14 +131,8 @@ function shortId(id: string | null | undefined): string {
   return id.length > 13 ? `${id.slice(0, 8)}…` : id
 }
 
-const RAIL_NAMES: Record<string, string> = {
-  xrpl: 'XRPL', swift: 'SWIFT', sandbox: 'Sandbox', stellar: 'Stellar',
-  circle: 'Circle', mastercard: 'Mastercard', visa: 'Visa',
-}
 function railName(rail: string | null | undefined): string {
-  if (!rail) return 'Rail not reported'
-  const key = rail.trim().toLowerCase()
-  return RAIL_NAMES[key] ?? rail.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return canonicalRailLabel(rail)
 }
 /** XXX is the ISO placeholder for "no currency" — never show it as money. */
 function valueText(amountMinor: number, currency: string): string {
@@ -438,13 +435,31 @@ export default function Overview() {
     return [...rows.entries()].map(([currency, row]) => ({ currency, ...row }))
   })()
 
+  // The backend has returned the same record twice in these lists
+  // (join fan-out); the UI shows each record once. Backend dedupe
+  // is tracked separately — this never merges distinct records.
+  const recentRows = dedupeBy(recent.data ?? [], (row) => row.id)
+  const failedRows = dedupeBy(failedList.data ?? [], (row) => row.id)
+  const approvalRows = dedupeBy(approvals.data?.items ?? [], (row) => row.approvalId)
+  const alertRows = dedupeBy(alerts.data?.items ?? [], (row) => row.id)
+  const railRows = dedupeBy(rails.data ?? [], (row) => row.rail?.toLowerCase())
+  const corridorBars = dedupeExact(
+    (overview?.valueByCorridor ?? []).filter((row) => row != null),
+    (row) => [row.corridor, row.currency, row.amountMinor],
+  )
+  const auditRows = dedupeBy(audit.data ?? [], (row) => row.recordId)
+  const railBars = dedupeExact(
+    (overview?.valueByRail ?? []).filter((row) => row != null),
+    (row) => [row.rail?.toLowerCase(), row.currency, row.amountMinor],
+  )
+
   const settlementRow = (row: SettlementSummary) => (
     <tr key={row.id}>
       <td>
         <Link
           to={`/settlements/${encodeURIComponent(row.id)}`}
           title={institutionName(row.institutionId)}
-          className="block max-w-[280px] truncate font-medium text-fg hover:text-accent-text"
+          className="block max-w-[280px] break-words font-medium text-fg hover:text-accent-text"
         >
           {institutionName(row.institutionId)}
         </Link>
@@ -567,7 +582,7 @@ export default function Overview() {
                 value={overview.counts.rails ?? overview.railHealth?.rails ?? <Unavailable />}
                 hint={
                   overview.railHealth?.healthy != null
-                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy integrations`
+                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy (rail integrations, whole platform)`
                     : 'Rail health unavailable'
                 }
                 href="/rails"
@@ -601,7 +616,7 @@ export default function Overview() {
         </ChartCard>
         <ChartCard
           className="col-span-12 xl:col-span-4"
-          title="By status (all time)"
+          title={`Settlements by status (all time, ${overview?.settlementsScope?.trim() || 'whole platform'})`}
           loading={loading}
         >
           {byStatus ? (
@@ -631,7 +646,7 @@ export default function Overview() {
         >
           {overview?.valueByCorridor ? (
             <HorizontalBars
-              bars={overview.valueByCorridor.filter((row) => row != null).map((row) => ({
+              bars={corridorBars.map((row) => ({
                 label: row.corridor,
                 value: row.amountMinor,
                 valueText: valueText(row.amountMinor, row.currency),
@@ -646,7 +661,7 @@ export default function Overview() {
         <ChartCard className="col-span-12 xl:col-span-4" title="Value by rail (all time)" loading={loading}>
           {overview?.valueByRail ? (
             <HorizontalBars
-              bars={overview.valueByRail.filter((row) => row != null).map((row) => ({
+              bars={railBars.map((row) => ({
                 label: railName(row.rail),
                 value: row.amountMinor,
                 valueText: valueText(row.amountMinor, row.currency),
@@ -668,7 +683,7 @@ export default function Overview() {
           error={recent.error}
           onRetry={recent.reload}
         >
-          {(recent.data ?? []).length === 0 ? (
+          {recentRows.length === 0 ? (
             <Empty>No settlements yet.</Empty>
           ) : (
             <div className="table-scroll">
@@ -681,7 +696,7 @@ export default function Overview() {
                     <th className="num">When</th>
                   </tr>
                 </thead>
-                <tbody>{(recent.data ?? []).map(settlementRow)}</tbody>
+                <tbody>{recentRows.map(settlementRow)}</tbody>
               </table>
             </div>
           )}
@@ -698,17 +713,17 @@ export default function Overview() {
           error={approvals.error}
           onRetry={approvals.reload}
         >
-          {(approvals.data?.items ?? []).length === 0 ? (
+          {approvalRows.length === 0 ? (
             <Empty>Nothing waiting for a checker.</Empty>
           ) : (
             <ol className="border-t border-line">
-              {(approvals.data?.items ?? []).map((row: ApprovalRecord, index: number) => (
+              {approvalRows.map((row: ApprovalRecord, index: number) => (
                 <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
                   <span aria-hidden className="w-7 shrink-0 text-[15px] font-medium text-fg-muted">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-fg">{plainAction(row.action)}</p>
+                    <p className="break-words text-sm font-medium text-fg">{approvalActionLabel(row)}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {personName(row.makerId)} · {formatLagosTime(row.createdAt) ?? '—'}
                     </p>
@@ -734,12 +749,12 @@ export default function Overview() {
           error={failedList.error}
           onRetry={failedList.reload}
         >
-          {(failedList.data ?? []).length === 0 ? (
+          {failedRows.length === 0 ? (
             <Empty>No failed settlements. </Empty>
           ) : (
             <div className="table-scroll">
               <table className="ledger-table">
-                <tbody>{(failedList.data ?? []).map(settlementRow)}</tbody>
+                <tbody>{failedRows.map(settlementRow)}</tbody>
               </table>
             </div>
           )}
@@ -752,14 +767,14 @@ export default function Overview() {
           error={alerts.error}
           onRetry={alerts.reload}
         >
-          {(alerts.data?.items ?? []).length === 0 ? (
+          {alertRows.length === 0 ? (
             <Empty>No open alerts.</Empty>
           ) : (
             <ul className="divide-y divide-line">
-              {(alerts.data?.items ?? []).map((row: AlertItem) => (
+              {alertRows.map((row: AlertItem) => (
                 <li key={row.id} className="flex items-center justify-between gap-3 py-2.5">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-fg">{row.title ?? 'Alert'}</p>
+                    <p className="break-words text-sm font-medium text-fg">{row.title ?? 'Alert'}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {row.source ?? 'Source not recorded'}
                       {row.createdAt ? ` · ${formatLagosTime(row.createdAt) ?? ''}` : ''}
@@ -862,9 +877,9 @@ export default function Overview() {
           <p className="mb-2 text-xs text-fg-muted">
             Health is per rail integration; the Rails page counts routes (rail × corridor),
             so its totals are higher than the rail count here. A healthy rail can still have
-            corridors that are not live yet.
+            corridors that are not activated yet.
           </p>
-          {(rails.data ?? []).length === 0 ? (
+          {railRows.length === 0 ? (
             overview?.railHealth ? (
               <p className="py-4 text-sm text-fg">
                 {overview.railHealth.healthy ?? overview.railHealth.up ?? '—'} healthy ·{' '}
@@ -880,7 +895,7 @@ export default function Overview() {
             )
           ) : (
             <ul className="divide-y divide-line">
-              {(rails.data ?? []).slice(0, 6).map((rail) => {
+              {railRows.slice(0, 6).map((rail) => {
                 const corridors = rail.corridors ?? []
                 const worst = corridors.some((c) => c.health === 'down')
                   ? 'down'
@@ -895,18 +910,18 @@ export default function Overview() {
                     <div className="min-w-0">
                       <Link
                         to={`/rails/${encodeURIComponent(rail.rail)}`}
-                        className="truncate text-sm font-medium capitalize text-fg hover:text-accent-text"
+                        className="break-words text-sm font-medium text-fg hover:text-accent-text"
                       >
                         {railName(rail.rail)}
                       </Link>
                       <p className="truncate text-xs text-fg-muted">
                         {corridors.length === 0 ? 'No corridors configured' : `${corridors.length} corridor${corridors.length === 1 ? '' : 's'}`}
-                        {corridors[0]?.environment ? ` · ${corridors[0].environment}` : ''}
+                        {corridors[0]?.environment ? ` · ${environmentLabelText(corridors[0].environment)}` : ''}
                       </p>
                     </div>
                     <span className="flex shrink-0 gap-1.5">
                       {gate && gate !== 'live' ? (
-                        <StatusBadge status="planned">{gate.replace(/-/g, ' ')}</StatusBadge>
+                        <StatusBadge status="planned">{NOT_LIVE_LABEL}</StatusBadge>
                       ) : null}
                       {corridors.length === 0 ? (
                         <StatusBadge status="unknown" variant="neutral">No corridors</StatusBadge>
@@ -930,7 +945,7 @@ export default function Overview() {
           error={audit.error}
           onRetry={audit.reload}
         >
-          {(audit.data ?? []).length === 0 ? (
+          {auditRows.length === 0 ? (
             <Empty>No audit activity returned.</Empty>
           ) : (
             <div className="table-scroll">
@@ -944,7 +959,7 @@ export default function Overview() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(audit.data ?? []).map((row: AuditRecord) => (
+                  {auditRows.map((row: AuditRecord) => (
                     <tr key={row.recordId}>
                       <td className="font-semibold text-fg">
                         {row.actorId ? personName(row.actorId) : 'Not recorded'}

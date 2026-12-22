@@ -19,6 +19,7 @@ import {
   type DataState,
   LedgerSection,
   LedgerTable,
+  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -633,9 +634,9 @@ export default function Compliance() {
                         {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
                           <tr key={row.id}>
                             <td>
-                              <span className="font-mono">{row.id}</span>
+                              <CopyableRef id={row.id} label="screening reference" />
                             </td>
-                            <td>{row.institutionId ?? '—'}</td>
+                            <td>{row.institutionId ? <CopyableRef id={row.institutionId} label="institution reference" /> : '—'}</td>
                             <td>
                               {row.reason === 'sanctions match' ? (
                                 <span className="text-fg">sanctions match</span>
@@ -691,7 +692,7 @@ export default function Compliance() {
                         {travelRule.map((row) => (
                           <tr key={row.id}>
                             <td>
-                              <span className="font-mono">{row.exchangeId ?? row.id}</span>
+                              <CopyableRef id={row.exchangeId ?? row.id} label="exchange reference" />
                             </td>
                             <td>{row.originator ?? '—'}</td>
                             <td>{row.beneficiary ?? '—'}</td>

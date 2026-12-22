@@ -41,8 +41,8 @@ describe('Network (Wave 3)', () => {
   it('lists name-first, no planned card, counts separate + charts', async () => {
     mockAll(); renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
-    expect(screen.getAllByText('Planned — not live').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Planned (not live)')).not.toBeInTheDocument()
+    expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Planned (not activated)')).not.toBeInTheDocument()
     expect(screen.getAllByText('Integrations by status (all integrations, filters ignored)')[0]).toBeInTheDocument()
   })
   it('register files dual-control approval (202), not a created entry', async () => {

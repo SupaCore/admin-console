@@ -44,6 +44,7 @@ import {
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
 import { corridorName, listText, plainStatus } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
+import { activationLabelText, railLabel } from '../lib/labels'
 
 /**
  * Corridors — Wave 3 admin.
@@ -443,11 +444,11 @@ export default function Corridors() {
                         <NameCell name={corridorDisplayName(row)} code={row.corridorId} />
                       </td>
                       <td>{route ? `${route[0]} → ${route[1]}` : notReported}</td>
-                      <td>{listOrNotReported(corridorCurrencies(row))}</td>
-                      <td>{listOrNotReported(corridorAssets(row))}</td>
-                      <td>{listOrNotReported(corridorRails(row, railsByCorridor))}</td>
+                      <td>{listOrNotReported(corridorCurrencies(row).map((c) => c.toUpperCase()))}</td>
+                      <td>{listOrNotReported(corridorAssets(row).map((a) => a.toUpperCase()))}</td>
+                      <td>{listOrNotReported(corridorRails(row, railsByCorridor).map(railLabel))}</td>
                       <td>
-                        <StatusBadge status={corridorStatus(row)}>{plainStatus(corridorStatus(row))}</StatusBadge>
+                        <StatusBadge status={corridorStatus(row)}>{activationLabelText(row.activationLabel, corridorStatus(row))}</StatusBadge>
                       </td>
                       <td>
                         {settled === null ? (
@@ -497,7 +498,7 @@ export default function Corridors() {
               <>
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
-                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatus(detail)}>{plainStatus(corridorStatus(detail))}</StatusBadge></dd></div>
+                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatus(detail)}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Route</dt><dd>{corridorRoute(detail) ? `${corridorRoute(detail)![0]} → ${corridorRoute(detail)![1]}` : 'Not reported'}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{listOrNotReported(corridorCurrencies(detail))}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listOrNotReported(corridorAssets(detail))}</dd></div>
@@ -538,8 +539,8 @@ export default function Corridors() {
                         <tbody>
                           {rails.map((row) => (
                             <tr key={row.rail}>
-                              <td>{row.rail}</td>
-                              <td>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge> : '—'}</td>
+                              <td>{railLabel(row.rail)}</td>
+                              <td>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge> : '—'}</td>
                               <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                               <td>{listText(row.corridorsServed)}</td>
                             </tr>
@@ -548,7 +549,7 @@ export default function Corridors() {
                     </LedgerTable>
                   </div>
                 ) : (
-                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor))}.</p>
+                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor).map(railLabel))}.</p>
                 )}
 
                 <RoleGate action="mutate" label="Edit corridor">

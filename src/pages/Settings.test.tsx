@@ -105,4 +105,24 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     expect(localStorage.getItem('supacore-theme')).toBe('dark')
     expect(screen.getByRole('button', { name: /Theme/ })).toHaveTextContent('Dark')
   })
+
+  it('a stale persisted account theme never resets a local dark choice (22 Dec)', async () => {
+    localStorage.setItem('supacore-theme', 'dark')
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(
+        jsonResponse({ data: { ...DEFAULTS, theme: 'light', persisted: true, updatedAt: '2026-12-01T00:00:00Z' } }),
+      ),
+    )
+    renderWithRouter(
+      <ThemeProvider>
+        <Settings />
+      </ThemeProvider>,
+      '/settings',
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Theme/ })).toHaveTextContent('Dark'),
+    )
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(localStorage.getItem('supacore-theme')).toBe('dark')
+  })
 })
