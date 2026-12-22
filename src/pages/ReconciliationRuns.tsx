@@ -38,7 +38,7 @@ import { NameCell } from './wave3'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { useSessionInstitutionId } from './wave5-plain'
-import { plainStatus } from './wave3-helpers'
+import { plainStatus, statusFilterOptions } from './wave3-helpers'
 
 /**
  * Reconciliation runs — Wave 3 fix for the hung page.
@@ -327,7 +327,7 @@ export default function ReconciliationRuns() {
                 {institutions.map((inst) => {
                   const id = inst.institutionId ?? inst.id
                   return (
-                    <ListBox.Item key={id} id={id}>{inst.name ?? id}</ListBox.Item>
+                    <ListBox.Item key={id} id={id}>{inst.name ?? `Unnamed institution (ref ${id.slice(0, 8)}…)`}</ListBox.Item>
                   )
                 })}
               </ListBox>
@@ -339,8 +339,8 @@ export default function ReconciliationRuns() {
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {STATUS_OPTIONS.map((s) => (
-                  <ListBox.Item key={s} id={s}>{s === '' ? 'All statuses' : plainStatus(s)}</ListBox.Item>
+                {statusFilterOptions(STATUS_OPTIONS).map(({ value: s, label }) => (
+                  <ListBox.Item key={s} id={s}>{label}</ListBox.Item>
                 ))}
               </ListBox>
             </Select.Popover>

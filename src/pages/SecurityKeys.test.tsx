@@ -53,7 +53,7 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     renderWithRouter(<SecurityKeys />, '/security/keys')
     await waitFor(() => expect(screen.getAllByText('key_ta_1').length).toBeGreaterThan(0))
     expect(screen.getAllByText('key_wh_1').length).toBeGreaterThan(0)
-    expect(screen.getByText('federation trust anchor')).toBeInTheDocument()
+    expect(screen.getByText('Federation Trust Anchor')).toBeInTheDocument()
     expect(screen.getByText('Warning')).toBeInTheDocument()
     expect(screen.getByText('Critical')).toBeInTheDocument()
     // Severity meaning (N-04) is stated on the page.
@@ -113,6 +113,37 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     const rotateCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/rotate-request') && (i as RequestInit).method === 'POST')
     expect(rotateCalls).toHaveLength(1)
     expect(new Headers((rotateCalls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+  })
+
+  it('owner null shows short ownerId ref; underscore status and kind are canonical', async () => {
+    const ownerId = '3ebc7f73-1234-4abc-9def-0123456789ab'
+    fetchMock.mockResolvedValue(
+      jsonResponse({
+        data: [
+          {
+            keyId: 'key_wh_2', kind: 'webhook_subscription_secret', subject: 'Hook key',
+            owner: null, ownerId, status: 'ROTATION_DUE', severity: 'warning',
+            expiresAt: '2027-01-03T08:00:00Z', rotationState: 'rotation-due',
+          },
+          {
+            keyId: 'key_ta_2', kind: 'mtls-certificate', subject: 'Cert',
+            owner: 'Issuer B', ownerId: 'other-id', status: 'ACTIVE', severity: 'warning',
+            expiresAt: '2027-01-03T08:00:00Z', rotationState: 'current',
+          },
+        ],
+        page: PAGE,
+      }),
+    )
+    renderWithRouter(<SecurityKeys />, '/security/keys')
+    await waitFor(() => expect(screen.getByText('Hook key')).toBeInTheDocument())
+    expect(screen.getByText('3ebc7f73…')).toBeInTheDocument()
+    expect(screen.queryByText(ownerId)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy full owner reference' })).toBeInTheDocument()
+    expect(screen.getByText('Issuer B')).toBeInTheDocument()
+    expect(screen.getByText('Rotation Due')).toBeInTheDocument()
+    expect(screen.queryByText('Rotation_due')).not.toBeInTheDocument()
+    expect(screen.getByText('Webhook Subscription Secret')).toBeInTheDocument()
+    expect(screen.getByText('mTLS Certificate')).toBeInTheDocument()
   })
 
   it('shows the 403 state for a non-admin role', async () => {

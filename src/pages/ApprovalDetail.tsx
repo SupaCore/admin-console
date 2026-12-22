@@ -23,7 +23,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { approvalDiff } from './approvalDiff'
-import { cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
+import { approvalActionLabel, cleanText, expiryLabel, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
 
 /**
  * Approval detail page (`/approvals/:id`) — Wave B. Dedicated
@@ -94,7 +94,7 @@ export default function ApprovalDetail() {
   return (
     <>
       <PageHeader
-        title={record ? plainAction(record.action) : 'Approval'}
+        title={record ? approvalActionLabel(record) : 'Approval'}
         breadcrumbs={[{ label: 'Approvals', href: '/approvals' }, { label: shortId(id) }]}
         actions={
           record ? (
@@ -116,7 +116,7 @@ export default function ApprovalDetail() {
         <>
           <LedgerDl
             rows={[
-              { term: 'What', value: plainAction(record.action) },
+              { term: 'What', value: approvalActionLabel(record) },
               {
                 term: 'Target',
                 value: (

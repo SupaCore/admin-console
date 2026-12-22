@@ -9,6 +9,8 @@ import { canonicalLabel, NOT_LIVE_LABEL } from '../../lib/labels'
  */
 const STATUS_MAP: Record<string, StatusBadgeVariant> = {
   confirmed: 'success',
+  matched: 'success',
+  variance: 'danger',
   completed: 'success',
   success: 'success',
   executed: 'success',
@@ -66,6 +68,7 @@ const STATUS_MAP: Record<string, StatusBadgeVariant> = {
 
 export function statusVariantFor(status: string): StatusBadgeVariant {
   const key = status.toLowerCase()
+  if (key === 'runs with differences') return 'danger'
   const direct = STATUS_MAP[key] ?? STATUS_MAP[key.replace(/_+/g, ' ')]
   if (direct) return direct
   // Compound states take the colour of their leading word:
@@ -91,7 +94,12 @@ export function statusLabel(status: string): string {
   const plain = PLAIN_LIFECYCLE[status.trim().toUpperCase().replace(/[\s-]+/g, '_')]
   if (plain) return plain
   if (status.trim().toLowerCase() === 'unknown') return 'Not reported'
-  return canonicalLabel(status)
+  // Shouting snake-case (ROTATION_DUE, ACTIVE) is a status, not a
+  // code: lower it first so canonical casing title-cases words
+  // instead of keeping short all-caps words (Rotation DUE).
+  // Acronyms/assets still resolve via canonicalLabel's maps.
+  const text = status.trim()
+  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text)
 }
 
 export function StatusBadge({

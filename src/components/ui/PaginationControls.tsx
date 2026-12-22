@@ -17,8 +17,11 @@ export function PaginationControls({
   onPageSizeChange: (pageSize: number) => void
 }) {
   const { pageSize, totalItems } = page
-  // Never let a stale totalPages contradict totalItems in the footer.
-  const totalPages = Math.max(page.totalPages, totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 0)
+  // totalItems is the truth: a stale totalPages (0 items yet
+  // 5 pages) must not render "Page 1 of 5" with Next enabled.
+  // Clamp to the computed page count; no items is one page.
+  const totalPages =
+    totalItems > 0 && pageSize > 0 ? Math.ceil(totalItems / pageSize) : 1
   const current = Math.min(Math.max(page.page, 1), Math.max(totalPages, 1))
   // One text node: JSX fragments around expressions rendered as
   // "Page1of1" in the acceptance walk — spacing must not depend
@@ -44,7 +47,7 @@ export function PaginationControls({
       <Button
         variant="secondary"
         size="sm"
-        isDisabled={current >= totalPages || totalPages === 0}
+        isDisabled={current >= totalPages}
         onPress={() => onPageChange(current + 1)}
       >
         Next

@@ -117,7 +117,11 @@ export function DonutChart({
                   className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ background: sliceColour(slice, index) }}
                 />
-                <StatusBadge status={slice.label} />
+                {/* Legend label verbatim: re-casing a plain label through
+                    statusLabel turned 'Planned — Not Activated' into a
+                    second wording and 'Status not reported' into
+                    'Status Not Reported'. */}
+                <StatusBadge status={slice.label}>{slice.label}</StatusBadge>
               </span>
               <span className="shrink-0 tabular-nums text-sm text-fg-muted">{slice.valueText}</span>
             </>

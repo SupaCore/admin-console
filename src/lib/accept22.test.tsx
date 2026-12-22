@@ -3,14 +3,14 @@ import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { environmentLabel } from '../config/env'
 import { activeNavItem, primaryNav } from '../config/navigation'
-import { assetCodeLabel, canonicalLabel, environmentLabelText, railLabel } from './labels'
-import { dedupeBy, dedupeExact, mergeCountsByLabel } from './dedupe'
+import { activationLabelText, assetCodeLabel, canonicalLabel, environmentLabelText, railLabel } from './labels'
+import { dedupeBy, dedupeExact, labelledCountsByKey, mergeCountsByLabel } from './dedupe'
 import { statusLabel, StatusBadge } from '../components/ui/StatusBadge'
 import { PaginationControls } from '../components/ui/PaginationControls'
 import { CopyableRef, shortRef } from '../components/ui/CopyableRef'
 import { DonutChart, sliceColour, SEGMENT_PALETTE } from '../components/charts/DonutChart'
-import { plainStatus } from '../pages/wave3-helpers'
-import { categoryLabel, plainFigureLabel, unavailableItems } from '../pages/wave5-plain'
+import { plainStatus, statusFilterOptions } from '../pages/wave3-helpers'
+import { approvalActionLabel, categoryLabel, collapseReportFigures, plainFigureLabel, unavailableItems } from '../pages/wave5-plain'
 import { integrationCategory, normaliseCounts } from '../api/a2a3'
 import { AppSidebar } from '../components/layout/AppSidebar'
 
@@ -81,13 +81,19 @@ describe('defects 3/14/16 — dedupe helpers', () => {
     ]
     expect(dedupeExact(rows, (r) => [r.corridor, r.currency, r.amountMinor])).toHaveLength(2)
   })
-  it('mergeCountsByLabel merges synonyms under one label', () => {
-    const merged = mergeCountsByLabel({ matched: 3, completed: 2, variance: 1 }, (k) =>
-      k === 'variance' ? 'Runs with differences' : 'Matched',
+  it('mergeCountsByLabel merges reconciliation synonyms through real plainStatus', () => {
+    // Real helper, not a hand-written labelOf: plainStatus itself
+    // must carry matched/completed and variance/failed synonyms
+    // or the donut splits what the KPI cards summed.
+    expect(plainStatus('matched')).toBe(plainStatus('completed'))
+    expect(plainStatus('variance')).toBe(plainStatus('failed'))
+    const merged = mergeCountsByLabel(
+      { matched: 3, completed: 2, variance: 1, failed: 4 },
+      (k) => plainStatus(k),
     )
     expect(merged).toEqual([
       { key: 'matched', label: 'Matched', value: 5 },
-      { key: 'variance', label: 'Runs with differences', value: 1 },
+      { key: 'variance', label: 'Runs with differences', value: 5 },
     ])
   })
 })
@@ -154,12 +160,12 @@ describe('defect 9 — keys banner structured items', () => {
   })
 })
 
-describe('defects 10/12 — one not-live label, canonical casing', () => {
+describe('defects 10/12 — one planned label, canonical casing', () => {
   it('planned and not-activated share one label everywhere', () => {
-    expect(statusLabel('planned')).toBe('Planned — not live')
-    expect(statusLabel('NOT_ACTIVATED')).toBe('Planned — not live')
-    expect(plainStatus('not-activated')).toBe('Planned — not live')
-    expect(plainStatus('planned')).toBe('Planned — not live')
+    expect(statusLabel('planned')).toBe('Planned — Not Activated')
+    expect(statusLabel('NOT_ACTIVATED')).toBe('Planned — Not Activated')
+    expect(plainStatus('not-activated')).toBe('Planned — Not Activated')
+    expect(plainStatus('planned')).toBe('Planned — Not Activated')
   })
   it('rail, asset, environment and unknown casing', () => {
     expect(railLabel('xrp')).toBe('XRP')
@@ -173,7 +179,8 @@ describe('defects 10/12 — one not-live label, canonical casing', () => {
     expect(statusLabel('sandbox')).toBe('Sandbox')
   })
   it('report figure keys are plain labels', () => {
-    expect(plainFigureLabel('totalVolumeMinor')).toBe('Total settled volume (minor units)')
+    expect(plainFigureLabel('totalVolumeMinor')).toBe('Total settled volume')
+    expect(plainFigureLabel('totalVolumeMinor')).toBe(plainFigureLabel('totalVolume'))
     expect(plainFigureLabel('daysWithActivity')).toBe('Days with activity')
     expect(plainFigureLabel('someRawKey')).toBe('Some raw key')
   })
@@ -216,5 +223,121 @@ describe('defect 15 — pagination text spacing and counts', () => {
       />,
     )
     expect(screen.getByText(/Page 2 of 2/)).toBeInTheDocument()
+  })
+})
+
+describe('fix-up — verifier defects after backend PR #321', () => {
+  it('activationLabel consumed verbatim, canonical fallback otherwise', () => {
+    expect(activationLabelText('Planned — Not Activated', 'planned')).toBe('Planned — Not Activated')
+    expect(activationLabelText('Not Activated', 'configured')).toBe('Not Activated')
+    expect(activationLabelText(null, 'planned')).toBe('Planned — Not Activated')
+    expect(activationLabelText(undefined, 'not_activated')).toBe('Planned — Not Activated')
+    expect(activationLabelText('  ', 'active')).toBe('Active')
+    expect(plainStatus('configured')).toBe('Set up — Not Activated')
+  })
+
+  it('donut legend renders slice labels verbatim, never re-cased', () => {
+    render(
+      <MemoryRouter>
+        <DonutChart
+          slices={[
+            { label: 'Planned — Not Activated', value: 2, valueText: '2' },
+            { label: 'Status not reported', value: 1, valueText: '1' },
+          ]}
+          centreLabel="total"
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Planned — Not Activated')).toBeInTheDocument()
+    expect(screen.getByText('Status not reported')).toBeInTheDocument()
+    expect(screen.queryByText('Planned — Not ' + 'Live')).not.toBeInTheDocument()
+    expect(screen.queryByText('Status Not Reported')).not.toBeInTheDocument()
+  })
+
+  it('reports volume synonym pair collapses to one row, formatted figure preferred', () => {
+    const both: Array<[string, unknown]> = [
+      ['totalVolumeMinor', 3140100],
+      ['settlements', 10],
+      ['totalVolume', 3140100],
+      ['settlementCount', 10],
+    ]
+    const collapsed = collapseReportFigures(both, 3)
+    expect(collapsed.filter(([k]) => k.startsWith('totalVolume'))).toEqual([
+      ['totalVolume', 3140100],
+    ])
+    expect(collapsed).toHaveLength(2)
+    // Minor-only payload still yields the single volume row.
+    expect(collapseReportFigures([['totalVolumeMinor', 500]], 1)).toEqual([
+      ['totalVolumeMinor', 500],
+    ])
+  })
+
+  it('keys status/kind canonical labels; owner null keeps ownerId ref', () => {
+    // Underscore status through the real badge label helper.
+    expect(statusLabel('ROTATION_DUE')).toBe('Rotation Due')
+    expect(statusLabel('pending_rotation')).toBe('Pending Rotation')
+    expect(canonicalLabel('federation-trust-anchor')).toBe('Federation Trust Anchor')
+    expect(canonicalLabel('mtls-certificate')).toBe('mTLS Certificate')
+    const ownerId = '3ebc7f73-1234-4abc-9def-0123456789ab'
+    render(<CopyableRef id={ownerId} label="owner reference" />)
+    expect(screen.getByText('3ebc7f73…')).toBeInTheDocument()
+    expect(screen.queryByText(ownerId)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy full owner reference' })).toBeInTheDocument()
+  })
+
+  it('pagination stale totalPages clamps to computed (0 items, 5 pages)', () => {
+    render(
+      <PaginationControls
+        page={{ page: 1, pageSize: 25, totalItems: 0, totalPages: 5 }}
+        onPageChange={vi.fn()}
+        onPageSizeChange={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/Page 1 of 1 — no items/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
+  })
+
+  it('approvals actionLabel and byCategoryLabelled consumed verbatim', () => {
+    expect(
+      approvalActionLabel({ action: 'ledger-correction.approve', actionLabel: 'Ledger Correction Approval' }),
+    ).toBe('Ledger Correction Approval')
+    expect(approvalActionLabel({ action: 'settlement.retry' })).toBe('Retry a settlement')
+    // Counts stay keyed by the raw key so chart links/filters
+    // send the raw key, never the label.
+    expect(
+      labelledCountsByKey([
+        { key: 'banking', label: 'Banking', count: 2 },
+        { key: 'fx', label: 'Foreign Exchange', count: 3 },
+        { key: 'fx', label: 'Foreign Exchange', count: 1 },
+      ]),
+    ).toEqual({
+      counts: { banking: 2, fx: 4 },
+      labels: { banking: 'Banking', fx: 'Foreign Exchange' },
+    })
+    expect(labelledCountsByKey(null)).toBeNull()
+    expect(labelledCountsByKey([])).toBeNull()
+  })
+})
+
+describe('verifier fix-up — status filter options are distinguishable', () => {
+  it('reconciliation synonyms get distinct labels, values unchanged', () => {
+    const opts = statusFilterOptions(['', 'matched', 'variance', 'pending', 'failed', 'completed'])
+    expect(opts.map((o) => o.value)).toEqual(['', 'matched', 'variance', 'pending', 'failed', 'completed'])
+    const labels = opts.map((o) => o.label)
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(labels).toContain('Matched (matched)')
+    expect(labels).toContain('Matched (completed)')
+    expect(labels).toContain('Runs with differences (variance)')
+    expect(labels).toContain('Runs with differences (failed)')
+    expect(labels[0]).toBe('All statuses')
+  })
+  it('network planned synonyms get distinct labels', () => {
+    const opts = statusFilterOptions(['', 'planned', 'under-development', 'active'])
+    const labels = opts.map((o) => o.label)
+    expect(new Set(labels).size).toBe(labels.length)
+    expect(labels).toContain('Planned — Not Activated (planned)')
+    expect(labels).toContain('Planned — Not Activated (under development)')
+    expect(labels).toContain('Active')
   })
 })

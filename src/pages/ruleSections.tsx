@@ -171,8 +171,8 @@ export function InstitutionPicker({
             {institutions.map((inst) => {
               const id = inst.institutionId ?? inst.id
               return (
-                <ListBox.Item key={id} id={id} textValue={inst.name ?? id}>
-                  {inst.name ?? id}
+                <ListBox.Item key={id} id={id} textValue={inst.name ?? 'Unnamed institution'}>
+                  {inst.name ?? `Unnamed institution (ref ${id.slice(0, 8)}…)`}
                 </ListBox.Item>
               )
             })}

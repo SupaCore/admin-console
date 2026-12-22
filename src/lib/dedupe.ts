@@ -38,7 +38,7 @@ export function dedupeExact<T>(
 /**
  * Merge grouped counts whose plain labels collide (e.g. backend
  * synonyms `matched` + `completed` both labelled "Matched", or
- * `planned` + `not_activated` both "Planned — not live") so a
+ * `planned` + `not_activated` both "Planned — Not Activated") so a
  * chart never shows two slices with the same label. The first
  * raw key wins for links/filters.
  */
@@ -55,4 +55,28 @@ export function mergeCountsByLabel(
     else byLabel.set(label, { key, label, value })
   }
   return [...byLabel.values()].sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
+}
+
+/**
+ * Backend labelled breakdown ([{key,label,count}], PR #321) as
+ * counts keyed by the RAW key with labels kept separately, so
+ * charts render the backend's plain label verbatim while links
+ * and filters still send the raw key the backend expects —
+ * never the label. Returns null when absent/empty so callers
+ * fall back to the raw grouped counts.
+ */
+export function labelledCountsByKey(
+  entries: Array<{ key: string; label: string; count: number }> | null | undefined,
+): { counts: Record<string, number>; labels: Record<string, string> } | null {
+  if (!entries?.length) return null
+  const counts: Record<string, number> = {}
+  const labels: Record<string, string> = {}
+  for (const entry of entries) {
+    const key = entry?.key?.trim()
+    const label = entry?.label?.trim()
+    if (!key || !label || typeof entry.count !== 'number') continue
+    counts[key] = (counts[key] ?? 0) + entry.count
+    if (!(key in labels)) labels[key] = label
+  }
+  return Object.keys(counts).length ? { counts, labels } : null
 }

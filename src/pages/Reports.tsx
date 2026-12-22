@@ -27,7 +27,7 @@ import {
   type PeriodReport,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
-import { formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
+import { collapseReportFigures, formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
 import { ListBox, Select } from '../components/ui/Select'
 
 /**
@@ -207,18 +207,7 @@ export default function Reports() {
   // daysWithActivity) must not repeat the same figure, and
   // "Days with activity" is the daily table's day count — the
   // same single figure as the metric card above.
-  const figureEntries = (() => {
-    const byLabel = new Map<string, [string, unknown]>()
-    for (const [key, value] of rawFigureEntries) {
-      const label = plainFigureLabel(key)
-      if (label === 'Days with activity') {
-        if (!byLabel.has(label)) byLabel.set(label, [key, daily.length])
-        continue
-      }
-      if (!byLabel.has(label)) byLabel.set(label, [key, value])
-    }
-    return [...byLabel.values()]
-  })()
+  const figureEntries = collapseReportFigures(rawFigureEntries, daily.length)
   const currency = report?.figures?.currency
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
@@ -246,8 +235,12 @@ export default function Reports() {
     if (typeof day.volume !== 'number') return 'unavailable'
     return `${day.volume.toLocaleString('en-GB')} minor units · mixed currencies, split not reported for this day`
   }
+  // Both volume keys are minor units: money-format either one
+  // (the collapsed row may carry totalVolumeMinor alone).
   const figureValue = (key: string, value: unknown): string =>
-    key === 'totalVolume' ? formatVolume(value) : formatFigureValue(value)
+    key === 'totalVolume' || key === 'totalVolumeMinor'
+      ? formatVolume(value)
+      : formatFigureValue(value)
 
   const downloadCsv = () => {
     if (!report) return

@@ -18,6 +18,7 @@ import RefreshBar from '../components/RefreshBar'
 import { formatLagosTime, formatMinor } from '../lib/money'
 import { pendingKybCount } from '../lib/summaryCounts'
 import { dedupeBy, dedupeExact } from '../lib/dedupe'
+import { approvalActionLabel } from './wave5-plain'
 import { environmentLabelText, NOT_LIVE_LABEL, railLabel as canonicalRailLabel } from '../lib/labels'
 import { useSessionUser } from '../auth/session-context'
 import {
@@ -615,7 +616,7 @@ export default function Overview() {
         </ChartCard>
         <ChartCard
           className="col-span-12 xl:col-span-4"
-          title="Settlements by status (all time, whole platform)"
+          title={`Settlements by status (all time, ${overview?.settlementsScope?.trim() || 'whole platform'})`}
           loading={loading}
         >
           {byStatus ? (
@@ -722,7 +723,7 @@ export default function Overview() {
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm font-medium text-fg">{plainAction(row.action)}</p>
+                    <p className="break-words text-sm font-medium text-fg">{approvalActionLabel(row)}</p>
                     <p className="truncate text-xs text-fg-muted">
                       {personName(row.makerId)} · {formatLagosTime(row.createdAt) ?? '—'}
                     </p>
@@ -876,7 +877,7 @@ export default function Overview() {
           <p className="mb-2 text-xs text-fg-muted">
             Health is per rail integration; the Rails page counts routes (rail × corridor),
             so its totals are higher than the rail count here. A healthy rail can still have
-            corridors that are not live yet.
+            corridors that are not activated yet.
           </p>
           {railRows.length === 0 ? (
             overview?.railHealth ? (

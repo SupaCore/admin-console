@@ -182,6 +182,18 @@ const ACTION_LABELS: Record<string, string> = {
 }
 
 /** Plain label for a dual-control / audit action code. */
+/**
+ * Approval action label: backend `actionLabel` verbatim when
+ * present (backend PR #321), else the plain local label.
+ */
+export function approvalActionLabel(row: {
+  action?: string | null
+  actionLabel?: string | null
+}): string {
+  const label = cleanText(row.actionLabel)
+  return label ?? plainAction(row.action)
+}
+
 export function plainAction(action: string | null | undefined): string {
   action = cleanText(action) ?? undefined
   if (!action) return 'Action not reported'
@@ -266,7 +278,10 @@ export function plainServiceName(service: string | null | undefined): string {
 
 const FIGURE_LABELS: Record<string, string> = {
   totalVolume: 'Total settled volume',
-  totalVolumeMinor: 'Total settled volume (minor units)',
+  // Same figure as totalVolume (both minor units, formatted as
+  // money by the page) — one label so the pair collapses to
+  // one row instead of duplicating the volume.
+  totalVolumeMinor: 'Total settled volume',
   other: 'Other (pending/cancelled/reversed)',
   settlements: 'Settlements',
   settlementCount: 'Settlements',
@@ -416,4 +431,37 @@ export function unavailableItems(value: unknown): string[] {
     }
   }
   return items
+}
+
+/**
+ * One row per plain report figure. Backend synonym pairs
+ * (totalVolume / totalVolumeMinor, settlements /
+ * settlementCount, days / daysWithActivity) describe the same
+ * figure and must collapse to a single row — in the table and
+ * in the CSV, which reads the same collapsed entries. The
+ * formatted figure wins: totalVolume (money-formatted by the
+ * page) is preferred over its totalVolumeMinor twin whichever
+ * order the payload sent them. "Days with activity" is the
+ * daily table's day count, the same single figure as the
+ * metric card.
+ */
+export function collapseReportFigures(
+  entries: Array<[string, unknown]>,
+  dailyCount: number,
+): Array<[string, unknown]> {
+  const byLabel = new Map<string, [string, unknown]>()
+  for (const [key, value] of entries) {
+    const label = plainFigureLabel(key)
+    if (label === 'Days with activity') {
+      if (!byLabel.has(label)) byLabel.set(label, [key, dailyCount])
+      continue
+    }
+    const existing = byLabel.get(label)
+    if (!existing) {
+      byLabel.set(label, [key, value])
+    } else if (existing[0] === 'totalVolumeMinor' && key === 'totalVolume') {
+      byLabel.set(label, [key, value])
+    }
+  }
+  return [...byLabel.values()]
 }

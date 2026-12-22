@@ -108,6 +108,28 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
 
+  it('totalVolume + totalVolumeMinor collapse to one money-formatted row', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/month-end')) {
+        return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      }
+      return Promise.resolve(jsonResponse({ data: {
+        ...REPORT,
+        figures: {
+          totalVolumeMinor: 3140100, totalVolume: 3140100, currency: 'USD',
+          settlements: 10, settlementCount: 10, succeeded: 6, failed: 3,
+          daily: [{ date: '2026-11-01', volume: 10000, completedCount: 3, failedCount: 0 }],
+        },
+      } }))
+    })
+    renderWithRouter(<Reports />, '/reports')
+    await waitFor(() => expect(screen.getByText(/report — all institutions/)).toBeInTheDocument())
+    expect(screen.getAllByText('Total settled volume')).toHaveLength(1)
+    expect(screen.getAllByText(/USD 31,401\.00/)).toHaveLength(1)
+    expect(screen.queryByText(/minor units/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('Settlements')).toHaveLength(1)
+  })
+
   it('shows the 403 state for a non-admin role (report and closed-periods list)', async () => {
     // Fresh error Response per call: a shared Response body can only be read once.
     fetchMock.mockImplementation(() =>

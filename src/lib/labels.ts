@@ -89,7 +89,7 @@ const ENVIRONMENT_NAMES: Record<string, string> = {
  * words across tables, charts and filters (22 Dec re-walk); every
  * surface now uses this exact label.
  */
-export const NOT_LIVE_LABEL = 'Planned — not live'
+export const NOT_LIVE_LABEL = 'Planned — Not Activated'
 
 const NOT_LIVE_KEYS = new Set([
   'planned',
@@ -99,6 +99,23 @@ const NOT_LIVE_KEYS = new Set([
   'under_development',
   'under-development',
 ])
+
+/**
+ * Activation label for a registry row: the backend's
+ * `activationLabel` verbatim when present (backend PR #321
+ * contract — 'Planned — Not Activated', 'Not Activated',
+ * 'Active', …), else the one canonical UI label for the raw
+ * status. Never a second planned wording.
+ */
+export function activationLabelText(
+  backendLabel: string | null | undefined,
+  status: string | null | undefined,
+): string {
+  const label = (backendLabel ?? '').trim()
+  if (label) return label
+  if (isNotLiveStatus(status)) return NOT_LIVE_LABEL
+  return canonicalLabel(status, 'Status not reported')
+}
 
 export function isNotLiveStatus(value: string | null | undefined): boolean {
   return NOT_LIVE_KEYS.has((value ?? '').trim().toLowerCase())

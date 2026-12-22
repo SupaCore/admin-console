@@ -30,6 +30,7 @@ import { formatLagosTime } from '../lib/money'
 import { goLiveLabel } from './Rails'
 import { ApprovalReceipt, ReasonAction } from './wave3'
 import { plainStatus } from './wave3-helpers'
+import { statusLabel } from '../components/ui/StatusBadge'
 
 /**
  * Rail detail — Wave 3. Pause/resume the whole rail or one corridor.
@@ -188,7 +189,7 @@ export default function RailDetail() {
                           <td>
                             <Link className="font-mono text-accent underline" title={s.id} to={`/settlements/${encodeURIComponent(s.id)}`}>{s.id.length > 12 ? `${s.id.slice(0, 8)}…` : s.id}</Link>
                           </td>
-                          <td>{s.status ? <StatusBadge status={s.status}>{plainStatus(s.status)}</StatusBadge> : '—'}</td>
+                          <td>{s.status ? <StatusBadge status={s.status}>{statusLabel(s.status)}</StatusBadge> : '—'}</td>
                           <td>
                             {s.amountMinor === null || s.amountMinor === undefined
                               ? <span className="text-fg-muted">unavailable</span>

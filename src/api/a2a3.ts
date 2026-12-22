@@ -1314,6 +1314,8 @@ export type Integration = {
   notes?: string
   /** Planned is shown as planned, never as live. */
   activationStatus: IntegrationStatus
+  /** Backend PR #321 canonical label, e.g. 'Planned — Not Activated'. */
+  activationLabel?: string | null
   environment?: 'sandbox' | 'production' | string
   version?: string
 }
@@ -1460,6 +1462,8 @@ export type Corridor = {
   // 'not-activated'); pages label it configured status, which is a
   // different scope from settled volume counted from settlements.
   activationStatus: string
+  /** Backend PR #321 canonical label, e.g. 'Planned — Not Activated'. */
+  activationLabel?: string | null
 }
 
 export type CorridorFilters = {
@@ -1492,6 +1496,7 @@ export function fetchCorridorDetail(id: string): Promise<CorridorDetail> {
 export type CorridorRailMapping = {
   rail: string
   activationStatus?: string
+  activationLabel?: string | null
   health?: RailHealth
   corridorsServed?: string[]
 }

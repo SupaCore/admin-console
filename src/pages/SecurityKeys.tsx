@@ -30,6 +30,7 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { cleanText, shortId, unavailableItems } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
 
 /**
  * A23 Keys & certificates (`/security/keys`) — Phase A4.
@@ -141,7 +142,7 @@ export default function SecurityKeys() {
   const visibleItems = items.filter(
     (row) =>
       !search.trim() ||
-      `${row.name ?? ''} ${row.id} ${row.kind ?? ''} ${row.status ?? ''}`
+      `${row.name ?? ''} ${row.id} ${row.kind ?? ''} ${row.status ?? ''} ${row.owner ?? ''} ${row.ownerId ?? ''}`
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
   )
@@ -324,13 +325,21 @@ export default function SecurityKeys() {
                     {cleanText(row.name) ?? 'Name not reported'}
                     <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="key reference" /></span>
                   </td>
-                  <td>{cleanText(row.kind)?.replace(/[-_]+/g, ' ') ?? 'Kind not reported'}</td>
-                  <td>{cleanText(row.owner) ?? cleanText(row.source) ?? 'Owner not reported'}</td>
+                  <td>{row.kind ? canonicalLabel(row.kind, 'Kind not reported') : 'Kind not reported'}</td>
+                  <td>
+                    {cleanText(row.owner) ?? cleanText(row.ownerName) ?? (
+                      cleanText(row.ownerId) ? (
+                        <CopyableRef id={row.ownerId!} label="owner reference" />
+                      ) : (
+                        cleanText(row.source) ?? 'Owner not reported'
+                      )
+                    )}
+                  </td>
                   <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
                   <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
                   <td>
-                    {row.status ? <StatusBadge status={row.status.toLowerCase()}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</StatusBadge> : '—'}
+                    {row.status ? <StatusBadge status={row.status} /> : '—'}
                   </td>
                   <td>
                     {row.severity ? <><StatusBadge status={row.severity} />{(row.status ?? '').toLowerCase() === 'unhealthy' ? <span className="block text-xs text-fg-muted">Secret health check failing</span> : null}</> : '—'}

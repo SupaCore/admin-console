@@ -36,7 +36,7 @@ import { scopedCount, summaryCount } from '../lib/summaryCounts'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 import { AreaChart } from '../components/charts/AreaChart'
 import { ChartCard } from '../components/charts/ChartCard'
-import { plainStatus } from './wave3-helpers'
+import { statusLabel } from '../components/ui/StatusBadge'
 
 /**
  * Reserves — Wave 3 fix for the hung page.
@@ -334,7 +334,7 @@ export default function Reserves() {
                 data={visible.filter((r) => r.ratio !== null && r.ratio !== undefined).map((r) => ({ label: formatLagosTime(r.verifiedAt ?? r.createdAt) ?? r.attestationId, value: Number(r.ratio), valueText: `${Number(r.ratio).toFixed(4)}×` }))}
               />
             </ChartCard>
-            <BreakdownDonut title="Attestations shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
+            <BreakdownDonut title="Attestations shown by status" rows={visible} labelOf={(r) => statusLabel(r.status ?? 'unknown')} centreLabel="shown" />
           </div>
           <ExportShareBar filename={`reserves-${assetId}.csv`} headers={['asset','ratio','reserves held (minor)','issued (minor)','currency','verifier','status','recorded','reference']} rows={visible.map((r) => [r.assetId ?? assetId, r.ratio ?? '', r.reserveMinor ?? '', r.liabilityMinor ?? '', r.currency ?? '', r.verifier ?? '', r.status ?? '', r.verifiedAt ?? r.createdAt ?? '', r.attestationId])} />
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {items.length} attestations.</p>
@@ -372,7 +372,7 @@ export default function Reserves() {
                             : row.liabilityMinor.toLocaleString()}
                       </td>
                       <td>{row.verifier ?? '—'}</td>
-                      <td>{row.status ? <StatusBadge status={row.status}>{plainStatus(row.status)}</StatusBadge> : 'Recorded'}</td>
+                      <td>{row.status ? <StatusBadge status={row.status}>{statusLabel(row.status)}</StatusBadge> : 'Recorded'}</td>
                       <td>{formatLagosTime(row.verifiedAt ?? row.createdAt) ?? '—'}</td>
                       <td><span className="font-mono text-xs">{row.attestationId}</span></td>
                     </tr>
