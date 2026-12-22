@@ -1,20 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   FilterBar,
   FilterField,
   LedgerTable,
+  Modal,
   PageHeader,
   SkeletonTable,
   StatusBadge,
+  drawerButtonClass,
   stateForError,
   type DataState,
 } from '../components/ui'
+import { PendingToast, usePendingToast } from '../components/forms'
+import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
-import { fetchInstitutionsPage, fetchOnboardingPage, type ListSummary } from '../api'
+import {
+  fetchInstitutionsPage,
+  fetchOnboardingPage,
+  humanErrorMessage,
+  newIdempotencyKey,
+  runInstitutionKybBackfill,
+  type KybBackfillResult,
+  type ListSummary,
+} from '../api'
 import { groupCount, scopedCount, summaryCount, isPendingKyb, pendingKybCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { jurisdictionLabel } from './institutionShared'
@@ -27,7 +39,10 @@ import { kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, type KybSu
  * expiry, onboarding state and decision record. The action
  * follows the submission: View when active and approved,
  * Approve when onboarded, Onboard when not. No drawer, no
- * descriptive cards.
+ * descriptive cards. Admins also get "Create missing KYB
+ * records": the idempotent backfill for institutions with no
+ * KYB record yet — it creates waiting records only and
+ * approves nobody.
  */
 export default function KybKyc() {
   const [searchParams] = useSearchParams()
@@ -42,6 +57,11 @@ export default function KybKyc() {
   const [kybFilter, setKybFilter] = useState('')
   const [onboardedFilter, setOnboardedFilter] = useState('')
   const [now] = useState(() => Date.now())
+  const { toast, showPending, showSuccess, showError, dismiss } = usePendingToast()
+  const [backfillOpen, setBackfillOpen] = useState(false)
+  const [backfillBusy, setBackfillBusy] = useState(false)
+  const [backfillError, setBackfillError] = useState<string | null>(null)
+  const [backfillResult, setBackfillResult] = useState<KybBackfillResult | null>(null)
 
   const load = useCallback(() => {
     setLoading(true)
@@ -76,6 +96,53 @@ export default function KybKyc() {
   useEffect(() => {
     load()
   }, [load])
+
+  const openBackfill = () => {
+    setBackfillError(null)
+    setBackfillResult(null)
+    setBackfillOpen(true)
+  }
+
+  // One user action, one idempotency key. The backend backfill is
+  // itself idempotent — existing records are never overwritten and
+  // no approval is invented — so a retry after a timeout is safe.
+  const runBackfill = async () => {
+    if (backfillBusy) return
+    setBackfillBusy(true)
+    setBackfillError(null)
+    showPending('Creating missing KYB records…')
+    try {
+      const result = await runInstitutionKybBackfill({
+        idempotencyKey: newIdempotencyKey(),
+      })
+      setBackfillResult(result)
+      const counts =
+        `${result.waitingCreated ?? 'not reported'} waiting records created · ` +
+        `${result.engineDraftsCreated ?? 'not reported'} drafts created · ` +
+        `${result.existingDecisionRecords ?? 'not reported'} already had a record` +
+        (result.institutions !== undefined
+          ? ` · ${result.institutions} institutions checked`
+          : '')
+      if (result.failed.length > 0) {
+        showError(
+          `Some KYB records could not be created (${result.failed.length} failed). ${counts}.`,
+        )
+      } else {
+        showSuccess(`Missing KYB records created. ${counts}.`)
+        setBackfillOpen(false)
+      }
+      load()
+    } catch (error: unknown) {
+      const message = humanErrorMessage(
+        error,
+        'Creating the missing KYB records failed. Nothing was approved — try again.',
+      )
+      setBackfillError(message)
+      showError(message)
+    } finally {
+      setBackfillBusy(false)
+    }
+  }
 
   const filtered = useMemo(
     () =>
@@ -137,8 +204,21 @@ export default function KybKyc() {
       <PageHeader
         title="KYB / KYC"
         breadcrumbs={[{ label: 'Institutions', href: '/institutions' }, { label: 'KYB / KYC' }]}
+        actions={
+          <RoleGate action="mutate" label="Create missing KYB records">
+            <Button
+              variant="primary"
+              size="sm"
+              isDisabled={loading || backfillBusy}
+              onPress={openBackfill}
+            >
+              Create missing KYB records
+            </Button>
+          </RoleGate>
+        }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
+      <PendingToast toast={toast} onDismiss={dismiss} />
       <p className="mb-3 text-sm text-fg-muted">
         KYB checks the business itself. An institution is not active until KYB is approved
         and a second admin activates it.
@@ -315,6 +395,79 @@ export default function KybKyc() {
           </p>
         </>
       )}
+
+      <RoleGate action="mutate">
+        <Modal
+          open={backfillOpen}
+          title="Create missing KYB records"
+          eyebrow="KYB / KYC"
+          onClose={() => {
+            if (!backfillBusy) setBackfillOpen(false)
+          }}
+          footer={
+            <>
+              <button
+                type="button"
+                className={drawerButtonClass()}
+                disabled={backfillBusy}
+                onClick={() => setBackfillOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={drawerButtonClass('primary')}
+                disabled={backfillBusy}
+                onClick={() => void runBackfill()}
+              >
+                {backfillBusy ? 'Creating…' : 'Create missing KYB records'}
+              </button>
+            </>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-fg-muted">
+              Every institution that has no KYB record yet gets a waiting
+              record, so it can submit evidence and be decided in the
+              Compliance Console. Institutions that already have a record
+              are left exactly as they are.
+            </p>
+            <p className="text-sm text-fg-muted">
+              This approves nobody. No KYB is marked approved and no
+              institution becomes active. It is safe to run again — a
+              second run creates nothing that already exists.
+            </p>
+            {backfillResult ? (
+              <div className="text-sm text-fg" role="status">
+                <p>
+                  {backfillResult.waitingCreated ?? 'Not reported'} waiting
+                  records created ·{' '}
+                  {backfillResult.engineDraftsCreated ?? 'not reported'}{' '}
+                  drafts created ·{' '}
+                  {backfillResult.existingDecisionRecords ?? 'not reported'}{' '}
+                  already had a record
+                  {backfillResult.institutions !== undefined
+                    ? ` · ${backfillResult.institutions} institutions checked`
+                    : ''}
+                  .
+                </p>
+                {backfillResult.failed.length > 0 ? (
+                  <p className="mt-2 font-medium text-danger-text">
+                    {backfillResult.failed.length} could not be finished.
+                    Running this again is safe — records already created
+                    are left as they are.
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+            {backfillError ? (
+              <p className="text-sm font-medium text-danger-text" role="alert">
+                {backfillError}
+              </p>
+            ) : null}
+          </div>
+        </Modal>
+      </RoleGate>
     </>
   )
 }

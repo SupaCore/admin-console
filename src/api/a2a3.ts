@@ -1215,6 +1215,57 @@ export function updateInstitutionStatus(
   }).then(normaliseApproval)
 }
 
+/**
+ * Result of POST /api/v1/admin/institutions/kyb-backfill. Counts are
+ * exactly what the backend reported — a field it did not return
+ * stays `undefined` so the page says "not reported", never a fake
+ * zero. `failed` holds one plain entry per institution the backend
+ * could not finish (the call answers 207 then, 200 when empty).
+ */
+export type KybBackfillResult = {
+  institutions?: number
+  waitingCreated?: number
+  existingDecisionRecords?: number
+  engineDraftsCreated?: number
+  failed: string[]
+  note?: string
+}
+
+/**
+ * Create the missing KYB records for institutions that have none
+ * (admin only, idempotent, audited server-side). Existing records
+ * are never overwritten and no approval is invented — new records
+ * wait for evidence and a compliance decision, so running this
+ * again is safe. The gateway client adds the session cookie, CSRF
+ * token and Idempotency-Key like every other mutation. The backend
+ * walks every institution in one call, so this one mutation gets a
+ * longer timeout than the 10s default; on timeout the outcome is
+ * unknown and a retry is safe because the backfill is idempotent.
+ */
+export function runInstitutionKybBackfill(
+  options: { idempotencyKey?: string; correlationId?: string } = {},
+): Promise<KybBackfillResult> {
+  return post<KybBackfillResult & { failed?: string[] | null }>(
+    ADMIN_ENDPOINTS.institutionKybBackfill.path,
+    {},
+    {
+      idempotencyKey: options.idempotencyKey,
+      correlationId: options.correlationId,
+      timeoutMs: 60_000,
+    },
+  ).then((raw) => ({
+    institutions: raw?.institutions,
+    waitingCreated: raw?.waitingCreated,
+    existingDecisionRecords: raw?.existingDecisionRecords,
+    engineDraftsCreated: raw?.engineDraftsCreated,
+    // Go nil slice serialises as null: failed must always be an array.
+    failed: Array.isArray(raw?.failed)
+      ? raw.failed.filter((entry) => typeof entry === 'string')
+      : [],
+    note: raw?.note,
+  }))
+}
+
 /* ----------------------------------------------------------------- A25 */
 
 export type IntegrationStatus =

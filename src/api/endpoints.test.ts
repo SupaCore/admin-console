@@ -50,4 +50,11 @@ describe('Admin BFF endpoint paths (14 Dec 2026 proxy → BFF batch)', () => {
       '/api/v1/admin/institutions/inst_a/status',
     )
   })
+
+  it('KYB backfill uses the Admin BFF route', () => {
+    expect(ADMIN_ENDPOINTS.institutionKybBackfill.path).toBe(
+      '/api/v1/admin/institutions/kyb-backfill',
+    )
+    expect(ADMIN_ENDPOINTS.institutionKybBackfill.status).toBe('exists')
+  })
 })
