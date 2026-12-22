@@ -48,7 +48,7 @@ export function HorizontalBars({
         const row = (
           <>
             <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
-              <span className="truncate text-fg">{bar.label}</span>
+              <span className="min-w-0 break-words text-fg">{bar.label}</span>
               <span className="shrink-0 font-mono text-xs text-fg-muted">{bar.valueText}</span>
             </div>
             <div className="h-[3px] overflow-hidden bg-canvas-subtle">
@@ -60,7 +60,7 @@ export function HorizontalBars({
           </>
         )
         return (
-          <li key={`${bar.label}-${bar.valueText}`}>
+          <li key={`${bar.label}-${bar.valueText}-${index}`}>
             {bar.href ? (
               <Link to={bar.href} className="block rounded-[var(--radius-control)] hover:opacity-90">
                 {row}

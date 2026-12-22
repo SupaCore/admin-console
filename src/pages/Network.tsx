@@ -20,6 +20,7 @@ import {
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { categoryLabel } from './wave5-plain'
+import { environmentLabelText } from '../lib/labels'
 import { RoleGate } from '../auth/session-context'
 import {
   createIntegration,
@@ -236,14 +237,21 @@ export default function Network() {
             <Select.Popover>
               <ListBox>
                 <ListBox.Item key="" id="">All categories</ListBox.Item>
-                {[
-                  ...new Set([
-                    'stablecoins', 'banking', 'payments', 'fx', 'liquidity',
-                    'custody', 'messaging', 'compliance', 'cards', 'blockchain',
-                    ...(filters.category ? [filters.category] : []),
-                    ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
-                  ]),
-                ].map((c) => (
+                {(() => {
+                  const real = [
+                    ...new Set([
+                      ...Object.keys(summary?.countsByCategory ?? {}),
+                      ...Object.keys(listSummary?.byCategory ?? {}),
+                      ...(filters.category ? [filters.category] : []),
+                      ...items.map((r) => r.category).filter((c): c is string => Boolean(c?.trim())),
+                    ]),
+                  ].filter((c) => categoryLabel(c) !== 'Category not recorded')
+                  const options = real.length
+                    ? real
+                    : ['stablecoins', 'banking', 'payments', 'fx', 'liquidity',
+                       'custody', 'messaging', 'compliance', 'cards', 'blockchain']
+                  return options
+                })().map((c) => (
                   <ListBox.Item key={c} id={c}>{categoryLabel(c)}</ListBox.Item>
                 ))}
               </ListBox>
@@ -312,7 +320,7 @@ export default function Network() {
                       <td>{categoryLabel(row.category)}</td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>{row.networkOrRail ?? '—'}</td>
-                      <td>{row.environment ? plainStatus(row.environment) : '—'}</td>
+                      <td>{row.environment ? environmentLabelText(row.environment) : '—'}</td>
                       <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                       <td>
                         <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge>
@@ -350,7 +358,7 @@ export default function Network() {
                   <div><dt className="text-fg-muted">Category</dt><dd>{categoryLabel(detail.category)}</dd></div>
                   <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ?? '—'}</dd></div>
                   <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? plainStatus(detail.environment) : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? environmentLabelText(detail.environment) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listText(detail.supportedAssets)}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{currencyListText(detail.supportedCurrencies)}</dd></div>
                   <div><dt className="text-fg-muted">Countries</dt><dd>{listText(detail.supportedJurisdictions)}</dd></div>

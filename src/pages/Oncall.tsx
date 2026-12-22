@@ -16,6 +16,7 @@ import {
   MetricsRow,
   Modal,
   SkeletonTable,
+  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -496,7 +497,7 @@ export default function Oncall() {
                     {visibleContacts.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          {row.displayName || <span className="font-mono">{row.id}</span>}
+                          {row.displayName || <>Name not reported · <CopyableRef id={row.id} label="contact reference" /></>}
                         </td>
                         <td>{institutionName(row.institutionId)}</td>
                         <td>{row.severity}</td>

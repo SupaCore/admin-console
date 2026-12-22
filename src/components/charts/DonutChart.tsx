@@ -12,24 +12,39 @@ export type DonutSlice = {
   tone?: ChartTone
 }
 
-const SEGMENT_PALETTE = [
-  'var(--accent)',
-  'var(--info)',
-  'var(--success)',
-  'var(--warning)',
-  'var(--danger)',
+/**
+ * Concrete colours, not CSS variables: recharts writes `fill` as an
+ * SVG presentation attribute, where `var(--accent)` is invalid
+ * paint — every segment fell back to one colour in the walk.
+ * These mid-tones stay distinct on both the light (#ffffff) and
+ * dark (#131316) card surfaces; the legend dot uses the same hex
+ * so legend and segment always match.
+ */
+export const SEGMENT_PALETTE = [
+  '#6b2bff',
+  '#175cd3',
+  '#1f9d55',
+  '#dc6803',
+  '#d92d20',
   '#0e7490',
   '#a21caf',
-  'var(--fg-muted)',
+  '#71717a',
+  '#b54708',
+  '#027a48',
 ]
 
 const TONE_FILL: Record<ChartTone, string> = {
-  accent: 'var(--accent)',
-  success: 'var(--success)',
-  danger: 'var(--danger)',
-  warning: 'var(--warning)',
-  info: 'var(--info)',
-  muted: 'var(--fg-muted)',
+  accent: '#6b2bff',
+  success: '#1f9d55',
+  danger: '#d92d20',
+  warning: '#dc6803',
+  info: '#175cd3',
+  muted: '#71717a',
+}
+
+/** Colour for one slice: semantic tone first, palette by position. */
+export function sliceColour(slice: DonutSlice, index: number): string {
+  return slice.tone ? TONE_FILL[slice.tone] : SEGMENT_PALETTE[index % SEGMENT_PALETTE.length]
 }
 
 /**
@@ -52,7 +67,7 @@ export function DonutChart({
     return <EmptyInline>{emptyText}</EmptyInline>
   }
   return (
-    <div className="flex flex-wrap items-center gap-4 [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center gap-4">
       <div className="relative h-44 w-44 shrink-0" role="img" aria-label={`Status breakdown, ${total} total`}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -81,14 +96,7 @@ export function DonutChart({
               isAnimationActive={false}
             >
               {slices.map((slice, index) => (
-                <Cell
-                  key={slice.label}
-                  fill={
-                    slice.tone
-                      ? TONE_FILL[slice.tone]
-                      : SEGMENT_PALETTE[index % SEGMENT_PALETTE.length]
-                  }
-                />
+                <Cell key={`${slice.label}-${index}`} fill={sliceColour(slice, index)} />
               ))}
             </Pie>
           </PieChart>
@@ -99,15 +107,23 @@ export function DonutChart({
         </div>
       </div>
       <ul className="min-w-0 flex-1 space-y-2">
-        {slices.map((slice) => {
+        {slices.map((slice, index) => {
           const row = (
             <>
-              <StatusBadge status={slice.label} />
-              <span className="tabular-nums text-sm text-fg-muted">{slice.valueText}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <span
+                  aria-hidden
+                  data-testid="donut-legend-dot"
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: sliceColour(slice, index) }}
+                />
+                <StatusBadge status={slice.label} />
+              </span>
+              <span className="shrink-0 tabular-nums text-sm text-fg-muted">{slice.valueText}</span>
             </>
           )
           return (
-            <li key={slice.label}>
+            <li key={`${slice.label}-${index}`}>
               {slice.href ? (
                 <Link
                   to={slice.href}

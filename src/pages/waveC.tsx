@@ -3,6 +3,7 @@ import { Button } from '@heroui/react'
 import { ChartCard } from '../components/charts/ChartCard'
 import { DonutChart, type DonutSlice } from '../components/charts/DonutChart'
 import type { ChartTone } from '../components/charts/BarChart'
+import { mergeCountsByLabel } from '../lib/dedupe'
 
 /**
  * Wave C shared anatomy (Vercel / Mercury / Linear / Stripe guide):
@@ -88,11 +89,10 @@ export function CountsDonut({
 }) {
   const slices: DonutSlice[] = useMemo(
     () =>
-      Object.entries(counts ?? {})
-        .filter(([, value]) => typeof value === 'number' && value > 0)
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([key, value]) => ({
-          label: labelOf ? labelOf(key) : key,
+      mergeCountsByLabel(counts, (key) => (labelOf ? labelOf(key) : key))
+        .filter(({ value }) => value > 0)
+        .map(({ key, label, value }) => ({
+          label,
           value,
           valueText: String(value),
           tone: toneFor(key),

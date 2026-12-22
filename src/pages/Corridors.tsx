@@ -44,6 +44,7 @@ import {
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
 import { corridorName, listText, plainStatus } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
+import { railLabel } from '../lib/labels'
 
 /**
  * Corridors — Wave 3 admin.
@@ -443,9 +444,9 @@ export default function Corridors() {
                         <NameCell name={corridorDisplayName(row)} code={row.corridorId} />
                       </td>
                       <td>{route ? `${route[0]} → ${route[1]}` : notReported}</td>
-                      <td>{listOrNotReported(corridorCurrencies(row))}</td>
-                      <td>{listOrNotReported(corridorAssets(row))}</td>
-                      <td>{listOrNotReported(corridorRails(row, railsByCorridor))}</td>
+                      <td>{listOrNotReported(corridorCurrencies(row).map((c) => c.toUpperCase()))}</td>
+                      <td>{listOrNotReported(corridorAssets(row).map((a) => a.toUpperCase()))}</td>
+                      <td>{listOrNotReported(corridorRails(row, railsByCorridor).map(railLabel))}</td>
                       <td>
                         <StatusBadge status={corridorStatus(row)}>{plainStatus(corridorStatus(row))}</StatusBadge>
                       </td>
@@ -538,7 +539,7 @@ export default function Corridors() {
                         <tbody>
                           {rails.map((row) => (
                             <tr key={row.rail}>
-                              <td>{row.rail}</td>
+                              <td>{railLabel(row.rail)}</td>
                               <td>{row.activationStatus ? <StatusBadge status={row.activationStatus}>{plainStatus(row.activationStatus)}</StatusBadge> : '—'}</td>
                               <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
                               <td>{listText(row.corridorsServed)}</td>
@@ -548,7 +549,7 @@ export default function Corridors() {
                     </LedgerTable>
                   </div>
                 ) : (
-                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor))}.</p>
+                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor).map(railLabel))}.</p>
                 )}
 
                 <RoleGate action="mutate" label="Edit corridor">

@@ -91,7 +91,7 @@ export function LedgerDl({ rows }: { rows: Array<{ term: string; value: ReactNod
       {rows.map((row) => (
         <div key={row.term} className="contents">
           <dt className="border-b border-line py-2 text-xs text-fg-muted">{row.term}</dt>
-          <dd className="m-0 min-w-0 border-b border-line py-2 font-medium text-fg [overflow-wrap:anywhere]">{row.value}</dd>
+          <dd className="m-0 min-w-0 border-b border-line py-2 font-medium text-fg break-words">{row.value}</dd>
         </div>
       ))}
     </dl>

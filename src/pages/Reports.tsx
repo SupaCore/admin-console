@@ -156,7 +156,7 @@ export default function Reports() {
     setClosedLoaded(false)
     fetchMonthEndList({ page: closedPageNumber, pageSize: closedPageSize })
       .then((result) => {
-        setClosed(result.items)
+        setClosed([...new Map(result.items.map((row) => [`${row.period}|${row.approvalId ?? ''}|${row.closedAt ?? ''}`, row])).values()])
         setClosedPage(result.page)
         setClosedLoaded(true)
         if (result.items.length === 0) {
@@ -178,7 +178,7 @@ export default function Reports() {
     loadMonthEnds()
   }, [loadMonthEnds])
 
-  const figureEntries = report
+  const rawFigureEntries = report
     ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency', 'generatedAt', 'period', 'institutionId', 'figureSource', 'source'].includes(key))
     : []
   const allDaily = report?.figures?.daily ?? []
@@ -189,12 +189,36 @@ export default function Reports() {
   const daily = [...dailyInRange.reduce((byDate, day) => {
     const existing = byDate.get(day.date)
     if (!existing) { byDate.set(day.date, { ...day }); return byDate }
+    // An exact repeat of the same day is a duplicate row, not
+    // extra activity — drop it instead of doubling the day.
+    const exact =
+      (existing.volume ?? 0) === (day.volume ?? 0) &&
+      (existing.completedCount ?? existing.success ?? 0) === (day.completedCount ?? day.success ?? 0) &&
+      (existing.failedCount ?? existing.failed ?? 0) === (day.failedCount ?? day.failed ?? 0)
+    if (exact) return byDate
     existing.volume = (existing.volume ?? 0) + (day.volume ?? 0)
     existing.completedCount = (existing.completedCount ?? existing.success ?? 0) + (day.completedCount ?? day.success ?? 0)
     existing.failedCount = (existing.failedCount ?? existing.failed ?? 0) + (day.failedCount ?? day.failed ?? 0)
     return byDate
   }, new Map<string, (typeof dailyInRange)[number]>()).values()].sort((a, b) => a.date.localeCompare(b.date))
   const mergedDaily = dailyInRange.length - daily.length
+  // One row per plain figure: backend synonyms (settlements /
+  // settlementCount, totalVolume / totalVolumeMinor, days /
+  // daysWithActivity) must not repeat the same figure, and
+  // "Days with activity" is the daily table's day count — the
+  // same single figure as the metric card above.
+  const figureEntries = (() => {
+    const byLabel = new Map<string, [string, unknown]>()
+    for (const [key, value] of rawFigureEntries) {
+      const label = plainFigureLabel(key)
+      if (label === 'Days with activity') {
+        if (!byLabel.has(label)) byLabel.set(label, [key, daily.length])
+        continue
+      }
+      if (!byLabel.has(label)) byLabel.set(label, [key, value])
+    }
+    return [...byLabel.values()]
+  })()
   const currency = report?.figures?.currency
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
@@ -450,7 +474,7 @@ export default function Reports() {
 </thead>
                 <tbody>
                   {closed.map((row) => (
-                    <tr key={row.period}>
+                    <tr key={`${row.period}-${row.approvalId ?? ''}`}>
                       <td>
                         <span className="font-mono">{row.period}</span>
                       </td>

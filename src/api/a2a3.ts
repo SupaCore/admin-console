@@ -1296,9 +1296,13 @@ export type Integration = {
   integrationId: string
   name?: string
   category?: string
+  /** Defensive alternates: category has arrived under these names. */
+  categoryName?: string
+  integrationCategory?: string
+  categoryLabel?: string
+  type?: string
   adapterIds?: string[]
   networkOrRail?: string
-  type?: string
   supportedAssets?: string[]
   supportedCurrencies?: string[]
   supportedJurisdictions?: string[]
@@ -1322,6 +1326,40 @@ export type IntegrationFilters = {
   corridorId?: string
 }
 
+/** Category under whichever field name the backend sent it. */
+export function integrationCategory(row: Partial<Integration> | null | undefined): string | undefined {
+  const value =
+    row?.category ?? row?.categoryName ?? row?.integrationCategory ?? row?.categoryLabel
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
+function normaliseIntegration<T extends Integration>(row: T): T {
+  const category = integrationCategory(row)
+  return category && row.category !== category ? { ...row, category } : row
+}
+
+/** Grouped counts as a map or as [{category|status|key, count}] rows. */
+export function normaliseCounts(
+  value: unknown,
+): Record<string, number> | null | undefined {
+  if (value == null) return value as null | undefined
+  if (Array.isArray(value)) {
+    const out: Record<string, number> = {}
+    for (const entry of value) {
+      if (!entry || typeof entry !== 'object') continue
+      const record = entry as Record<string, unknown>
+      const key = record.category ?? record.status ?? record.key ?? record.name ?? record.label
+      const count = record.count ?? record.total ?? record.value
+      if (typeof key === 'string' && key.trim() && typeof count === 'number') {
+        out[key.trim()] = (out[key.trim()] ?? 0) + count
+      }
+    }
+    return out
+  }
+  if (typeof value === 'object') return value as Record<string, number>
+  return undefined
+}
+
 export function fetchIntegrations(
   filters: IntegrationFilters,
   pageParams: PageParams = {},
@@ -1329,7 +1367,7 @@ export function fetchIntegrations(
   return getList<Integration>(
     ADMIN_ENDPOINTS.integrations.path,
     buildListQuery(pageParams, filters),
-  )
+  ).then((page) => ({ ...page, items: page.items.map(normaliseIntegration) }))
 }
 
 export type IntegrationDetail = Integration & {
@@ -1340,7 +1378,9 @@ export type IntegrationDetail = Integration & {
 }
 
 export function fetchIntegrationDetail(id: string): Promise<IntegrationDetail> {
-  return get<IntegrationDetail>(ADMIN_ENDPOINTS.integrationDetail(id).path)
+  return get<IntegrationDetail>(ADMIN_ENDPOINTS.integrationDetail(id).path).then(
+    normaliseIntegration,
+  )
 }
 
 export type IntegrationHealth = {
@@ -1372,7 +1412,12 @@ export type NetworkSummary = {
 }
 
 export function fetchNetworkSummary(): Promise<NetworkSummary> {
-  return get<NetworkSummary>(ADMIN_ENDPOINTS.networkSummary.path)
+  return get<NetworkSummary>(ADMIN_ENDPOINTS.networkSummary.path).then((summary) => ({
+    ...summary,
+    countsByCategory: normaliseCounts(summary?.countsByCategory),
+    countsByStatus: normaliseCounts(summary?.countsByStatus),
+    corridorsByStatus: normaliseCounts(summary?.corridorsByStatus),
+  }))
 }
 
 /* ----------------------------------------------------------------- A26 */

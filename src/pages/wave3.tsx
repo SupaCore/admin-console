@@ -6,6 +6,7 @@ import { BarChart, type ChartBar } from '../components/charts/BarChart'
 import { ChartCard } from '../components/charts/ChartCard'
 import type { ApprovalRecord } from '../api'
 import { plainStatus } from './wave3-helpers'
+import { mergeCountsByLabel } from '../lib/dedupe'
 
 /**
  * Wave 3 shared pieces for Corridors / Rails / Network / Reserves / Runs.
@@ -20,7 +21,9 @@ export function NameCell({ name, code }: { name: string; code?: string }) {
     <span>
       <span className="font-medium">{name}</span>
       {code && code !== name ? (
-        <span className="block font-mono text-xs text-fg-muted">{code}</span>
+        <span className="block font-mono text-xs text-fg-muted" title={code}>
+          {code.length > 24 ? `${code.slice(0, 8)}…` : code}
+        </span>
       ) : null}
     </span>
   )
@@ -39,11 +42,10 @@ export function CountsChart({
   hrefFor?: (key: string) => string | undefined
   labelOf?: (key: string) => string
 }) {
-  const entries = counts ? Object.entries(counts).filter(([, v]) => typeof v === 'number') : []
+  const entries = mergeCountsByLabel(counts, (key) => (labelOf ? labelOf(key) : plainStatus(key)))
   const bars: ChartBar[] = entries
-    .sort((a, b) => b[1] - a[1])
-    .map(([key, value]) => ({
-      label: labelOf ? labelOf(key) : plainStatus(key),
+    .map(({ key, label, value }) => ({
+      label,
       value,
       valueText: String(value),
       href: hrefFor?.(key),
@@ -83,7 +85,10 @@ export function ApprovalReceipt({
         <Alert.Title>Filed — waiting for a second admin</Alert.Title>
         <Alert.Description>
           {what} has not happened yet. Request{' '}
-          <span className="font-mono">{approval.approvalId}</span> is{' '}
+          <span className="font-mono" title={approval.approvalId}>
+            {approval.approvalId.length > 12 ? `${approval.approvalId.slice(0, 8)}…` : approval.approvalId}
+          </span>{' '}
+          is{' '}
           {plainStatus(approval.status)}; a different admin must approve it in{' '}
           <Link className="text-accent underline" to="/approvals">
             Approvals

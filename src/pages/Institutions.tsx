@@ -192,7 +192,7 @@ export default function Institutions() {
         <DataStateView state={state} onRetry={load} />
       ) : (
         <>
-          <p className="py-2 text-sm text-fg" aria-live="polite">
+          <p className="break-words py-2 text-sm leading-relaxed text-fg" aria-live="polite">
             {counts.total} institutions · {counts.active} active ·{' '}
             {counts.pendingKyb === null
               ? 'pending KYB count unavailable (over 200 institutions)'
@@ -248,7 +248,7 @@ export default function Institutions() {
                     <tr key={id}>
                       <td>
                         <Link
-                          className="font-semibold text-accent-text underline"
+                          className="break-words font-semibold text-accent-text underline"
                           to={`/institutions/${id}`}
                         >
                           {row.name ?? '—'}

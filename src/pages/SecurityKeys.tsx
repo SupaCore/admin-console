@@ -15,6 +15,7 @@ import {
   MetricCard,
   MetricsRow,
   Modal,
+  CopyableRef,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
@@ -28,7 +29,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
-import { cleanText } from './wave5-plain'
+import { cleanText, shortId, unavailableItems } from './wave5-plain'
 
 /**
  * A23 Keys & certificates (`/security/keys`) — Phase A4.
@@ -125,7 +126,7 @@ export default function SecurityKeys() {
     )
       .then((created) => {
         setRotateResult(
-          `Rotation requested for ${rotateTarget.name ?? rotateTarget.id} (approval ${created.approvalId}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the rotation itself is a backend/Vault operation.`,
+          `Rotation requested for ${rotateTarget.name ?? `key ${shortId(rotateTarget.id)}`} (approval ${shortId(created.approvalId)}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the rotation itself is a backend/Vault operation.`,
         )
         setRotateState(null)
         setRotateTarget(null)
@@ -158,20 +159,17 @@ export default function SecurityKeys() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {unavailable.length > 0 ? (
-        <p className="mb-3 text-sm text-fg-muted" role="note">
-          Some key sources could not be read (
-          {unavailable
-            .map((u) =>
-              u
-                .replace(/mtls/i, 'mTLS certificates')
-                .replace(/\bmle\b/i, 'MLE keys')
-                .replace(/oauth/i, 'OAuth credentials')
-                .replace(/[-_]+/g, ' '),
-            )
-            .join('; ')}
-          ). Counts below cover only the sources that answered — a missing source is not zero
-          keys.
-        </p>
+        <div className="mb-3 rounded-[var(--radius-panel)] border border-line bg-canvas-elevated px-4 py-3" role="note">
+          <p className="text-sm font-medium text-fg">Some key sources could not be read:</p>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-fg-muted">
+            {unavailableItems(unavailable).map((item, index) => (
+              <li key={`${item}-${index}`}>{item}</li>
+            ))}
+          </ul>
+          <p className="mt-1.5 text-sm text-fg-muted">
+            Counts below cover only the sources that answered — a missing source is not zero keys.
+          </p>
+        </div>
       ) : null}
       <MetricsRow>
         <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Sources that answered only · all pages' : 'All pages'} />
@@ -324,7 +322,7 @@ export default function SecurityKeys() {
                 <tr key={row.id}>
                   <td>
                     {cleanText(row.name) ?? 'Name not reported'}
-                    <span className="block font-mono text-xs text-fg-muted">{row.id}</span>
+                    <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="key reference" /></span>
                   </td>
                   <td>{cleanText(row.kind)?.replace(/[-_]+/g, ' ') ?? 'Kind not reported'}</td>
                   <td>{cleanText(row.owner) ?? cleanText(row.source) ?? 'Owner not reported'}</td>

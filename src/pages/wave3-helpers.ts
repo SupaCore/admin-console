@@ -1,9 +1,10 @@
 /** Wave 3 plain-language name/status helpers. */
+import { canonicalLabel, NOT_LIVE_LABEL } from '../lib/labels'
 const PLAIN_STATUS: Record<string, string> = {
-  planned: 'Planned — not live',
-  'not-activated': 'Not activated',
-  not_activated: 'Not activated',
-  'under-development': 'Under development — not live',
+  planned: NOT_LIVE_LABEL,
+  'not-activated': NOT_LIVE_LABEL,
+  not_activated: NOT_LIVE_LABEL,
+  'under-development': NOT_LIVE_LABEL,
   configured: 'Set up — not live',
   connected: 'Connected — not live',
   verified: 'Checked — not live',
@@ -17,9 +18,8 @@ export function plainStatus(status?: string | null): string {
   if (!status) return 'Status not reported'
   const key = status.trim().toLowerCase()
   if (PLAIN_STATUS[key]) return PLAIN_STATUS[key]
-  const words = key.replace(/[-_]+/g, ' ').trim()
-  if (!words) return 'Status not reported'
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  if (!key.replace(/[-_]+/g, ' ').trim()) return 'Status not reported'
+  return canonicalLabel(status, 'Status not reported')
 }
 
 /** Route name from jurisdictions + currencies; falls back to the code. */

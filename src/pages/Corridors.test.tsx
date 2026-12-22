@@ -126,9 +126,10 @@ describe('Corridors (Wave 3)', () => {
     // Route derived from the corridor code, never a bare arrow.
     expect(screen.getAllByText('NGN → USD').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('USDC')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('stellar')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Stellar')).toBeInTheDocument())
     expect(screen.getByText('Configured status')).toBeInTheDocument()
-    expect(screen.getAllByText('Not activated').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Planned — not live').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('Not activated')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('NGN 12,345.00')).toBeInTheDocument())
     expect(screen.getByText(/settled value is counted from settlements/)).toBeInTheDocument()
     // From/To filters are empty optional filters, not entered NG/US values.

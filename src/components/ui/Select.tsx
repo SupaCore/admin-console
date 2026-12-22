@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactElement } from 'react'
 import { ListBox, Select as HeroSelect } from '@heroui/react'
 
 /**
@@ -49,6 +49,15 @@ const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}
  */
 function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
   const { children, ...rest } = props
+  // "Loading choice…" must always resolve: if the option list
+  // landed without the selected key (or never lands), the label
+  // settles on an honest unavailable text instead of spinning
+  // forever. The selection itself is untouched.
+  const [timedOut, setTimedOut] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTimedOut(true), 8000)
+    return () => window.clearTimeout(timer)
+  }, [])
   if (children) return <HeroSelect.Value {...rest}>{children}</HeroSelect.Value>
   return (
     <HeroSelect.Value {...rest}>
@@ -68,7 +77,7 @@ function ConsoleSelectValue(props: ComponentProps<typeof HeroSelect.Value>) {
             : undefined)
         const hasSelection = selectedKey !== null && selectedKey !== undefined && selectedKey !== ''
         if (hasSelection && (!selectedText?.trim() || UUID_LIKE.test(selectedText.trim()))) {
-          return 'Loading choice…'
+          return timedOut ? 'Selected — name unavailable' : 'Loading choice…'
         }
         return selectedText
       }}

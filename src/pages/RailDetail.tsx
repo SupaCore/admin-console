@@ -186,7 +186,7 @@ export default function RailDetail() {
                       {detail.inFlightSettlements.map((s) => (
                         <tr key={s.id}>
                           <td>
-                            <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(s.id)}`}>{s.id}</Link>
+                            <Link className="font-mono text-accent underline" title={s.id} to={`/settlements/${encodeURIComponent(s.id)}`}>{s.id.length > 12 ? `${s.id.slice(0, 8)}…` : s.id}</Link>
                           </td>
                           <td>{s.status ? <StatusBadge status={s.status}>{plainStatus(s.status)}</StatusBadge> : '—'}</td>
                           <td>

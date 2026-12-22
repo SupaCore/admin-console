@@ -233,8 +233,8 @@ describe('Alerts Open count (summary.open definition)', () => {
       meta: { summary: { open: 7, byStatus: { open: 1, acknowledged: 6, resolved: 3 } } },
     }))
     renderWithRouter(<Alerts />, '/alerts')
-    await waitFor(() => expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('7'))
-    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('All pages')
+    await waitFor(() => expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('7'))
+    expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('all pages')
   })
 
   it('page fallback counts not-resolved, not-suppressed (acknowledged counts)', async () => {
@@ -247,7 +247,7 @@ describe('Alerts Open count (summary.open definition)', () => {
     mock(() => jsonResponse({ data: rows, page: { ...PAGE, totalItems: 4 } }))
     renderWithRouter(<Alerts />, '/alerts')
     await waitFor(() => expect(screen.getByText('Open one')).toBeInTheDocument())
-    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('2')
-    expect(screen.getAllByText('Open')[0].parentElement?.textContent).toContain('On this page')
+    expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('2')
+    expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('On this page')
   })
 })

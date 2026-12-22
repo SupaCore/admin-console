@@ -10,6 +10,7 @@ import {
   type FxQuote,
 } from '../api'
 import { formatLagosTime, percentTextFromBps } from '../lib/money'
+import { railLabel } from '../lib/labels'
 import RuleChangeForm from './RuleChangeForm'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
@@ -51,7 +52,7 @@ export default function Pricing() {
   )
   const routing = useSection(() => fetchRoutingRules(), [refreshKey])
 
-  const sectionsLoading = fx.loading || fees.loading || routing.loading
+  const sectionsLoading = institutions.loading || fx.loading || fees.loading || routing.loading
   useEffect(() => {
     if (!sectionsLoading && (fx.data || fees.data || routing.data)) setLastUpdated(new Date())
     // Stamp when a load cycle settles, including the first load.
@@ -90,8 +91,18 @@ export default function Pricing() {
           setRefreshKey((k) => k + 1)
         }}
       />
+      {institutions.state && !institutions.loading ? (
+        <p className="mb-3 text-sm text-fg-muted" role="status">
+          The institution list could not be read — exchange rates and routing below are
+          platform-wide and still shown. Use Refresh to try again.
+        </p>
+      ) : null}
       <div className="mb-4 grid gap-3 md:grid-cols-2">
-        <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution scope (fees)" />
+        {institutions.loading ? (
+          <p className="text-sm text-fg-muted" role="status">Loading institutions…</p>
+        ) : (
+          <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution scope (fees)" />
+        )}
         <p className="self-end text-sm text-fg-muted">
           {institutionId ? `Fees below are ${institutionName}'s only. Exchange rates and routing are platform-wide.` : 'Pick an institution to see its fees. Exchange rates and routing are platform-wide.'}
         </p>
@@ -111,8 +122,8 @@ export default function Pricing() {
       {(visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
           {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => freshness(q) === 'unknown' ? 'expiry not reported' : freshness(q)} centreLabel="shown" /> : null}
-          {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => r.currency ?? 'currency not reported'} centreLabel="shown" /> : null}
-          {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => r.rail ?? r.provider ?? 'rail not reported'} centreLabel="shown" /> : null}
+          {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => (r.currency ? r.currency.toUpperCase() : 'currency not reported')} centreLabel="shown" /> : null}
+          {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => (r.rail ? railLabel(r.rail) : r.provider ?? 'rail not reported')} centreLabel="shown" /> : null}
         </div>
       ) : null}
       <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
@@ -196,7 +207,7 @@ export default function Pricing() {
                       {row.name ?? row.feeType ?? 'Fee'}
                       <span className="block text-xs text-fg-muted">
                         {row.currency ?? ''}
-                        {row.id ?? row.scheduleId ? ` · ${row.id ?? row.scheduleId}` : ''}
+                        {row.id ?? row.scheduleId ? ` · ref ${(row.id ?? row.scheduleId)!.slice(0, 8)}…` : ''}
                       </span>
                     </td>
                     <td>

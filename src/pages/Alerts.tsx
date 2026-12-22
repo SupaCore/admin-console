@@ -17,6 +17,7 @@ import {
   MetricsRow,
   Modal,
   SkeletonTable,
+  CopyableRef,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
@@ -372,13 +373,13 @@ export default function Alerts() {
           return (
             <>
               <MetricCard
-                label="Open"
+                label="Open alerts"
                 value={open.value}
                 hint={
                   open.scope === 'full'
                     ? stale !== undefined && stale > 0
-                      ? `All pages · ${stale} open 7+ days · need acknowledgement`
-                      : 'All pages · need acknowledgement'
+                      ? `Of ${page.totalItems} matching, all pages · ${stale} open 7+ days · need acknowledgement`
+                      : `Of ${page.totalItems} matching, all pages · need acknowledgement`
                     : 'On this page · need acknowledgement'
                 }
               />
@@ -611,7 +612,7 @@ export default function Alerts() {
                     <tr key={row.id}>
                       <td>
                         {row.title ?? 'Incident'}
-                        <span className="block font-mono text-xs text-fg-muted">{row.id}</span>
+                        <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="incident reference" /></span>
                       </td>
                       <td>{row.status ?? '—'}</td>
                       <td>{row.severity ?? 'unavailable'}</td>
@@ -643,7 +644,7 @@ export default function Alerts() {
             <Modal open title="Assign incident" eyebrow={assignTarget.title ?? 'Incident'} onClose={() => setAssignTarget(null)}>
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Assign incident <span className="font-mono">{assignTarget.id}</span> — an alert with
+                Assign incident <CopyableRef id={assignTarget.id} label="incident reference" /> — an alert with
                 no owner and no runbook is noise; assignment is part of the contract.
               </p>
               <div className="grid gap-3 md:grid-cols-2">

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { HiOutlineChevronDown, HiOutlinePlus } from 'react-icons/hi2'
+import { activeNavItem } from '../../config/navigation'
 import { cn } from '../../lib/cn'
 import { groupedNav, primaryNav } from '../../config/navigation'
 import { canAccessRoute } from '../../auth/roles'
@@ -34,13 +35,7 @@ export function AppSidebar({
   const { pathname } = useLocation()
   const visibleNav = primaryNav.filter((item) => canAccessRoute(roles, item.href))
   const groups = groupedNav(visibleNav)
-  const activeItem = visibleNav
-    .filter(
-      (item) =>
-        item.href === pathname ||
-        (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0]
+  const activeItem = activeNavItem(visibleNav, pathname)
   const activeSection = activeItem?.section
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const [seenPathname, setSeenPathname] = useState(pathname)
@@ -86,21 +81,25 @@ export function AppSidebar({
     }
   }, [canSeePause])
 
+  // Only an action that creates something carries a '+' icon;
+  // plain navigation shortcuts must not look like create actions.
   const quickActions = [
     canAccessRoute(roles, '/institutions')
-      ? { label: 'Create institution', href: '/institutions?create=1' }
+      ? { label: 'Create institution', href: '/institutions?create=1', creates: true }
       : null,
-    canAccessRoute(roles, '/approvals') ? { label: 'Approvals', href: '/approvals' } : null,
+    canAccessRoute(roles, '/approvals')
+      ? { label: 'Approvals', href: '/approvals', creates: false }
+      : null,
     canAccessRoute(roles, '/settlements')
-      ? { label: 'Failed settlements', href: '/settlements?status=failed' }
+      ? { label: 'Failed settlements', href: '/settlements?status=failed', creates: false }
       : null,
-  ].filter((a): a is { label: string; href: string } => a !== null)
+  ].filter((a): a is { label: string; href: string; creates: boolean } => a !== null)
 
   return (
     <aside
       className={cn(
         // Below the full-width header (h-14): stick under it, not over it.
-        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col overflow-y-auto border-r border-line bg-sidebar',
+        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar',
         className,
       )}
     >
@@ -140,7 +139,7 @@ export function AppSidebar({
           </div>
         ) : null}
       </div>
-      <nav className="min-h-0 flex-1 px-2 pb-4" aria-label="Primary">
+      <nav className="sidebar-nav min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-4" aria-label="Primary">
         {groups.map((group) => {
           const open = !collapsed.has(group.section)
           return (
@@ -201,8 +200,10 @@ export function AppSidebar({
                 onClick={onNavigate}
                 className="flex h-8 items-center gap-2 rounded-md border border-line bg-canvas-elevated px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-canvas-subtle"
               >
-                <HiOutlinePlus className="h-3.5 w-3.5 text-fg-muted" aria-hidden />
-                {action.label}
+                {action.creates ? (
+                  <HiOutlinePlus className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden />
+                ) : null}
+                <span className="truncate">{action.label}</span>
               </Link>
             ))}
           </div>

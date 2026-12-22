@@ -77,7 +77,7 @@ describe('Overview (A1)', () => {
 
     const confirmed = screen.getByText('Completed settlements (all time)').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
-    expect(screen.getByText('By status (all time)')).toBeInTheDocument()
+    expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
     // Founder walk: horizontal gap was fine, cards were choked
     // vertically — row gap is larger than the column gap.
@@ -130,9 +130,9 @@ describe('Overview (A1)', () => {
   it('renders horizontal status bars linked to filtered lists', async () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
 
-    const byStatus = screen.getByText('By status (all time)').closest('section')
+    const byStatus = screen.getByText('Settlements by status (all time, whole platform)').closest('section')
     expect(byStatus).not.toBeNull()
     expect(within(byStatus as HTMLElement).getByRole('link', { name: /failed/i })).toHaveAttribute(
       'href',
@@ -155,7 +155,7 @@ describe('Overview (A1)', () => {
   it('renders unavailable — never a fake zero — for figures with no backend source', async () => {
     mockOverviewAndExecutive({ settlementsByStatus: { pending: 3 } })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('By status (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Settlements by status (all time, whole platform)')).toBeInTheDocument())
     expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
     expect(screen.queryByText('NGN 0.00')).not.toBeInTheDocument()
   })

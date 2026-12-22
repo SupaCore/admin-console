@@ -11,8 +11,10 @@ const BARS: ChartBar[] = [
   { label: 'reversed', value: 0, valueText: '0', href: '/settlements?status=reversed', tone: 'warning' },
 ]
 
-function rectWidths(container: HTMLElement): number[] {
-  return [...container.querySelectorAll('rect')].map((rect) => Number(rect.getAttribute('width')))
+function barWidths(container: HTMLElement): string[] {
+  return [...container.querySelectorAll('[data-testid="bar-chart-fill"]')].map(
+    (bar) => (bar as HTMLElement).style.width,
+  )
 }
 
 describe('integerRatioPercent — exact integer ratios, no floats', () => {
@@ -38,26 +40,31 @@ describe('integerRatioPercent — exact integer ratios, no floats', () => {
   })
 })
 
-describe('BarChart — hand-rolled SVG, no charting dependency', () => {
+describe('BarChart — hand-rolled bars, labels wrap in full', () => {
   it('renders every bar with a text label and an exact text value', () => {
-    const { container } = renderWithRouter(<BarChart title="Settlements by status chart" bars={BARS} />)
-    expect(container.querySelector('svg')).not.toBeNull()
+    renderWithRouter(<BarChart title="Settlements by status chart" bars={BARS} />)
     for (const bar of BARS) {
       expect(screen.getByText(bar.label)).toBeInTheDocument()
       expect(screen.getByText(bar.valueText)).toBeInTheDocument()
     }
   })
 
-  it('scales bar widths from integer ratios only (max bar = 280)', () => {
+  it('scales bar widths from integer ratios only', () => {
     const { container } = renderWithRouter(<BarChart title="Settlements by status chart" bars={BARS} />)
-    // pending 3/5 = 60% -> 168; confirmed 5/5 = 100% -> 280; failed 1/5 = 20% -> 56; reversed 0 -> 0.
-    expect(rectWidths(container)).toEqual([168, 280, 56, 0])
+    expect(barWidths(container)).toEqual(['60%', '100%', '20%', '0%'])
+  })
+
+  it('long labels render in full, never truncated', () => {
+    renderWithRouter(
+      <BarChart title="Categories" bars={[{ label: 'Category not recorded — a very long corridor label', value: 1, valueText: '1' }]} />,
+    )
+    expect(screen.getByText('Category not recorded — a very long corridor label')).toBeInTheDocument()
   })
 
   it('links every bar to its filtered list', () => {
     const { container } = renderWithRouter(<BarChart title="Settlements by status chart" bars={BARS} />)
     for (const bar of BARS) {
-      const link = container.querySelector(`svg a[href="${bar.href}"]`)
+      const link = container.querySelector(`a[href="${bar.href}"]`)
       expect(link).not.toBeNull()
     }
   })
@@ -66,8 +73,8 @@ describe('BarChart — hand-rolled SVG, no charting dependency', () => {
     const { container } = renderWithRouter(
       <BarChart title="No links" bars={[{ label: 'a', value: 2, valueText: '2' }]} />,
     )
-    expect(container.querySelector('svg a')).toBeNull()
-    expect(rectWidths(container)).toEqual([280])
+    expect(container.querySelector('a')).toBeNull()
+    expect(barWidths(container)).toEqual(['100%'])
   })
 
   it('renders the empty text — never fake bars — when there are no bars', () => {
@@ -86,12 +93,12 @@ describe('BarChart — hand-rolled SVG, no charting dependency', () => {
         ]}
       />,
     )
-    expect(rectWidths(container)).toEqual([0, 0])
+    expect(barWidths(container)).toEqual(['0%', '0%'])
     expect(screen.getAllByText('0')).toHaveLength(2)
   })
 
-  it('is a visual duplicate of the list: the SVG is aria-hidden', () => {
-    const { container } = renderWithRouter(<BarChart title="Hidden" bars={BARS} />)
-    expect(container.querySelector('svg')).toHaveAttribute('aria-hidden', 'true')
+  it('the list carries the chart title as its accessible label', () => {
+    renderWithRouter(<BarChart title="Settlements by status" bars={BARS} />)
+    expect(screen.getByRole('list', { name: 'Settlements by status' })).toBeInTheDocument()
   })
 })

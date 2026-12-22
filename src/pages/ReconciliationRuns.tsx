@@ -18,6 +18,7 @@ import {
   LedgerDl,
   LedgerTable,
   Modal,
+  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
@@ -111,7 +112,7 @@ export default function ReconciliationRuns() {
     (id?: string) => {
       if (!id) return '—'
       const found = institutions.find((i) => (i.institutionId ?? i.id) === id)
-      return found?.name ?? id
+      return found?.name ?? `Institution not reported (ref ${id.slice(0, 8)}…)`
     },
     [institutions],
   )
@@ -144,7 +145,7 @@ export default function ReconciliationRuns() {
           : undefined,
       )
       if (runs.status === 'fulfilled') {
-        setItems(runs.value.items)
+        setItems([...new Map(runs.value.items.map((row) => [row.runId ?? row.id, row])).values()])
         setPage(runs.value.page)
         setListSummary(runs.value.meta?.summary)
         setLoaded(true)
@@ -257,6 +258,15 @@ export default function ReconciliationRuns() {
                 <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} hint={matched.scope === 'full' ? `All pages, current filters · ${matchedShown} on this page` : 'On this page only'} />
                 <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} hint={variance.scope === 'full' ? `All pages, current filters · ${varianceShown} on this page` : 'On this page only'} />
                 <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} hint="Shown runs only" />
+                {(() => {
+                  const total = summaryCount(listSummary, 'total') ?? page.totalItems
+                  const other = matched.scope === 'full' && variance.scope === 'full'
+                    ? Math.max(total - matched.value - variance.value, 0)
+                    : Math.max(visible.length - matchedShown - varianceShown, 0)
+                  return other > 0 ? (
+                    <MetricCard label="Other runs" value={loaded ? other : '—'} hint={matched.scope === 'full' ? 'All pages — running, pending or other status, so the cards add up to Runs matching filters' : 'On this page — other status'} />
+                  ) : null
+                })()}
               </>
             )
           })()}
@@ -380,7 +390,7 @@ export default function ReconciliationRuns() {
                         {row.variance === undefined ? 'unavailable' : row.variance === 0 ? 'None — matched' : formatRunBalance(row.variance, currencyFor(row))}
                       </td>
                       <td>{formatLagosTime(row.startedAt) ?? '—'}</td>
-                      <td><span className="font-mono text-xs">{row.runId ?? row.id}</span></td>
+                      <td><CopyableRef id={row.runId ?? row.id} label="run reference" /></td>
                       <td><Button variant="secondary" size="sm" onPress={() => setSelectedRun(row)}>Detail</Button></td>
                     </tr>
                   ))}

@@ -17,6 +17,7 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
+  CopyableRef,
 } from '../components/ui'
 import { RoleGate } from '../auth/session-context'
 import RefreshBar from '../components/RefreshBar'
@@ -391,12 +392,12 @@ export default function Reconciliation() {
                 {visibleItems.map((row) => (
                   <tr key={row.breakId}>
                     <td>
-                      <span className="font-mono">{row.breakId}</span>
+                      <CopyableRef id={row.breakId} label="break reference" />
                     </td>
                     <td>
                       {row.settlementId ? (
-                        <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
-                          {row.settlementId}
+                        <Link className="font-mono text-accent underline" title={row.settlementId} to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
+                          {row.settlementId.length > 12 ? `${row.settlementId.slice(0, 8)}…` : row.settlementId}
                         </Link>
                       ) : (
                         <span className="text-fg-muted">Not reported</span>

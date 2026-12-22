@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { AppHeader } from '../components/layout/AppHeader'
 import { AppSidebar } from '../components/layout/AppSidebar'
 import { DataStateView, LoadingPage, stateForError, type DataState } from '../components/ui'
-import { groupedNav, primaryNav, routeTitles } from '../config/navigation'
+import { activeNavItem, groupedNav, primaryNav, routeTitles } from '../config/navigation'
 import { cn } from '../lib/cn'
 import {
   beginLoginRedirect,
@@ -42,12 +42,7 @@ function SectionTopTabs({ pathname, roles }: { pathname: string; roles?: string[
   const visible = primaryNav.filter((item) => canAccessRoute(roles, item.href))
   // Longest match wins: /treasury/reserves must light Reserves only,
   // never Treasury as well (prefix match lit both tabs).
-  const active = visible
-    .filter(
-      (item) =>
-        item.href === pathname || (item.href !== '/' && pathname.startsWith(`${item.href}/`)),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0]
+  const active = activeNavItem(visible, pathname)
   if (!active) return null
   const group = groupedNav(visible).find((g) => g.section === active.section)
   if (!group || group.items.length < 2) return null

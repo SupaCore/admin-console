@@ -21,6 +21,18 @@ export default function RefreshBar({
   onRefresh: () => void
 }) {
   const [live, setLive] = useState(false)
+  // A refresh that never settles must not trap the button on
+  // "Refreshing…" forever: after 15s the control re-enables and
+  // says so; the page's own error/retry state stays authoritative.
+  const [refreshStuck, setRefreshStuck] = useState(false)
+  useEffect(() => {
+    if (!loading) {
+      setRefreshStuck(false)
+      return
+    }
+    const timer = window.setTimeout(() => setRefreshStuck(true), 15_000)
+    return () => window.clearTimeout(timer)
+  }, [loading])
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(t) }, [])
   const ageMinutes = lastUpdated ? Math.floor((now - lastUpdated.getTime()) / 60_000) : null
@@ -60,8 +72,13 @@ export default function RefreshBar({
           />
           Live
         </label>
-        <Button variant="secondary" size="sm" onPress={onRefresh} isDisabled={loading}>
-          {loading ? 'Refreshing…' : 'Refresh'}
+        {refreshStuck ? (
+          <span role="status" className="font-sans text-[13px] text-warning">
+            Refresh is taking long — try again
+          </span>
+        ) : null}
+        <Button variant="secondary" size="sm" onPress={onRefresh} isDisabled={loading && !refreshStuck}>
+          {loading && !refreshStuck ? 'Refreshing…' : 'Refresh'}
         </Button>
       </span>
     </div>
