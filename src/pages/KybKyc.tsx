@@ -30,7 +30,7 @@ import {
 import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { jurisdictionLabel } from './institutionShared'
-import { isApprovedKyb, kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, pendingKybGroupCount, type KybSubmission } from './kybShared'
+import { isApprovedKyb, kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, pendingKybGroupCount, resolveKybDisplay, type KybSubmission } from './kybShared'
 
 /**
  * KYB / KYC (`/kyb`) — Wave B. Its own page: every submission
@@ -357,7 +357,7 @@ export default function KybKyc() {
                         {row.institutionType ? row.institutionType.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : <span className="text-fg-muted">Type not recorded</span>}
                       </td>
                       <td>
-                        {row.kybStatus ? <StatusBadge status={row.kybStatus}>{lifecycleLabel(row.kybStatus, row.institutionStatus)}</StatusBadge> : <span className="text-fg-muted">KYB status not reported</span>}
+                        {(() => { const kyb = resolveKybDisplay({ status: row.institutionStatus, kybStatus: row.kybStatus, kybExpiresAt: row.kybExpiresAt, kybExpired: row.kybExpired }, now); return (<><StatusBadge status={kyb.status ?? 'unknown'}>{kyb.label}</StatusBadge>{kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}</>) })()}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? 'No expiry recorded'}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
@@ -79,36 +79,60 @@ export default function LedgerCorrections() {
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
 
+  // Latest-request guard + one quiet retry on a transient
+  // unavailable (23 Dec defect 5): the page flashed "Service
+  // unavailable" and then loaded — a stale/cold first answer was
+  // rendered as the state while the real answer was still coming.
+  // Now the skeleton (or the data already on screen) stays up
+  // through the retry, a stale response can never overwrite a
+  // newer one, and "unavailable" only shows when the retry also
+  // fails.
+  const loadSeq = useRef(0)
+  const loadedOnce = useRef(false)
   const load = useCallback(() => {
+    const seq = ++loadSeq.current
     const started = Date.now()
     setLoading(true)
     setState({ status: 'loading' })
-    setLoaded(false)
-    fetchCorrections(
-      { status: statusFilter || undefined, journalId: journalFilter || undefined },
-      { page: pageNumber, pageSize },
-    )
-      .then((result) => {
-        setItems(result.items)
-        setPage(result.page)
-        setLoaded(true)
-        setLoading(false)
-        setLastUpdated(new Date())
-        setFetchMs(Date.now() - started)
-        if (result.items.length === 0) {
-          setState({
-            status: 'empty',
-            title: 'No correction or reversal requests',
-            description: 'No requests match these filters. Request one below to correct a journal — the journal itself is never edited.',
-          })
-        } else {
-          setState({ status: 'empty', title: '', description: '' })
-        }
-      })
-      .catch((error: unknown) => {
-        setLoading(false)
-        setState(stateForError(error))
-      })
+    if (!loadedOnce.current) setLoaded(false)
+    const attempt = (isRetry: boolean) => {
+      fetchCorrections(
+        { status: statusFilter || undefined, journalId: journalFilter || undefined },
+        { page: pageNumber, pageSize },
+      )
+        .then((result) => {
+          if (loadSeq.current !== seq) return
+          loadedOnce.current = true
+          setItems(result.items)
+          setPage(result.page)
+          setLoaded(true)
+          setLoading(false)
+          setLastUpdated(new Date())
+          setFetchMs(Date.now() - started)
+          if (result.items.length === 0) {
+            setState({
+              status: 'empty',
+              title: 'No correction or reversal requests',
+              description: 'No requests match these filters. Request one below to correct a journal — the journal itself is never edited.',
+            })
+          } else {
+            setState({ status: 'empty', title: '', description: '' })
+          }
+        })
+        .catch((error: unknown) => {
+          if (loadSeq.current !== seq) return
+          const nextState = stateForError(error)
+          if (!isRetry && nextState.status === 'unavailable') {
+            window.setTimeout(() => {
+              if (loadSeq.current === seq) attempt(true)
+            }, 600)
+            return
+          }
+          setLoading(false)
+          setState(nextState)
+        })
+    }
+    attempt(false)
   }, [statusFilter, journalFilter, pageNumber, pageSize])
 
   useEffect(() => {

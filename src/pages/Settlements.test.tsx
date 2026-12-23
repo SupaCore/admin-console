@@ -379,8 +379,7 @@ describe('Settlements list (A2)', () => {
     // Overview's separate source instead of looking contradictory.
     expect(screen.getByText('Matching settlements (all time)')).toBeInTheDocument()
     expect(screen.getAllByText('2,163').length).toBeGreaterThan(0)
-    expect(screen.getByText(/across all time/)).toBeInTheDocument()
-    expect(screen.getByText(/separate overview\/analytics source/)).toBeInTheDocument()
+    expect(screen.queryByText(/match these filters/)).not.toBeInTheDocument()
     expect(screen.getByText('Shown on this page')).toBeInTheDocument()
     // Summary counts are all-matching, not this-page only.
     await waitFor(() => expect(screen.getByText('Completed (all matching)')).toBeInTheDocument(), { timeout: 10000 })

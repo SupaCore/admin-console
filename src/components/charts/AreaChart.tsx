@@ -37,16 +37,20 @@ export function AreaChart({
   data,
   emptyText = 'No time-series data to chart.',
   valueLabel = 'Volume',
+  compact = false,
 }: {
   data: AreaPoint[]
   emptyText?: string
   valueLabel?: string
+  /** Shorter plot for dashboard rows (founder walk: line graph too tall). */
+  compact?: boolean
 }) {
+  const heightClass = compact ? 'h-40 min-h-40' : 'h-64 min-h-64'
   if (data.length === 0) {
     // Same height as the plotted chart: the card never collapses or
     // jumps when the series is empty.
     return (
-      <div className="flex h-64 min-h-64 w-full flex-1 items-center justify-center" data-testid="area-chart-empty">
+      <div className={`flex ${heightClass} w-full flex-1 items-center justify-center`} data-testid="area-chart-empty">
         <EmptyInline>{emptyText}</EmptyInline>
       </div>
     )
@@ -54,7 +58,7 @@ export function AreaChart({
   const maxValue = Math.max(...data.map((point) => point.value))
 
   return (
-    <div className="h-64 min-h-64 w-full min-w-0 flex-1" data-testid="area-chart" role="img" aria-label={`${valueLabel} over time`}>
+    <div className={`${heightClass} w-full min-w-0 flex-1`} data-testid="area-chart" role="img" aria-label={`${valueLabel} over time`}>
       <ResponsiveContainer width="100%" height="100%">
         <RechartsAreaChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 4 }}>
           {/* Ledger graph paper, flat brand fill — no gradient. */}

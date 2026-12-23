@@ -12,7 +12,7 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
   function mockAll() {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url.includes('/api/v1/admin/reserves/verify') && init?.method === 'POST') return Promise.resolve(jsonResponse({ data: { assetId: 'USD', ratio: 1.02, sufficient: true, attestedBy: 'Custodian Co', independentChecked: false } }))
-      if (url.includes('/treasury/reserves/ratios/USD')) return Promise.resolve(jsonResponse({ data: { assetId: 'USD', ratio: 1.02, reserveMinor: 10200, liabilityMinor: 10000, sufficient: true, currency: null, verifiedAt: null } }))
+      if (url.includes('/treasury/reserves/ratios/USD')) return Promise.resolve(jsonResponse({ data: { assetId: 'USD', ratio: 1.02, reserveMinor: 10200, liabilityMinor: 10000, sufficient: true, currency: null, verifierName: 'Custodian Co', attestedBy: 'Custodian Co', verifiedAt: '2026-12-14T00:00:00Z' } }))
       if (url.includes('/treasury/reserves')) return Promise.resolve(jsonResponse({ data: [{ id: 'att_1', assetId: 'USD', reserveAmount: 10200, issuedAmount: 10000, ratio: 1.02, attestedBy: 'Custodian Co', createdAt: '2026-12-14T00:00:00Z' }], page: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } }))
       return Promise.resolve(jsonResponse({ data: {} }))
     })
@@ -32,6 +32,7 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
     await user.click(screen.getByText('Show reserves'))
     await waitFor(() => expect(screen.getByText('att_1')).toBeInTheDocument())
     expect(screen.getAllByText('Custodian Co').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Verifier').length).toBeGreaterThan(0)
     const urls = fetchMock.mock.calls.map(([u]) => String(u))
     expect(urls.some((u) => u.includes('/admin/treasury/reserves') && u.includes('assetId=USD'))).toBe(true)
     expect(urls.some((u) => u.includes('/api/v1/reserves/attestations'))).toBe(false)

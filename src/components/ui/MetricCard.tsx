@@ -29,7 +29,7 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
     </>
   )
   const shellClass = cn(
-    'block min-w-0 rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
+    'block h-full min-w-0 rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
     href &&
       'hover:border-line-strong hover:bg-canvas-subtle/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,

@@ -23,6 +23,25 @@ export type OverviewData = {
    * (server-to-service fetch). Null/absent when analytics was
    * unavailable to the BFF — never a fabricated zero. */
   analyticsExecutive?: AnalyticsExecutive
+  /**
+   * BFF today block (23 Dec 2026): settlements created on the
+   * current UTC day, from the settlement record itself — settled
+   * (COMPLETED) volume grouped by currency, never summed across
+   * currencies. Null/absent on an older engine: fall back honestly.
+   */
+  today?: {
+    date?: string
+    timezone?: string
+    settlements?: number
+    settledCount?: number
+    settledVolumeByCurrency?: Array<{
+      currency: string
+      currencyLabel?: string
+      amountMinor: number
+      amountMajor?: string | null
+    }>
+    source?: string
+  }
   settlementsByStatus?: Record<string, number>
   /** Backend PR #321: whose settlements the by-status counts cover
    * ('all institutions' / 'your institution only'); null when the
@@ -100,6 +119,14 @@ function normaliseOverview<T extends OverviewData>(data: T | null | undefined): 
     analyticsExecutive: normaliseAnalyticsExecutive(
       (data as OverviewData | null | undefined)?.analyticsExecutive,
     ),
+    today: (() => {
+      const today = obj(data?.today)
+      if (!today) return undefined
+      return {
+        ...today,
+        settledVolumeByCurrency: rows(today.settledVolumeByCurrency) ?? [],
+      }
+    })(),
     settlementsByStatus,
     valueByRail: rows(data?.valueByRail),
     valueByCorridor: rows(data?.valueByCorridor),
@@ -156,11 +183,19 @@ export function normaliseAnalyticsExecutive(
   // drop the overview-level field normaliseOverview adds.
   const overview: OverviewData = normaliseOverview(data)
   delete overview.analyticsExecutive
+  // Numeric strings are accepted too: a figure the backend sent as
+  // "7000" must not silently become unavailable (or read as zero).
+  const num = (value: unknown): number | undefined => {
+    if (typeof value === 'number' && Number.isFinite(value)) return value
+    if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) {
+      return Number(value)
+    }
+    return undefined
+  }
   return {
     ...overview,
-    dailyVolume: typeof data.dailyVolume === 'number' ? data.dailyVolume : undefined,
-    settlementSuccessRate:
-      typeof data.settlementSuccessRate === 'number' ? data.settlementSuccessRate : undefined,
+    dailyVolume: num(data.dailyVolume),
+    settlementSuccessRate: num(data.settlementSuccessRate),
     daily: Array.isArray(data.daily)
       ? data.daily.filter((point) => point !== null && typeof point === 'object')
       : undefined,

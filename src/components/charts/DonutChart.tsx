@@ -39,7 +39,7 @@ const TONE_FILL: Record<ChartTone, string> = {
   danger: '#d92d20',
   warning: '#dc6803',
   info: '#175cd3',
-  muted: '#7c3aed',
+  muted: '#71717a',
 }
 
 /** Colour for one slice: semantic tone first, palette by position. */
@@ -67,8 +67,11 @@ export function DonutChart({
     return <EmptyInline>{emptyText}</EmptyInline>
   }
   return (
-    <div className="flex flex-wrap items-center gap-4">
-      <div className="relative h-44 w-44 shrink-0" role="img" aria-label={`Status breakdown, ${total} total`}>
+    // Stacked, never side-by-side: in a narrow card the legend used
+    // to squeeze against the ring and the count overlapped the
+    // label pill. Ring centred on top, full-width legend rows below.
+    <div className="flex flex-col items-center gap-3">
+      <div className="relative h-40 w-40 shrink-0" role="img" aria-label={`Status breakdown, ${total} total`}>
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Tooltip
@@ -88,8 +91,8 @@ export function DonutChart({
               data={slices}
               dataKey="value"
               nameKey="label"
-              innerRadius={52}
-              outerRadius={78}
+              innerRadius={48}
+              outerRadius={72}
               paddingAngle={2}
               stroke="var(--canvas-elevated)"
               strokeWidth={2}
@@ -106,7 +109,7 @@ export function DonutChart({
           <span className="text-[11px] text-fg-muted">{centreLabel ?? 'total'}</span>
         </div>
       </div>
-      <ul className="min-w-0 flex-1 space-y-2">
+      <ul className="w-full min-w-0 divide-y divide-line" data-testid="donut-legend">
         {slices.map((slice, index) => {
           const row = (
             <>
@@ -123,7 +126,7 @@ export function DonutChart({
                     'Status Not Reported'. */}
                 <StatusBadge status={slice.label}>{slice.label}</StatusBadge>
               </span>
-              <span className="shrink-0 tabular-nums text-sm text-fg-muted">{slice.valueText}</span>
+              <span className="shrink-0 pl-3 text-sm font-semibold tabular-nums text-fg">{slice.valueText}</span>
             </>
           )
           return (
@@ -131,12 +134,12 @@ export function DonutChart({
               {slice.href ? (
                 <Link
                   to={slice.href}
-                  className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-1 py-0.5 hover:bg-canvas-subtle"
+                  className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] px-1 py-1.5 hover:bg-canvas-subtle"
                 >
                   {row}
                 </Link>
               ) : (
-                <span className="flex items-center justify-between gap-3 px-1 py-0.5">{row}</span>
+                <span className="flex items-center justify-between gap-3 px-1 py-1.5">{row}</span>
               )}
             </li>
           )

@@ -17,6 +17,7 @@ import type { ChartTone } from '../components/charts/BarChart'
 import RefreshBar from '../components/RefreshBar'
 import { formatLagosTime, formatMinor } from '../lib/money'
 import { pendingKybCount } from '../lib/summaryCounts'
+import { settledVolumeToday } from '../lib/todayVolume'
 import { dedupeBy, dedupeExact } from '../lib/dedupe'
 import { approvalActionLabel, plainServiceName } from './wave5-plain'
 import { environmentLabelText, NOT_LIVE_LABEL, railLabel as canonicalRailLabel } from '../lib/labels'
@@ -73,7 +74,7 @@ const SETTLEMENT_STATUS_TONES: Record<string, ChartTone> = {
   accepted: 'info',
   confirmed: 'success',
   failed: 'danger',
-  reversed: 'warning',
+  reversed: 'accent',
   cancelled: 'muted',
 }
 
@@ -115,7 +116,13 @@ function Unavailable() {
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center text-sm text-fg-muted">{children}</p>
+  // Fills the card body so an empty panel matches its neighbour's
+  // height instead of leaving long dead space under one line.
+  return (
+    <p className="grid min-h-24 flex-1 place-items-center py-4 text-center text-sm text-fg-muted">
+      {children}
+    </p>
+  )
 }
 
 function ViewAll({ href, label = 'View all' }: { href: string; label?: string }) {
@@ -348,7 +355,7 @@ export default function Overview() {
     return (id: string | null | undefined) => (id ? (map.get(id) ?? shortId(id)) : '—')
   }, [people.data])
 
-  const recent = usePanel(() => fetchSettlements({}, { page: 1, pageSize: 6 }).then((p) => p.items))
+  const recent = usePanel(() => fetchSettlements({}, { page: 1, pageSize: 5 }).then((p) => p.items))
   const failedList = usePanel(() =>
     fetchSettlements({ status: 'failed' }, { page: 1, pageSize: 5 }).then((p) => p.items),
   )
@@ -411,7 +418,22 @@ export default function Overview() {
     successRate == null
       ? null
       : `${(successRate <= 1 ? successRate * 100 : successRate).toFixed(1)}%`
-  const settledToday = executive?.dailyVolume
+  const today = overview?.today
+  const settledToday = settledVolumeToday(executive)
+  const todayVolumeText =
+    today == null
+      ? null
+      : (today.settledVolumeByCurrency ?? []).length === 0
+        ? '0'
+        : (today.settledVolumeByCurrency ?? [])
+            .map(
+              (row) =>
+                formatMinor(row.amountMinor, row.currency) ??
+                (row.amountMajor != null
+                  ? `${row.currency} ${row.amountMajor}`
+                  : `${row.currency} unavailable`),
+            )
+            .join(' · ')
 
   const daily: AnalyticsDailyPoint[] | undefined = executive?.daily
   const areaData =
@@ -534,8 +556,19 @@ export default function Overview() {
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
               <MetricCard
                 label="Settled volume today"
-                value={settledToday == null ? <Unavailable /> : settledToday.toLocaleString('en-US')}
-                hint="Today (UTC) · as reported by analytics"
+                value={
+                  todayVolumeText ??
+                  (settledToday == null ? (
+                    <Unavailable />
+                  ) : (
+                    settledToday.toLocaleString('en-US')
+                  ))
+                }
+                hint={
+                  today
+                    ? `${today.settledCount ?? 0} settled · ${today.settlements ?? 0} today (UTC)`
+                    : 'Today'
+                }
                 href="/settlements"
               />
               <MetricCard
@@ -560,12 +593,6 @@ export default function Overview() {
           )}
         </div>
 
-        <p className="col-span-12 text-sm text-fg-muted">
-          Scope: settlement figures above are all-time analytics for the whole platform
-          (today = UTC day), so they will not match a filtered Settlements list or one
-          institution's Treasury view. Counts below are whole-platform totals; each panel
-          names its own scope.
-        </p>
         {/* Full-set headline counts (backend walk21 overview.counts):
             institutions/KYB, corridors, network and rails over the
             whole platform, not any returned page. Null = that
@@ -626,6 +653,11 @@ export default function Overview() {
               <span className="text-sm text-fg-muted">
                 Daily series unavailable{seriesError ? ` — ${seriesError}` : ''}
               </span>
+            ) : today ? (
+              <span className="text-sm text-fg-muted">
+                Today{' '}
+                <span className="font-semibold text-fg">{todayVolumeText}</span>
+              </span>
             ) : settledToday != null ? (
               <span className="text-sm text-fg-muted">
                 Today <span className="font-semibold text-fg">{settledToday.toLocaleString('en-US')}</span>
@@ -637,12 +669,12 @@ export default function Overview() {
           {seriesUnavailable ? (
             <Empty>unavailable</Empty>
           ) : (
-            <AreaChart data={areaData} valueLabel="Volume (as reported)" emptyText="No daily volume points returned." />
+            <AreaChart compact data={areaData} valueLabel="Volume" emptyText="No daily volume yet." />
           )}
         </ChartCard>
         <ChartCard
           className="col-span-12 xl:col-span-4"
-          title={`Settlements by status (all time, ${overview?.settlementsScope?.trim() || 'whole platform'})`}
+          title="Settlements by status"
           loading={loading}
         >
           {byStatus ? (
@@ -702,7 +734,7 @@ export default function Overview() {
 
         {/* Row 4 — recent settlements + pending approvals */}
         <ChartCard
-          className="col-span-12 xl:col-span-8"
+          className="col-span-12 xl:col-span-7"
           title="Recent settlements"
           actions={<ViewAll href="/settlements" />}
           loading={recent.loading}
@@ -726,9 +758,16 @@ export default function Overview() {
               </table>
             </div>
           )}
+          {byStatus ? (
+            <div className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-3 text-sm text-fg-muted">
+              <span><span className="font-semibold text-fg">{confirmed ?? '—'}</span> completed</span>
+              <span><span className="font-semibold text-fg">{pending ?? '—'}</span> pending</span>
+              <span><span className="font-semibold text-fg">{failed ?? '—'}</span> failed</span>
+            </div>
+          ) : null}
         </ChartCard>
         <ChartCard
-          className="col-span-12 xl:col-span-4"
+          className="col-span-12 xl:col-span-5"
           title="Pending approvals"
           actions={
             pendingApprovals != null ? (
@@ -743,7 +782,6 @@ export default function Overview() {
             <Empty>Nothing waiting for a checker.</Empty>
           ) : (
             <>
-            <p className="mb-1 text-xs text-fg-muted">Showing {approvalRows.length} of {pendingApprovals ?? approvalRows.length} pending approvals (whole platform). The Approvals page count covers its own queue and filters, so the two can differ.</p>
             <ol className="border-t border-line">
               {approvalRows.map((row: ApprovalRecord, index: number) => (
                 <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
@@ -765,6 +803,12 @@ export default function Overview() {
                 </li>
               ))}
             </ol>
+            <div className="mt-auto flex items-center justify-between pt-3 text-sm">
+              <span className="text-fg-muted">
+                {pendingApprovals ?? approvalRows.length} waiting
+              </span>
+              <ViewAll href="/approvals" label="Review queue" />
+            </div>
             </>
           )}
         </ChartCard>
@@ -851,7 +895,7 @@ export default function Overview() {
                 {notDeployed.length > 0
                   ? ` · ${notDeployed.length} not deployed in staging yet (${notDeployed.map((s) => plainServiceName(s.name)).join(', ')})`
                   : ''}{' '}
-                — <Link to="/health" className="font-medium text-accent-text hover:underline">see System health</Link>. Settlement pause state does not mean every service is up.
+                — <Link to="/health" className="font-medium text-accent-text hover:underline">System health</Link>.
               </p>
             )
           })()}
@@ -866,10 +910,6 @@ export default function Overview() {
           error={liquidity.error}
           onRetry={liquidity.reload}
         >
-          <p className="mb-2 text-xs text-fg-muted">
-            Your institution only — Treasury can show other institutions, so totals there
-            may be higher. Liquidity alerts older than a week are flagged stale on Alerts.
-          </p>
           {liquidityByCurrency.length === 0 ? (
             <Empty>No treasury positions reported for your institution.</Empty>
           ) : (
@@ -903,11 +943,6 @@ export default function Overview() {
           error={rails.error}
           onRetry={rails.reload}
         >
-          <p className="mb-2 text-xs text-fg-muted">
-            Health is per rail integration; the Rails page counts routes (rail × corridor),
-            so its totals are higher than the rail count here. A healthy rail can still have
-            corridors that are not activated yet.
-          </p>
           {railRows.length === 0 ? (
             overview?.railHealth ? (
               <p className="py-4 text-sm text-fg">

@@ -564,6 +564,8 @@ export type Attestation = {
   reserveMinor?: number | null
   liabilityMinor?: number | null
   verifier?: string
+  /** Verifier display name when the backend sends one (any alias). */
+  verifierName?: string
   status?: string
   createdAt?: string
   verifiedAt?: string | null
@@ -580,7 +582,11 @@ type UpstreamAttestation = {
   liabilityMinor?: number | null
   ratio?: string | number | null
   attestedBy?: string
+  attestedByName?: string
   verifier?: string
+  verifierName?: string
+  verifierInstitutionId?: string
+  institutionName?: string
   currency?: string
   status?: string
   createdAt?: string
@@ -595,7 +601,9 @@ export function normaliseAttestation(row: UpstreamAttestation): Attestation {
     ratio: row.ratio,
     reserveMinor: row.reserveMinor ?? row.reserveAmount ?? null,
     liabilityMinor: row.liabilityMinor ?? row.issuedAmount ?? null,
-    verifier: row.verifier ?? row.attestedBy,
+    verifier: row.verifier ?? row.attestedBy ?? row.verifierInstitutionId,
+    verifierName:
+      row.verifierName?.trim() || row.attestedByName?.trim() || row.institutionName?.trim() || undefined,
     status: row.status,
     createdAt: row.createdAt,
     verifiedAt: row.verifiedAt ?? row.createdAt ?? null,
@@ -623,6 +631,9 @@ export function fetchAttestationsPage(assetId: string): Promise<ListPage<Attesta
 export type ReserveRatio = {
   assetId: string
   symbol?: string | null
+  /** Latest matching attestation's verifier (BFF join, 23 Dec 2026). */
+  verifierName?: string | null
+  attestedBy?: string | null
   ratio?: string | number | null
   reserveMinor?: number | null
   liabilityMinor?: number | null
@@ -639,6 +650,8 @@ export type ReserveVerifyResult = {
   sufficient?: boolean
   attestationId?: string
   attestedBy?: string
+  attestedByName?: string
+  verifierName?: string
   independentSource?: string
   independentChecked?: boolean
 }

@@ -186,19 +186,47 @@ describe('Compliance oversight (A15)', () => {
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 
-  it('KYB decision lives in Compliance Console (no Admin approve form); compliance approvals can be decided', async () => {
-    const user = (await import('@testing-library/user-event')).default.setup()
+  it('KYB and compliance decisions live in Compliance Console — even a compliance role cannot decide here', async () => {
     mockCompliance()
-    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
-    await waitFor(() => expect(screen.getByText('Compliance actions')).toBeInTheDocument())
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, roles: ['admin', 'compliance'], institutionId: 'inst_b' })
+    await waitFor(() => expect(screen.getByText('Compliance decisions')).toBeInTheDocument())
     expect(screen.getByText(/KYB is decided in the Compliance Console/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm KYB approval' })).not.toBeInTheDocument()
+    // Queue stays readable…
     await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Approve' }))
-    await waitFor(() =>
-      expect(fetchMock.mock.calls.some(([u, i]) => String(u).includes('/compliance/approvals/ca_1/approve') && (i as RequestInit).method === 'POST')).toBe(true),
-    )
+    expect(screen.getByText('maker_1')).toBeInTheDocument()
+    // …but Approve/Reject are disabled for everyone in Admin, with
+    // the plain reason named, and no decide write is ever sent.
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+    expect(
+      screen.getByText(/Decisions are made in the Compliance Console\. This queue is view only in the Admin Console — Approve and Reject are disabled here for everyone\./),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Approver only/)).not.toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(
+        ([u, i]) =>
+          /\/compliance\/approvals\/ca_1\/(approve|reject)/.test(String(u)) &&
+          (i as RequestInit | undefined)?.method === 'POST',
+      ),
+    ).toBe(false)
     expect(fetchMock.mock.calls.some(([u]) => String(u).includes('/compliance/kyb/'))).toBe(false)
+  })
+
+  it.each([
+    ['admin', ['admin']],
+    ['read-only', ['read-only']],
+    ['no recorded role', []],
+  ])('%s can read the decisions queue, with Approve/Reject disabled', async (_label, roles) => {
+    mockCompliance()
+    renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, roles, institutionId: 'inst_b' })
+    await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
+    expect(screen.getByText('maker_1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
+    expect(
+      screen.getByText(/Approve and Reject are disabled here for everyone/),
+    ).toBeInTheDocument()
   })
 
   it('shows a platform queue from the institution directory', async () => {

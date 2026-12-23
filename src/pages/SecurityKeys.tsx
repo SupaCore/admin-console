@@ -29,7 +29,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
-import { cleanText, shortId, unavailableItems } from './wave5-plain'
+import { cleanText, shortId } from './wave5-plain'
 import { canonicalLabel } from '../lib/labels'
 
 /**
@@ -159,21 +159,8 @@ export default function SecurityKeys() {
         title="Keys & certificates"
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
-      {unavailable.length > 0 ? (
-        <div className="mb-3 rounded-[var(--radius-panel)] border border-line bg-canvas-elevated px-4 py-3" role="note">
-          <p className="text-sm font-medium text-fg">Some key sources could not be read:</p>
-          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-fg-muted">
-            {unavailableItems(unavailable).map((item, index) => (
-              <li key={`${item}-${index}`}>{item}</li>
-            ))}
-          </ul>
-          <p className="mt-1.5 text-sm text-fg-muted">
-            Counts below cover only the sources that answered — a missing source is not zero keys.
-          </p>
-        </div>
-      ) : null}
       <MetricsRow>
-        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Sources that answered only · all pages' : 'All pages'} />
+        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Some sources unavailable' : 'All pages'} />
         {(() => {
           // Backend summary.expiring30d counts every key carrying a
           // severity (warning/critical/expired/revoked/unhealthy),

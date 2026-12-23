@@ -1,4 +1,4 @@
-import { getArray, post } from './client'
+import { get, post } from './client'
 import { ADMIN_ENDPOINTS } from './endpoints'
 
 /**
@@ -25,9 +25,35 @@ export type ComplianceApproval = {
   decidedAt?: string | null
 }
 
+/**
+ * Stored approval statuses are lowercase (`pending` / `approved` /
+ * `rejected` — compliance-engine `pending_approvals.status`). The
+ * page used to send `?status=PENDING`; a backend that validates the
+ * status case-sensitively answers 400 "unknown status PENDING",
+ * which the page showed as "Decisions waiting could not be loaded".
+ * Canonicalise to lowercase here so no caller can reintroduce it.
+ *
+ * Response shape: the BFF envelope carries the upstream body as
+ * `data`. That body is a bare array today; tolerate the wrapped
+ * `{ approvals: [...] }` / `{ items: [...] }` shapes too instead
+ * of silently reading a wrapped queue as empty.
+ */
 export function fetchComplianceApprovals(status = 'pending'): Promise<ComplianceApproval[]> {
-  const query = status ? `?status=${encodeURIComponent(status)}` : ''
-  return getArray<ComplianceApproval>(`${ADMIN_ENDPOINTS.complianceApprovals.path}${query}`)
+  const canonical = status.trim().toLowerCase()
+  const query = canonical ? `?status=${encodeURIComponent(canonical)}` : ''
+  return get<unknown>(`${ADMIN_ENDPOINTS.complianceApprovals.path}${query}`).then((data) => {
+    const rows = Array.isArray(data)
+      ? data
+      : data && typeof data === 'object'
+        ? ((data as { approvals?: unknown; items?: unknown }).approvals ??
+          (data as { items?: unknown }).items)
+        : undefined
+    if (!Array.isArray(rows)) return []
+    return rows.filter(
+      (row): row is ComplianceApproval =>
+        Boolean(row) && typeof row === 'object' && typeof (row as ComplianceApproval).id === 'string',
+    )
+  })
 }
 
 export function decideComplianceApproval(
@@ -37,5 +63,3 @@ export function decideComplianceApproval(
 ): Promise<ComplianceApproval> {
   return post<ComplianceApproval>(ADMIN_ENDPOINTS.complianceApprovalDecide(id, decision).path, {}, options)
 }
-
-
