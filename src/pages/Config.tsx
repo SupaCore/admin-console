@@ -26,6 +26,20 @@ import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 import { environmentLabel } from '../config/env'
 import { BreakdownDonut, ExportShareBar } from './waveC'
+import { canonicalLabel } from '../lib/labels'
+import { plainAction, plainActor } from './wave5-plain'
+
+function plainPerson(value: string | null | undefined): string {
+  const name = plainActor(value)
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
+}
+/** Pause-history action in plain words (kill-switch.release → Release the pause). */
+function plainPauseAction(action: string | null | undefined): string {
+  const text = (action ?? '').trim().toLowerCase()
+  if (text === 'kill-switch' || text === 'pause' || text === 'global-pause') return 'Pause new settlements'
+  if (text === 'kill-switch.release' || text === 'release' || text === 'resume') return 'Release the pause'
+  return plainAction(action)
+}
 
 /**
  * A22 Configuration & kill-switch (`/config`) — Phase A4.
@@ -204,17 +218,15 @@ export default function Config() {
                     : ''}
                 </p>
               ) : null}
-              <p>Who can act: an admin requests the pause; a different admin approves it.</p>
               <p>
                 Pause check:{' '}
                 {data.enginePause?.verified
                   ? pause?.active
                     ? 'confirmed paused.'
                     : 'confirmed running.'
-                  : 'could not be confirmed right now — treat the state above as unconfirmed.'}
+                  : 'unconfirmed.'}
               </p>
-              <p><strong>This stops:</strong> new settlements.</p>
-              <p><strong>This does not stop:</strong> settlements already in progress, balances, reports or notifications.</p>
+              <p>Stops new settlements only — in-progress settlements, balances, reports and notifications continue. A different admin must approve.</p>
             </div>
           </LedgerSection>
           </div>
@@ -226,10 +238,8 @@ export default function Config() {
               <Alert>
                 <Alert.Indicator />
                 <Alert.Content>
-                  <Alert.Title>This only files a request</Alert.Title>
-                  <Alert.Description>
-                    Nothing is paused by this form — a different person must approve the request.
-                  </Alert.Description>
+                  <Alert.Title>Request only</Alert.Title>
+                  <Alert.Description>A different admin must approve before anything pauses.</Alert.Description>
                 </Alert.Content>
               </Alert>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -238,7 +248,7 @@ export default function Config() {
               </label>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Incident reference (required for emergency)
-                <Input aria-label="Incident reference" value={ksIncidentId} onChange={(e) => setKsIncidentId(e.target.value)} placeholder="incident id" />
+                <Input aria-label="Incident reference" value={ksIncidentId} onChange={(e) => setKsIncidentId(e.target.value)} placeholder="Incident reference" />
               </label>
               <label className="flex items-center gap-2 text-sm text-fg">
                 <input
@@ -286,11 +296,8 @@ export default function Config() {
               {relState ? <DataStateView state={relState} /> : null}
               {relResult ? <p className="text-sm text-fg">{relResult}</p> : null}
               <p className="text-sm text-fg-muted">
-                A different admin must approve the release. Approvals are decided in the{' '}
-                <Link className="text-accent underline" to="/approvals">
-                  approvals queue
-                </Link>
-                .
+                A different admin must approve — see the{' '}
+                <Link className="text-accent underline" to="/approvals">approvals queue</Link>.
               </p>
             </div>
           </LedgerSection>
@@ -298,10 +305,10 @@ export default function Config() {
           ) : null}
 
           <div className="mb-6 mt-6 grid gap-6 lg:grid-cols-2">
-            <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => r.action} centreLabel="events" />
-            <BreakdownDonut title="Pause history by actor" rows={history} labelOf={(r) => r.actor ?? r.actorId ?? 'unknown'} centreLabel="events" />
+            <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => plainPauseAction(r.action)} centreLabel="events" />
+            <BreakdownDonut title="Pause history by person" rows={history} labelOf={(r) => plainPerson(r.actor ?? r.actorId)} centreLabel="events" />
           </div>
-          <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [r.action, r.actor ?? r.actorId ?? '', r.reason ?? '', r.approvalId ?? '', r.at ?? ''])} />
+          <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [plainPauseAction(r.action), plainPerson(r.actor ?? r.actorId), r.reason ?? '', r.approvalId ?? '', r.at ?? ''])} />
           <LedgerSection title={<>Pause history</>}>
 <div>
               {history.length === 0 ? (
@@ -311,7 +318,7 @@ export default function Config() {
                   <thead>
                     <tr>
                       <th scope="col">Action</th>
-                    <th scope="col">Actor</th>
+                    <th scope="col">Who</th>
                     <th scope="col">Reason</th>
                     <th scope="col">Approval</th>
                     <th scope="col">When</th>
@@ -320,10 +327,8 @@ export default function Config() {
                   <tbody>
                     {history.map((row, index) => (
                       <tr key={`${row.action}-${row.at ?? index}`}>
-                        <td>
-                          <span className="font-mono">{row.action}</span>
-                        </td>
-                        <td>{row.actor ?? row.actorId ?? '—'}</td>
+                        <td>{plainPauseAction(row.action)}</td>
+                        <td>{plainPerson(row.actor ?? row.actorId)}</td>
                         <td>{row.reason ?? '—'}</td>
                         <td>
                           {row.approvalId ? <CopyableRef id={row.approvalId} label="approval reference" /> : '—'}

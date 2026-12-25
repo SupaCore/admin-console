@@ -51,7 +51,7 @@ describe('System health (A20, E96)', () => {
     await waitFor(() => expect(screen.getAllByText('Settlements').length).toBeGreaterThan(0))
     expect(screen.getByText('Ledger')).toBeInTheDocument()
     expect(screen.getByText('Down')).toBeInTheDocument()
-    expect(screen.getByText('ledger-engine')).toBeInTheDocument()
+    expect(screen.getByText('Ledger Engine')).toBeInTheDocument()
     // Down service: 1 service down, named.
     expect(screen.getByText(/1 service down:/)).toBeInTheDocument()
     // Gateway + queues.
@@ -78,7 +78,7 @@ describe('System health (A20, E96)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: body })))
     renderWithRouter(<Health />, '/health')
     await waitFor(() => expect(screen.getByText('Not deployed in staging')).toBeInTheDocument())
-    expect(screen.getAllByText(/not deployed in staging yet/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Not deployed in staging yet/).length).toBeGreaterThan(0)
     expect(screen.getByText('1 of 1 deployed')).toBeInTheDocument()
     expect(screen.queryByText(/service down:/)).not.toBeInTheDocument()
     expect(screen.queryByText('Down')).not.toBeInTheDocument()

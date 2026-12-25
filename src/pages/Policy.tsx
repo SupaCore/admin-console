@@ -5,6 +5,7 @@ import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutionsPage, fetchPolicyPage, fetchRiskLimits } from '../api'
 import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
+import { assetCodeLabel, canonicalLabel } from '../lib/labels'
 import RuleChangeForm from './RuleChangeForm'
 import { BreakdownDonut, CountsDonut, ExportShareBar } from './waveC'
 import { policyNameLabel, sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
@@ -96,15 +97,11 @@ export default function Policy() {
         }}
       />
       <MetricsRow>
-        <MetricCard label={`Policies in ${region}`} value={policies.loading ? '—' : policies.data || policyCount.scope === 'full' ? policyCount.value : 'unavailable'} hint={`${REGION_NAMES[region] ?? region} · ${policyCount.scope === 'full' ? 'all pages' : 'on this page'}`} />
+        <MetricCard label={`Policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || policyCount.scope === 'full' ? policyCount.value : 'unavailable'} hint={policyCount.scope === 'full' ? 'All pages' : 'On this page'} />
         <MetricCard label="Risk limits" value={!institutionId ? '—' : risk.loading ? '—' : (risk.data?.length ?? 'unavailable')} hint={institutionId ? `${institutionName}${institutionId === sessionInstitutionId ? ' (your institution)' : ''}` : 'Pick an institution'} />
         <MetricCard label="Institutions" value={institutions.data || institutionCount.scope === 'full' ? institutionCount.value : '—'} hint={institutionCount.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-        <MetricCard label={`Active policies in ${region}`} value={policies.loading ? '—' : policies.data || activePolicyCount.scope === 'full' ? activePolicyCount.value : 'unavailable'} hint={activePolicyCount.scope === 'full' ? 'All pages' : 'On this page'} />
+        <MetricCard label={`Active policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || activePolicyCount.scope === 'full' ? activePolicyCount.value : 'unavailable'} hint={activePolicyCount.scope === 'full' ? 'All pages' : 'On this page'} />
       </MetricsRow>
-      <p className="mb-3 text-sm text-fg-muted">
-        Scope: policies are for region {REGION_NAMES[region] ?? region} ({region}) only; risk limits are for{' '}
-        {institutionId ? institutionName : 'no institution yet — pick one below'}. Changing either scope reloads only that section.
-      </p>
       <FilterBar>
         <FilterField label="Region">
           <Select aria-label="Region" selectedKey={region} onSelectionChange={(key) => { if (key != null) setRegion(String(key)) }}>
@@ -123,9 +120,9 @@ export default function Policy() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-2">
         {policiesPage.data?.meta?.summary?.byStatus ? (
-          <CountsDonut title={`Policies in ${region} by status (all pages)`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" />
+          <CountsDonut title={`Policies in ${REGION_NAMES[region] ?? region} by status`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" />
         ) : (
-          <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+          <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => canonicalLabel(r.status, 'Status not reported')} centreLabel="shown" />
         )}
         <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => (r.currency?.trim() && r.currency.trim().toUpperCase() !== 'XXX' ? r.currency.trim().toUpperCase() : 'Unknown currency')} centreLabel="limits" />
       </div>
@@ -134,7 +131,7 @@ export default function Policy() {
         title="Policies"
         section={policies}
         isEmpty={(policies.data ?? []).length === 0}
-        emptyText={`No policy is set for region ${region}. Settlements in ${region} run with no policy cover shown here — file a policy below.`}
+        emptyText={`No policy is set for ${REGION_NAMES[region] ?? region}.`}
       >
         {(policies.data ?? []).length > 0 ? (
           <LedgerTable label="Policies">
@@ -153,7 +150,7 @@ export default function Policy() {
                     <td>
                       {policyNameLabel(row.name)}
                       <span className="block text-xs text-fg-muted">
-                        {row.region ?? region}
+                        {REGION_NAMES[(row.region ?? region).toUpperCase()] ?? canonicalLabel(row.region ?? region)}
                         {row.description ? ` · ${row.description}` : ''}
                       </span>
                     </td>
@@ -168,7 +165,7 @@ export default function Policy() {
                         ? '—'
                         : (row.limits ?? []).map((limit, index) => (
                             <span key={index} className="block text-sm">
-                              {limit.scope ?? limit.corridor ?? 'Limit'}
+                              {limit.scope ? canonicalLabel(limit.scope, 'Limit') : limit.corridor ? limit.corridor.toUpperCase() : 'Limit'}
                               {limit.minAmountMinor != null ? (
                                 <>
                                   {' · from '}
@@ -204,7 +201,7 @@ export default function Policy() {
         title="Risk limits"
         section={risk}
         isEmpty={Boolean(institutionId) && (risk.data ?? []).length === 0}
-        emptyText={`No risk limit is set for ${institutionName || 'this institution'}. Exposure for this institution is uncapped here — file a limit below.`}
+        emptyText={`No risk limit is set for ${institutionName || 'this institution'}.`}
       >
         <div className="mb-3 max-w-sm">
           <InstitutionPicker
@@ -213,9 +210,7 @@ export default function Policy() {
             onChange={setInstitutionId}
           />
           {institutions.state && !institutions.loading ? (
-            <p className="mt-1 text-xs text-fg-muted">
-              The institution list could not be loaded, so type the reference instead.
-            </p>
+            <p className="mt-1 text-xs text-fg-muted">Institution list unavailable — type the reference.</p>
           ) : null}
         </div>
         {!institutionId ? (
@@ -235,8 +230,8 @@ export default function Policy() {
                   const max = row.maxExposure ?? row.maxAmountMinor
                   return (
                     <tr key={row.limitId ?? `${row.institutionId}-${row.currency}-${index}`}>
-                      <td>{institutionName || row.institutionId || '—'}</td>
-                      <td>{row.currency ?? '—'}</td>
+                      <td>{institutionName || (row.institutionId ? `Institution not reported (ref ${row.institutionId.slice(0, 8)}…)` : '—')}</td>
+                      <td>{row.currency ? assetCodeLabel(row.currency) : '—'}</td>
                       <td>
                         {max === null || max === undefined ? (
                           <span className="text-fg-muted">unavailable</span>

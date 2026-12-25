@@ -118,14 +118,14 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
   it('shows prefunded balances and funding movements via E45, scoped by institutionId', async () => {
     routeFetch(fetchMock)
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
     const treasuryCall = fetchMock.mock.calls.find(([url]) =>
       String(url).endsWith('/api/v1/admin/treasury?institutionId=inst_a'),
     )
     expect(treasuryCall).toBeTruthy()
     expect(screen.getByText('NGN 50,000.00')).toBeInTheDocument()
     expect(screen.getByText(/mv_1/)).toBeInTheDocument()
-    expect(screen.getByText('jrn_1')).toBeInTheDocument()
+    expect(screen.getByText('Journal jrn_1')).toBeInTheDocument()
     expect(screen.queryByText(/Scope:/)).not.toBeInTheDocument()
     expect(screen.getByText('Total exposure')).toBeInTheDocument()
     expect(screen.getByText('USD 30,022.00')).toBeInTheDocument()
@@ -153,15 +153,15 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
       },
     })
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
-    expect(screen.queryByText(/acct_other/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/NGN 0\.01 available/)).not.toBeInTheDocument()
   })
 
   it('preview then file a fund: exact E43 body, fresh idempotency key per filing, policyConfigured=false shown honestly', async () => {
     routeFetch(fetchMock)
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
     expect(screen.getByLabelText('Fund institution')).toHaveValue('inst_a')
@@ -206,7 +206,7 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock)
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: 'Actions' }))
 
     expect(screen.getByLabelText('Transfer institution')).toHaveValue('inst_a')
@@ -269,9 +269,9 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     routeFetch(fetchMock, { transferApprovals: [escalated] })
     const user = userEvent.setup()
     renderWithRouter(<Treasury />, '/treasury?institutionId=inst_a')
-    await waitFor(() => expect(screen.getAllByText(/acct_t1/).length).toBeGreaterThan(0))
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: /^Filings/ }))
-    await waitFor(() => expect(screen.getByText('ap_trans…')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Ref ap_trans…')).toBeInTheDocument())
     expect(screen.getByText(/maker-1 → waiting for a second person \(0 of 1 sign-offs\)/)).toBeInTheDocument()
     expect(screen.getByText('limits checked — two approvers needed')).toBeInTheDocument()
 
@@ -280,6 +280,79 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.getAllByText('NGN 10,000.00').length).toBeGreaterThan(0)
     expect(screen.getByText(/NGN 50,000\.00 per 24h/)).toBeInTheDocument()
     expect(screen.getByText(/needs two approvers/)).toBeInTheDocument()
+  })
+
+  it('selector shows the institution name — no Loading choice, no raw reference', async () => {
+    const instId = '22222222-2222-4222-8222-222222222222'
+    let releaseDirectory: (() => void) | undefined
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) {
+        return new Promise((resolve) => {
+          releaseDirectory = () => resolve(jsonResponse({ data: [{ id: instId, name: 'Acme Bank' }] }))
+        })
+      }
+      if (url.includes('/api/v1/admin/approvals')) return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 1 } }))
+      return Promise.resolve(jsonResponse({ data: { ...TREASURY, institutionId: instId, positions: TREASURY.positions.map((r) => ({ ...r, institutionId: instId })), movements: TREASURY.movements.map((r) => ({ ...r, institutionId: instId })) } }))
+    })
+    renderWithRouter(<Treasury />, `/treasury?institutionId=${instId}`)
+    await waitFor(() => expect(screen.getAllByText(/NGN Account account/).length).toBeGreaterThan(0))
+    expect(screen.queryByText(/Loading choice/)).not.toBeInTheDocument()
+    expect(screen.queryByText(new RegExp(instId))).not.toBeInTheDocument()
+    releaseDirectory?.()
+    await waitFor(() => expect(screen.getByLabelText('Institution')).toHaveTextContent('Acme Bank'))
+    expect(screen.queryByText(new RegExp(instId))).not.toBeInTheDocument()
+  })
+
+  it('raw UUIDs stay out: accounts, journal and filings are name-first; filings card compact', async () => {
+    const instId = '22222222-2222-4222-8222-222222222222'
+    const acctId = '33333333-3333-4333-8333-333333333333'
+    const journalId = '44444444-4444-4444-8444-444444444444'
+    const makerId = '55555555-5555-4555-8555-555555555555'
+    const treasury = {
+      institutionId: instId,
+      positions: [{ accountId: acctId, institutionId: instId, currency: 'NGN', accountType: 'settlement', availableMinor: 5000000, reservedMinor: 0, creditLineMinor: null }],
+      movements: [{ movementId: 'mv_1', institutionId: instId, type: 'fund', amountMinor: 100000, currency: 'NGN', journalId, status: 'completed', createdAt: '2026-12-04T08:00:00Z' }],
+      exposure: {},
+    }
+    const filing = approval({
+      makerId,
+      payload: {
+        institutionId: instId, amount: 125000, currency: 'NGN', account: acctId, idempotencyKey: 'key-1',
+        intent: {
+          institutionId: instId, operatorId: makerId, action: 'treasury.fund', purpose: 'Prefund',
+          asset: 'NGN', amountMinor: 125000, destination: acctId, policyConfigured: false,
+          approvalsRequired: 'maker-checker: second different admin', status: 'PENDING_APPROVAL',
+          filedAt: '2026-12-09T07:00:00Z',
+        },
+      },
+    })
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: instId, name: 'Acme Bank' }] }))
+      if (url.includes('/api/v1/admin/approvals')) {
+        const items = url.includes('action=treasury.transfer') ? [] : [filing]
+        return Promise.resolve(jsonResponse({ data: items, page: { page: 1, pageSize: 25, totalItems: items.length, totalPages: 1 } }))
+      }
+      return Promise.resolve(jsonResponse({ data: treasury }))
+    })
+    const user = userEvent.setup()
+    renderWithRouter(<Treasury />, `/treasury?institutionId=${instId}`)
+    await waitFor(() => expect(screen.getAllByText(/NGN Settlement account/).length).toBeGreaterThan(0))
+    expect(screen.getByText('Journal 44444444…')).toBeInTheDocument()
+    for (const raw of [instId, acctId, journalId, makerId]) {
+      expect(screen.queryByText(new RegExp(raw))).not.toBeInTheDocument()
+    }
+    // Compact filings metric (no stretched long-empty card).
+    const filings = screen.getByText('Filings waiting')
+    expect(filings.parentElement?.querySelector('.text-base')).not.toBeNull()
+    await user.click(screen.getByRole('tab', { name: /^Filings/ }))
+    await waitFor(() => expect(screen.getByText('Fund a treasury account')).toBeInTheDocument())
+    expect(screen.getAllByText('Acme Bank').length).toBeGreaterThan(0)
+    await user.click(screen.getByRole('button', { name: 'View details' }))
+    await waitFor(() => expect(screen.getByText('Destination')).toBeInTheDocument())
+    expect(screen.getAllByText(/NGN Settlement account/).length).toBeGreaterThan(0)
+    for (const raw of [instId, acctId, journalId, makerId]) {
+      expect(screen.queryByText(new RegExp(raw))).not.toBeInTheDocument()
+    }
   })
 
   it('shows the 403 state', async () => {

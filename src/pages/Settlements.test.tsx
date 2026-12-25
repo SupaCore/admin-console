@@ -90,8 +90,9 @@ describe('Settlements list (A2)', () => {
 
     await user.click(screen.getByRole('button', { name: /Sort order/ }))
     const listbox = await screen.findByRole('listbox')
-    expect(within(listbox).getByText('Created — newest first')).toBeInTheDocument()
-    expect(within(listbox).getByText('Created — oldest first')).toBeInTheDocument()
+    expect(within(listbox).getByText('Newest first')).toBeInTheDocument()
+    expect(screen.queryByText(/Created At Desc/)).not.toBeInTheDocument()
+    expect(within(listbox).getByText('Oldest first')).toBeInTheDocument()
     expect(within(listbox).queryByText('Updated — newest first')).not.toBeInTheDocument()
     expect(within(listbox).queryByText('Updated — oldest first')).not.toBeInTheDocument()
   })
@@ -339,7 +340,7 @@ describe('Settlements list (A2)', () => {
     expect(keys[0]).not.toBe(keys[1])
   })
 
-  it('labels the matching scope, counts failed/completed across all pages, and shows Not reported for missing rail/corridor', async () => {
+  it('plain metric labels, counts failed/completed across all pages, and shows Not reported for missing rail/corridor', async () => {
     const user = userEvent.setup()
     const rows = [
       { ...ROWS[0], id: 'st_done', rail: '', corridor: '', fx: null, fees: null, status: 'completed' },
@@ -375,16 +376,15 @@ describe('Settlements list (A2)', () => {
     renderWithRouter(<Settlements />, '/settlements')
     await waitFor(() => expect(screen.getByText('st_done')).toBeInTheDocument(), { timeout: 10000 })
 
-    // Scope is explicit: all-time matching total, reconciled against
-    // Overview's separate source instead of looking contradictory.
-    expect(screen.getByText('Matching settlements (all time)')).toBeInTheDocument()
+    expect(screen.getAllByText('Settlements').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/all time|all matching|across all pages/)).not.toBeInTheDocument()
     expect(screen.getAllByText('2,163').length).toBeGreaterThan(0)
     expect(screen.queryByText(/match these filters/)).not.toBeInTheDocument()
-    expect(screen.getByText('Shown on this page')).toBeInTheDocument()
+    expect(screen.getByText('On this page')).toBeInTheDocument()
     // Summary counts are all-matching, not this-page only.
-    await waitFor(() => expect(screen.getByText('Completed (all matching)')).toBeInTheDocument(), { timeout: 10000 })
+    await waitFor(() => expect(screen.getAllByText('Completed').length).toBeGreaterThan(0), { timeout: 10000 })
     expect(screen.getByText('2,000')).toBeInTheDocument()
-    expect(screen.getByText('Failed (all matching)')).toBeInTheDocument()
+    expect(screen.getAllByText('Failed').length).toBeGreaterThan(0)
     expect(screen.getByText('7')).toBeInTheDocument()
 
     // Missing rail/corridor/FX/fee read "Not reported", never blank;
@@ -396,7 +396,7 @@ describe('Settlements list (A2)', () => {
     expect(screen.getAllByText('NG-US').length).toBeGreaterThan(0)
     expect(screen.getByText(/FX @ 1\.5/)).toBeInTheDocument()
     expect(screen.getByText('USD 0.25')).toBeInTheDocument()
-    expect(screen.getByText('Settlements shown by rail (this page)')).toBeInTheDocument()
+    expect(screen.getByText('By rail')).toBeInTheDocument()
     expect(screen.getAllByText(/rail not reported/i).length).toBeGreaterThan(0)
 
     // Rail/corridor filters are dropdowns of known values, not free text.
@@ -445,7 +445,7 @@ describe('Settlements by-status donut scope disclosure', () => {
   beforeEach(() => { fetchMock = installFetchMock() })
   afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
-  it('summary donut discloses that list filters are ignored', async () => {
+  it('summary donut uses the plain By status title', async () => {
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('/admin/settlements')) {
         return Promise.resolve(jsonResponse({
@@ -459,7 +459,7 @@ describe('Settlements by-status donut scope disclosure', () => {
     renderWithRouter(<Settlements />, '/settlements?status=failed')
     await waitFor(() =>
       expect(
-        screen.getAllByText('Settlements by status (all institutions, all pages, list filters ignored)').length,
+        screen.getAllByText('By status').length,
       ).toBeGreaterThan(0),
     )
   })

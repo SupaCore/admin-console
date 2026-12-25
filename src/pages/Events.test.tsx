@@ -89,11 +89,12 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
     mockAll(jsonResponse({ data: OUTBOX, page: PAGE }))
     renderWithRouter(<Events />, '/events')
     await waitFor(() => expect(screen.getByText('Settlement completed')).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: 'st_9' })).toHaveAttribute('href', '/settlements/st_9')
+    expect(screen.getByRole('link', { name: 'Settlement st_9' })).toHaveAttribute('href', '/settlements/st_9')
     expect(screen.getByText('reconciliation unreachable')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Messages waiting' }))
-    await waitFor(() => expect(screen.getByText(/Messages waiting to be processed/)).toBeInTheDocument())
-    expect(screen.getByText('settlement.events')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/Messages waiting:/)).toBeInTheDocument())
+    expect(screen.getByText('Settlement events')).toBeInTheDocument()
+    expect(screen.queryByText('settlement.events')).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Webhook failures' }))
     await waitFor(() => expect(screen.getByText('Not found')).toBeInTheDocument())
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
@@ -105,7 +106,7 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
     renderWithRouter(<Events />, '/events')
     await waitFor(() => expect(screen.getAllByText('Not found').length).toBeGreaterThan(0))
     await user.click(screen.getByRole('tab', { name: 'Messages waiting' }))
-    await waitFor(() => expect(screen.getByText(/Messages waiting to be processed/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Messages waiting:/)).toBeInTheDocument())
   })
 
   it('replay request creates a pending approval (E111b, 202) and names the double-execution guard', async () => {
@@ -123,7 +124,7 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
     const submitButtons = screen.getAllByRole('button', { name: 'Request replay' })
     await user.click(submitButtons[0])
     await waitFor(() =>
-      expect(screen.getByText(/Replay requested \(request ap_ob_1, pending\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Replay requested \(request ap_ob_1, Pending\)/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/A different person must approve it/)).toBeInTheDocument()
     const replayCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/replay') && (i as RequestInit).method === 'POST')

@@ -204,6 +204,31 @@ describe('Institutions directory (Wave B)', () => {
     expect(screen.getByText(/showing first 2 in the list below/)).toBeInTheDocument()
   })
 
+  it('no Pending KYB beside KYB approved; Bank never breaks mid-word', async () => {
+    const rows = [
+      { id: 'inst_ok', name: 'Approved Bank', jurisdiction: 'NG', status: 'PENDING_KYB', kybStatus: 'approved', institutionType: 'bank', onboardingStatus: 'IN_REVIEW' },
+      { id: 'inst_wait', name: 'Waiting Bank', jurisdiction: 'NG', status: 'PENDING_KYB', kybStatus: 'pending', institutionType: 'bank' },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: rows }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Institutions />, '/institutions')
+    await screen.findByRole('link', { name: 'Approved Bank' })
+    // Approved row: lifecycle is Not active yet; only the truly
+    // undecided row says Pending KYB, and the header counts 1.
+    expect(screen.getByText('Not active yet')).toBeInTheDocument()
+    expect(screen.getByText('KYB approved')).toBeInTheDocument()
+    expect(screen.getAllByText('Pending KYB')).toHaveLength(1)
+    expect(screen.getByText(/2 institutions · 0 active · 1 of 2 waiting for a KYB decision/)).toBeInTheDocument()
+    // Type cell: word-wrap normal (no Ba/nk), headers nowrap.
+    for (const cell of screen.getAllByText('Bank')) {
+      expect(cell.className).toContain('[overflow-wrap:normal]!')
+      expect(cell.className).toContain('[word-break:normal]!')
+    }
+    expect(screen.getByRole('columnheader', { name: 'Type' }).className).toContain('whitespace-nowrap!')
+  })
+
   it('shows the 403 state', async () => {
     fetchMock.mockImplementation(() =>
       Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)),

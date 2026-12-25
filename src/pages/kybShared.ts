@@ -207,6 +207,99 @@ export function resolveKybDisplay(
   }
 }
 
+/**
+ * The ONE status derivation every institution/KYB surface uses —
+ * Institutions list, KYB/KYC list, both detail pages, their
+ * filters and their header counts. It reconciles the three
+ * backend fields that used to be labelled independently and
+ * could contradict each other on one row ("Pending KYB" lifecycle
+ * beside "KYB approved", an undecided onboarding badge beside an
+ * approved KYB, a pending count above approved rows):
+ *
+ * - `kyb` is {@link resolveKybDisplay} — the KYB badge, filter
+ *   value and pending/approved counts all read it, never the raw
+ *   `kybStatus` field.
+ * - `lifecycleLabel` never says "Pending KYB" once KYB is decided
+ *   (approved / rejected / expired): the institution is simply
+ *   "Not active yet" until activation. It still says "Pending
+ *   KYB" while KYB is genuinely undecided.
+ * - `onboardingLabel` never shows an undecided onboarding state
+ *   beside a decided KYB; the decision is what is shown.
+ */
+export type InstitutionDisplayStatus = {
+  kyb: ResolvedKyb
+  lifecycleStatus: string | undefined
+  lifecycleLabel: string
+  onboardingStatus: string | undefined
+  onboardingLabel: string | undefined
+  /** Counted as waiting for a KYB decision (matches the KYB badge). */
+  isPendingKyb: boolean
+  /** Counted as KYB approved (approved and not expired). */
+  isApprovedKyb: boolean
+}
+const UNDECIDED_ONBOARDING_STATES = new Set([
+  'DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'UNDER_REVIEW',
+  'PENDING_APPROVAL', 'SUBMITTED', 'PENDING', 'PENDING_KYB',
+  'INFO_REQUESTED', 'INFORMATION_REQUESTED',
+  'ADDITIONAL_INFO_REQUIRED', 'EDD', 'EDD_REQUIRED',
+  'ENHANCED_DUE_DILIGENCE',
+])
+export function resolveInstitutionDisplay(
+  row: {
+    status?: string | null
+    institutionStatus?: string | null
+    kybStatus?: string | null
+    kybExpiresAt?: string | null
+    kybExpired?: boolean
+    onboardingStatus?: string | null
+  },
+  now: number = Date.now(),
+): InstitutionDisplayStatus {
+  const kyb = resolveKybDisplay(row, now)
+  const lifecycle = (row.status ?? row.institutionStatus ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_')
+  const kybDecided =
+    kyb.approvedUnexpired || kyb.status === 'REJECTED' || kyb.status === 'EXPIRED'
+  let lifecycleStatus: string | undefined = lifecycle || undefined
+  let lifecycleText = lifecycle ? lifecycleLabel(lifecycle) : 'Status not reported'
+  if (
+    (lifecycle === 'PENDING_KYB' || lifecycle === 'PENDING') &&
+    kybDecided
+  ) {
+    // KYB is decided; what is still pending is activation, not KYB.
+    lifecycleStatus = 'NOT_ACTIVATED'
+    lifecycleText = 'Not active yet'
+  } else if (lifecycle === 'KYB_APPROVED') {
+    lifecycleStatus = 'NOT_ACTIVATED'
+    lifecycleText = 'Not active yet'
+  }
+  const onboarding = (row.onboardingStatus ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_')
+  let onboardingStatus: string | undefined = onboarding || undefined
+  let onboardingText: string | undefined = onboarding
+    ? lifecycleLabel(onboarding)
+    : undefined
+  if (onboarding && UNDECIDED_ONBOARDING_STATES.has(onboarding) && kybDecided) {
+    onboardingStatus = kyb.status
+    onboardingText = kyb.label
+  }
+  return {
+    kyb,
+    lifecycleStatus,
+    lifecycleLabel: lifecycleText,
+    onboardingStatus,
+    onboardingLabel: onboardingText,
+    isPendingKyb: ['PENDING', 'WAITING', 'ADDITIONAL_INFO_REQUIRED', 'ADDITIONAL_INFO'].includes(
+      kyb.status ?? '',
+    ),
+    isApprovedKyb: kyb.approvedUnexpired,
+  }
+}
+
 export type KybAction = 'view' | 'onboard' | 'activate'
 
 /**
@@ -218,11 +311,25 @@ export type KybAction = 'view' | 'onboard' | 'activate'
 export function kybAction(row: {
   institutionStatus?: string | null
   kybStatus?: string | null
+  kybExpiresAt?: string | null
+  kybExpired?: boolean
   onboarded: boolean
 }): KybAction {
   const status = (row.institutionStatus ?? '').trim().toUpperCase()
   if (status === 'ACTIVE') return 'view'
   if (canActivateInstitution({ status, kybStatus: row.kybStatus })) return 'activate'
+  // KYB already approved (same shared derivation the badges use):
+  // never offer Onboard beside a "KYB approved" badge, even when
+  // the lifecycle still says PENDING_KYB and no case is on file.
+  if (
+    resolveKybDisplay({
+      status: row.institutionStatus,
+      kybStatus: row.kybStatus,
+      kybExpiresAt: row.kybExpiresAt,
+      kybExpired: row.kybExpired,
+    }).approvedUnexpired
+  )
+    return 'view'
   // KYB approval is the Compliance Console dual-control decision;
   // Admin never approves KYB. Onboarded = decision lives there.
   if (row.onboarded) return 'view'

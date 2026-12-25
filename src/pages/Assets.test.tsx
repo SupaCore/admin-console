@@ -296,4 +296,24 @@ describe('Assets (Wave 1 operations)', () => {
     expect(screen.queryByText('Nothing is waiting for a second approver.')).not.toBeInTheDocument()
     expect(screen.getByText('Unavailable')).toBeInTheDocument()
   })
+
+  it('TESTUSD and Registered keep a no-break width; 0 ratio is not backed despite sufficient=true', async () => {
+    mockAssets((url) => {
+      if (url.includes('/treasury/reserves/ratios/TESTUSD')) {
+        return Promise.resolve(jsonResponse({ data: { assetId: 'TESTUSD', ratio: 0, reserveMinor: 0, liabilityMinor: 10000, sufficient: true, currency: 'USD' } }))
+      }
+      if (url.includes('/api/v1/admin/assets/approvals')) return Promise.resolve(jsonResponse({ data: [] }))
+      if (url.includes('/api/v1/admin/assets')) {
+        return Promise.resolve(jsonResponse({ data: [{ id: 'asset_testusd', symbol: 'TESTUSD', name: 'Test Dollar', issuerId: 'inst_a', status: 'REGISTERED', representations: [{ blockchain: 'internal-ledger', contractRef: 'TESTUSD', decimals: 2 }] }] }))
+      }
+      return null
+    })
+    renderWithRouter(<Assets />, '/assets')
+    await waitFor(() => expect(screen.getByText('Test Dollar')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('0.0000× · not backed')).toBeInTheDocument())
+    expect(screen.queryByText(/fully backed|sufficient/)).not.toBeInTheDocument()
+    expect(screen.getByText('TESTUSD').closest('td')?.className).toContain('min-w-[7rem]')
+    expect(screen.getAllByText('Registered').some((el) => el.closest('td')?.className.includes('min-w-[8.5rem]'))).toBe(true)
+  })
+
 })

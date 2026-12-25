@@ -15,6 +15,7 @@ import {
 import { useTheme, type ThemeMode } from '../theme/ThemeProvider'
 import { useSessionUser } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
+import { canonicalLabel } from '../lib/labels'
 
 /**
  * Settings (`/settings`) — Wave 5.
@@ -280,13 +281,12 @@ export default function Settings() {
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <p><span className="block text-fg-muted">Email</span>{profileEmail ?? 'Not reported'}</p>
-              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? sessionUser.roles.join(', ') : 'Not reported'}</p>
+              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? sessionUser.roles.map((role) => canonicalLabel(/^[A-Z0-9_\s-]+$/.test(role.trim()) ? role.trim().toLowerCase() : role)).join(', ') : 'Not reported'}</p>
             </div>
             {profileReadOnly ? (
               <p className="text-sm text-fg-muted">
-                Your profile is read-only here
-                {profile?.source ? ` — it comes from your ${profile.source}` : ''} and
-                cannot be edited in this console.
+                Read-only here
+                {profile?.source ? ` — from your ${canonicalLabel(profile.source)}` : ''}.
               </p>
             ) : null}
             {profileState ? <DataStateView state={profileState} onRetry={load} /> : null}
@@ -296,7 +296,7 @@ export default function Settings() {
         </LedgerSection>
         <LedgerSection className="mt-0" title={<>Password</>}>
           <div className="flex flex-col gap-4">
-            <p className="text-sm text-fg-muted">We will email you a secure link to set a new password{profileEmail ? ` at ${profileEmail}` : ''}. No password is typed on this page.</p>
+            <p className="text-sm text-fg-muted">Reset link by email{profileEmail ? ` to ${profileEmail}` : ''}.</p>
             {passwordResult ? <p className="text-sm text-fg" role="status">{passwordResult}</p> : null}
             <div><Button variant="primary" size="sm" isDisabled={passwordBusy} onPress={emailPasswordLink}>{passwordBusy ? 'Sending…' : 'Email me a password reset link'}</Button></div>
           </div>

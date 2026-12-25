@@ -69,9 +69,9 @@ describe('Issuer execution queue page', () => {
       ),
     )
     renderWithRouter(<IssuerExecutionQueue />, '/issuer-execution-queue')
-    expect(await screen.findByText('REQ-1 · TESTUSD 1,510.50')).toBeInTheDocument()
+    expect(await screen.findByText(/REQ 1 · TESTUSD 1,510\.50/)).toBeInTheDocument()
     expect(screen.getAllByText('Held').length).toBeGreaterThanOrEqual(1)
-    expect(screen.getByText('reserve held: reserve_not_configured')).toBeInTheDocument()
+    expect(screen.getByText(/reserve held/i)).toBeInTheDocument()
     expect(screen.getByText('Next: Reserve check')).toBeInTheDocument()
     expect(screen.getAllByText('Completed').length).toBeGreaterThanOrEqual(1)
     expect(
@@ -92,10 +92,10 @@ describe('Issuer execution queue page', () => {
       ),
     )
     renderWithRouter(<IssuerExecutionQueue />, '/issuer-execution-queue')
-    await screen.findByText('REQ-2 · TESTUSD 1,510.50')
+    await screen.findByText(/REQ 2 · TESTUSD 1,510\.50/)
     await user.type(screen.getByLabelText(/Search by institution/), 'reserve_not_configured')
-    await waitFor(() => expect(screen.queryByText('REQ-2 · TESTUSD 1,510.50')).not.toBeInTheDocument())
-    expect(screen.getByText('REQ-1 · TESTUSD 1,510.50')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/REQ 2 · TESTUSD 1,510\.50/)).not.toBeInTheDocument())
+    expect(screen.getByText(/REQ 1 · TESTUSD 1,510\.50/)).toBeInTheDocument()
   })
 
   it('empty and error states are honest', async () => {

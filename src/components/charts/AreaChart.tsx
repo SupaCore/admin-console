@@ -47,10 +47,10 @@ export function AreaChart({
 }) {
   const heightClass = compact ? 'h-40 min-h-40' : 'h-64 min-h-64'
   if (data.length === 0) {
-    // Same height as the plotted chart: the card never collapses or
-    // jumps when the series is empty.
+    // Compact empty state: no chart-height blank stretch when
+    // there is nothing to plot.
     return (
-      <div className={`flex ${heightClass} w-full flex-1 items-center justify-center`} data-testid="area-chart-empty">
+      <div className="flex w-full items-center justify-center py-6" data-testid="area-chart-empty">
         <EmptyInline>{emptyText}</EmptyInline>
       </div>
     )

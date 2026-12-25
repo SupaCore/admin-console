@@ -33,6 +33,18 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { plainEventType, plainServiceName, shortId } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
+
+/** Backend error text in plain words: no snake_case, no raw host names. */
+function plainError(value: string | null | undefined): string {
+  const text = (value ?? '').trim()
+  if (!text) return 'No error recorded'
+  return text
+    .replace(/could not resolve [^\s:]+:\d+/gi, 'event broker unreachable (name resolution failed)')
+    .replace(/kafka:\d+/gi, 'event broker')
+    .replace(/\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+\b/g, (token) => plainEventType(token))
+    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' '))
+}
 
 /**
  * Events (`/events`) — Wave 5.
@@ -76,7 +88,7 @@ export default function Events() {
           setState({
             status: 'empty',
             title: 'No failed events',
-            description: 'Every event has reached reconciliation — nothing is stuck on this page.',
+            description: 'Nothing is stuck.',
           })
         }
       })
@@ -109,7 +121,7 @@ export default function Events() {
     )
       .then((created) => {
         setReplayResult(
-          `Replay requested (request ${shortId(created.approvalId)}, ${created.status.toLowerCase()}). A different person must approve it in the approvals queue before anything replays.`,
+          `Replay requested (request ${shortId(created.approvalId)}, ${canonicalLabel(created.status.toLowerCase())}). A different person must approve it before anything replays.`,
         )
         setReplayState(null)
         setReplayTarget(null)
@@ -186,7 +198,7 @@ export default function Events() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadMessaging(); loadDeliveries() }} />
 
       <MetricsRow>
-        <MetricCard label="Dead-letter events" value={page.totalItems} hint="Outbox DLQ only — Overview counts all failed sources" />
+        <MetricCard label="Failed events" value={page.totalItems} hint="Dead-letter queue only" />
         <MetricCard label="On this page" value={items.length} />
         <MetricCard label="Webhook failures" value={deliveryPage.totalItems} />
         <MetricCard label="Messages waiting" value={messaging?.kafkaLag?.totals?.lagMessages ?? 'unavailable'} />
@@ -214,11 +226,9 @@ export default function Events() {
             <Alert>
               <Alert.Indicator />
               <Alert.Content>
-                <Alert.Title>Dual control — a replay re-publishes an event</Alert.Title>
+                <Alert.Title>Needs a second person's approval</Alert.Title>
                 <Alert.Description>
-                  Reconciliation may already have handled this event. Your request goes to the
-                  approvals queue and a different person must approve it. One approval replays
-                  once — it can never double-run.
+                  Reconciliation may already have handled this event. One approval replays once.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
@@ -256,8 +266,7 @@ export default function Events() {
             const days = oldest ? Math.floor((Date.now() - new Date(oldest).getTime()) / 86_400_000) : 0
             return days >= 7 ? (
               <p className="mb-2 text-sm font-medium text-danger-text" role="alert">
-                Stale: the oldest failed event here is from {formatLagosTime(oldest)} ({days} days ago).
-                These may already have been handled another way — check before replaying.
+Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check before replaying.
               </p>
             ) : null
           })()}
@@ -285,15 +294,15 @@ export default function Events() {
                   </td>
                   <td>
                     {row.settlementId ? (
-                      <Link className="font-mono text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
-                        {shortId(row.settlementId)}
+                      <Link className="text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
+                        Settlement <span className="font-mono text-xs">{shortId(row.settlementId)}</span>
                       </Link>
                     ) : (
                       '—'
                     )}
                   </td>
                   <td>{row.eventType?.split('.')[0] ? plainServiceName(row.eventType.split('.')[0]) : 'Not recorded'}</td>
-                  <td>{(row.lastError || 'No error recorded').replace(/could not resolve [^\s:]+:\d+/gi,'event broker unreachable (name resolution failed)').replace(/kafka:\d+/gi,'event broker')}</td>
+                  <td>{plainError(row.lastError)}</td>
                   <td>{row.attempts ?? '—'}</td>
                   <td>
                     {formatLagosTime(row.deadLetteredAt ?? row.createdAt) ?? 'Not recorded'}
@@ -322,13 +331,6 @@ export default function Events() {
               setPageNumber(1)
             }}
           />
-          <p className="mt-4 text-sm text-fg-muted">
-            Replay requests are decided in the{' '}
-            <Link className="text-accent underline" to="/approvals">
-              approvals queue
-            </Link>{' '}
-            by a different person than the maker.
-          </p>
         </>
       ) : null}
       </>
@@ -344,7 +346,7 @@ export default function Events() {
               {messaging.kafkaLag ? (
                 <>
                   <p className="text-sm">
-                    Messages waiting to be processed:{' '}
+                    Messages waiting:{' '}
                     <strong>
                       {messaging.kafkaLag.totals?.lagMessages === null ||
                       messaging.kafkaLag.totals?.lagMessages === undefined
@@ -368,10 +370,10 @@ export default function Events() {
                         {(messaging.kafkaLag.partitions ?? []).map((part, index) => (
                           <tr key={`${part.group ?? ''}-${part.topic ?? ''}-${part.partition ?? index}`}>
                             <td>{part.group ? plainServiceName(part.group) : '—'}</td>
-                            <td>{part.topic ?? '—'}</td>
+                            <td>{part.topic ? plainEventType(part.topic) : '—'}</td>
                             <td>
                               {part.unknown || part.lagMessages === null || part.lagMessages === undefined
-                                ? 'unknown'
+                                ? 'Unknown'
                                 : part.lagMessages.toLocaleString('en-GB')}
                             </td>
                           </tr>
@@ -381,18 +383,11 @@ export default function Events() {
                   ) : null}
                 </>
               ) : (
-                <p className="text-sm">
-                  Messages waiting: <strong>unavailable</strong> — the count could not be read.
-                  That is not the same as zero waiting.
-                </p>
+<p className="text-sm">Messages waiting: <strong>unavailable</strong></p>
               )}
               <p className="text-sm text-fg-muted">
-                Cross-border adapters:{' '}
-                {adapters.length === 0
-                  ? 'none returned.'
-                  : `${adapters.length} returned by the messaging gateway.`}{' '}
-                Federation delivery:{' '}
-                {messaging.federationDelivery ? 'reported.' : 'unavailable.'}
+                Cross-border adapters: {adapters.length} · Federation delivery:{' '}
+                {messaging.federationDelivery ? 'reported' : 'unavailable'}
               </p>
             </>
           )}
@@ -439,7 +434,7 @@ export default function Events() {
                       </td>
                       <td>{row.attemptCount ?? '—'}</td>
                       <td>{formatLagosTime(row.nextRetryAt) ?? '—'}</td>
-                      <td>{row.errorMessage || 'No error recorded'}</td>
+                      <td>{plainError(row.errorMessage)}</td>
                     </tr>
                   ))}
                 </tbody>

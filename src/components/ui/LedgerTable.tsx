@@ -12,13 +12,13 @@ import { cn } from '../../lib/cn'
  * overflows narrow desktop columns (sidebar + content), where the
  * clipped columns had no hint at all. The hint — and the keyboard
  * focus stop for the scroll region — now appear only when the
- * region genuinely overflows, at any width. Long unbroken tokens
- * (refs, addresses, JSON-ish detail a page failed to plain-label)
- * wrap inside their cell (`overflow-wrap: anywhere` affects
- * min-content sizing, unlike `break-word`, so one token cannot
- * force the whole table wider), headers wrap instead of clipping,
- * and nowrap badges wrap at their spaces rather than forcing the
- * column wide.
+ * region genuinely overflows, at any width. Cells wrap at word
+ * boundaries (`overflow-wrap: break-word`, never `anywhere`:
+ * anywhere breaks ordinary words mid-word in narrow columns).
+ * Only a genuinely unbroken token longer than its column may
+ * break, headers wrap instead of clipping, nowrap badges wrap at
+ * their spaces, and the last action column stays pinned visible
+ * while the rest scrolls (index.css).
  */
 export function LedgerTable({
   label,
@@ -63,7 +63,7 @@ export function LedgerTable({
         aria-label={`${label} — scrollable table`}
       >
         <table
-          className="ledger-table [overflow-wrap:anywhere] [&_.whitespace-nowrap]:whitespace-normal [&_td]:[overflow-wrap:anywhere] [&_thead_th]:whitespace-normal [&_thead_th]:[overflow-wrap:anywhere]"
+          className="ledger-table [overflow-wrap:break-word] [word-break:normal] [&_.whitespace-nowrap]:whitespace-normal [&_td]:[overflow-wrap:break-word] [&_td]:[word-break:normal] [&_thead_th]:whitespace-normal [&_thead_th]:[overflow-wrap:break-word]"
           aria-label={label}
         >
           {children}

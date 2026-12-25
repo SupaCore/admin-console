@@ -151,7 +151,7 @@ describe('verifier contracts — Settings profile (separate flat GET/PUT)', () =
     expect(first).toBeDisabled()
     expect(screen.getByLabelText('Last name')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Save profile' })).toBeDisabled()
-    expect(screen.getByText(/read-only here/)).toBeInTheDocument()
+    expect(screen.getByText(/Read-only here/)).toBeInTheDocument()
     expect(screen.getByText('ada@example.invalid')).toBeInTheDocument()
     // Preferences are unaffected by a read-only profile.
     expect(screen.getByText('Your preferences')).toBeInTheDocument()

@@ -87,26 +87,6 @@ export default function Ledger() {
   const [search, setSearch] = useState('')
   const [selectedAccount, setSelectedAccount] = useState<LedgerAccount | null>(null)
   const view = searchParams.get('view') === 'journals' ? 'journals' : 'accounts'
-  const [registrySymbols, setRegistrySymbols] = useState<Set<string> | null>(null)
-  useEffect(() => {
-    let cancelled = false
-    fetchAssets()
-      .then((assets) => {
-        if (cancelled) return
-        const symbols = new Set(
-          assets.map((a) => a.symbol?.trim().toUpperCase()).filter((x): x is string => Boolean(x)),
-        )
-        // Only claim registry membership from a real registry read; an
-        // empty/foreign-shaped response leaves membership unclaimed.
-        setRegistrySymbols(symbols.size > 0 ? symbols : null)
-      })
-      .catch(() => {
-        // Decorative cross-check only; the ledger list reports its own errors.
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [])
   const institutionId = searchParams.get('institutionId') ?? ''
   const currency = searchParams.get('currency') ?? ''
   const accountId = searchParams.get('accountId') ?? ''
@@ -520,11 +500,6 @@ export default function Ledger() {
           <MetricCard label="Zero balances on this page" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
         </MetricsRow>
       ) : null}
-      {loaded && !accountId ? (
-        <p className="mb-3 text-sm text-fg-muted">
-          {page.totalItems} account{page.totalItems === 1 ? '' : 's'} match these filters.
-        </p>
-      ) : null}
       {accountId ? (
         <div className="mb-4">
           <Button variant="secondary" size="sm" onPress={() => setParam('accountId', '')}>
@@ -547,10 +522,10 @@ export default function Ledger() {
 
       {hasData ? (
         <>
-          <div className="mb-6 grid gap-6 lg:grid-cols-2 xl:grid-cols-3">
-            <BreakdownDonut title="Accounts shown by currency" rows={visibleItems} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="shown" />
-            <BreakdownDonut title="Accounts shown by type" rows={visibleItems} labelOf={(r) => (r.type || 'Type not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
-            <BreakdownDonut title="Accounts shown by status" rows={visibleItems} labelOf={(r) => (r.status || 'Status not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+          <div className="mb-4 grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+            <BreakdownDonut title="By currency" rows={visibleItems} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="shown" />
+            <BreakdownDonut title="By type" rows={visibleItems} labelOf={(r) => (r.type || 'Type not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+            <BreakdownDonut title="By status" rows={visibleItems} labelOf={(r) => (r.status || 'Status not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
           </div>
           <ExportShareBar filename="ledger-accounts.csv" headers={['account','institution','currency','type','available (minor)','status']} rows={visibleItems.map((r) => [r.accountId, institutionName(r.institutionId), r.currency, r.type, r.availableMinor ?? '', r.status ?? ''])} />
           <div >
@@ -579,16 +554,7 @@ export default function Ledger() {
                     </span>
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
-                  <td>
-                    {row.currency ? row.currency.trim().toUpperCase() : '—'}
-                    {registrySymbols && row.currency ? (
-                      <span className="block text-xs text-fg-muted">
-                        {registrySymbols.has(row.currency.toUpperCase())
-                          ? 'in asset registry'
-                          : 'ledger only — not in asset registry'}
-                      </span>
-                    ) : null}
-                  </td>
+                  <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
                   <td>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</td>
                   <td>
                     {row.availableMinor === null || row.availableMinor === undefined ? (

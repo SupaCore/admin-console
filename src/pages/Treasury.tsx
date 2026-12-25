@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Alert, Button, Input } from '@heroui/react'
 import { ListBox, Select } from '../components/ui/Select'
 import RefreshBar from '../components/RefreshBar'
-import { plainAction, plainActor, shortId, useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { plainAction, plainActor, shortId, useSessionInstitutionId } from './wave5-plain'
 import {
   DataStateView,
   Money,
@@ -18,11 +18,13 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
+  Skeleton,
   SkeletonTable,
 } from '../components/ui'
 import {
   fetchApprovals,
   fetchComplianceHolds,
+  fetchInstitutions,
   fetchTreasury,
   fileTreasuryFund,
   fileTreasuryTransfer,
@@ -31,6 +33,7 @@ import {
   treasuryPayloadOf,
   type ApprovalRecord,
   type ComplianceHold,
+  type InstitutionSummary,
   type TreasuryData,
   type TreasuryPosition,
 } from '../api'
@@ -126,8 +129,15 @@ function plainWords(value?: string | null): string {
   return value.toLowerCase().replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 function accountLabel(row: TreasuryPosition): string {
-  return `${row.currency ? row.currency.trim().toUpperCase() : 'Currency not reported'} ${plainWords(row.accountType)} account · ${shortId(row.accountId)}`
+  const base = `${row.currency ? row.currency.trim().toUpperCase() : 'Currency not reported'} ${plainWords(row.accountType)} account`
+  const available =
+    row.availableMinor != null && row.currency
+      ? formatMinor(row.availableMinor, row.currency)
+      : null
+  return available ? `${base} · ${available} available` : base
 }
+const isUuidLike = (value?: string | null): boolean =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test((value ?? '').trim())
 function Picker({ label, value, onChange, options, optional }: {
   label: string; value: string; onChange: (v: string) => void
   options: Array<{ id: string; label: string }>; optional?: boolean
@@ -138,7 +148,7 @@ function Picker({ label, value, onChange, options, optional }: {
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
         className="min-h-10 rounded-lg border border-border bg-canvas-elevated px-3 text-fg">
         {optional ? <option value="">Not supplied</option> : null}
-        {!optional && !options.some((o) => o.id === value) ? <option value={value}>{value || 'Select'}</option> : null}
+        {!optional && !options.some((o) => o.id === value) ? <option value={value}>{value ? 'Selected' : 'Select'}</option> : null}
         {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
     </label>
@@ -169,12 +179,12 @@ function balanceCheck(
   const available = formatMinor(match.availableMinor, match.currency) ?? 'unavailable'
   if (amountMinor > match.availableMinor) {
     return {
-      text: `Amount exceeds the available balance ${available} on account ${match.accountId ?? '—'}. Reduce the amount or fund the account first.`,
+      text: `Amount exceeds the available balance ${available} on the ${accountLabel(match)}. Reduce the amount or fund the account first.`,
       exceeds: true,
     }
   }
   return {
-    text: `Within the available balance ${available} on account ${match.accountId ?? '—'} (balance as returned; rechecked before anything moves).`,
+    text: `Within the available balance ${available} on the ${accountLabel(match)} (balance as returned; rechecked before anything moves).`,
     exceeds: false,
   }
 }
@@ -195,8 +205,32 @@ export default function Treasury() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null)
   const [fetchMs, setFetchMs] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
-  const institutionName = useInstitutionNames()
-  const institutionOptions = useInstitutionOptions()
+  // Institution directory tracked to settlement: the selector shows
+  // the institution's name, never "Loading choice…" or a raw
+  // reference while the directory is still on its way.
+  const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
+  const [directorySettled, setDirectorySettled] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    fetchInstitutions()
+      .then((rows) => { if (!cancelled) setInstitutions(rows) })
+      .catch(() => { if (!cancelled) setInstitutions([]) })
+      .finally(() => { if (!cancelled) setDirectorySettled(true) })
+    return () => { cancelled = true }
+  }, [])
+  const institutionOptions = institutions
+    .map((row) => {
+      const id = row.institutionId ?? row.id
+      return id && row.name?.trim() ? { id, label: row.name.trim() } : null
+    })
+    .filter((row): row is { id: string; label: string } => row !== null)
+    .sort((a, b) => a.label.localeCompare(b.label))
+  const institutionName = (id?: string | null): string => {
+    if (!id) return 'Institution not reported'
+    const found = institutionOptions.find((option) => option.id === id)
+    if (found) return found.label
+    return directorySettled ? 'Institution not reported' : 'Institution'
+  }
 
   const load = useCallback(() => {
     const started = Date.now()
@@ -320,6 +354,14 @@ export default function Treasury() {
   const accountOptions = (currency: string) => positions
     .filter((row) => row.accountId && row.currency === currency)
     .map((row) => ({ id: row.accountId as string, label: accountLabel(row) }))
+  /** Name-first account display: the account's label when it is in
+   * the returned positions, a short reference only when it is not. */
+  const accountDisplay = (accountId?: string | null): string => {
+    if (!accountId?.trim()) return 'not supplied'
+    const found = allPositions.find((row) => row.accountId === accountId)
+    if (found) return accountLabel(found)
+    return isUuidLike(accountId) ? `Account not reported (ref ${shortId(accountId)})` : accountId
+  }
 
   /* ------------------------------------------------------------ fund -- */
   const [fund, setFund] = useState<FundForm>({
@@ -336,7 +378,7 @@ export default function Treasury() {
   const [fundFiled, setFundFiled] = useState<ApprovalRecord | null>(null)
 
   const validateFund = (): string | null => {
-    if (!fund.institutionId.trim()) return 'Institution ID is required.'
+    if (!fund.institutionId.trim()) return 'Institution is required.'
     if (!fund.currency.trim()) return 'Currency / asset is required.'
     if (majorToMinorNumber(fund.amount, fund.currency) === null)
       return majorAmountError(fund.amount, fund.currency) ?? 'Enter a valid amount.'
@@ -416,7 +458,7 @@ export default function Treasury() {
   const [transferFiled, setTransferFiled] = useState<ApprovalRecord | null>(null)
 
   const validateTransfer = (): string | null => {
-    if (!transfer.institutionId.trim()) return 'Institution ID is required.'
+    if (!transfer.institutionId.trim()) return 'Institution is required.'
     if (!transfer.fromAccount.trim() || !transfer.toAccount.trim())
       return 'From account and to account are required.'
     if (transfer.fromAccount.trim() === transfer.toAccount.trim())
@@ -525,10 +567,10 @@ export default function Treasury() {
         <Alert.Indicator />
         <Alert.Content>
           <Alert.Title>
-            Filed — approval {record.approvalId} is {record.status}
+            Filed — approval {shortId(record.approvalId)} is {record.status}
           </Alert.Title>
           <Alert.Description>
-            Nothing has moved yet. Maker {record.makerId}; a second, different admin decides in the{' '}
+            Nothing has moved yet. Filed by {plainActor(record.makerId)}; a second, different admin decides in the{' '}
             <Link className="text-accent underline" to="/approvals">
               approvals queue
             </Link>
@@ -562,9 +604,13 @@ export default function Treasury() {
 
       <LedgerSection>
         <div className="grid gap-3 md:grid-cols-2">
-          {institutionOptions.length > 0 ? (
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              Institution
+          <label className="flex flex-col gap-1 text-sm text-fg-muted">
+            Institution
+            {!directorySettled ? (
+              <span role="status" aria-label="Institution" className="flex min-h-10 items-center">
+                <Skeleton className="h-4 w-40" />
+              </span>
+            ) : (
               <Select
                 aria-label="Institution"
                 selectedKey={scopeInstitutionId || ''}
@@ -576,59 +622,55 @@ export default function Treasury() {
                   setSearchParams(next, { replace: true })
                 }}
               >
-                <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                <Select.Trigger>
+                  <Select.Value>
+                    {scopeInstitutionId
+                      ? institutionName(scopeInstitutionId)
+                      : sessionInstitutionId
+                        ? institutionName(sessionInstitutionId)
+                        : 'Pick an institution'}
+                  </Select.Value>
+                  <Select.Indicator />
+                </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
                     <ListBox.Item key="" id="">{sessionInstitutionId ? `Your institution (${institutionName(sessionInstitutionId)})` : 'Pick an institution'}</ListBox.Item>
+                    {scopeInstitutionId && !institutionOptions.some((o) => o.id === scopeInstitutionId) ? (
+                      <ListBox.Item key={scopeInstitutionId} id={scopeInstitutionId}>{institutionName(scopeInstitutionId)}</ListBox.Item>
+                    ) : null}
                     {institutionOptions.map((option) => (
                       <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
                     ))}
                   </ListBox>
                 </Select.Popover>
               </Select>
-            </label>
-          ) : (
-            <Field
-              label="Institution reference"
-              value={scopeInstitutionId}
-              onChange={(value) => {
-                const next = new URLSearchParams(searchParams)
-                if (value) next.set('institutionId', value)
-                else next.delete('institutionId')
-                setSearchParams(next, { replace: true })
-              }}
-              placeholder="Institution reference"
-            />
-          )}
+            )}
+          </label>
           <p className="self-end text-sm text-fg-muted">
-{scopeInstitutionId ? institutionName(scopeInstitutionId) : 'Pick an institution to see its balances.'}
+            {scopeInstitutionId ? institutionName(scopeInstitutionId) : 'Pick an institution to see its balances.'}
           </p>
         </div>
       </LedgerSection>
 
       {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
       {hasData ? (
-        <MetricsRow>
-          <MetricCard label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} hint={scopeInstitutionId ? institutionName(scopeInstitutionId) : "All returned"} />
-          <MetricCard label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} hint="Joined from ledger accounts" />
-          <MetricCard label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} hint="No credit source configured" />
+        <MetricsRow className="items-start">
+          <MetricCard compact label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} />
+          <MetricCard compact label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} />
+          <MetricCard compact label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} />
           <MetricCard
+            compact
             label="Filings waiting"
             value={
               !scopeInstitutionId && approvalsPendingTotal !== undefined
                 ? approvalsPendingTotal
                 : visibleApprovals.filter((r) => (r.status ?? '').toUpperCase() === 'PENDING').length
             }
-            hint={
-              !scopeInstitutionId && approvalsPendingTotal !== undefined
-                ? 'All pages · second person decides'
-                : 'Returned filings · second person decides'
-            }
           />
         </MetricsRow>
       ) : null}
       {hasData ? (
-        <div className="mb-6 mt-6 grid min-w-0 gap-6 lg:grid-cols-3 [&>*]:min-w-0">
+        <div className="mb-6 mt-6 grid min-w-0 items-start gap-6 lg:grid-cols-3 [&>*]:min-w-0">
           <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="accounts" />
           <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="filings" />
           <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'linked' : 'unlinked — investigate'} centreLabel="movements" />
@@ -661,8 +703,8 @@ export default function Treasury() {
               <div className="mb-3 max-w-sm">
                 <Field label="Search balances" value={balanceSearch} onChange={setBalanceSearch} placeholder="Account, institution or currency" />
               </div>
-              <ExportShareBar filename="treasury-balances.csv" headers={['account','institution','currency','available (minor)','reserved (minor)']} rows={positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((r) => [r.accountId ?? '', institutionName(r.institutionId), r.currency, r.availableMinor ?? '', r.reservedMinor ?? ''])} />
-              {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
+              <ExportShareBar filename="treasury-balances.csv" headers={['account','institution','currency','available (minor)','reserved (minor)']} rows={positions.filter((row) => !balanceSearch.trim() || `${accountLabel(row)} ${institutionName(row.institutionId)} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((r) => [accountLabel(r), institutionName(r.institutionId), r.currency, r.availableMinor ?? '', r.reservedMinor ?? ''])} />
+              {positions.filter((row) => !balanceSearch.trim() || `${accountLabel(row)} ${institutionName(row.institutionId)} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
                 <p className="text-sm text-fg-muted">No balances match.</p>
               ) : (
                 <LedgerTable label="Prefunded balances">
@@ -677,11 +719,9 @@ export default function Treasury() {
                       </tr>
                     </thead>
                     <tbody>
-                      {positions.filter((row) => !balanceSearch.trim() || `${row.accountId ?? ''} ${row.institutionId ?? ''} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
+                      {positions.filter((row) => !balanceSearch.trim() || `${accountLabel(row)} ${institutionName(row.institutionId)} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((row, index) => (
                         <tr key={row.accountId ?? `${row.currency}-${index}`}>
-                          <td>
-                            {accountLabel(row)}<span className="block text-xs text-fg-muted">{row.accountId ?? '—'}</span>
-                          </td>
+                          <td>{accountLabel(row)}</td>
                           <td>{institutionName(row.institutionId)}</td>
                           <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
                           <td>
@@ -734,9 +774,9 @@ export default function Treasury() {
                     Preview — exactly what will be filed: <span className="font-mono">treasury.fund</span>{' '}
                     for {institutionName(fund.institutionId.trim())},{' '}
                     <Money amountMinor={fundAmount} currency={fund.currency.trim()} />, source{' '}
-                    <span className="font-mono">{fund.sourceAccount.trim() || 'not supplied'}</span>{' '}
+                    {accountDisplay(fund.sourceAccount.trim() || null)}{' '}
                     → destination{' '}
-                    <span className="font-mono">{fund.account.trim() || 'not supplied'}</span>,
+                    {accountDisplay(fund.account.trim() || null)},
                     jurisdiction {fund.jurisdiction.trim() || 'not supplied'}, purpose “
                     {fund.reason.trim()}”, operator recorded as the maker, status{' '}
                     <span className="font-mono">PENDING_APPROVAL</span>.
@@ -785,8 +825,8 @@ export default function Treasury() {
                     Preview — exactly what will be filed:{' '}
                     <span className="font-mono">treasury.transfer</span> for {institutionName(transfer.institutionId.trim())},{' '}
                     <Money amountMinor={transferAmount} currency={transfer.currency.trim()} />, source{' '}
-                    <span className="font-mono">{transfer.fromAccount.trim()}</span> → destination{' '}
-                    <span className="font-mono">{transfer.toAccount.trim()}</span>, jurisdiction{' '}
+                    {accountDisplay(transfer.fromAccount.trim())} → destination{' '}
+                    {accountDisplay(transfer.toAccount.trim())}, jurisdiction{' '}
                     {transfer.jurisdiction.trim() || 'not supplied'}, purpose “
                     {transfer.reason.trim()}”, operator recorded as the maker, status{' '}
                     <span className="font-mono">PENDING_APPROVAL</span>.
@@ -850,11 +890,11 @@ export default function Treasury() {
                     <tbody>
                       {holds.map((row) => (
                         <tr key={row.id ?? row.holdId}>
-                          <td>{row.reason ?? '—'}<span className="block text-xs text-fg-muted">{row.reference ?? row.id ?? row.holdId ?? ''}</span></td>
+                          <td>{row.reason ?? 'Hold'}</td>
                           <td><Money amountMinor={row.amountMinor} currency={row.currency} /></td>
-                          <td>{row.accountId ?? '—'}</td>
+                          <td>{accountDisplay(row.accountId)}</td>
                           <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
-                          <td>{row.placedBy ?? '—'}</td>
+                          <td>{plainActor(row.placedBy)}</td>
                           <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                           <td>{formatLagosTime(row.expiresAt) ?? '—'}</td>
                         </tr>
@@ -868,7 +908,7 @@ export default function Treasury() {
           ) : null}
 
           {activeTab === 'filings' ? (
-          <LedgerSection title={<>Treasury requests — second-person approval</>}>
+          <LedgerSection className="mt-4 p-3 md:p-4" title={<>Treasury requests — second-person approval</>}>
 <div>
               {approvalsState.status !== 'loading' && visibleApprovals.length === 0 ? (
                 <DataStateView state={approvalsState} onRetry={loadApprovals} />
@@ -879,13 +919,11 @@ export default function Treasury() {
                     <thead>
                       <tr>
                         <th scope="col">Request</th>
-                      <th scope="col">What</th>
-                      <th scope="col">Institution</th>
-                      <th scope="col">Amount</th>
-                      <th scope="col">Filed by → decided by</th>
-                      <th scope="col">Limits check</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Details</th>
+                        <th scope="col">Institution</th>
+                        <th scope="col">Amount</th>
+                        <th scope="col">Filed by</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Details</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -894,9 +932,9 @@ export default function Treasury() {
                         return (
                           <tr key={row.approvalId}>
                             <td>
-                              <span className="font-mono" title={row.approvalId}>{shortId(row.approvalId)}</span>
+                              {plainAction(row.action)}
+                              <span className="block text-xs text-fg-muted">Ref {shortId(row.approvalId)}</span>
                             </td>
-                            <td>{plainAction(row.action)}</td>
                             <td>{intent ? institutionName(intent.institutionId) : 'unavailable'}</td>
                             <td>
                               {intent ? (
@@ -913,16 +951,16 @@ export default function Treasury() {
                               ({(row.decisions ?? []).length} of {row.requiredSignoffs ?? 0} sign-offs)
                             </td>
                             <td>
-                              {intent === null
-                                ? 'request details missing — investigate before approving'
-                                : intent.policyConfigured
-                                  ? intent.escalated
-                                    ? 'limits checked — two approvers needed'
-                                    : 'limits checked'
-                                  : 'no limits set up'}
-                            </td>
-                            <td>
                               {row.status ? <StatusBadge status={row.status} /> : 'Status not reported'}
+                              <span className="block text-xs text-fg-muted">
+                                {intent === null
+                                  ? 'request details missing — investigate before approving'
+                                  : intent.policyConfigured
+                                    ? intent.escalated
+                                      ? 'limits checked — two approvers needed'
+                                      : 'limits checked'
+                                    : 'no limits set up'}
+                              </span>
                               {row.executeError ? (
                                 <span className="block text-xs text-danger-text">
                                   Approved, but running it failed: {row.executeError}
@@ -940,16 +978,7 @@ export default function Treasury() {
                     </tbody>
                 </LedgerTable>
               )}
-              {selected ? <IntentDetail record={selected} onClose={() => setSelected(null)} /> : null}
-              <p className="mt-4 text-sm text-fg-muted">
-                The checker decides in the{' '}
-                <Link className="text-accent underline" to="/approvals">
-                  approvals queue
-                </Link>{' '}
-                — the person who filed a request cannot approve their own request. If running
-                an approved request fails, it stays marked approved with the failure shown above;
-                it is never shown as done.
-              </p>
+              {selected ? <IntentDetail record={selected} institutionName={institutionName} accountDisplay={accountDisplay} onClose={() => setSelected(null)} /> : null}
             </div>
           </LedgerSection>
           ) : null}
@@ -990,8 +1019,8 @@ export default function Treasury() {
                           </td>
                           <td>
                             {row.journalId ? (
-                              <Link className="font-mono text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
-                                {row.journalId}
+                              <Link className="text-accent underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
+                                Journal {shortId(row.journalId)}
                               </Link>
                             ) : (
                               <span className="text-fg">unlinked — investigate</span>
@@ -1049,7 +1078,17 @@ export default function Treasury() {
 
 /** Persisted intent + policy snapshot for one treasury filing, exactly as
  * the backend recorded it. Missing fields render unavailable. */
-function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: () => void }) {
+function IntentDetail({
+  record,
+  institutionName,
+  accountDisplay,
+  onClose,
+}: {
+  record: ApprovalRecord
+  institutionName: (id?: string | null) => string
+  accountDisplay: (accountId?: string | null) => string
+  onClose: () => void
+}) {
   const intent = treasuryIntentOf(record)
   const payload = treasuryPayloadOf(record)
   const policy = intent?.policy ?? null
@@ -1061,7 +1100,7 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
     intent === null
       ? []
       : [
-          ['Institution', intent.institutionId],
+          ['Institution', institutionName(intent.institutionId)],
           ['Filed by', plainActor(intent.operatorId)],
           ['What', plainAction(intent.action)],
           ['Purpose', intent.purpose],
@@ -1069,8 +1108,8 @@ function IntentDetail({ record, onClose }: { record: ApprovalRecord; onClose: ()
             'Amount',
             `${intent.asset ? (formatMinor(intent.amountMinor, intent.asset) ?? 'amount not reported') : `${intent.amountMinor.toLocaleString('en-GB')} minor units · currency not reported`} (${intent.asset || 'asset not reported'})`,
           ],
-          ['Source', intent.source || 'not supplied'],
-          ['Destination', intent.destination || 'not supplied'],
+          ['Source', accountDisplay(intent.source || null)],
+          ['Destination', accountDisplay(intent.destination || null)],
           ['Jurisdiction', intent.jurisdiction || 'not supplied'],
           ['Approvals required', intent.approvalsRequired],
           ['Status when filed', intent.status ? intent.status.charAt(0) + intent.status.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not reported'],

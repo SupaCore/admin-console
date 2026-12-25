@@ -396,8 +396,8 @@ export default function Users() {
               ? ` · ${groupCount(listSummary?.byStatus, 'disabled')} disabled`
               : ''}
             {listSummary?.directoryPartial
-              ? ' · directory partial — people with no live session may not appear, so this is not every account'
-              : ' · all accounts, all pages'}
+              ? ' · directory partial — some people may not appear'
+              : ''}
             {query || roleFilter || mfaFilter
               ? ` · ${filtered.length} match the filters on this page`
               : ''}
@@ -421,7 +421,7 @@ export default function Users() {
               <tbody>
                 {filtered.map((row) => (
                   <tr key={row.id}>
-                    <td className="font-semibold text-fg">{displayName(row)}<span className="block text-xs font-normal text-fg-muted">{cleanText(row.email) ?? 'Email not reported'}</span><span className="block font-mono text-xs font-normal text-fg-muted">{row.id}</span></td>
+                    <td className="font-semibold text-fg">{displayName(row)}<span className="block text-xs font-normal text-fg-muted">{cleanText(row.email) ?? 'Email not reported'}</span></td>
                     <td>
                       {businessRoles(row.roles).length === 0 ? (
                         <span className="text-fg-muted">No role recorded</span>
@@ -515,9 +515,11 @@ export default function Users() {
               setPageNumber(1)
             }}
           />
-          <p className="py-2 text-xs text-fg-muted" aria-live="polite">
-            Showing {filtered.length} of {items.length} people on this page ({page.totalItems} in total{listSummary?.directoryPartial ? ', directory partial — people with no live session may not appear' : ''}). Revoking a session cuts that person's access at once. Invite, disable and MFA reset are dual-control filings: nothing happens until a different admin approves in Approvals.
-          </p>
+          {listSummary?.directoryPartial ? (
+            <p className="py-2 text-xs text-fg-muted" aria-live="polite">
+              Directory partial — some people may not appear.
+            </p>
+          ) : null}
         </>
       )}
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
+import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, Skeleton, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { Input } from '@heroui/react'
 import {
@@ -14,7 +14,7 @@ import { railLabel } from '../lib/labels'
 import RuleChangeForm from './RuleChangeForm'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
-import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection, type Section } from './ruleSections'
 
 /**
  * Fees, exchange rates & routing (Wave 2).
@@ -36,6 +36,29 @@ function freshness(quote: FxQuote): 'expired' | 'expiring-soon' | 'unknown' | 'c
 }
 function isStale(quote: FxQuote): boolean {
   return freshness(quote) === 'expired'
+}
+
+/**
+ * Metric value for one section: a skeleton until the section has
+ * settled, "Unavailable" only for a settled failure, the real count
+ * (including a real 0) once read. A loading section must never flash
+ * Unavailable or 0 beside a table that has not landed yet.
+ */
+function sectionMetric<T>(
+  section: Section<T>,
+  count: number | null | undefined,
+  waiting = false,
+  idle = false,
+) {
+  if (idle && !waiting) return '—'
+  const loading =
+    waiting ||
+    section.loading ||
+    section.state?.status === 'loading' ||
+    (section.data === null && section.state === null)
+  if (loading) return <Skeleton className="h-7 w-16" />
+  if (section.state) return 'Unavailable'
+  return count ?? '—'
 }
 
 export default function Pricing() {
@@ -71,8 +94,8 @@ export default function Pricing() {
   }, [institutions.data, institutionId, sessionInstitutionId])
 
   const institutionName =
-    institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
-    (institutionId ? `Institution not reported (ref ${institutionId.slice(0, 8)}…)` : '')
+    institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name?.trim() ??
+    (institutionId ? 'Institution not reported' : '')
 
   const needle = search.trim().toLowerCase()
   const visibleFx = (fx.data ?? []).filter((q) => !needle || [q.pair, q.fromCurrency, q.toCurrency, q.source].filter(Boolean).join(' ').toLowerCase().includes(needle))
@@ -91,47 +114,53 @@ export default function Pricing() {
           setRefreshKey((k) => k + 1)
         }}
       />
-      {institutions.state && !institutions.loading ? (
-        <p className="mb-3 text-sm text-fg-muted" role="status">
-          The institution list could not be read — exchange rates and routing below are
-          platform-wide and still shown. Use Refresh to try again.
-        </p>
-      ) : null}
-      <div className="mb-4 grid gap-3 md:grid-cols-2">
-        {institutions.loading ? (
-          <p className="text-sm text-fg-muted" role="status">Loading institutions…</p>
+      <div className="mb-4 max-w-md">
+        {institutions.loading || institutions.state?.status === 'loading' ? (
+          <div role="status" aria-label="Institution" className="flex min-h-10 items-center">
+            <Skeleton className="h-4 w-40" />
+          </div>
         ) : (
-          <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution scope (fees)" />
+          <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution" />
         )}
-        <p className="self-end text-sm text-fg-muted">
-          {institutionId ? `Fees below are ${institutionName}'s only. Exchange rates and routing are platform-wide.` : 'Pick an institution to see its fees. Exchange rates and routing are platform-wide.'}
-        </p>
       </div>
-      <MetricsRow>
-        <MetricCard label="Exchange rates (platform)" value={fx.state ? 'Unavailable' : fx.data?.length ?? '—'} hint={fx.state ? 'Could not be read — not zero' : fx.data?.length === 0 ? 'None configured' : fx.data?.some(isStale) ? 'Some rates are stale' : fx.data?.some((q) => freshness(q) === 'unknown') ? 'Some rates have no expiry reported — freshness unknown' : fx.data?.some((q) => freshness(q) === 'expiring-soon') ? 'Some rates expire within an hour' : 'Current'} />
-        <MetricCard label="Fee schedules" value={fees.state ? 'Unavailable' : fees.data?.items.length ?? '—'} hint={fees.state ? 'Could not be read — not zero' : fees.data?.items.length === 0 ? `None configured for ${institutionName}` : institutionName} />
-        <MetricCard label="Routing rules (platform)" value={routing.state ? 'Unavailable' : routing.data?.length ?? '—'} hint={routing.state ? 'Could not be read — not zero' : routing.data?.length === 0 ? 'None configured' : undefined} />
-        <MetricCard label="Stale rates" value={fx.state ? 'Unavailable' : fx.data?.filter(isStale).length ?? '—'} hint="Expired — do not use" />
+      <MetricsRow className="items-start">
+        <MetricCard compact label="Exchange rates" value={sectionMetric(fx, fx.data?.length)} />
+        <MetricCard
+          compact
+          label="Fee schedules"
+          value={sectionMetric(
+            fees,
+            institutionId ? fees.data?.items.length : null,
+            institutions.loading ||
+              institutions.state?.status === 'loading' ||
+              Boolean(institutionId && fees.data === null && !fees.state),
+            !institutionId,
+          )}
+        />
+        <MetricCard compact label="Routing rules" value={sectionMetric(routing, routing.data?.length)} />
+        <MetricCard compact label="Stale rates" value={sectionMetric(fx, fx.data?.filter(isStale).length)} />
       </MetricsRow>
       <FilterBar>
-        <FilterField label="Search fees and routes by name">
+        <FilterField label="Search">
           <Input aria-label="Search fees and routes" placeholder="Fee, corridor, rail or provider" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
       </FilterBar>
 
-      {(visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
+      {!sectionsLoading && (visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
         <div className="mb-4 grid gap-4 lg:grid-cols-3">
           {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => freshness(q) === 'unknown' ? 'expiry not reported' : freshness(q)} centreLabel="shown" /> : null}
           {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => (r.currency ? r.currency.toUpperCase() : 'currency not reported')} centreLabel="shown" /> : null}
           {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => (r.rail ? railLabel(r.rail) : r.provider ?? 'rail not reported')} centreLabel="shown" /> : null}
         </div>
       ) : null}
-      <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
+      {!sectionsLoading ? (
+        <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
+      ) : null}
       <SectionCard
         title="Exchange rates"
         section={fx}
         isEmpty={(fx.data ?? []).length === 0}
-        emptyText="No exchange rates yet. Add a rate before settlements that need currency conversion can be priced."
+        emptyText="No exchange rates yet."
       >
         <LedgerTable label="Exchange rates">
             <thead>
@@ -185,7 +214,7 @@ export default function Pricing() {
         title="Fees"
         section={fees}
         isEmpty={Boolean(institutionId) && ((fees.data?.items ?? []).length === 0 || fees.data?.state === 'empty')}
-        emptyText={fees.data?.state === 'empty' && fees.data.emptyLabel ? fees.data.emptyLabel : `No fee schedules yet for ${institutionName || 'this institution'}. Create the first one below; a checker must approve it.`}
+        emptyText={fees.data?.state === 'empty' && fees.data.emptyLabel ? fees.data.emptyLabel : `No fee schedules yet for ${institutionName || 'this institution'}.`}
       >
         {!institutionId ? (
           <p className="text-sm text-fg-muted">Pick an institution to see its fees.</p>
@@ -205,10 +234,9 @@ export default function Pricing() {
                   <tr key={row.id ?? row.scheduleId}>
                     <td>
                       {row.name ?? row.feeType ?? 'Fee'}
-                      <span className="block text-xs text-fg-muted">
-                        {row.currency ?? ''}
-                        {row.id ?? row.scheduleId ? ` · ref ${(row.id ?? row.scheduleId)!.slice(0, 8)}…` : ''}
-                      </span>
+                      {row.currency ? (
+                        <span className="block text-xs text-fg-muted">{row.currency}</span>
+                      ) : null}
                     </td>
                     <td>
                       {row.rateBps != null ? `${percentTextFromBps(row.rateBps)}%` : '—'}
@@ -241,7 +269,7 @@ export default function Pricing() {
         title="Routing"
         section={routing}
         isEmpty={(routing.data ?? []).length === 0}
-        emptyText="No routing rules yet. Create one below; a checker must approve it before it takes effect."
+        emptyText="No routing rules yet."
       >
         <LedgerTable label="Routing rules">
             <thead>

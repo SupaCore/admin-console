@@ -26,7 +26,7 @@ describe('Rail detail (Wave 3)', () => {
   it('shows corridors, in-flight, history, missing credential', async () => {
     mockAll(); renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')
     await waitFor(() => expect(screen.getByText('Corridors on this rail')).toBeInTheDocument())
-    expect(screen.getByText('Missing: unknown')).toBeInTheDocument()
+    expect(screen.getByText('Missing: Credential not named')).toBeInTheDocument()
     expect(screen.getByText('stl_1')).toBeInTheDocument()
     expect(screen.getByText('Ada Admin')).toBeInTheDocument()
   })

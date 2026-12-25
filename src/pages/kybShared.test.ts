@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveKybStatus, kybAction, kybExpiryState, mergeSubmissions } from './kybShared'
+import { deriveKybStatus, kybAction, kybExpiryState, mergeSubmissions, resolveInstitutionDisplay } from './kybShared'
 
 describe('deriveKybStatus', () => {
   it('explicit backend kybStatus wins over institution status', () => {
@@ -127,5 +127,56 @@ describe('plain lifecycle + activation gate (onboarding flow)', () => {
     expect(canActivateInstitution({ status: 'SUSPENDED' })).toBe(false)
     expect(activationReason({ status: 'PENDING_KYB' })).toContain('KYB approved first')
     expect(kybAction({ institutionStatus: 'KYB_APPROVED', kybStatus: 'KYB_APPROVED', onboarded: true })).toBe('activate')
+  })
+})
+
+describe('resolveInstitutionDisplay (one derivation, no contradiction)', () => {
+  const now = new Date('2026-12-25T00:00:00Z').getTime()
+  it('KYB approved beside a PENDING_KYB lifecycle reads Not active yet, never Pending KYB', () => {
+    const d = resolveInstitutionDisplay(
+      { status: 'PENDING_KYB', kybStatus: 'approved', onboardingStatus: 'IN_REVIEW' },
+      now,
+    )
+    expect(d.kyb.label).toBe('KYB approved')
+    expect(d.lifecycleLabel).toBe('Not active yet')
+    expect(d.onboardingLabel).toBe('KYB approved')
+    expect(d.isApprovedKyb).toBe(true)
+    expect(d.isPendingKyb).toBe(false)
+  })
+  it('genuinely undecided KYB still reads Pending KYB and counts pending', () => {
+    const d = resolveInstitutionDisplay(
+      { status: 'PENDING_KYB', kybStatus: 'IN_REVIEW', onboardingStatus: 'IN_REVIEW' },
+      now,
+    )
+    expect(d.lifecycleLabel).toBe('Pending KYB')
+    expect(d.kyb.label).toBe('Waiting for review')
+    expect(d.onboardingLabel).toBe('In review')
+    expect(d.isPendingKyb).toBe(true)
+    expect(d.isApprovedKyb).toBe(false)
+  })
+  it('ACTIVE with a future KYB expiry counts approved, not pending', () => {
+    const d = resolveInstitutionDisplay(
+      { status: 'ACTIVE', kybStatus: 'waiting', kybExpiresAt: '2099-01-01T00:00:00Z' },
+      now,
+    )
+    expect(d.lifecycleLabel).toBe('Active')
+    expect(d.kyb.label).toBe('KYB approved')
+    expect(d.isApprovedKyb).toBe(true)
+    expect(d.isPendingKyb).toBe(false)
+  })
+  it('expired KYB is decided: lifecycle is Not active yet, counts neither pending nor approved', () => {
+    const d = resolveInstitutionDisplay(
+      { status: 'PENDING_KYB', kybStatus: 'approved', kybExpiresAt: '2026-01-01T00:00:00Z' },
+      now,
+    )
+    expect(d.kyb.label).toBe('Expired')
+    expect(d.lifecycleLabel).toBe('Not active yet')
+    expect(d.isPendingKyb).toBe(false)
+    expect(d.isApprovedKyb).toBe(false)
+  })
+  it('approved KYB never offers Onboard, even with no onboarding case', () => {
+    expect(
+      kybAction({ institutionStatus: 'PENDING_KYB', kybStatus: 'approved', onboarded: false }),
+    ).toBe('view')
   })
 })

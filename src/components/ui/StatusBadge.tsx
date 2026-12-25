@@ -1,6 +1,6 @@
 import { cn } from '../../lib/cn'
 import { statusBadgeVariants, type StatusBadgeVariant } from '../../lib/variants'
-import { canonicalLabel, NOT_LIVE_LABEL } from '../../lib/labels'
+import { canonicalLabel, NOT_LIVE_LABEL, plainLabel } from '../../lib/labels'
 
 /**
  * Semantic status pills (Wave 1): green success, amber pending or
@@ -301,7 +301,11 @@ function plainChildren(children: React.ReactNode): React.ReactNode {
     /^[a-z0-9]+(?:[_-][a-z0-9]+)+$/.test(text) ||
     /^[a-z]+$/.test(text) ||
     /^[a-z]+(?:[A-Z][a-z]+)+$/.test(text)
-  return raw ? statusLabel(text) : children
+  if (raw) return statusLabel(text)
+  // An all-lowercase phrase is a raw label too, not a chosen
+  // wording: sentence-case it (acronyms kept). A phrase with
+  // capitals/digits/symbols was chosen by the call site: verbatim.
+  return /^[a-z][a-z\s-]*$/.test(text) ? plainLabel(text) : children
 }
 
 export function StatusBadge({

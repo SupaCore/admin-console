@@ -53,7 +53,7 @@ describe('wave2 — verifier name, not ID', () => {
       verifierDisplayLabel(uuid, noName, undefined, { id: uuid, name: 'Issuer Ltd' }),
     ).toBe('Issuer Ltd')
     expect(verifierDisplayLabel(uuid, noName)).toBe(
-      'Verifier not reported (ref aaaaaaaa…)',
+      'Verifier not reported',
     )
     expect(verifierDisplayLabel(uuid, () => 'TEST Institution A')).toBe('TEST Institution A')
   })

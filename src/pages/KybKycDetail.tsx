@@ -38,8 +38,8 @@ import {
   isApprovedKyb,
   kybAction,
   kybExpiryState,
-  lifecycleLabel,
   mergeSubmissions,
+  resolveInstitutionDisplay,
   type KybSubmission,
 } from './kybShared'
 
@@ -198,6 +198,17 @@ export default function KybKycDetail() {
   }, [load])
 
   const action = submission ? kybAction(submission) : 'onboard'
+  // One shared derivation (kybShared) for lifecycle + KYB +
+  // onboarding — same labels as Institutions and KYB/KYC list.
+  const display = submission
+    ? resolveInstitutionDisplay({
+        status: submission.institutionStatus,
+        kybStatus: submission.kybStatus,
+        kybExpiresAt: submission.kybExpiresAt,
+        kybExpired: submission.kybExpired,
+        onboardingStatus: submission.onboardingStatus,
+      })
+    : null
   const primaryLabel = action === 'view' ? 'View' : action === 'activate' ? 'Activate' : 'Onboard'
 
   const openMode = (next: Mode) => {
@@ -319,16 +330,16 @@ export default function KybKycDetail() {
               },
               {
                 term: 'Institution status',
-                value: submission.institutionStatus ? (
-                  <StatusBadge status={submission.institutionStatus}>{lifecycleLabel(submission.institutionStatus)}</StatusBadge>
+                value: submission.institutionStatus && display ? (
+                  <StatusBadge status={display.lifecycleStatus ?? submission.institutionStatus}>{display.lifecycleLabel}</StatusBadge>
                 ) : (
                   '—'
                 ),
               },
               {
                 term: 'KYB',
-                value: submission.kybStatus ? (
-                  <StatusBadge status={submission.kybStatus}>{lifecycleLabel(submission.kybStatus, submission.institutionStatus)}</StatusBadge>
+                value: display ? (
+                  <><StatusBadge status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>{display.kyb.contradiction ? <span className="block text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}</>
                 ) : (
                   '—'
                 ),
@@ -350,8 +361,8 @@ export default function KybKycDetail() {
               },
               {
                 term: 'Onboarding',
-                value: submission.onboardingStatus ? (
-                  <StatusBadge status={submission.onboardingStatus}>{lifecycleLabel(submission.onboardingStatus)}</StatusBadge>
+                value: submission.onboardingStatus && display ? (
+                  <StatusBadge status={display.onboardingStatus ?? submission.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
                 ) : (
                   'Not onboarded'
                 ),

@@ -133,6 +133,20 @@ function labelKeyCounts(
   return perLabel
 }
 
+/** Empty chart = one compact line, never a long empty card. */
+function CompactChartCard({ title, text }: { title: string; text: string }) {
+  return (
+    <section className="rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] md:p-5">
+      <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+      <p className="mt-1 text-sm text-fg-muted">{text}</p>
+    </section>
+  )
+}
+
+function hasCounts(counts: Record<string, number> | null | undefined): boolean {
+  return Boolean(counts && Object.values(counts).some((v) => typeof v === 'number' && v > 0))
+}
+
 export default function Network() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -253,41 +267,37 @@ export default function Network() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-6 grid gap-6 lg:grid-cols-3">
+      <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
           <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters" />
           <MetricCard
             label="Active"
             value={groupCount(summary?.countsByStatus, 'active') ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
-            hint={summary?.countsByStatus || listSummary?.byStatus ? 'Whole registry — filters below do not change this' : 'Not reported'}
+            hint={summary?.countsByStatus || listSummary?.byStatus ? 'Whole registry' : 'Not reported'}
           />
-          <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total, all statuses" />
+          <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total" />
           <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
         </MetricsRow>
         {(() => {
           const statusCounts = summary?.countsByStatus ?? listSummary?.byStatus ?? null
           const perLabel = labelKeyCounts(statusCounts, (key) => plainStatus(key))
+          if (!hasCounts(statusCounts)) {
+            return <CompactChartCard title="Integrations by status" text="No counts returned." />
+          }
           return (
-            <div>
-              <CountsChart
-                title="Integrations by status"
-                counts={statusCounts}
-                hrefFor={(key) =>
-                  (perLabel.get(plainStatus(key)) ?? 0) > 1
-                    ? undefined
-                    : `/network?status=${encodeURIComponent(key)}`
-                }
-              />
-              {statusCounts ? (
-                <p className="mt-1 text-xs text-fg-muted">
-                  Whole registry — the filters below change the table, not this chart.
-                </p>
-              ) : null}
-            </div>
+            <CountsChart
+              title="Integrations by status — whole registry"
+              counts={statusCounts}
+              hrefFor={(key) =>
+                (perLabel.get(plainStatus(key)) ?? 0) > 1
+                  ? undefined
+                  : `/network?status=${encodeURIComponent(key)}`
+              }
+            />
           )
         })()}
       </div>
-      <div className="mb-6 grid gap-6 lg:grid-cols-2">
+      <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
         {(() => {
           // Backend byCategoryLabelled labels render verbatim;
           // raw category counts are the fallback for older backends.
@@ -301,41 +311,31 @@ export default function Network() {
           // not link to just one of them; single-key bars link
           // with the raw key, never the label.
           const keysPerLabel = labelKeyCounts(categoryCounts, labelOf)
+          if (!hasCounts(categoryCounts)) {
+            return <CompactChartCard title="Integrations by category" text="No counts returned." />
+          }
           return (
-            <div>
-              <CountsChart
-                title="Integrations by category"
-                counts={categoryCounts}
-                labelOf={labelOf}
-                hrefFor={(key) =>
-                  (keysPerLabel.get(labelOf(key)) ?? 0) > 1
-                    ? undefined
-                    : `/network?category=${encodeURIComponent(key)}`
-                }
-              />
-              {categoryCounts ? (
-                <p className="mt-1 text-xs text-fg-muted">
-                  Whole registry — the filters below change the table, not this chart.
-                </p>
-              ) : null}
-            </div>
+            <CountsChart
+              title="Integrations by category — whole registry"
+              counts={categoryCounts}
+              labelOf={labelOf}
+              hrefFor={(key) =>
+                (keysPerLabel.get(labelOf(key)) ?? 0) > 1
+                  ? undefined
+                  : `/network?category=${encodeURIComponent(key)}`
+              }
+            />
           )
         })()}
-        <div>
-          <CountsChart title="Corridors by status" counts={summary?.corridorsByStatus ?? null} />
-          {summary?.corridorsByStatus ? (
-            <p className="mt-1 text-xs text-fg-muted">
-              Platform total — the filters below change the table, not this chart.
-            </p>
-          ) : null}
-        </div>
+        {hasCounts(summary?.corridorsByStatus) ? (
+          <CountsChart title="Corridors by status — platform total" counts={summary?.corridorsByStatus ?? null} />
+        ) : (
+          <CompactChartCard title="Corridors by status" text="No corridor counts returned." />
+        )}
       </div>
 
       {listSummary?.truncated ? (
-        <p className="mb-4 text-sm text-fg-muted">
-          Integration counts are truncated: the backend flagged this summary as truncated, so the
-          grouped counts above may not cover every integration.
-        </p>
+<p className="mb-4 text-sm text-fg-muted">Counts truncated — grouped counts may not cover every integration.</p>
       ) : null}
 
       <RoleGate action="mutate" label="Register integration">
@@ -414,7 +414,7 @@ export default function Network() {
                     value: o.value,
                     label:
                       (perLabel.get(o.label) ?? 0) > 1
-                        ? `${o.label} (${o.value.replace(/[-_]+/g, ' ')})`
+                        ? `${o.label} (${canonicalLabel(o.value)})`
                         : o.label,
                   }))
                 })().map(({ value, label }) => (
@@ -497,8 +497,8 @@ export default function Network() {
         <>
           <p className="mb-2 text-sm text-fg-muted">
             {search.trim()
-              ? `Showing ${visible.length} of ${uniqueItems.length} rows on this page matching “${search.trim()}” (search checks this page only) · ${page.totalItems} matching the filters in total.`
-              : `Showing ${visible.length} of ${uniqueItems.length} rows on this page · ${page.totalItems} matching the filters in total.`}
+              ? `Showing ${visible.length} of ${uniqueItems.length} on this page matching “${search.trim()}” · ${page.totalItems} matching filters`
+              : `Showing ${visible.length} of ${uniqueItems.length} on this page · ${page.totalItems} matching filters`}
             {duplicateRowsRemoved > 0
               ? ` ${duplicateRowsRemoved} duplicate row${duplicateRowsRemoved === 1 ? '' : 's'} removed.`
               : ''}
@@ -521,8 +521,7 @@ export default function Network() {
                   {visible.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="text-fg-muted">
-                        No integrations on this page match “{search.trim()}”. Clear the search, or
-                        check another page — search only checks this page.
+No integrations on this page match “{search.trim()}”.
                       </td>
                     </tr>
                   ) : null}
@@ -597,7 +596,7 @@ export default function Network() {
                   <p className="text-sm text-fg-muted">
                     Health check: {health.getStatus === 'live' ? 'responding' : plainStatus(health.getStatus)}
                     {health.credential && !health.credential.present
-                      ? ` · credential missing (${health.credential.missingCredentialName}) — named only, never shown`
+                      ? ` · credential missing: ${canonicalLabel(health.credential.missingCredentialName.toLowerCase(), 'not named')}`
                       : ''}
                     {health.goLiveGate ? ` · go-live: ${plainStatus(health.goLiveGate)}` : ''}
                     {plainRecordText(health.gateBlockingReason) ? ` — ${plainRecordText(health.gateBlockingReason)}` : ''}
@@ -625,9 +624,6 @@ export default function Network() {
                             ))}
                         </tbody>
                     </LedgerTable>
-                    <p className="mt-2 text-xs text-fg-muted">
-                      Retry and reversal are allowed only where declared here — never guessed.
-                    </p>
                   </div>
                 ) : null}
 
@@ -643,7 +639,7 @@ export default function Network() {
                     {detail.activationStatus !== 'active' ? (
                       <ReasonAction
                         title="Activate integration"
-                        description="Files a request for a second admin to approve. Activation is refused while go-live checks are open — the refusal will name them."
+                        description="Needs a second admin's approval."
                         buttonLabel="Review & file activation"
                         confirmLabel={`activate ${integrationDisplayName(detail)}`}
                         onSubmit={async (reason) => {
@@ -654,7 +650,7 @@ export default function Network() {
                     ) : (
                       <ReasonAction
                         title="Suspend integration"
-                        description="Files a request for a second admin to approve. Only an active integration can be suspended."
+                        description="Needs a second admin's approval."
                         buttonLabel="Review & file suspension"
                         confirmLabel={`suspend ${integrationDisplayName(detail)}`}
                         onSubmit={async (reason) => {
@@ -684,7 +680,7 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
     <div className="mb-4">
       <ReasonAction
         title="Register integration"
-        description="Files a registration request for a second admin to approve. The catalogue entry (planned, never live) exists only after approval; activation is a separate filing."
+        description="Needs a second admin's approval. Starts as Planned — Not Activated."
         buttonLabel="Review & file registration"
         confirmLabel={`register ${form.name || form.id || '(name needed)'}`}
         onSubmit={async (reason) => {
@@ -719,7 +715,7 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
       >
         <div className="grid gap-3 md:grid-cols-3">
           <FormField label="Name" value={form.name} onChange={set('name')} placeholder="Provider name" />
-          <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" hint="Short code you choose." />
+          <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" />
           <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. Stablecoins" />
           <FormField label="Network / rail" value={form.networkOrRail} onChange={set('networkOrRail')} placeholder="e.g. Circle" />
           <FormField label="Type" value={form.type} onChange={set('type')} placeholder="e.g. API" />
@@ -762,7 +758,7 @@ function EditIntegrationForm({
   return (
     <ReasonAction
       title="Edit integration"
-      description="Name, notes and version apply at once. Changing category, network/rail, type, assets, currencies, corridors or countries files a request for a second admin — the receipt will say which happened. Only fields you change are sent."
+      description="Fields marked “needs second admin” file an approval request; the rest apply at once."
       buttonLabel="Review & save edit"
       confirmLabel={`edit ${integrationDisplayName(detail)}`}
       onSubmit={async (reason) => {
@@ -794,7 +790,7 @@ function EditIntegrationForm({
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Title>Edit applied</Alert.Title>
-              <Alert.Description>{integrationDisplayName(result.integration)} was updated and written to the audit trail.</Alert.Description>
+              <Alert.Description>{integrationDisplayName(result.integration)} updated.</Alert.Description>
             </Alert.Content>
           </Alert>
         )

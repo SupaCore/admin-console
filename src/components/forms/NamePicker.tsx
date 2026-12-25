@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { plainLabel } from '../../lib/labels'
 
 /**
  * Name-first picker (redesign Wave 1 structured forms).
@@ -38,6 +39,19 @@ export function NamePicker({
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.id === value)
+  // The chosen name is remembered: if the option list reloads or
+  // is briefly empty, the picker keeps showing the name the
+  // operator chose — never a blank, a raw id or a loading label.
+  // A different value from outside never inherits the stale name.
+  const [remembered, setRemembered] = useState<{ id: string; label: string } | null>(null)
+  if (selected && (remembered?.id !== selected.id || remembered.label !== selected.label)) {
+    setRemembered({ id: selected.id, label: selected.label })
+  }
+  const chosenLabel = selected
+    ? plainLabel(selected.label)
+    : remembered && remembered.id === value && value
+      ? plainLabel(remembered.label)
+      : undefined
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (!needle) return options
@@ -61,7 +75,7 @@ export function NamePicker({
         className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         placeholder={placeholder ?? `Search ${label.toLowerCase()} by name`}
-        value={open ? query : (selected?.label ?? query)}
+        value={open ? query : (chosenLabel ?? query)}
         onFocus={() => {
           setOpen(true)
           setQuery('')
@@ -80,7 +94,7 @@ export function NamePicker({
       {open && !disabled ? (
         <ul
           aria-label={`${label} options`}
-          className="absolute top-full z-20 mt-1 max-h-56 w-full overflow-auto rounded-md border border-line bg-canvas-elevated shadow-lg"
+          className="absolute top-full z-20 mt-1 max-h-56 w-full min-w-0 overflow-auto rounded-md border border-line bg-canvas-elevated shadow-lg"
         >
           {matches.length === 0 ? (
             <li className="px-3 py-2 text-fg-muted">{emptyText}</li>
@@ -95,11 +109,12 @@ export function NamePicker({
                     // the list, so the pick cannot be lost to the blur.
                     event.preventDefault()
                     onChange(option.id)
+                    setRemembered({ id: option.id, label: option.label })
                     setQuery('')
                     setOpen(false)
                   }}
                 >
-                  <span className="text-fg">{option.label}</span>
+                  <span className="min-w-0 break-words text-fg">{plainLabel(option.label)}</span>
                   {option.detail ? (
                     <span className="text-xs text-fg-muted">{option.detail}</span>
                   ) : null}

@@ -4,6 +4,7 @@
  * every constrained value is a picker. Required fields carry a marker
  * and inline validation errors render under the field.
  */
+import { plainLabel } from '../../lib/labels'
 
 export function TextField({
   label,
@@ -94,15 +95,22 @@ export function SelectField({
         aria-label={label}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        className="rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
+        className="w-full min-w-0 rounded-[var(--radius-control)] border border-line-strong bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         value={value}
         onBlur={onBlur}
         onChange={(event) => onChange(event.target.value)}
       >
+        {/* A chosen value whose option has not loaded yet still
+            shows its own (plain) label — a native select would
+            otherwise display the first option's name, which is a
+            different choice than the one made. */}
+        {value && !options.some((option) => option.value === value) ? (
+          <option value={value}>{plainLabel(value)}</option>
+        ) : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}
+            {plainLabel(option.label)}
           </option>
         ))}
       </select>

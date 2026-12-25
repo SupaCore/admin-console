@@ -24,18 +24,19 @@ describe('AreaChart sizing (founder walk 16 Dec 2026)', () => {
     expect(chart.className).toContain('min-h-64')
     expect(chart.className).toContain('flex-1')
     expect(chart.className).toContain('w-full')
-    // Card + body stretch so the chart can fill the row height.
+    // Card aligns to content height (seal 25 Dec): no stretched
+    // blank space beside a taller neighbour.
     const card = screen.getByText('Settlement volume by day').closest('section')
-    expect(card?.className).toContain('h-full')
+    expect(card?.className).toContain('self-start')
+    expect(card?.className).not.toContain('h-full')
     expect(card?.className).toContain('flex-col')
-    expect(chart.parentElement?.className).toContain('flex-1')
   })
 
-  it('empty series keeps the same height as a plotted chart', () => {
+  it('empty series is a compact empty state, not chart-height blank', () => {
     renderWithRouter(<AreaChart data={[]} emptyText="No daily volume points returned." />)
     const empty = screen.getByTestId('area-chart-empty')
-    expect(empty.className).toContain('h-64')
-    expect(empty.className).toContain('min-h-64')
+    expect(empty.className).not.toContain('h-64')
+    expect(empty.className).not.toContain('min-h-64')
     expect(screen.getByText('No daily volume points returned.')).toBeInTheDocument()
   })
 })

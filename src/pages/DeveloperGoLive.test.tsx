@@ -68,6 +68,29 @@ describe('Developer go-live approver UI', () => {
     expect(fetchCallsTo(fetchMock, '/api/v1/admin/developer-go-live/requests?status=pending_review')).toHaveLength(1)
   })
 
+  it('no descriptive filler; missing support contact is omitted, no truncated ID label', async () => {
+    const row = { ...ROW, support_contact: null, requested_by: '3ebc7f73-1234-4abc-9def-0123456789ab' }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [row], page: PAGE })))
+    renderWithRouter(<DeveloperGoLive />, '/developer-go-live')
+    const link = await screen.findByRole('link', { name: 'Institution not reported' })
+    expect(link).toHaveAttribute('href', '/developer-go-live/gl_1')
+    expect(screen.queryByText(/Not reported/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Support:/)).not.toBeInTheDocument()
+    expect(screen.getByText('Name not reported')).toBeInTheDocument()
+    expect(screen.queryByText(/3ebc7f73|inst-alpha/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/does not move money|no production API surface/i)).not.toBeInTheDocument()
+  })
+
+  it('detail: no filler paragraph; missing support contact said plainly', async () => {
+    const row = { ...ROW, support_contact: null }
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(jsonResponse({ data: url.includes('/entitlement') ? ENT_NONE : row })))
+    renderAt(<DeveloperGoLiveDetail />, '/developer-go-live/:requestId', '/developer-go-live/gl_1')
+    await screen.findByText('Ready for production keys.')
+    expect(screen.getByText('No support contact given')).toBeInTheDocument()
+    expect(screen.queryByText(/Production keys unlock only when/i)).not.toBeInTheDocument()
+  })
+
   it('search is reactive and sent as q', async () => {
     const user = userEvent.setup()
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [ROW], page: PAGE })))

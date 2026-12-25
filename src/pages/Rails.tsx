@@ -22,6 +22,7 @@ import { allReturned, groupCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { CountsChart, NameCell } from './wave3'
 import { plainStatus } from './wave3-helpers'
+import { canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
 
 /**
  * Rails — Wave 3. Search/filter by rail, corridor, health and go-live
@@ -29,18 +30,27 @@ import { plainStatus } from './wave3-helpers'
  * checks is never shown as live. Pause/resume controls live on the
  * rail detail page (dual control).
  */
+/**
+ * No word breaks in this table: cells never split a word
+ * mid-token (the shared table wraps anywhere); short columns
+ * stay on one line and the table scrolls sideways instead.
+ * Inline styles win over the shared table's wrap-anywhere rule.
+ */
+const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal', whiteSpace: 'nowrap' } as const
+const WRAP_AT_SPACES = { overflowWrap: 'normal', wordBreak: 'normal' } as const
+
 export function goLiveLabel(gate: GoLiveGate): string {
   switch (gate) {
     case 'live':
-      return 'live'
+      return 'Live'
     case 'not-started':
-      return 'not started'
+      return 'Not started'
     case 'sandbox':
-      return 'sandbox'
+      return 'Sandbox'
     case 'uat':
-      return 'testing (UAT)'
+      return 'Testing (UAT)'
     case 'go-live-gated':
-      return 'blocked by go-live checks'
+      return 'Blocked by go-live checks'
     default:
       return plainStatus(gate)
   }
@@ -85,7 +95,7 @@ export default function Rails() {
           setState({
             status: 'empty',
             title: 'No rails configured',
-            description: 'No rails are registered yet. Register one under Network & integrations.',
+            description: 'Register one under Network & integrations.',
           })
         }
       })
@@ -262,19 +272,19 @@ export default function Rails() {
 
       {hasData ? (
         <>
-          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rows across {dedupedRails.length} rail{dedupedRails.length === 1 ? '' : 's'} ({routeRows.length} routes in total). A rail with several corridors has one row per corridor. Rails with no corridors stay listed so they can be inspected and activated.</p>
+          <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rows · {dedupedRails.length} rail{dedupedRails.length === 1 ? '' : 's'} · {routeRows.length} routes</p>
           <div >
             <LedgerTable label="Rails and corridors">
                 <thead>
 <tr>
-                  <th scope="col">Rail</th>
-                  <th scope="col">Corridor</th>
-                  <th scope="col">Environment</th>
-                  <th scope="col">Health</th>
-                  <th scope="col">Responding?</th>
-                  <th scope="col">Credential</th>
-                  <th scope="col">Last checked</th>
-                  <th scope="col">Go-live</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Rail</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Corridor</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Environment</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Health</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Responding?</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Credential</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Last checked</th>
+                  <th scope="col" style={NO_WORD_BREAK}>Go-live</th>
                 </tr>
 </thead>
                 <tbody>
@@ -282,26 +292,26 @@ export default function Rails() {
                     if (!corridor) {
                       return (
                         <tr key={`${rail}:none`}>
-                          <td><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}><NameCell name={rail} /></Link></td>
-                          <td colSpan={6}><span className="text-fg-muted">No corridors configured — health unknown until a corridor is activated.</span></td>
-                          <td><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}>Inspect / activate</Link></td>
+                          <td style={NO_WORD_BREAK}><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}><NameCell name={railLabel(rail)} /></Link></td>
+                          <td colSpan={6} style={WRAP_AT_SPACES}><span className="text-fg-muted">No corridors configured</span></td>
+                          <td style={NO_WORD_BREAK}><Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}>Inspect / activate</Link></td>
                         </tr>
                       )
                     }
                     const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                     return (
                       <tr key={`${rail}:${corridor.corridor}`}>
-                        <td>
+                        <td style={NO_WORD_BREAK}>
                           <Link className="text-accent underline" to={`/rails/${encodeURIComponent(rail)}`}>
-                            <NameCell name={rail} />
+                            <NameCell name={railLabel(rail)} />
                           </Link>
                         </td>
-                        <td>
+                        <td style={NO_WORD_BREAK}>
                           <Link className="text-accent underline" to={`/corridors?q=${encodeURIComponent(corridor.corridor)}`}>{corridor.corridor}</Link>
                         </td>
-                        <td>{plainStatus(corridor.environment)}</td>
-                        <td>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
-                        <td>
+                        <td style={NO_WORD_BREAK}>{environmentLabelText(corridor.environment)}</td>
+                        <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
+                        <td style={NO_WORD_BREAK}>
                           {corridor.getStatus === 'live'
                             ? 'Yes'
                             : corridor.getStatus === 'stored-only'
@@ -310,16 +320,16 @@ export default function Rails() {
                                 ? 'No — unreachable'
                                 : '—'}
                         </td>
-                        <td>
-                          {credential.present ? 'Present' : `Missing: ${credential.missingCredentialName}`}
+                        <td style={NO_WORD_BREAK}>
+                          {credential.present ? 'Present' : `Missing: ${canonicalLabel(credential.missingCredentialName.toLowerCase(), 'Credential not named')}`}
                         </td>
-                        <td>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
-                        <td>
+                        <td style={NO_WORD_BREAK}>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
+                        <td style={WRAP_AT_SPACES}>
                           <StatusBadge status={corridor.goLiveGate === 'live' ? 'live' : corridor.goLiveGate === 'go-live-gated' ? 'blocked' : 'planned'}>
                             {goLiveLabel(corridor.goLiveGate)}
                           </StatusBadge>
                           {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
-                            <span className="block text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
+                            <span className="block max-w-xs whitespace-normal text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
                           ) : null}
                         </td>
                       </tr>
@@ -328,11 +338,6 @@ export default function Rails() {
                 </tbody>
             </LedgerTable>
           </div>
-          <p className="mt-4 text-sm text-fg-muted">
-            To register a new rail, use{' '}
-            <Link className="text-accent underline" to="/network">Network &amp; integrations</Link>.
-            Inspect a rail to pause/resume it; activate its corridors under Corridors, or its integration under Network.
-          </p>
         </>
       ) : null}
     </>

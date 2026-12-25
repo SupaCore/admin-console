@@ -19,6 +19,7 @@ import RefreshBar from '../components/RefreshBar'
 import { fetchHealth, type HealthData } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { plainServiceName } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
 
 /**
  * System health (`/health`) — Wave 5.
@@ -90,7 +91,7 @@ export default function Health() {
           <MetricsRow className="mb-4">
             <MetricCard
               label="Console gateway"
-              value={gatewayUp ? 'Up' : data.gateway?.status ? data.gateway.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Unavailable'}
+              value={gatewayUp ? 'Up' : data.gateway?.status ? canonicalLabel(data.gateway.status.toLowerCase(), 'Unavailable') : 'Unavailable'}
               hint={
                 data.gateway?.checkedAt
                   ? `Checked ${formatLagosTime(data.gateway.checkedAt)}`
@@ -100,13 +101,13 @@ export default function Health() {
             <MetricCard
               label="Services up"
               value={services.length === 0 ? 'unavailable' : `${up.length} of ${services.length - notDeployed.length} deployed`}
-              hint={notDeployed.length ? `${notDeployed.length} not deployed in staging yet — not counted above` : 'Checked with the services they depend on'}
+              hint={notDeployed.length ? `${notDeployed.length} not deployed yet` : undefined}
             />
             <MetricCard label="Services reported" value={services.length === 0 ? 'unavailable' : services.length} />
             <MetricCard
               label="Services down"
               value={services.length === 0 ? 'unavailable' : down.length}
-              hint={down.length > 0 ? `${down.length} down${notDeployed.length?`, ${notDeployed.length} not deployed yet`:''}${degraded.length?`, ${degraded.length} not fully working or status unclear`:''} — see below` : notDeployed.length ? `Nothing deployed is down · ${notDeployed.length} not deployed yet` : degraded.length ? `${degraded.length} not fully working or status unclear` : 'Nothing down in this check'}
+              hint={[notDeployed.length ? `${notDeployed.length} not deployed yet` : '', degraded.length ? `${degraded.length} status unclear` : ''].filter(Boolean).join(' · ') || undefined}
               href="/alerts"
             />
           </MetricsRow>
@@ -116,29 +117,26 @@ export default function Health() {
               <strong className="text-fg">
                 {down.length} service{down.length === 1 ? '' : 's'} down:
               </strong>{' '}
-              {down.map((s) => plainServiceName(s.name)).join(', ')} — last successful checks are
-              in the table below.
+              {down.map((s) => plainServiceName(s.name)).join(', ')}.
               {notDeployed.length > 0 ? (
-                <> {notDeployed.length} more ({notDeployed.map((s) => plainServiceName(s.name)).join(', ')}) {notDeployed.length === 1 ? 'is' : 'are'} not deployed in staging yet — not an outage.</>
+                <> Not deployed yet: {notDeployed.map((s) => plainServiceName(s.name)).join(', ')}.</>
               ) : null}
             </p>
           ) : services.length > 0 ? (
             <p className="mb-4 text-sm text-fg-muted">
               {notDeployed.length > 0
-                ? `Every deployed service reports up in this check. ${notDeployed.length} (${notDeployed.map((s) => plainServiceName(s.name)).join(', ')}) ${notDeployed.length === 1 ? 'is' : 'are'} not deployed in staging yet.`
-                : 'Every service reports up in this check.'}
+                ? `All deployed services up. Not deployed yet: ${notDeployed.map((s) => plainServiceName(s.name)).join(', ')}.`
+                : 'All services up.'}
             </p>
           ) : null}
 
-          {data.notes?.length ? <div className="mb-4 text-sm text-fg-muted"><p className="font-medium text-fg">Notes from this check</p><ul className="list-disc pl-5">{data.notes.map((n,i)=><li key={i}>{n}</li>)}</ul></div> : null}
-          {fetchMs != null ? <p className="mb-2 text-xs text-fg-muted">This check took {fetchMs} ms. Speed and dependency details for each service are not reported yet.</p> : null}
+          {data.notes?.length ? <div className="mb-4 text-sm text-fg-muted"><p className="font-medium text-fg">Notes from this check</p><ul className="list-disc pl-5">{data.notes.map((n,i)=><li key={i}>{n.replace(/\b[a-z]+(?:_[a-z]+)+\b/g,(w)=>w.replace(/_/g,' '))}</li>)}</ul></div> : null}
           {services.length === 0 ? (
             <DataStateView
               state={{
                 status: 'empty',
                 title: 'No per-service health returned',
-                description:
-                  'The health check returned no service list. Per-service readiness is unknown — that is not the same as “all healthy”.',
+                description: 'No service list returned — readiness unknown.',
               }}
             />
           ) : (
@@ -165,13 +163,15 @@ export default function Health() {
                         <tr key={row.name}>
                           <td>
                             {plainServiceName(row.name)}
-                            <span className="block text-xs text-fg-muted">{row.name}</span>
+                            {row.name !== plainServiceName(row.name) ? (
+                              <span className="block text-xs text-fg-muted">{canonicalLabel(row.name)}</span>
+                            ) : null}
                           </td>
                           <td>
                             <StatusBadge status={isUp ? 'up' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'down' : 'unknown'} variant={isNotDeployed ? 'neutral' : undefined}>
-                              {row.deploymentLabel?.trim() ? row.deploymentLabel : isUp ? 'Up' : isNotDeployed ? 'Not deployed in staging' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : row.status ? row.status.replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase()) : 'Status unclear'}
+                              {row.deploymentLabel?.trim() ? row.deploymentLabel : isUp ? 'Up' : isNotDeployed ? 'Not deployed in staging' : ['down','unhealthy','failed'].includes((row.status??'').toLowerCase()) ? 'Down' : row.status ? canonicalLabel(row.status.toLowerCase(), 'Status unclear') : 'Status unclear'}
                             </StatusBadge>
-                            {row.httpStatus ? <span className="block text-xs text-fg-muted">Server reply code {row.httpStatus}</span> : null}
+                            {row.httpStatus ? <span className="block text-xs text-fg-muted">HTTP {row.httpStatus}</span> : null}
                             {!isUp && !isNotDeployed ? <Link className="block text-xs text-accent underline" to="/alerts">Related alerts</Link> : null}
                           </td>
                           <td>

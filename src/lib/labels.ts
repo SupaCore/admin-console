@@ -38,6 +38,26 @@ const ACRONYMS: Record<string, string> = {
   usdt: 'USDT',
   xrp: 'XRP',
   xrpl: 'XRPL',
+  ach: 'ACH',
+  csv: 'CSV',
+  dns: 'DNS',
+  hsm: 'HSM',
+  iban: 'IBAN',
+  json: 'JSON',
+  jwt: 'JWT',
+  kms: 'KMS',
+  kpi: 'KPI',
+  mfa: 'MFA',
+  otp: 'OTP',
+  pdf: 'PDF',
+  rtgs: 'RTGS',
+  sla: 'SLA',
+  sql: 'SQL',
+  sso: 'SSO',
+  tls: 'TLS',
+  url: 'URL',
+  utc: 'UTC',
+  xml: 'XML',
 }
 
 /** Asset codes that must never be title-cased (TESTUSD, not Testusd). */
@@ -53,6 +73,10 @@ const ASSET_CODES: Record<string, string> = {
   matic: 'MATIC',
   avax: 'AVAX',
   mon: 'MON',
+  doge: 'DOGE',
+  link: 'LINK',
+  usdc: 'USDC',
+  usdt: 'USDT',
 }
 
 const RAIL_NAMES: Record<string, string> = {
@@ -127,8 +151,10 @@ function wordLabel(word: string): string {
     ASSET_CODES[lower] ??
     ACRONYMS[lower] ??
     // A short all-caps code the backend sent (NG, US, GBP…) is a
-    // code, not a word to title-case.
-    (/^[A-Z]{2,6}$/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    // code, not a word to title-case. A 4+ letter all-caps word
+    // (ACTIVE, OPEN, CLOSED, FAILED) is a status word and is
+    // title-cased; known codes/acronyms resolve via the maps above.
+    (/^[A-Z]{2,3}$/.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
   )
 }
 
@@ -166,4 +192,41 @@ export function assetCodeLabel(code: string | null | undefined): string {
   const text = (code ?? '').trim()
   if (!text) return 'Not reported'
   return ASSET_CODES[text.toLowerCase()] ?? text.toUpperCase()
+}
+
+const RAW_LABEL_TOKEN =
+  /^(?:[A-Z0-9]+(?:[_-][A-Z0-9]+)*|[a-z0-9]+(?:[_-][a-z0-9]+)+|[a-z]+|[a-z]+(?:[A-Z][a-z]+)+)$/
+
+/**
+ * Plain label for a chosen/selected value, whatever spelling the
+ * call site echoed. A raw backend token ("pending_review",
+ * "timing-difference", "ACTIVE", "open") is humanised; a proper
+ * name ("Beta Bank") and a plain phrase the call site chose
+ * ("Waiting for a decision", "25 per page") pass through verbatim;
+ * an all-lowercase phrase ("waiting for a decision") is
+ * sentence-cased with acronyms kept. A corridor pair (NG-US) and
+ * an email stay exactly as recorded.
+ */
+export function plainLabel(value: string | null | undefined, fallback = 'Not reported'): string {
+  const text = (value ?? '').trim()
+  if (!text || /^(undefined|null|nan)$/i.test(text)) return fallback
+  if (/^[A-Z]{2}-[A-Z]{2}$/.test(text) || text.includes('@')) return text
+  if (RAW_LABEL_TOKEN.test(text)) {
+    // A shouting token is a status, not a code: lower it first so
+    // canonical casing title-cases words (ACTIVE -> Active), while
+    // asset/acronym maps still win (TESTUSD, KYB).
+    return canonicalLabel(/^[A-Z0-9_-]+$/.test(text) ? text.toLowerCase() : text, fallback)
+  }
+  if (/^[a-z][a-z\s-]*$/.test(text)) {
+    return text
+      .split(/(\s+|-)/)
+      .map((part, index) => {
+        if (/^\s+$/.test(part) || part === '-') return part
+        const known = ASSET_CODES[part] ?? ACRONYMS[part]
+        if (known) return known
+        return index === 0 ? part.charAt(0).toUpperCase() + part.slice(1) : part
+      })
+      .join('')
+  }
+  return value as string
 }

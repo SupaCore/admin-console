@@ -22,6 +22,7 @@ import {
 } from '../api/issuerExecutionQueue'
 import { formatLagosTime } from '../lib/money'
 import { useInstitutionNames } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
 
 /**
  * Issuer execution queue (`/issuer-execution-queue`) — Stage 1
@@ -60,7 +61,17 @@ const STEP_ORDER = ['screening', 'reserve', 'ledger', 'adapter', 'reconcile']
 function plainKind(kind: string): string {
   if (kind === 'issuance.issue') return 'Issue'
   if (kind === 'issuance.redeem') return 'Redeem'
-  return kind.replace(/[._]/g, ' ')
+  return canonicalLabel(kind, 'Request')
+}
+
+/** Backend error text in plain words — no snake_case codes. */
+function plainError(value: string | null | undefined): string | null {
+  const text = (value ?? '').trim()
+  if (!text) return null
+  if (/^\S+$/.test(text) && /[_.-]/.test(text)) return canonicalLabel(text)
+  return text
+    .replace(/\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+\b/g, (token) => canonicalLabel(token))
+    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' '))
 }
 
 function formatAmount(job: ExecutionJob): string | null {
@@ -104,8 +115,7 @@ export default function IssuerExecutionQueue() {
             ? {
                 status: 'empty',
                 title: status === 'all' ? 'No executions yet' : 'Nothing in this state',
-                description:
-                  'When an issuer request is fully approved, its execution appears here until it completes, is held, or dead-letters.',
+                description: 'Approved issuer requests appear here.',
               }
             : { status: 'loading' },
         )
@@ -154,10 +164,6 @@ export default function IssuerExecutionQueue() {
         title="Issuer execution queue"
         breadcrumbs={[{ label: 'Assets' }, { label: 'Issuer execution queue' }]}
       />
-      <p className="mb-4 text-sm text-fg-muted">
-        Approved issuer requests and the worker executing them. This page is read-only: a held or
-        dead-lettered row is resolved by fixing the cause named on the row, not from here.
-      </p>
       <RefreshBar lastUpdated={lastUpdated} loading={loading} onRefresh={load} />
       <FilterBar>
         <FilterField label="Search">
@@ -214,7 +220,7 @@ export default function IssuerExecutionQueue() {
               ? {
                   status: 'empty',
                   title: 'No execution matches that search',
-                  description: 'Try the institution name, the request reference, or the held reason.',
+                  description: 'Try the institution name or held reason.',
                 }
               : state
           }
@@ -242,32 +248,32 @@ export default function IssuerExecutionQueue() {
                       {row.subject?.label ?? plainKind(row.kind)}
                     </span>
                     <span className="block text-xs text-fg-muted">
-                      {row.subject?.sublabel ? `${row.subject.sublabel} · ` : ''}
+                      {row.subject?.sublabel ? `${plainError(row.subject.sublabel)} · ` : ''}
                       {amount ?? 'Amount not reported'}
                     </span>
-                    {row.last_error ? (
-                      <span className="block text-xs text-fg-muted">{row.last_error}</span>
+                    {plainError(row.last_error) ? (
+                      <span className="block text-xs text-fg-muted">{plainError(row.last_error)}</span>
                     ) : null}
                   </td>
                   <td>{institutionName(row.institution_id)}</td>
                   <td>
                     <StatusBadge status={row.state} />
                     <span className="block text-xs text-fg-muted">
-                      {STATE_LABELS[row.state] ?? row.state}
+                      {STATE_LABELS[row.state] ?? canonicalLabel(row.state)}
                       {row.attempts > 0 ? ` · attempt ${row.attempts}` : ''}
                     </span>
                   </td>
                   <td>
                     {landed.length === 0
                       ? 'No step landed yet'
-                      : landed.map((step) => STEP_LABELS[step] ?? step).join(' → ')}
+                      : landed.map((step) => STEP_LABELS[step] ?? canonicalLabel(step)).join(' → ')}
                     {row.next_step ? (
                       <span className="block text-xs text-fg-muted">
-                        Next: {STEP_LABELS[row.next_step] ?? row.next_step}
+                        Next: {STEP_LABELS[row.next_step] ?? canonicalLabel(row.next_step)}
                       </span>
                     ) : null}
                   </td>
-                  <td>{formatLagosTime(row.updated_at) ?? row.updated_at}</td>
+                  <td>{formatLagosTime(row.updated_at) ?? 'Not reported'}</td>
                 </tr>
               )
             })}

@@ -58,6 +58,8 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     await waitFor(() => expect(screen.getByText('NGN/USD')).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
     await waitFor(() => expect(screen.getAllByText(/Retry/).length).toBeGreaterThan(0))
+    // Settled failure is honestly Unavailable — only after loading ends.
+    await waitFor(() => expect(screen.getByText('Routing rules').parentElement?.textContent).toContain('Unavailable'))
   })
 
   it('files a structured fee change in major units with a checker diff, never a live edit', async () => {
@@ -99,6 +101,38 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     expect(mutations.some(([url]) => (url as string).includes('/api/v1/admin/risk/limits'))).toBe(false)
   })
 
+  it('no transient Unavailable or 0 while sections load; counts land settled, descriptive text out', async () => {
+    const releases: Array<() => void> = []
+    const deferred = (body: unknown) =>
+      new Promise((resolve) => { releases.push(() => resolve(jsonResponse(body))) })
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      if (url.includes('/api/v1/admin/institutions')) return deferred({ data: INSTITUTIONS })
+      if (url.includes('/api/v1/admin/pricing/fx')) return deferred({ data: FX })
+      if (url.includes('/api/v1/admin/fees/schedules')) return deferred({ data: FEES })
+      if (url.includes('/api/v1/admin/pricing/routing')) return deferred({ data: ROUTING_VIEW })
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    // Mid-load: skeleton metrics, no Unavailable, no 0-rows claim,
+    // no scope/descriptive paragraph.
+    expect(screen.queryByText('Unavailable')).not.toBeInTheDocument()
+    expect(screen.queryByText(/0 rows shown/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/platform-wide/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Fees below are/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('Exchange rates')[0].parentElement?.querySelector('.animate-pulse')).not.toBeNull()
+    // Settle everything (fees fetch starts once the institution lands).
+    for (let i = 0; i < 6 && releases.length > 0; i += 1) {
+      releases.splice(0).forEach((release) => release())
+      await waitFor(() => expect(screen.queryByText('Unavailable')).not.toBeInTheDocument())
+    }
+    await waitFor(() => expect(screen.getByText('NGN/USD')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
+    expect(screen.getAllByText('Exchange rates')[0].parentElement?.textContent).toContain('2')
+    expect(screen.getByText('Fee schedules').parentElement?.textContent).toContain('1')
+    expect(screen.queryByText('Unavailable')).not.toBeInTheDocument()
+  })
+
   it('shows access denied per section instead of a stuck skeleton', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(errorResponse('insufficient role', 'Admin Console requires the admin role', 403)))
     renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
@@ -120,7 +154,7 @@ describe('Pricing zero vs unavailable', () => {
     await waitFor(() => expect(screen.getByText(/No exchange rates yet/)).toBeInTheDocument())
     await waitFor(() => expect(screen.getByText(/No fee schedules yet for Acme Bank/)).toBeInTheDocument())
     expect(screen.getByText(/No routing rules yet/)).toBeInTheDocument()
-    expect(screen.getByLabelText('Institution scope (fees)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Institution')).toBeInTheDocument()
     expect(screen.queryByText('Institutions')).not.toBeInTheDocument()
     expect(screen.queryByText('Nothing shown to chart')).not.toBeInTheDocument()
   })

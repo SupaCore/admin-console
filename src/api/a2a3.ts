@@ -376,6 +376,8 @@ export function fetchRailReport(
 export type TreasuryPosition = {
   accountId?: string
   institutionId?: string
+  /** BFF-joined institution name; null when unresolved, never the raw id. */
+  institutionName?: string | null
   accountType?: string
   currency: string
   availableMinor?: number | null
@@ -386,6 +388,7 @@ export type TreasuryPosition = {
 export type TreasuryMovement = {
   movementId: string
   institutionId?: string
+  institutionName?: string | null
   type?: string
   amountMinor?: number | null
   currency?: string
@@ -397,7 +400,8 @@ export type TreasuryMovement = {
 }
 
 export type TreasuryData = {
-  institutionId?: string
+  institutionId?: string | null
+  institutionName?: string | null
   positions?: TreasuryPosition[]
   creditLines?: Array<{ currency: string; limitMinor?: number | null; usedMinor?: number | null }>
   exposure?: Record<string, unknown>
@@ -1634,6 +1638,11 @@ export type Corridor = {
   participatingInstitutions?: string[]
   supportedAssets?: string[]
   supportedCurrencies?: string[]
+  /** Plain currency names aligned with supportedCurrencies ("US dollar (USD)"). */
+  supportedCurrencyLabels?: string[]
+  baseAssetLabel?: string
+  quoteAssetLabel?: string
+  settlementAssetLabel?: string
   sourceRails?: string[]
   destinationRails?: string[]
   settlementMethods?: string[]

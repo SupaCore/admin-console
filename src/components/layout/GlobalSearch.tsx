@@ -179,11 +179,11 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
                   index === highlight && 'bg-canvas',
                 )}
               >
-                <span className="w-[86px] shrink-0 font-mono text-[10.5px] uppercase tracking-[0.1em] text-accent-text">
+                <span className="w-[58px] shrink-0 min-[420px]:w-[86px] font-mono text-[10.5px] uppercase tracking-[0.1em] text-accent-text">
                   {suggestion.kind}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>
-                <span className="shrink-0 text-xs text-fg-muted">{suggestion.hint}</span>
+                <span className="hidden shrink-0 text-xs text-fg-muted min-[420px]:block">{suggestion.hint}</span>
               </button>
             </li>
           ))}

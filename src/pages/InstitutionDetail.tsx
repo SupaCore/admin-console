@@ -31,7 +31,7 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { shortId } from './wave5-plain'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { activationReason, canActivateInstitution, deriveKybStatus, kybExpiryState, lifecycleLabel, resolveKybDisplay } from './kybShared'
+import { activationReason, canActivateInstitution, deriveKybStatus, kybExpiryState, resolveInstitutionDisplay } from './kybShared'
 
 /**
  * Institution detail page (`/institutions/:id`) — Wave B.
@@ -167,6 +167,10 @@ export default function InstitutionDetail() {
     return [...totals.entries()].sort(([a], [b]) => a.localeCompare(b))
   }, [accounts])
   const kybStatus = detail ? deriveKybStatus(detail) : undefined
+  // One shared derivation (kybShared) for lifecycle + KYB +
+  // onboarding, so this page can never show "Pending KYB" beside
+  // "KYB approved" for the same institution.
+  const display = detail ? resolveInstitutionDisplay(detail) : null
   const kybExpiry = detail ? kybExpiryState(detail.kybExpiresAt, detail.kybExpired) : null
   // Activation is gated on KYB_APPROVED only (backend enforces it too).
   // Reinstatement from Suspended stays in the status dropdown below.
@@ -209,7 +213,7 @@ export default function InstitutionDetail() {
           { label: detail?.name ?? shortId(id) },
         ]}
         actions={
-          detail?.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : undefined
+          detail?.status && display ? <StatusBadge status={display.lifecycleStatus ?? detail.status}>{display.lifecycleLabel}</StatusBadge> : undefined
         }
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
@@ -321,11 +325,11 @@ export default function InstitutionDetail() {
                   { term: 'Registration number', value: detail.registrationNumber ?? '—' },
                   {
                     term: 'Status',
-                    value: detail.status ? <StatusBadge status={detail.status}>{lifecycleLabel(detail.status)}</StatusBadge> : '—',
+                    value: detail.status && display ? <StatusBadge status={display.lifecycleStatus ?? detail.status}>{display.lifecycleLabel}</StatusBadge> : '—',
                   },
                   {
                     term: 'KYB',
-                    value: (() => { const kyb = resolveKybDisplay(detail); return (<><StatusBadge status={kyb.status ?? 'unknown'}>{kyb.label}</StatusBadge>{kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}</>) })(),
+                    value: display ? (<><StatusBadge status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>{display.kyb.contradiction ? <span className="block text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}</>) : '—',
                   },
                   {
                     term: 'KYB expiry',
@@ -342,8 +346,8 @@ export default function InstitutionDetail() {
                   },
                   {
                     term: 'Onboarding',
-                    value: detail.onboardingStatus ? (
-                      <StatusBadge status={detail.onboardingStatus}>{lifecycleLabel(detail.onboardingStatus)}</StatusBadge>
+                    value: detail.onboardingStatus && display ? (
+                      <StatusBadge status={display.onboardingStatus ?? detail.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
                     ) : (
                       '—'
                     ),

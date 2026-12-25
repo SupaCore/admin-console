@@ -11,16 +11,15 @@ import {
   SkeletonTable,
   StatusBadge,
   stateForError,
-  statusLabel,
   type DataState,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutionsPage, type InstitutionSummary, type ListSummary } from '../api'
-import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summaryCounts'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
 import { InstitutionOperations } from './institutions/InstitutionOperations'
 import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
-import { cleanDisplayName, institutionDisplayName, lifecycleLabel, kybExpiryState, pendingKybGroupCount, resolveKybDisplay } from './kybShared'
+import { cleanDisplayName, institutionDisplayName, kybExpiryState, pendingKybGroupCount, resolveInstitutionDisplay } from './kybShared'
 
 /**
  * Institutions (`/institutions`) — Wave B directory.
@@ -80,8 +79,9 @@ export default function Institutions() {
             .includes(q)
         )
           return false
-        if (statusFilter && (row.status ?? '').toLowerCase() !== statusFilter) return false
-        if (kybFilter && (resolveKybDisplay(row, now).status ?? '').toLowerCase() !== kybFilter) return false
+        const display = resolveInstitutionDisplay(row, now)
+        if (statusFilter && (display.lifecycleStatus ?? '').toLowerCase() !== statusFilter) return false
+        if (kybFilter && (display.kyb.status ?? '').toLowerCase() !== kybFilter) return false
         if (
           jurisdictionFilter &&
           (row.jurisdiction ?? '').toLowerCase() !== jurisdictionFilter
@@ -91,22 +91,27 @@ export default function Institutions() {
       }),
     [items, query, statusFilter, kybFilter, jurisdictionFilter, now],
   )
-  const statuses = useMemo(
-    () =>
-      [...new Set(items.map((r) => (r.status ?? '').toLowerCase()).filter(Boolean))].map(
-        (value) => ({ value, label: statusLabel(value) }),
-      ),
-    [items],
-  )
-  const kybStatuses = useMemo(
-    () =>
-      [
-        ...new Set(
-          items.map((r) => (resolveKybDisplay(r, now).status ?? '').toLowerCase()).filter(Boolean),
-        ),
-      ].map((value) => ({ value, label: value === 'waiting' ? 'Active — KYB record missing' : lifecycleLabel(value) })),
-    [items, now],
-  )
+  // Filter options come from the same shared derivation as the
+  // row badges, so a filter can never offer "Pending KYB" for a
+  // row whose KYB badge says approved (or the reverse).
+  const statuses = useMemo(() => {
+    const byValue = new Map<string, string>()
+    for (const row of items) {
+      const display = resolveInstitutionDisplay(row, now)
+      const value = (display.lifecycleStatus ?? '').toLowerCase()
+      if (value && !byValue.has(value)) byValue.set(value, display.lifecycleLabel)
+    }
+    return [...byValue].map(([value, label]) => ({ value, label }))
+  }, [items, now])
+  const kybStatuses = useMemo(() => {
+    const byValue = new Map<string, string>()
+    for (const row of items) {
+      const display = resolveInstitutionDisplay(row, now)
+      const value = (display.kyb.status ?? '').toLowerCase()
+      if (value && !byValue.has(value)) byValue.set(value, display.kyb.label)
+    }
+    return [...byValue].map(([value, label]) => ({ value, label }))
+  }, [items, now])
   const jurisdictions = useMemo(
     () =>
       [...new Set(items.map((r) => r.jurisdiction ?? '').filter(Boolean))].map((value) => ({
@@ -138,7 +143,7 @@ export default function Institutions() {
             summary?.directoryPending ??
             pendingKybGroupCount(summary?.kybByStatus) ??
             summaryCount(summary, 'kybPending'),
-          items.filter((r) => isPendingKyb(resolveKybDisplay(r, now).status)).length,
+          items.filter((r) => resolveInstitutionDisplay(r, now).isPendingKyb).length,
         )
     // When the returned page IS the whole set, the rows are the
     // evidence: header counts must equal what the table shows,
@@ -146,7 +151,7 @@ export default function Institutions() {
     // definitions (rewalk23 defects 4/10). A partial page still
     // reads the full-set summary.
     const fullSetReturned = total.scope === 'full' && total.value <= items.length
-    const rowPending = items.filter((r) => isPendingKyb(resolveKybDisplay(r, now).status)).length
+    const rowPending = items.filter((r) => resolveInstitutionDisplay(r, now).isPendingKyb).length
     const pageScoped =
       !fullSetReturned &&
       (total.scope === 'page' || active.scope === 'page' || pendingKyb?.scope === 'page')
@@ -256,19 +261,20 @@ export default function Institutions() {
             <LedgerTable label="Institutions">
               <thead>
                 <tr>
-                  <th scope="col">Institution</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">KYB status</th>
-                  <th scope="col">KYB expires</th>
-                  <th scope="col">Jurisdiction</th>
-                  <th scope="col">Created</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Institution</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Type</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Status</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">KYB status</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">KYB expires</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Jurisdiction</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Created</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((row) => {
                   const id = row.institutionId ?? row.id
-                  const kyb = resolveKybDisplay(row, now)
+                  const display = resolveInstitutionDisplay(row, now)
+                  const kyb = display.kyb
                   const expiry = kybExpiryState(row.kybExpiresAt, row.kybExpired, now)
                   return (
                     <tr key={id}>
@@ -287,15 +293,17 @@ export default function Institutions() {
                           </span>
                         ) : null}
                       </td>
-                      <td>{institutionTypeLabel(row.institutionType)}</td>
-                      <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
+                      {/* Type words ("Bank") never break mid-word;
+                          longer labels wrap at their spaces. */}
+                      <td className="min-w-[7rem] [overflow-wrap:normal]! [word-break:normal]!">{institutionTypeLabel(row.institutionType)}</td>
+                      <td>{row.status ? <StatusBadge status={display.lifecycleStatus ?? row.status}>{display.lifecycleLabel}</StatusBadge> : '—'}</td>
                       <td>
                         {/* One KYB wording source: the same derived
                             state the filter and header count use.
                             A backend display string shown verbatim
                             could be a raw code or contradict the
                             derived state beside it. */}
-                        <span title={kyb.contradiction ?? kyb.label}><StatusBadge status={kyb.status ?? 'unknown'} className="max-w-[14rem]"><span className="truncate">{kyb.label}</span></StatusBadge></span>
+                        <span title={kyb.contradiction ?? kyb.label}><StatusBadge status={kyb.status ?? 'unknown'} className="max-w-[14rem]">{kyb.label}</StatusBadge></span>
                         {kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}
                       </td>
                       <td>

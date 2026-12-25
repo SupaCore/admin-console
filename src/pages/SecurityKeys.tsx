@@ -160,7 +160,7 @@ export default function SecurityKeys() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
-        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Some sources unavailable' : 'All pages'} />
+        <MetricCard label="Keys matching" value={page.totalItems} hint={unavailable.length ? 'Partial' : 'All pages'} />
         {(() => {
           // Backend summary.expiring30d counts every key carrying a
           // severity (warning/critical/expired/revoked/unhealthy),
@@ -184,7 +184,7 @@ export default function SecurityKeys() {
               <MetricCard
                 label={attention.scope === 'full' ? 'Needs attention' : 'Expiring within 30 days'}
                 value={attention.value}
-                hint={attention.scope === 'full' ? 'All pages · warning, critical, expired, revoked or unhealthy' : 'On this page'}
+                hint={attention.scope === 'full' ? 'All pages' : 'On this page'}
               />
               <MetricCard label="Active" value={active.value} hint={active.scope === 'full' ? 'All pages' : 'On this page'} />
               <MetricCard label="Revoked" value={revoked.value} hint={revoked.scope === 'full' ? 'All pages' : 'On this page'} />
@@ -308,7 +308,7 @@ export default function SecurityKeys() {
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>
-                  <td>
+                  <td className="min-w-[11rem]">
                     {cleanText(row.name) ?? 'Name not reported'}
                     <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="key reference" /></span>
                   </td>
@@ -325,11 +325,11 @@ export default function SecurityKeys() {
                   <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
                   <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
-                  <td>
+                  <td className="min-w-[8rem]">
                     {row.status ? <StatusBadge status={row.status} /> : '—'}
                   </td>
-                  <td>
-                    {row.severity ? <><StatusBadge status={row.severity} />{(row.status ?? '').toLowerCase() === 'unhealthy' ? <span className="block text-xs text-fg-muted">Secret health check failing</span> : null}</> : '—'}
+                  <td className="min-w-[8rem]">
+                    {row.severity ? <StatusBadge status={row.severity} /> : '—'}
                   </td>
                   <td>
                     {formatLagosTime(row.expiresAt) ?? 'Expiry not reported'}
@@ -342,8 +342,8 @@ export default function SecurityKeys() {
                     ) : null}
                   </td>
                   <td>{formatLagosTime(row.lastRotatedAt) ?? (row.lastRotatedAt === null ? 'Never rotated' : 'Not reported')}</td>
-                  <td>{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{row.rotationStateLabel?.trim() || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : canonicalLabel(row.rotationState!))}</StatusBadge> : 'Not reported'}</td>
-                  <td>
+                  <td className="min-w-[9.5rem]">{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{row.rotationStateLabel?.trim() || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : canonicalLabel(row.rotationState!))}</StatusBadge> : 'Not reported'}</td>
+                  <td className="min-w-[11rem]">
                     <RoleGate action="mutate">
                       <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>
                         Request rotation

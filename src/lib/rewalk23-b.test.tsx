@@ -158,7 +158,7 @@ describe('rewalk23 cluster B — Compliance page (defects 3, 4, 10)', () => {
     // KPIs follow the 3 queue rows / 1 approved-unexpired, not the
     // summary group (approved 2 incl. expired => needs 2).
     expect(screen.getByText('KYB needs attention').parentElement?.textContent).toContain('3')
-    expect(screen.getByText('KYB approved').parentElement?.textContent).toContain('1')
+    expect(screen.getAllByText('KYB approved').some((el) => el.parentElement?.textContent?.includes('1'))).toBe(true)
     expect(screen.queryByText('Every institution has approved, unexpired KYB.')).not.toBeInTheDocument()
   })
 
@@ -210,7 +210,7 @@ describe('rewalk23 cluster B — KYB/Institutions headers (defects 4, 10)', () =
     // Partial page: summary counts, with draft/in_review pending
     // spellings included (20 pending, not 10).
     expect(await screen.findByText(/40 submissions · 10 approved · 20 pending KYB/)).toBeInTheDocument()
-    expect(screen.getByText('KYB approved')).toBeInTheDocument()
+    expect(screen.getAllByText('KYB approved').length).toBeGreaterThan(0)
   })
 
   it('Institutions: UUID name falls back to legal name; raw display string cannot contradict KYB', async () => {

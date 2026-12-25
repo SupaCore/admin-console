@@ -16,13 +16,18 @@ describe('Rails (Wave 3)', () => {
   it('lists rails, never live unless gate live, names missing credential', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
     renderWithRouter(<Rails />, '/rails')
-    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
-    expect(screen.getByText('Missing: CIRCLE_API_KEY')).toBeInTheDocument()
-    expect(screen.getAllByText('sandbox')[0]).toBeInTheDocument()
-    expect(screen.queryByText('live')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
+    expect(screen.getByText('Missing: Circle API Key')).toBeInTheDocument()
+    expect(screen.getAllByText('Sandbox')[0]).toBeInTheDocument()
+    expect(screen.queryByText('Live', { selector: 'td *' })).not.toBeInTheDocument()
     expect(screen.getAllByText('Routes by health')[0]).toBeInTheDocument()
     // Stat-card labels are fully visible, never truncated
     // ("Live rou…", "Down r…", "Need att…").
+    // No word breaks: corridor cell stays on one line, never split mid-word.
+    const corridorCell = screen.getByText('NG-US').closest('td') as HTMLElement
+    expect(corridorCell.style.whiteSpace).toBe('nowrap')
+    expect(corridorCell.style.overflowWrap).toBe('normal')
+    expect(corridorCell.style.wordBreak).toBe('normal')
     for (const text of ['Live routes', 'Down routes', 'Need attention']) {
       const el = screen.getByText(text)
       expect(el).toBeInTheDocument()
@@ -32,9 +37,9 @@ describe('Rails (Wave 3)', () => {
   it('search filters routes', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
     const user = userEvent.setup(); renderWithRouter(<Rails />, '/rails')
-    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
     await user.type(screen.getByLabelText('Search rails'), 'zzz')
-    await waitFor(() => expect(screen.getByText(/Showing 0 of \d+ rows across 2 rails/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Showing 0 of \d+ rows · 2 rails/)).toBeInTheDocument())
   })
   it('empty and 403 states', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: [] }))
@@ -69,14 +74,14 @@ describe('Rails all-returned fallback (no summary total)', () => {
       page: { page: 1, pageSize: 100, totalItems: 120, totalPages: 2 },
     }))
     renderWithRouter(<Rails />, '/rails')
-    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
     expect(screen.getByText('Routes').parentElement?.textContent).toContain('returned rails only')
   })
 
   it('fewer than the 100 cap with no summary is the whole set', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
     renderWithRouter(<Rails />, '/rails')
-    await waitFor(() => expect(screen.getByText('circle')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
     expect(screen.getByText('Routes').parentElement?.textContent).toContain('all rails')
   })
 })

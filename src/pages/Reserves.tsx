@@ -100,9 +100,17 @@ export function assetDisplayLabel(
 /**
  * Verifier/attested-by, name first: the name the backend sent, then
  * the institution directory, then the asset issuer when the verifier
- * is the issuer. A short reference is shown only when no name exists
- * anywhere — never a raw ID as the headline.
+ * is the issuer. When no name exists anywhere the plain label
+ * "Verifier not reported" shows — never a raw reference.
  */
+const RAW_REF_LIKE = /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/
+
+/** A machine reference (`reserve-verifier`, `verifier_2`), not a name. */
+export function isRawVerifierRef(value: string | null | undefined): boolean {
+  const text = value?.trim() ?? ''
+  return isUuidLike(text) || RAW_REF_LIKE.test(text)
+}
+
 export function verifierDisplayLabel(
   verifier: string | null | undefined,
   institutionName: (id: string | null | undefined) => string,
@@ -110,14 +118,41 @@ export function verifierDisplayLabel(
   issuer?: { id?: string | null; name?: string | null },
 ): string {
   const hint = nameHint?.trim()
-  if (hint && !isUuidLike(hint)) return hint
+  if (hint && !isRawVerifierRef(hint)) return hint
   const value = verifier?.trim()
   if (!value) return 'Verifier not reported'
-  if (!isUuidLike(value)) return value
-  const resolved = institutionName(value)
-  if (!resolved.startsWith('Institution not reported')) return resolved
-  if (issuer?.id === value && issuer.name?.trim()) return issuer.name.trim()
-  return `Verifier not reported (ref ${shortRefText(value)})`
+  if (!isRawVerifierRef(value)) return value
+  if (isUuidLike(value)) {
+    const resolved = institutionName(value)
+    if (!resolved.startsWith('Institution not reported')) return resolved
+    if (issuer?.id === value && issuer.name?.trim()) return issuer.name.trim()
+  }
+  // Never surface the raw reference as if it were a name.
+  return 'Verifier not reported'
+}
+
+/**
+ * Backing derived from the reported amounts/ratio — never from the
+ * backend `sufficient` flag alone, which can say true beside a 0
+ * ratio (TESTUSD: 0% yet "fully backed"). Nothing issued is its own
+ * honest state, not full backing.
+ */
+export function backingState(ratio: ReserveRatio | null): { ratioText: string; label: string } {
+  if (!ratio) return { ratioText: 'Unavailable', label: 'Unavailable' }
+  if (ratio.liabilityMinor === 0) return { ratioText: '—', label: 'Nothing issued yet' }
+  const effective =
+    ratio.reserveMinor != null && ratio.liabilityMinor != null && ratio.liabilityMinor > 0
+      ? ratio.reserveMinor / ratio.liabilityMinor
+      : ratio.ratio === null || ratio.ratio === undefined
+        ? null
+        : Number(ratio.ratio)
+  if (effective === null || Number.isNaN(effective)) {
+    return { ratioText: 'Unavailable', label: 'Unavailable' }
+  }
+  return {
+    ratioText: `${effective.toFixed(4)}×`,
+    label: effective >= 1 ? 'Fully backed' : effective > 0 ? 'Partly backed' : 'Not backed',
+  }
 }
 
 /**
@@ -294,14 +329,20 @@ export default function Reserves() {
   // contradiction in the evidence, not "no attestation yet".
   const ratioEmpty = ratio?.state === 'empty' && dedupedItems.length === 0
   const selectedAssetLabel = assetDisplayLabel(assetId, assetDirectory, ratio?.symbol)
-  const ratioText =
-    ratio?.ratio === null || ratio?.ratio === undefined
-      ? ratioEmpty
-        ? (ratio?.emptyLabel?.trim() || 'No attestation yet')
-        : dedupedItems.length > 0
-          ? 'unavailable — attestations are listed below'
-          : 'unavailable'
-      : `${Number(ratio.ratio).toFixed(4)}×`
+  const backing = backingState(ratio)
+  const ratioText = ratioEmpty
+    ? 'No attestation yet'
+    : backing.ratioText === 'Unavailable' && dedupedItems.length > 0
+      ? 'Unavailable'
+      : backing.ratioText
+  // One concise empty state replaces the metric cards, donut, latest
+  // panel and verify panel when there is simply nothing recorded.
+  const noReserves =
+    Boolean(assetId) &&
+    !loading &&
+    dedupedItems.length === 0 &&
+    (ratioEmpty || !ratio || ratio.ratio === null || ratio.ratio === undefined) &&
+    state?.status === 'empty'
 
   return (
     <>
@@ -323,7 +364,7 @@ export default function Reserves() {
                   selectedKey={assetInput || null}
                   onSelectionChange={(key) => { const value = key == null ? '' : String(key); setAssetInput(value); if (value) load(value) }}
                 >
-                  <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+                  <Select.Trigger><Select.Value>{assetInput ? (assetOptions.find((o) => o.id === assetInput)?.label ?? assetDisplayLabel(assetInput, assetDirectory)) : 'Choose an asset'}</Select.Value><Select.Indicator /></Select.Trigger>
                   <Select.Popover>
                     <ListBox>
                       {assetInput && !assetOptions.some((o) => o.id === assetInput) ? (
@@ -357,29 +398,35 @@ export default function Reserves() {
           </div>
       </div>
 
-      {assetId ? (
-        <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-3">
-          <MetricsRow className="h-full auto-rows-fr lg:col-span-2 lg:grid-cols-2">
+      {noReserves ? (
+        <section className="mb-4 rounded-xl border border-line bg-canvas-elevated px-6 py-8 text-center shadow-[var(--shadow)]">
+          <h2 className="text-base font-semibold text-fg">No attestations for {selectedAssetLabel}</h2>
+          <p className="mt-1 text-sm text-fg-muted">No reserves recorded yet.</p>
+        </section>
+      ) : assetId ? (
+        <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
+          <MetricsRow className={dedupedItems.length > 0 ? 'lg:col-span-2 lg:grid-cols-2' : 'lg:col-span-3'}>
             <MetricCard label={`Reserve ratio (${selectedAssetLabel})`} value={ratioText} />
-            <MetricCard
-              label="Backed enough?"
-              value={ratioEmpty ? 'No attestation yet' : ratio?.sufficient === undefined ? 'unavailable' : ratio.sufficient ? 'Yes' : 'No — below minimum'}
-            />
+            <MetricCard label="Backing" value={ratioEmpty ? 'No attestation yet' : backing.label} />
             {(() => {
               const total = scopedCount(summaryCount(attestationsSummary, 'total'), items.length)
               return (
                 <>
-                  <MetricCard label="Attestations" value={total.value} hint={total.scope === 'full' ? `All pages · ${dedupedItems.length} returned` : 'Returned page only'} />
-                  <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} hint="Returned page" />
+                  <MetricCard label="Attestations" value={total.value} />
+                  <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} />
                 </>
               )
             })()}
           </MetricsRow>
-          <BreakdownDonut title="By verifier" rows={visible} labelOf={(r) => verifierLabel(r)} centreLabel="shown" />
+          {dedupedItems.length > 0 ? (
+            <div className="[&_ul]:max-h-44 [&_ul]:overflow-y-auto">
+              <BreakdownDonut title="By verifier" rows={visible} labelOf={(r) => verifierLabel(r)} centreLabel="shown" />
+            </div>
+          ) : null}
         </div>
       ) : null}
 
-      {ratio ? (
+      {ratio && !noReserves ? (
         <LedgerSection className="mb-4" title={<>Latest ratio · {assetDisplayLabel(ratio.assetId ?? assetId, assetDirectory, ratio.symbol)}</>}>
 <div>
             <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-5">
@@ -416,6 +463,7 @@ export default function Reserves() {
         </LedgerSection>
       ) : null}
 
+      {!noReserves ? (
       <RoleGate action="mutate">
         <LedgerSection className="mb-4" title={<>Verify reserves</>}>
 <div className="flex flex-col gap-3">
@@ -455,7 +503,7 @@ export default function Reserves() {
                   <Alert.Title>Verification passed for {assetDisplayLabel(verifyResult.assetId ?? assetId, assetDirectory, ratio?.symbol)}</Alert.Title>
                   <Alert.Description>
                     Ratio {verifyResult.ratio !== undefined ? `${Number(verifyResult.ratio).toFixed(4)}×` : 'unavailable'}
-                    {verifyResult.attestedBy ? ` · attested by ${verifierDisplayLabel(verifyResult.attestedBy, institutionName, verifyResult.attestedByName ?? verifyResult.verifierName)}` : ''}
+                    {(() => { const name = verifierDisplayLabel(verifyResult.attestedBy, institutionName, verifyResult.attestedByName ?? verifyResult.verifierName); return name !== 'Verifier not reported' ? ` · attested by ${name}` : '' })()}
                     {verifyResult.independentChecked
                       ? ` · cross-checked against ${verifyResult.independentSource ?? 'independent source'}`
                       : ' · no independent source cross-check ran'}
@@ -467,10 +515,11 @@ export default function Reserves() {
           </div>
         </LedgerSection>
       </RoleGate>
+      ) : null}
 
       {loading && state?.status === 'loading' ? (
         <SkeletonTable cols={6} />
-      ) : state ? (
+      ) : state && !noReserves ? (
         <DataStateView state={state} onRetry={() => assetId && load(assetId)} />
       ) : null}
 
