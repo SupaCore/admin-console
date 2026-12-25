@@ -27,6 +27,12 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { summaryCount } from '../lib/summaryCounts'
 import { approvalActionLabel, cleanText, expiryLabel, plainAction, plainActor, shortId, signoffLabel, useInstitutionNames } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
+
+function plainPerson(value: string | null | undefined): string {
+  const name = plainActor(value)
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
+}
 
 /**
  * Approvals (`/approvals`) — Wave B. Name-first reactive
@@ -80,7 +86,7 @@ export default function Approvals() {
 
   useEffect(() => { load() }, [load])
   useEffect(() => { fetchUsers({page:1,pageSize:100}).then((r)=>setNames(new Map(r.items.flatMap((u)=>[[u.id, u.name || u.email || u.subject || u.id],[u.subject ?? u.id, u.name || u.email || u.subject || u.id]] as Array<[string,string]>)))).catch(()=>{}) }, [])
-  const actorName = (id?: string|null) => { const clean = cleanText(id); if (!clean) return 'Requester not reported'; if (clean === sessionUser?.sub) return sessionUser.name || 'You'; const named = names.get(clean); return named && !/^[0-9a-f-]{36}$/i.test(named) ? named : plainActor(clean) }
+  const actorName = (id?: string|null) => { const clean = cleanText(id); if (!clean) return 'Requester not reported'; if (clean === sessionUser?.sub) return sessionUser.name || 'You'; const named = names.get(clean); return named && !/^[0-9a-f-]{36}$/i.test(named) ? (named.includes('@') ? plainPerson(named) : named) : plainPerson(clean) }
 
   const filtered = useMemo(
     () =>
@@ -88,7 +94,7 @@ export default function Approvals() {
         if (queue === 'mine' && !(row.status === 'PENDING' && row.makerId !== sessionUser?.sub)) return false
         const q = query.trim().toLowerCase()
         if (!q) return true
-        return `${approvalActionLabel(row)} ${row.reason} ${row.targetType} ${plainActor(row.makerId)} ${row.approvalId} ${row.targetId}`
+        return `${approvalActionLabel(row)} ${row.reason} ${row.targetType} ${plainPerson(row.makerId)} ${row.approvalId} ${row.targetId}`
           .toLowerCase()
           .includes(q)
       }),
@@ -224,16 +230,16 @@ export default function Approvals() {
                         {approvalActionLabel(row)}
                       </Link>
                       <span className="block text-xs text-fg-muted">
-                        {cleanText((row.payload as any)?.name) ?? cleanText((row.payload as any)?.legalName) ?? cleanText((row.payload as any)?.email) ?? (row.targetType === 'institution' ? institutionName(row.targetId) : cleanText(row.targetType)?.replace(/[-_]+/g, ' ') ?? 'Target not reported')}{' '}
-                        <span className="font-mono">{shortId(row.targetId)}</span> · Request{' '}
-                        <span className="font-mono">{shortId(row.approvalId)}</span>
+                        {cleanText((row.payload as any)?.name) ?? cleanText((row.payload as any)?.legalName) ?? cleanText((row.payload as any)?.email) ?? (row.targetType === 'institution' ? institutionName(row.targetId) : canonicalLabel(row.targetType, 'Target not reported'))}
+                        {row.targetId ? <> · Ref <span className="font-mono">{shortId(row.targetId)}</span></> : null}
+                        {' '}· Request <span className="font-mono">{shortId(row.approvalId)}</span>
                       </span>
                     </td>
                     <td>{row.reason || '—'}</td>
                     <td>{actorName(row.makerId)}</td>
                     <td>{signoffLabel(decisions, row.requiredSignoffs, row.requiredSignoffRoles, actorName)}</td>
                     <td>
-                      <StatusBadge status={row.status.toLowerCase()}>{row.status.charAt(0) + row.status.slice(1).toLowerCase()}</StatusBadge>
+                      <StatusBadge status={row.status.toLowerCase()}>{canonicalLabel(row.status)}</StatusBadge>
                       {row.executeError ? (
                         <span className="block text-xs text-danger-text">
                           Running it failed: {row.executeError}

@@ -104,10 +104,15 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     await waitFor(() => expect(screen.getByText('Settlement pause')).toBeInTheDocument())
     expect(screen.getByText(/New settlements:/)).toBeInTheDocument()
     expect(screen.getAllByText('Running').length).toBeGreaterThan(0)
-    expect(screen.getByText(/Who can act: an admin requests the pause; a different admin approves it\./)).toBeInTheDocument()
-    expect(screen.getByText(/This stops:/)).toBeInTheDocument()
-    expect(screen.getByText(/new settlements\./)).toBeInTheDocument()
-    expect(screen.getByText(/settlements already in progress, balances, reports or notifications\./)).toBeInTheDocument()
+    expect(screen.getByText(/Stops new settlements only/)).toBeInTheDocument()
+    expect(screen.getByText(/in-progress settlements, balances, reports and notifications continue/)).toBeInTheDocument()
+    expect(screen.getAllByText(/A different admin must approve/).length).toBeGreaterThan(0)
+    // History actions/people plain — raw keys never shown.
+    expect(screen.getAllByText('Pause new settlements').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Release the pause').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Super Carol').length).toBeGreaterThan(0)
+    expect(screen.queryByText('kill-switch')).not.toBeInTheDocument()
+    expect(screen.queryByText('super_carol')).not.toBeInTheDocument()
     // Backend/descriptive terms are never rendered, even when the
     // API returns them.
     expect(screen.queryByText(/pause\.go|BFF|Kafka|\/api\/v1|durable engine|founder\/CTO/)).not.toBeInTheDocument()
@@ -187,7 +192,7 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
       init?.method === 'POST' ? base(url, init) : Promise.resolve(jsonResponse({ data: { ...PAUSE_STATE, globalPause: { ...PAUSE_STATE.globalPause, active: true, reason: 'Rail outage.' } } })),
     )
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Release the pause')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Release the pause').length).toBeGreaterThan(0))
     expect(screen.queryByRole('button', { name: 'Request pause' })).not.toBeInTheDocument()
     await user.type(screen.getByLabelText('Kill-switch release reason'), 'Rail restored.')
     await user.type(screen.getByLabelText('Type RELEASE to confirm'), 'RELEASE')

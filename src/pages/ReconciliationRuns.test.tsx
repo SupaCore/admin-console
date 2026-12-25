@@ -48,14 +48,39 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
     await waitFor(() => expect(screen.getByText('NGN 10,200.00')).toBeInTheDocument())
     expect(screen.getByText('NGN 10,199.00')).toBeInTheDocument()
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
-    expect(screen.getByText('Runs matching filters').parentElement?.textContent).toContain('4')
+    expect(screen.getByText('Runs shown').parentElement?.textContent).toContain('4')
     expect(screen.getByText('Matched runs').parentElement?.textContent).toContain('3')
     // Card, donut legend and row badge now share the one synonym label.
     expect(screen.getAllByText('Runs with differences').length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText('Runs with differences')[0].parentElement?.textContent).toContain('1')
-    expect(screen.getByText('Open differences (shown)').parentElement?.textContent).toContain('1')
+    expect(screen.getByText('Open differences').parentElement?.textContent).toContain('1')
     // The cross-institution network summary is a different dataset and is not read.
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/reconciliation/network/summary'))).toBe(false)
+  })
+  it('differences card derives from the shown variance rows, ignoring a disagreeing summary; Other runs is not a card', async () => {
+    const runs = [
+      { ...RUN, id: 'run_1', runId: 'run_1' },
+      // Status says matched but the row carries a difference: it is a variance row.
+      { ...RUN, id: 'run_2', runId: 'run_2', ledgerBalance: 10200, externalBalance: 10199, variance: 1, status: 'matched' },
+      { ...RUN, id: 'run_3', runId: 'run_3', status: 'pending', variance: undefined },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/reconciliation/breaks')) return Promise.resolve(jsonResponse({ data: [{ breakId: 'brk_1', currency: 'NGN', status: 'resolved' }], page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      if (url.includes('/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: SESSION_INST, name: 'Acme Bank' }] }))
+      if (url.includes('/reconciliation/runs')) return Promise.resolve(jsonResponse({
+        data: runs,
+        page: { page: 1, pageSize: 25, totalItems: 99, totalPages: 4 },
+        meta: { summary: { total: 99, byStatus: { matched: 90, variance: 9 } } },
+      }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
+    await waitFor(() => expect(screen.getByText('NGN 1.00')).toBeInTheDocument())
+    expect(screen.getByText('Runs shown').parentElement?.textContent).toContain('3')
+    expect(screen.getAllByText('Runs with differences')[0].parentElement?.textContent).toContain('1')
+    expect(screen.getByText('Matched runs').parentElement?.textContent).toContain('1')
+    // Other runs: one compact line, not a fifth orphan metric card.
+    expect(screen.getByText('Other runs: 1').tagName).toBe('P')
   })
   it('all-institutions scope omits the institution filter', async () => {
     mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs?institutionId=all')

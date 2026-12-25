@@ -73,9 +73,9 @@ describe('Overview (A1)', () => {
     mockOverviewAndExecutive()
     renderWithRouter(<Overview />)
     expect(screen.getByLabelText('Loading metrics')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('Completed settlements (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
 
-    const confirmed = screen.getByText('Completed settlements (all time)').closest('a')
+    const confirmed = screen.getByText('Completed settlements').closest('a')
     expect(confirmed).toHaveAttribute('href', '/settlements?status=confirmed')
     expect(screen.getByText('Settlements by status')).toBeInTheDocument()
     expect(screen.getByText('Settlement volume by day')).toBeInTheDocument()
@@ -164,13 +164,13 @@ describe('Overview (A1)', () => {
       '/settlements?status=failed',
     )
 
-    const byRail = screen.getByText('Value by rail (all time)').closest('section')
+    const byRail = screen.getByText('Value by rail').closest('section')
     expect(within(byRail as HTMLElement).getByRole('link', { name: /swift/i })).toHaveAttribute(
       'href',
       '/settlements?rail=swift',
     )
 
-    const byCorridor = screen.getByText('Value by corridor (all time)').closest('section')
+    const byCorridor = screen.getByText('Value by corridor').closest('section')
     expect(within(byCorridor as HTMLElement).getByRole('link', { name: /NG-KE/i })).toHaveAttribute(
       'href',
       '/settlements?corridor=NG-KE',
@@ -209,7 +209,7 @@ describe('Overview (A1)', () => {
       return Promise.resolve(errorResponse('not found', 'missing', 404))
     })
     renderWithRouter(<Overview />)
-    await waitFor(() => expect(screen.getByText('Completed settlements (all time)')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Completed settlements')).toBeInTheDocument())
     expect(screen.queryByText(/analytics fallback/i)).not.toBeInTheDocument()
   })
 
@@ -311,7 +311,7 @@ describe('Overview (A1)', () => {
     await waitFor(() => expect(screen.queryByLabelText('Loading metrics')).not.toBeInTheDocument())
   })
 
-  it('labels scopes, hides XXX, names rails, and records unknown audit actors honestly', async () => {
+  it('hides XXX, names rails, and records unknown audit actors honestly', async () => {
     const list = (items: unknown[]) =>
       jsonResponse({ data: items, page: { page: 1, pageSize: 6, totalItems: items.length, totalPages: 1 } })
     fetchMock.mockImplementation((input: RequestInfo | URL) => {
@@ -334,7 +334,7 @@ describe('Overview (A1)', () => {
     })
     renderWithRouter(<Overview />)
     expect(await screen.findByText('Settled volume today')).toBeInTheDocument()
-    expect(screen.getByText('Success rate (analytics)')).toBeInTheDocument()
+    expect(screen.getByText('Success rate')).toBeInTheDocument()
     expect(screen.getByText(/currency not reported/)).toBeInTheDocument()
     expect(screen.queryByText(/XXX/)).not.toBeInTheDocument()
     expect(screen.getAllByText('XRPL').length).toBeGreaterThan(0)
@@ -374,5 +374,53 @@ describe('Overview pending KYB definition', () => {
     renderWithRouter(<Overview />)
     await waitFor(() => expect(screen.getByText('9 waiting for a KYB decision')).toBeInTheDocument())
     expect(screen.queryByText('2 waiting for a KYB decision')).not.toBeInTheDocument()
+  })
+})
+
+describe('Overview compact cards + plain audit (seal25)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('Pending approvals and Value by rail size to content; no all-time/scope wording; audit is name-first plain', async () => {
+    const list = (items: unknown[]) =>
+      jsonResponse({ data: items, page: { page: 1, pageSize: 6, totalItems: items.length, totalPages: 1 } })
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) return Promise.resolve(jsonResponse({ data: OVERVIEW_BODY }))
+      if (url.includes('/api/v1/analytics/executive')) return Promise.resolve(jsonResponse({ data: EXECUTIVE_BODY }))
+      if (url.includes('/api/v1/admin/audit'))
+        return Promise.resolve(list([
+          { recordId: 'a1', actorId: '3ebc7f73-1234-4abc-9def-0123456789ab', actorRole: 'offline_access', action: 'offline_access', targetType: 'institution', targetId: '9f8e7d6c-1234-4abc-9def-0123456789ab', result: 'approved', createdAt: '2026-12-14T09:31:00Z' },
+          { recordId: 'a2', actorId: 'ada@example.com', actorRole: 'admin', action: 'institution.suspend', targetType: 'institution', targetId: 'inst-1', result: 'approved', createdAt: '2026-12-14T09:32:00Z' },
+        ]))
+      if (url.includes('/api/v1/admin/institutions'))
+        return Promise.resolve(jsonResponse({ data: [{ id: 'inst-1', name: 'Atlas Payments Ltd', status: 'active' }] }))
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
+      if (url.includes('/api/v1/admin/treasury')) return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      return Promise.resolve(list([]))
+    })
+    renderWithRouter(<Overview />)
+    const approvals = await screen.findByText('Pending approvals')
+    const approvalsCard = approvals.closest('section') as HTMLElement
+    // Compact: natural height, not stretched to the taller neighbour.
+    expect(approvalsCard.className).toContain('h-auto')
+    expect(approvalsCard.className).toContain('self-start')
+    expect(within(approvalsCard).getByText('Nothing waiting for a checker.').className).not.toContain('min-h-24')
+    const railCard = screen.getByText('Value by rail').closest('section') as HTMLElement
+    expect(railCard.className).toContain('h-auto')
+    expect(railCard.className).toContain('self-start')
+    // No all-time / scope descriptive wording anywhere.
+    expect(screen.queryByText(/all time/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/all pending|all sources|whole platform|all corridors|all integrations/i)).not.toBeInTheDocument()
+    // Audit: plain labels, name first, no raw internal role, no truncated ID.
+    const auditCard = screen.getByText('Recent audit activity').closest('section') as HTMLElement
+    expect(within(auditCard).getByText('Offline access')).toBeInTheDocument()
+    expect(within(auditCard).getByText('Name not reported')).toBeInTheDocument()
+    expect(within(auditCard).getByText('Ada')).toBeInTheDocument()
+    expect(within(auditCard).getByText('Super Admin')).toBeInTheDocument()
+    expect(within(auditCard).getByText('Institution · Atlas Payments Ltd')).toBeInTheDocument()
+    expect(within(auditCard).queryByText(/offline_access/)).not.toBeInTheDocument()
+    expect(within(auditCard).queryByText(/3ebc7f73|9f8e7d6c/)).not.toBeInTheDocument()
   })
 })

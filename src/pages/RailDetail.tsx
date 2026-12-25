@@ -31,6 +31,8 @@ import { goLiveLabel } from './Rails'
 import { ApprovalReceipt, ReasonAction } from './wave3'
 import { plainStatus } from './wave3-helpers'
 import { statusLabel } from '../components/ui/StatusBadge'
+import { canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
+import { plainActor, shortId } from './wave5-plain'
 
 /**
  * Rail detail — Wave 3. Pause/resume the whole rail or one corridor.
@@ -38,6 +40,9 @@ import { statusLabel } from '../components/ui/StatusBadge'
  * different admin before new settlements are blocked or reopened.
  * Settlements already moving are listed, never hidden or cancelled.
  */
+const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal', whiteSpace: 'nowrap' } as const
+const WRAP_AT_SPACES = { overflowWrap: 'normal', wordBreak: 'normal' } as const
+
 export default function RailDetail() {
   const { rail = '' } = useParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -81,7 +86,7 @@ export default function RailDetail() {
   return (
     <>
       <PageHeader
-        title={`Rail: ${rail || '—'}`}
+        title={rail ? railLabel(rail) : 'Rail'}
         actions={
           <RoleGate action="mutate" label="Edit rail">
             <Link className="text-accent underline" to="/network">
@@ -112,10 +117,10 @@ export default function RailDetail() {
               <Alert.Content>
                 <Alert.Title>This rail is paused</Alert.Title>
                 <Alert.Description>
-                  Paused{detail.pausedBy ? ` by ${detail.pausedBy}` : ''}
+                  Paused{detail.pausedBy ? ` by ${plainActor(detail.pausedBy)}` : ''}
                   {detail.pausedAt ? ` at ${formatLagosTime(detail.pausedAt) ?? detail.pausedAt}` : ''}
                   {detail.pauseReason ? ` — ${detail.pauseReason}` : ''}. New settlements are
-                  blocked; settlements already moving are listed below.
+                  blocked.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
@@ -124,7 +129,7 @@ export default function RailDetail() {
           <MetricsRow>
             <MetricCard label="Corridors" value={(detail.corridors ?? []).length} />
             <MetricCard label="Live corridors" value={(detail.corridors ?? []).filter((c) => c.goLiveGate === 'live').length} />
-            <MetricCard label="Settlements moving" value={detail.inFlightSettlements?.length ?? 0} hint="A pause never cancels these" />
+            <MetricCard label="Settlements moving" value={detail.inFlightSettlements?.length ?? 0} />
           </MetricsRow>
           <LedgerSection className="mb-4" title={<>Corridors on this rail</>}>
 <div>
@@ -133,13 +138,13 @@ export default function RailDetail() {
                   <LedgerTable label="Corridors on this rail">
                       <thead>
 <tr>
-                        <th scope="col">Corridor</th>
-                        <th scope="col">Environment</th>
-                        <th scope="col">Health</th>
-                        <th scope="col">Responding?</th>
-                        <th scope="col">Credential</th>
-                        <th scope="col">Last checked</th>
-                        <th scope="col">Go-live</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Corridor</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Environment</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Health</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Responding?</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Credential</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Last checked</th>
+                        <th scope="col" style={NO_WORD_BREAK}>Go-live</th>
                       </tr>
 </thead>
                       <tbody>
@@ -147,16 +152,16 @@ export default function RailDetail() {
                           const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                           return (
                             <tr key={corridor.corridor}>
-                              <td><Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link></td>
-                              <td>{plainStatus(corridor.environment)}</td>
-                              <td>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
-                              <td>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Stored status only' : corridor.getStatus === 'unreachable' ? 'No — unreachable' : '—'}</td>
-                              <td>{credential.present ? 'Present' : `Missing: ${credential.missingCredentialName}`}</td>
-                              <td>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
-                              <td>
+                              <td style={NO_WORD_BREAK}><Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link></td>
+                              <td style={NO_WORD_BREAK}>{environmentLabelText(corridor.environment)}</td>
+                              <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
+                              <td style={NO_WORD_BREAK}>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Stored status only' : corridor.getStatus === 'unreachable' ? 'No — unreachable' : '—'}</td>
+                              <td style={NO_WORD_BREAK}>{credential.present ? 'Present' : `Missing: ${canonicalLabel(credential.missingCredentialName.toLowerCase(), 'Credential not named')}`}</td>
+                              <td style={NO_WORD_BREAK}>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
+                              <td style={WRAP_AT_SPACES}>
                                 {goLiveLabel(corridor.goLiveGate)}
                                 {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
-                                  <span className="block text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
+                                  <span className="block max-w-xs whitespace-normal text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
                                 ) : null}
                               </td>
                             </tr>
@@ -166,7 +171,7 @@ export default function RailDetail() {
                   </LedgerTable>
                 </div>
               ) : (
-                <p className="text-sm text-fg-muted">This rail serves no corridors yet.</p>
+                <p className="text-sm text-fg-muted">No corridors on this rail.</p>
               )}
             </div>
           </LedgerSection>
@@ -186,7 +191,7 @@ export default function RailDetail() {
                       {detail.inFlightSettlements.map((s) => (
                         <tr key={s.id}>
                           <td>
-                            <Link className="font-mono text-accent underline" title={s.id} to={`/settlements/${encodeURIComponent(s.id)}`}>{s.id.length > 12 ? `${s.id.slice(0, 8)}…` : s.id}</Link>
+                            <Link className="text-accent underline" title={s.id} to={`/settlements/${encodeURIComponent(s.id)}`}>Settlement <span className="font-mono text-xs">{shortId(s.id)}</span></Link>
                           </td>
                           <td>{s.status ? <StatusBadge status={s.status}>{statusLabel(s.status)}</StatusBadge> : '—'}</td>
                           <td>
@@ -199,10 +204,7 @@ export default function RailDetail() {
                     </tbody>
                 </LedgerTable>
               ) : (
-                <p className="text-sm text-fg-muted">
-                  None right now. A pause never cancels settlements already moving — when there
-                  are any, they are listed here.
-                </p>
+<p className="text-sm text-fg-muted">None moving.</p>
               )}
             </div>
           </LedgerSection>
@@ -223,7 +225,7 @@ export default function RailDetail() {
                       {detail.pauseHistory.map((entry, index) => (
                         <tr key={`${entry.action}-${entry.createdAt ?? index}`}>
                           <td>{plainStatus(entry.action)}</td>
-                          <td>{entry.actorId ?? '—'}</td>
+                          <td>{entry.actorId ? plainActor(entry.actorId) : '—'}</td>
                           <td>{entry.reason ?? '—'}</td>
                           <td>{formatLagosTime(entry.createdAt) ?? '—'}</td>
                         </tr>
@@ -231,7 +233,7 @@ export default function RailDetail() {
                     </tbody>
                 </LedgerTable>
               ) : (
-                <p className="text-sm text-fg-muted">No pause or resume has been recorded for this rail.</p>
+                <p className="text-sm text-fg-muted">No pause or resume recorded.</p>
               )}
             </div>
           </LedgerSection>
@@ -242,7 +244,7 @@ export default function RailDetail() {
                 title="Pause new settlements"
                 description="A second admin must approve. New settlements then stop; ones already moving finish."
                 buttonLabel="Review & file pause"
-                confirmLabel={pauseScope === 'rail' ? `pause rail ${rail}` : `pause corridor ${pauseCorridor || '(choose one)'}`}
+                confirmLabel={pauseScope === 'rail' ? `pause ${railLabel(rail)}` : `pause corridor ${pauseCorridor || '(choose one)'}`}
                 onSubmit={async (reason) => {
                   if (pauseScope === 'corridor' && !pauseCorridor) {
                     throw new Error('Choose the corridor to pause.')
@@ -250,7 +252,7 @@ export default function RailDetail() {
                   const approval = pauseScope === 'rail'
                     ? await requestRailPause(rail, reason, { idempotencyKey: newIdempotencyKey() })
                     : await requestCorridorPause(pauseCorridor, reason, { idempotencyKey: newIdempotencyKey() })
-                  return <ApprovalReceipt approval={approval} what={pauseScope === 'rail' ? `Pausing rail ${rail}` : `Pausing corridor ${pauseCorridor}`} />
+                  return <ApprovalReceipt approval={approval} what={pauseScope === 'rail' ? `Pausing ${railLabel(rail)}` : `Pausing corridor ${pauseCorridor}`} />
                 }}
               >
                 <div className="grid gap-3 md:grid-cols-2">
@@ -264,7 +266,7 @@ export default function RailDetail() {
                       <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                       <Select.Popover>
                         <ListBox>
-                          <ListBox.Item key="rail" id="rail">Whole rail ({rail})</ListBox.Item>
+                          <ListBox.Item key="rail" id="rail">Whole rail ({railLabel(rail)})</ListBox.Item>
                           <ListBox.Item key="corridor" id="corridor">One corridor</ListBox.Item>
                         </ListBox>
                       </Select.Popover>
@@ -296,7 +298,7 @@ export default function RailDetail() {
                 title="Resume settlements"
                 description="A second admin must approve before settlements restart."
                 buttonLabel="Review & file resume"
-                confirmLabel={pauseScope === 'rail' ? `resume rail ${rail}` : `resume corridor ${pauseCorridor || '(choose above)'}`}
+                confirmLabel={pauseScope === 'rail' ? `resume ${railLabel(rail)}` : `resume corridor ${pauseCorridor || '(choose above)'}`}
                 onSubmit={async (reason) => {
                   if (pauseScope === 'corridor' && !pauseCorridor) {
                     throw new Error('Choose the corridor above first, then file the resume.')
@@ -304,7 +306,7 @@ export default function RailDetail() {
                   const approval = pauseScope === 'rail'
                     ? await requestRailResume(rail, reason, { idempotencyKey: newIdempotencyKey() })
                     : await requestCorridorResume(pauseCorridor, reason, { idempotencyKey: newIdempotencyKey() })
-                  return <ApprovalReceipt approval={approval} what={pauseScope === 'rail' ? `Resuming rail ${rail}` : `Resuming corridor ${pauseCorridor}`} />
+                  return <ApprovalReceipt approval={approval} what={pauseScope === 'rail' ? `Resuming ${railLabel(rail)}` : `Resuming corridor ${pauseCorridor}`} />
                 }}
               />
             </div>

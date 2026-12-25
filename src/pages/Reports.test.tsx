@@ -98,12 +98,12 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     await waitFor(() => expect(screen.getByText(/report — all institutions/)).toBeInTheDocument())
     expect(screen.getByText('Settlements')).toBeInTheDocument()
     expect(screen.getByText('42')).toBeInTheDocument()
-    expect(screen.getByText(/Figures: settlement analytics/)).toBeInTheDocument()
+    expect(screen.getByText(/Source: Settlement Analytics/)).toBeInTheDocument()
     expect(screen.queryByText('undefined')).not.toBeInTheDocument()
     expect(screen.queryByText(/\[object Object\]/)).not.toBeInTheDocument()
     // Closed periods list, newest first, with both signatories.
     expect(screen.getByText('2026-10')).toBeInTheDocument()
-    expect(screen.getByText(/super_carol \(admin\), comp_dan \(compliance\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Super Carol \(Admin\), Comp Dan \(Compliance\)/)).toBeInTheDocument()
     expect(screen.getByText('ap_me_1')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
@@ -147,9 +147,10 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     fireEvent.change(screen.getByLabelText('Month-end close period'), { target: { value: '2026-11' } })
     await user.click(screen.getByRole('button', { name: 'Request month-end close' }))
     await waitFor(() =>
-      expect(screen.getByText(/Month-end close requested for 2026-11 \(request ap_me_2, pending\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Month-end close requested for 2026-11 \(request ap_me_2, Pending\)/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/An admin and a compliance officer must sign off/)).toBeInTheDocument()
+    expect(screen.queryByText(/Two distinct sign-offs required/)).not.toBeInTheDocument()
     const closeCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/month-end/close') && (i as RequestInit).method === 'POST')
     expect(closeCalls).toHaveLength(1)
     expect(new Headers((closeCalls[0][1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
@@ -174,7 +175,7 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     await waitFor(() => expect(screen.getByText(/USD 31,401\.00/)).toBeInTheDocument())
     expect(screen.getByText(/Other \(pending/)).toBeInTheDocument()
     expect(screen.getByText(/mismatch/)).toBeInTheDocument()
-    expect(screen.getByText(/harness-uuid-1 \(admin\), comp-uuid-2 \(compliance\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Harness Uuid 1 \(Admin\), Comp Uuid 2 \(Compliance\)/)).toBeInTheDocument()
     expect(screen.queryByText(/System \(undefined\)/)).not.toBeInTheDocument()
     expect(screen.queryByText(/minor units, as returned/)).not.toBeInTheDocument()
   })

@@ -41,10 +41,17 @@ type ModalKind = 'approve' | 'reject' | 'grant' | 'revoke' | null
  * decided, self-decision, entitlement state). After any decision the
  * page refetches, so what you see is the backend's state, not a guess.
  */
+/** Plain label with no truncated raw ID: "Institution not reported". */
+function plainName(label: string): string {
+  return label.replace(/\s*\(ref [^)]+\)$/, '')
+}
+
 export default function DeveloperGoLiveDetail() {
   const { requestId = '' } = useParams()
   const user = useSessionUser()
-  const institutionName = useInstitutionNames()
+  const resolveInstitutionName = useInstitutionNames()
+  const institutionName = (id: string | null | undefined) =>
+    plainName(resolveInstitutionName(id))
   const { canDecide, reason: roleReason } = useApproverAuthority()
   const [row, setRow] = useState<GoLiveRequest | null>(null)
   const [entitlement, setEntitlementRead] = useState<EntitlementRead | null>(null)
@@ -143,14 +150,14 @@ export default function DeveloperGoLiveDetail() {
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
           <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold">{institutionName(row.institution_id)}</dd></div>
           <div><dt className="text-fg-muted">Status</dt><dd><GoLiveBadge status={row.status} /></dd></div>
-          <div><dt className="text-fg-muted">Asked by</dt><dd>{plainActor(row.requested_by)}</dd></div>
-          <div><dt className="text-fg-muted">Support contact</dt><dd>{row.support_contact ? maskPii(row.support_contact) : 'Not reported'}</dd></div>
+          <div><dt className="text-fg-muted">Asked by</dt><dd>{plainName(plainActor(row.requested_by))}</dd></div>
+          <div><dt className="text-fg-muted">Support contact</dt><dd>{row.support_contact ? maskPii(row.support_contact) : 'No support contact given'}</dd></div>
           <div><dt className="text-fg-muted">Asked</dt><dd>{formatLagosTime(row.created_at) ?? row.created_at}</dd></div>
           <div>
             <dt className="text-fg-muted">Decided</dt>
             <dd>
               {row.decided_at
-                ? `${formatLagosTime(row.decided_at) ?? row.decided_at} by ${plainActor(row.decided_by)}`
+                ? `${formatLagosTime(row.decided_at) ?? row.decided_at} by ${plainName(plainActor(row.decided_by))}`
                 : 'Not decided yet'}
             </dd>
           </div>
@@ -182,12 +189,6 @@ export default function DeveloperGoLiveDetail() {
           <EntitlementBadge status={entStatus} />
           <KeysBadge keys={keys} />
         </div>
-        <p className="mt-3 max-w-[72ch] text-sm text-fg-muted">
-          Production keys unlock only when the latest go-live request is approved{' '}
-          <em>and</em> production access is granted. Approving a request grants it in the same
-          step. Revoking locks creating new production keys; keys already created keep working
-          until they are revoked one by one.
-        </p>
         {entitlement?.entitlement?.note ? (
           <p className="mt-2 text-sm">Last note: {entitlement.entitlement.note}</p>
         ) : null}

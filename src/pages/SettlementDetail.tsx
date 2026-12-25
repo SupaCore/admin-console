@@ -296,13 +296,7 @@ export default function SettlementDetail() {
                         ? 'Cancelled — no step detail was reported.'
                         : 'No step detail reported yet.'}
                 </p>
-                <p className="mt-1 text-xs text-fg-muted">
-                  No per-step report was returned, so steps are not listed one by one.
-                  {detail.createdAt ? ` Created ${formatLagosTime(detail.createdAt) ?? detail.createdAt}.` : ''}
-                  {detail.completedAt || detail.settledAt || detail.updatedAt
-                    ? ` Last reported ${formatLagosTime(detail.completedAt ?? detail.settledAt ?? detail.updatedAt) ?? ''}.`
-                    : ''}
-                </p>
+
               </div>
             ) : (
               <ol className="flex flex-col text-sm">
@@ -375,12 +369,15 @@ export default function SettlementDetail() {
             </span>
           </div>
           </RoleGate>
+          {cancelDisabledReason ? (
+            <p className="text-sm text-fg-muted">{cancelDisabledReason}</p>
+          ) : null}
           <p className="text-sm text-fg-muted">
-            Retry and reverse need a second person: your request goes to the{' '}
+            Retry and reverse need a second admin in the{' '}
             <Link className="text-accent-text underline" to="/approvals">
               approvals queue
-            </Link>{' '}
-            and runs only when a different admin approves it. Cancel only works before submission.
+            </Link>
+            .
           </p>
           {filing ? (
             <Modal
@@ -426,7 +423,6 @@ export default function SettlementDetail() {
           ) : null}
           {filingState ? <DataStateView state={filingState} /> : null}
           {filingResult ? <p className="text-sm text-fg">{filingResult}</p> : null}
-          {cancelDisabledReason ? <p className="text-sm text-fg-muted">{cancelDisabledReason}</p> : null}
           {cancelConfirm ? (
             <Modal open title="Confirm cancellation" eyebrow="Before submission only" onClose={() => setCancelConfirm(false)}>
             <div className="flex flex-col gap-2">

@@ -10,6 +10,7 @@ import {
   MetricsRow,
   PageHeader,
   PaginationControls,
+  Skeleton,
   SkeletonTable,
   StatusBadge,
   stateForError,
@@ -19,7 +20,6 @@ import {
   Modal,
   Money,
 } from '../components/ui'
-import { useInstitutionOptions } from './wave5-plain'
 import RefreshBar from '../components/RefreshBar'
 import { RoleGate } from '../auth/session-context'
 import {
@@ -28,6 +28,7 @@ import {
   fetchCorridorDetail,
   fetchCorridorRails,
   fetchCorridors,
+  fetchInstitutions,
   fetchOverview,
   fetchRails,
   fileCorridorLifecycle,
@@ -38,6 +39,7 @@ import {
   type Corridor,
   type CorridorDetail,
   type CorridorRailMapping,
+  type InstitutionSummary,
   type ListSummary,
   type PageInfo,
 } from '../api'
@@ -60,6 +62,38 @@ type SettledValue = { corridor: string; currency: string; amountMinor: number }
 const clean = (value?: string | null): string | undefined => value?.trim() || undefined
 const unique = (values: Array<string | undefined>): string[] =>
   [...new Set(values.map(clean).filter((v): v is string => Boolean(v)))]
+
+/** Currency names the wire may send instead of the ISO code. */
+const CURRENCY_CODE_BY_NAME: Record<string, string> = {
+  'us dollar': 'USD', 'united states dollar': 'USD', 'american dollar': 'USD',
+  'nigerian naira': 'NGN', naira: 'NGN', euro: 'EUR',
+  'british pound': 'GBP', 'pound sterling': 'GBP',
+  'ghanaian cedi': 'GHS', 'kenyan shilling': 'KES', 'south african rand': 'ZAR',
+  'uae dirham': 'AED', 'united arab emirates dirham': 'AED',
+  'canadian dollar': 'CAD', 'australian dollar': 'AUD', 'japanese yen': 'JPY',
+  'swiss franc': 'CHF', 'chinese yuan': 'CNY', 'indian rupee': 'INR',
+}
+/** Destination jurisdiction -> its currency, for a settled-value row
+ * whose currency the overview left as a placeholder (XXX / blank):
+ * the corridor code itself names the destination currency
+ * (NGN-USD -> USD, NG-US -> USD). */
+const CURRENCY_BY_JURISDICTION: Record<string, string> = {
+  NG: 'NGN', US: 'USD', GB: 'GBP', GH: 'GHS', KE: 'KES', ZA: 'ZAR',
+  AE: 'AED', EU: 'EUR', CA: 'CAD', AU: 'AUD', JP: 'JPY', CH: 'CHF',
+  CN: 'CNY', IN: 'INR',
+}
+
+/** ISO code for a currency sent as a code or a name; null for a
+ * placeholder (XXX / unknown / blank) — never "Unknown currency"
+ * when the code or name was actually sent. */
+export function currencyCodeOf(value?: string | null): string | null {
+  const text = clean(value)
+  if (!text) return null
+  const byName = CURRENCY_CODE_BY_NAME[text.toLowerCase()]
+  if (byName) return byName
+  const code = text.toUpperCase()
+  return /^[A-Z]{3}$/.test(code) && code !== 'XXX' ? code : null
+}
 
 /** Configured registry status, under whichever name the wire used. */
 export function corridorStatus(row: Corridor): string {
@@ -93,10 +127,33 @@ export function corridorRoute(row: Corridor): [string, string] | null {
 }
 
 export function corridorCurrencies(row: Corridor): string[] {
-  const listed = unique((row.supportedCurrencies ?? []).map((c) => c.trim().toUpperCase()).filter(Boolean))
+  const listed = unique(
+    (row.supportedCurrencies ?? []).map((c) => currencyCodeOf(c) ?? undefined),
+  )
   if (listed.length > 0) return listed
   const route = corridorRoute(row)
-  return route && route.every((part) => /^[A-Za-z]{3}$/.test(part)) ? [...route] : []
+  return route
+    ? unique(route.map((part) => currencyCodeOf(part) ?? undefined))
+    : []
+}
+
+/**
+ * Currency for one settled-value row: its own code/name first; when
+ * the overview sent only a placeholder, the corridor's destination
+ * currency from its route/code (NGN-USD -> USD); a single supported
+ * currency last. Null only when none of those names one.
+ */
+export function settledCurrency(row: Corridor, value: SettledValue): string | null {
+  const own = currencyCodeOf(value.currency)
+  if (own) return own
+  const route = corridorRoute(row)
+  const destination = route?.[1]?.trim().toUpperCase()
+  if (destination) {
+    const fromRoute = currencyCodeOf(destination) ?? CURRENCY_BY_JURISDICTION[destination]
+    if (fromRoute) return fromRoute
+  }
+  const currencies = corridorCurrencies(row)
+  return currencies.length === 1 ? currencies[0] : null
 }
 
 /**
@@ -214,9 +271,10 @@ export function normalizeStatusCounts(
 export function aggregateSettled(values: SettledValue[]): SettledValue[] {
   const byCurrency = new Map<string, SettledValue>()
   for (const value of values) {
-    const existing = byCurrency.get(value.currency)
+    const currency = currencyCodeOf(value.currency) ?? value.currency
+    const existing = byCurrency.get(currency)
     if (existing) existing.amountMinor += value.amountMinor
-    else byCurrency.set(value.currency, { ...value })
+    else byCurrency.set(currency, { ...value, currency })
   }
   return [...byCurrency.values()]
 }
@@ -247,7 +305,27 @@ export default function Corridors() {
   const [railsByCorridor, setRailsByCorridor] = useState<Map<string, string[]>>(new Map())
   // null = settled-value join unavailable; [] = loaded, none reported.
   const [settledValues, setSettledValues] = useState<SettledValue[] | null>(null)
-  const institutionOptions = useInstitutionOptions()
+  const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
+  const [directorySettled, setDirectorySettled] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    fetchInstitutions()
+      .then((rows) => { if (!cancelled) setInstitutions(rows) })
+      .catch(() => { if (!cancelled) setInstitutions([]) })
+      .finally(() => { if (!cancelled) setDirectorySettled(true) })
+    return () => { cancelled = true }
+  }, [])
+  const institutionOptions = useMemo(
+    () =>
+      institutions
+        .map((row) => {
+          const id = row.institutionId ?? row.id
+          return id && row.name?.trim() ? { id, label: row.name.trim() } : null
+        })
+        .filter((row): row is { id: string; label: string } => row !== null)
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [institutions],
+  )
   const [duplicateCorridors, setDuplicateCorridors] = useState(0)
   const [conflictingCorridorIds, setConflictingCorridorIds] = useState<Set<string>>(new Set())
   const loadSeq = useRef(0)
@@ -256,9 +334,10 @@ export default function Corridors() {
     (id: string) => {
       const found = institutionOptions.find((option) => option.id === id)
       if (found) return found.label
-      return isUuidLike(id) ? `Institution not reported (ref ${shortRefText(id)})` : id
+      if (!directorySettled) return 'Institution'
+      return isUuidLike(id) ? 'Institution not reported' : id
     },
-    [institutionOptions],
+    [institutionOptions, directorySettled],
   )
 
   const filters = useMemo(
@@ -398,7 +477,11 @@ export default function Corridors() {
   const settledFor = (row: Corridor): SettledValue[] | null =>
     settledValues === null
       ? null
-      : aggregateSettled(settledValues.filter((value) => value.corridor === row.corridorId))
+      : aggregateSettled(
+          settledValues
+            .filter((value) => value.corridor === row.corridorId)
+            .map((value) => ({ ...value, currency: settledCurrency(row, value) ?? value.currency })),
+        )
 
   return (
     <>
@@ -407,19 +490,11 @@ export default function Corridors() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-4 grid items-stretch gap-4 lg:grid-cols-3">
-        <MetricsRow className="h-full auto-rows-fr lg:col-span-2 lg:grid-cols-3">
-          <MetricCard
-            label="On this page"
-            value={loaded ? items.length : '—'}
-            hint={search.trim() ? `${visible.length} matching the search` : 'Current filters'}
-          />
-          <MetricCard
-            label="Active corridors"
-            value={loaded ? (summaryActive ?? activeOnPage) : '—'}
-            hint={summaryActive !== undefined ? 'All corridors' : 'On this page'}
-          />
-          <MetricCard label="Matching filters" value={loaded ? page.totalItems : '—'} hint="All pages" />
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
+        <MetricsRow className="items-start lg:col-span-2 lg:grid-cols-3">
+          <MetricCard compact label="Corridors shown" value={loaded ? visible.length : '—'} />
+          <MetricCard compact label="Active corridors" value={loaded ? (summaryActive ?? activeOnPage) : '—'} />
+          <MetricCard compact label="Matching corridors" value={loaded ? page.totalItems : '—'} />
         </MetricsRow>
         <CountsChart
           title="Corridors by status"
@@ -467,10 +542,10 @@ export default function Corridors() {
             placeholder="Name, route or code"
           />
         </FilterField>
-        <FilterField label="From country (optional filter)">
+        <FilterField label="From country">
           <Input aria-label="Origin jurisdiction filter" value={filters.originJurisdiction ?? ''} onChange={(e) => setFilter('originJurisdiction', e.target.value)} placeholder="Any country code" />
         </FilterField>
-        <FilterField label="To country (optional filter)">
+        <FilterField label="To country">
           <Input aria-label="Destination jurisdiction filter" value={filters.destinationJurisdiction ?? ''} onChange={(e) => setFilter('destinationJurisdiction', e.target.value)} placeholder="Any country code" />
         </FilterField>
         <FilterField label="Status">
@@ -500,14 +575,23 @@ export default function Corridors() {
         <FilterField label="Rail">
           <Input aria-label="Rail filter" value={filters.railId ?? ''} onChange={(e) => setFilter('railId', e.target.value)} placeholder="Any rail — e.g. circle" />
         </FilterField>
-        <FilterField label="Institution (by name)">
-          {institutionOptions.length > 0 ? (
+        <FilterField label="Institution">
+          {!directorySettled ? (
+            <div role="status" aria-label="Institution filter" className="flex min-h-10 items-center">
+              <Skeleton className="h-4 w-40" />
+            </div>
+          ) : (
             <Select
               aria-label="Institution filter"
               selectedKey={filters.institutionId ?? ''}
               onSelectionChange={(key) => setFilter('institutionId', key == null ? '' : String(key))}
             >
-              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Trigger>
+                <Select.Value>
+                  {filters.institutionId ? institutionLabel(filters.institutionId) : 'All institutions'}
+                </Select.Value>
+                <Select.Indicator />
+              </Select.Trigger>
               <Select.Popover>
                 <ListBox>
                   <ListBox.Item key="" id="">All institutions</ListBox.Item>
@@ -520,11 +604,6 @@ export default function Corridors() {
                 </ListBox>
               </Select.Popover>
             </Select>
-          ) : (
-            <>
-              <Input aria-label="Institution filter" value={filters.institutionId ?? ''} onChange={(e) => setFilter('institutionId', e.target.value)} placeholder="Institution reference" />
-              <span className="text-sm text-fg-muted">Institution list unavailable — type a reference only to filter by institution.</span>
-            </>
           )}
         </FilterField>
       </FilterBar>
@@ -558,7 +637,7 @@ export default function Corridors() {
                   <th scope="col">Assets</th>
                   <th scope="col">Rails</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Settled value (all time)</th>
+                  <th scope="col">Settled value</th>
                   <th scope="col">Detail</th>
                 </tr>
 </thead>
@@ -592,7 +671,11 @@ export default function Corridors() {
                         ) : (
                           settled.map((value) => (
                             <span key={`${value.corridor}-${value.currency}`} className="block">
-                              <Money amountMinor={value.amountMinor} currency={value.currency} />
+                              {currencyCodeOf(value.currency) ? (
+                                <Money amountMinor={value.amountMinor} currency={value.currency} />
+                              ) : (
+                                <span className="text-fg-muted">{value.amountMinor.toLocaleString()} minor units (currency not reported)</span>
+                              )}
                             </span>
                           ))
                         )}
@@ -632,7 +715,7 @@ export default function Corridors() {
               <>
                 <dl className="grid gap-3 text-sm">
                   <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
-                  <div><dt className="text-fg-muted">Configured status (registry)</dt><dd><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</dd></div>
+                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</dd></div>
                   <div><dt className="text-fg-muted">Route</dt><dd>{corridorRoute(detail) ? `${corridorRoute(detail)![0]} → ${corridorRoute(detail)![1]}` : 'Not reported'}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{listOrNotReported(corridorCurrencies(detail))}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{listOrNotReported(corridorAssets(detail))}</dd></div>
@@ -647,7 +730,7 @@ export default function Corridors() {
                   <div><dt className="text-fg-muted">Operating hours</dt><dd>{detail.operatingHours ?? 'Not set'}</dd></div>
                   <div><dt className="text-fg-muted">Time to final</dt><dd>{detail.finalityWindow ?? 'Not set'}</dd></div>
                   <div><dt className="text-fg-muted">Settlements on this corridor</dt><dd>{detail.linkedSettlementsCount ?? 'unavailable'}</dd></div>
-                  <div><dt className="text-fg-muted">Settled value (all time, from settlements)</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block"><Money amountMinor={value.amountMinor} currency={value.currency} /></span>) })()}</dd></div>
+                  <div><dt className="text-fg-muted">Settled value</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block">{currencyCodeOf(value.currency) ? <Money amountMinor={value.amountMinor} currency={value.currency} /> : <span className="text-fg-muted">{value.amountMinor.toLocaleString()} minor units (currency not reported)</span>}</span>) })()}</dd></div>
                 </dl>
 
                 {rails.length > 0 ? (

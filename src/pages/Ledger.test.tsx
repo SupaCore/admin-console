@@ -310,7 +310,7 @@ describe('Ledger accounts & balances (A4)', () => {
     ).toHaveLength(1)
   })
 
-  it('distinguishes duplicate settlement rows, fixes Status/Detail columns, labels registry membership', async () => {
+  it('distinguishes duplicate settlement rows, fixes Status/Detail columns, no registry/match-count wording', async () => {
     const rows = [
       { accountId: 'acct_settle_1', institutionId: 'inst_a', currency: 'TESTUSD', type: 'SETTLEMENT', availableMinor: 0, status: 'active' },
       { accountId: 'acct_settle_2', institutionId: 'inst_b', currency: 'USDC', type: 'SETTLEMENT', availableMinor: 500, status: 'active' },
@@ -338,8 +338,10 @@ describe('Ledger accounts & balances (A4)', () => {
       expect(screen.getByText(/Institution A · TESTUSD SETTLEMENT account/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/Institution B · USDC SETTLEMENT account/)).toBeInTheDocument()
-    expect(screen.getByText('ledger only — not in asset registry')).toBeInTheDocument()
-    expect(screen.getByText('in asset registry')).toBeInTheDocument()
+    expect(screen.queryByText(/ledger only|not in asset registry|in asset registry/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/accounts? match these filters/)).not.toBeInTheDocument()
+    expect(screen.getByText('By currency')).toBeInTheDocument()
+    expect(screen.getByText('By currency').closest('section')?.parentElement?.className).toContain('[&_ul]:max-h-40')
     expect(screen.queryByText(/ledger currency code/)).not.toBeInTheDocument()
     // Status header precedes Detail, and the Details button sits under Detail.
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)

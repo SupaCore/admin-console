@@ -99,7 +99,7 @@ export function AppSidebar({
     <aside
       className={cn(
         // Below the full-width header (h-14): stick under it, not over it.
-        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar',
+        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar',
         className,
       )}
     >

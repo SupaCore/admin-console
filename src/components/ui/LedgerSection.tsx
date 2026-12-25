@@ -26,7 +26,7 @@ export function LedgerSection({
     <section
       id={id}
       className={cn(
-        'mt-6 rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] first:mt-0 md:p-5',
+        'mt-6 h-auto min-w-0 self-start rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] first:mt-0 md:p-5',
         className,
       )}
     >

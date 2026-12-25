@@ -127,6 +127,33 @@ describe('Reconciliation breaks (A9)', () => {
     expect(screen.getByText('Not reported')).toBeInTheDocument()
   })
 
+  it('selector shows the institution name — no Loading choice, no raw reference', async () => {
+    let releaseDirectory: (() => void) | undefined
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/institutions')) {
+        return new Promise((resolve) => {
+          releaseDirectory = () =>
+            resolve(jsonResponse({ data: [{ id: '11111111-1111-4111-8111-111111111111', name: 'TEST Institution A' }] }))
+        })
+      }
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { openBreaks: { count: 1 } } }))
+      return Promise.resolve(jsonResponse({ data: BREAKS, page: PAGE }))
+    })
+    renderWithRouter(<Reconciliation />, '/reconciliation')
+    await waitFor(() => expect(screen.getByText('brk_1')).toBeInTheDocument())
+    // While the directory is in flight: skeleton, not a loading
+    // choice and not the session institution's raw UUID.
+    expect(screen.queryByText(/Loading choice/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/11111111-1111/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Institution filter')).toBeInTheDocument()
+    releaseDirectory?.()
+    await waitFor(() =>
+      expect(screen.getByLabelText('Institution filter')).toHaveTextContent('TEST Institution A'),
+    )
+    expect(screen.queryByText(/Loading choice/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/11111111-1111/)).not.toBeInTheDocument()
+  })
+
   it('shows the empty and 403 states', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))
     const { unmount } = renderWithRouter(<Reconciliation />, '/reconciliation')

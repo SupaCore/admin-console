@@ -131,7 +131,7 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Not activated')).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('NGN 12,345.00')).toBeInTheDocument())
-    expect(screen.getByRole('columnheader', { name: 'Settled value (all time)' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Settled value' })).toBeInTheDocument()
     // From/To filters are empty optional filters, not entered NG/US values.
     const from = screen.getByLabelText('Origin jurisdiction filter') as HTMLInputElement
     const to = screen.getByLabelText('Destination jurisdiction filter') as HTMLInputElement
@@ -139,6 +139,33 @@ describe('Corridors (Wave 3)', () => {
     expect(to.value).toBe('')
     expect(from.placeholder).toBe('Any country code')
     expect(to.placeholder).toBe('Any country code')
+  })
+  it('settled value: USD from the corridor code / currency name, never Unknown currency; cards compact, no scope wording', async () => {
+    const liveRow = {
+      corridorId: 'NGN-USD', supportedCurrencies: ['Nigerian Naira', 'US Dollar'], supportedAssets: [],
+      sourceRails: [], destinationRails: [], settlementAsset: 'USDC',
+      activationStatus: 'active',
+    }
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/overview')) return Promise.resolve(jsonResponse({ data: { valueByCorridor: [
+        { corridor: 'NGN-USD', currency: 'XXX', amountMinor: 10000 },
+        { corridor: 'NGN-USD', currency: 'US Dollar', amountMinor: 500 },
+      ] } }))
+      if (url.includes('/admin/corridors')) return Promise.resolve(jsonResponse({ data: [liveRow], page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Corridors />, '/corridors')
+    // Placeholder + name rows for the same USD leg sum under USD.
+    await waitFor(() => expect(screen.getByText('USD 105.00')).toBeInTheDocument())
+    expect(screen.queryByText(/Unknown currency/)).not.toBeInTheDocument()
+    expect(screen.getByText('NGN, USD')).toBeInTheDocument()
+    for (const wording of ['All pages', 'On this page', 'Current filters', 'All corridors']) {
+      expect(screen.queryByText(wording)).not.toBeInTheDocument()
+    }
+    // Compact metric value (no stretched long-empty card bottom).
+    const shown = screen.getByText('Corridors shown')
+    expect(shown.parentElement?.querySelector('.text-base')).not.toBeNull()
+    expect(shown.closest('.items-start')).not.toBeNull()
   })
   it('empty and 403 states', async () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } })))

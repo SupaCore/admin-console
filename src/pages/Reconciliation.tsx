@@ -9,6 +9,7 @@ import {
   Money,
   PageHeader,
   PaginationControls,
+  Skeleton,
   SkeletonTable,
   StatusBadge,
   stateForError,
@@ -24,17 +25,19 @@ import RefreshBar from '../components/RefreshBar'
 import {
   fetchBreakDetail,
   fetchBreaks,
+  fetchInstitutions,
   fetchOverview,
   newIdempotencyKey,
   resolveBreak,
   type ListSummary,
   type PageInfo,
   type ReconciliationBreak,
+  type InstitutionSummary,
   type ReconciliationBreakDetail,
 } from '../api'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
 import { groupCount, isOpenBreak, scopedCount, summaryCount } from '../lib/summaryCounts'
-import { useInstitutionNames, useInstitutionOptions, useSessionInstitutionId } from './wave5-plain'
+import { useSessionInstitutionId } from './wave5-plain'
 import { canonicalLabel } from '../lib/labels'
 import { plainStatus } from './wave3-helpers'
 
@@ -157,8 +160,39 @@ export default function Reconciliation() {
   const [overviewOpenBreaks, setOverviewOpenBreaks] = useState<number | null>(null)
 
   const sessionInstitutionId = useSessionInstitutionId()
-  const institutionOptions = useInstitutionOptions()
-  const institutionName = useInstitutionNames()
+  // Institution directory, tracked to settlement here: the selector
+  // must show the institution's name, never "Loading choice…" or a
+  // raw reference while the directory is still on its way.
+  const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
+  const [directorySettled, setDirectorySettled] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    fetchInstitutions()
+      .then((rows) => { if (!cancelled) setInstitutions(rows) })
+      .catch(() => { if (!cancelled) setInstitutions([]) })
+      .finally(() => { if (!cancelled) setDirectorySettled(true) })
+    return () => { cancelled = true }
+  }, [])
+  const institutionOptions = useMemo(
+    () =>
+      institutions
+        .map((row) => {
+          const id = row.institutionId ?? row.id
+          return id && row.name?.trim() ? { id, label: row.name.trim() } : null
+        })
+        .filter((row): row is { id: string; label: string } => row !== null)
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [institutions],
+  )
+  const institutionName = useCallback(
+    (id?: string | null): string => {
+      if (!id) return 'No institution chosen'
+      const found = institutionOptions.find((option) => option.id === id)
+      if (found) return found.label
+      return directorySettled ? 'Institution not reported' : 'Institution'
+    },
+    [institutionOptions, directorySettled],
+  )
   const institutionId = searchParams.get('institutionId') ?? sessionInstitutionId ?? ''
   const filters = useMemo(
     () => ({
@@ -337,17 +371,27 @@ export default function Reconciliation() {
       {kpiContradiction ? <p className="mb-4 text-sm text-fg-muted">{kpiContradiction}</p> : null}
       <FilterBar>
         <FilterField label="Institution">
-          {institutionOptions.length > 0 ? (
+          {!directorySettled ? (
+            <div role="status" aria-label="Institution filter" className="flex min-h-10 items-center">
+              <Skeleton className="h-4 w-40" />
+            </div>
+          ) : (
             <Select
               aria-label="Institution filter"
               selectedKey={institutionId || null}
               onSelectionChange={(key) => { setFilter('institutionId', key == null ? '' : String(key)); setPageNumber(1) }}
             >
-              <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+              <Select.Trigger>
+                <Select.Value>{institutionLabel}</Select.Value>
+                <Select.Indicator />
+              </Select.Trigger>
               <Select.Popover>
                 <ListBox>
                   {institutionId && !institutionOptions.some((o) => o.id === institutionId) ? (
-                    <ListBox.Item key={institutionId} id={institutionId}>{institutionName(institutionId)}</ListBox.Item>
+                    <ListBox.Item key={institutionId} id={institutionId}>{institutionLabel}</ListBox.Item>
+                  ) : null}
+                  {!institutionId && institutionOptions.length === 0 ? (
+                    <ListBox.Item key="" id="">Choose an institution</ListBox.Item>
                   ) : null}
                   {institutionOptions.map((option) => (
                     <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
@@ -355,13 +399,6 @@ export default function Reconciliation() {
                 </ListBox>
               </Select.Popover>
             </Select>
-          ) : (
-            <>
-              <Input aria-label="Institution ID filter" placeholder="Institution reference" value={institutionId} onChange={(e) => setFilter('institutionId', e.target.value)} />
-              <span className="text-sm text-fg-muted">
-                Institution list unavailable — breaks are scoped to {institutionLabel}. Type a reference only to change institution.
-              </span>
-            </>
           )}
         </FilterField>
         <FilterField label="Search breaks">

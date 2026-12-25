@@ -290,3 +290,57 @@ input[type='month'] {
 .theme-no-transitions *::after {
   transition: none !important;
 }
+
+/* Seal 25 Dec 2026 — shared table/card/responsive layer.
+   - Cells wrap at word boundaries only; ordinary words never
+     break mid-word in a narrow column (no overflow-wrap:anywhere
+     anywhere in the shared layer).
+   - Moderate columns: a cell caps its width so one long value
+     cannot stretch the table into blank space; the scroll region
+     (with its hint) handles genuinely wide tables.
+   - Key actions stay visible: a last column carrying a button or
+     link (View / Approve / …) pins to the right edge while the
+     rest of the table scrolls sideways under it.
+   - Narrow widths: tighter cell padding; cards/grids stack via
+     the shared components' own breakpoints (MetricsRow, FilterBar)
+     and the sidebar drawer caps at 85vw (AppSidebar). Code/test
+     verified only — not a true-device pass. */
+@layer components {
+  .ledger-table th,
+  .ledger-table td {
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: none;
+  }
+  .ledger-table td { max-width: 22rem; }
+  .ledger-table td:first-child { max-width: 18rem; }
+  .ledger-table thead th { white-space: normal; }
+  .ledger-table th:last-child:has(button, a),
+  .ledger-table td:last-child:has(button, a) {
+    position: sticky;
+    right: 0;
+    z-index: 10;
+    background: var(--canvas-elevated);
+    box-shadow: -8px 0 12px -10px rgb(0 0 0 / 0.35);
+    white-space: nowrap;
+  }
+  .ledger-table thead th:last-child:has(button, a) {
+    z-index: 30;
+    background: var(--canvas-subtle);
+  }
+  .ledger-table tbody tr:hover td:last-child:has(button, a),
+  .ledger-table tbody tr:focus-within td:last-child:has(button, a) {
+    background: var(--canvas-subtle);
+  }
+  main table:not(.ledger-table) td {
+    overflow-wrap: break-word;
+    word-break: normal;
+    hyphens: none;
+  }
+  @media (max-width: 640px) {
+    .ledger-table { min-width: 560px; font-size: 13px; }
+    .ledger-table thead th,
+    .ledger-table td { padding: 8px 10px; }
+    .table-scroll { max-height: min(68dvh, 56rem); }
+  }
+}

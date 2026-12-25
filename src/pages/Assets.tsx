@@ -198,7 +198,21 @@ export default function Assets() {
   const issuerLabel = (asset: AssetRecord) => asset.issuerShortName?.trim() || asset.issuerName?.trim() || institutionName(asset.issuerId)
   const capLabel = (a: AssetRecord) => !a.maxSupply ? 'Unlimited (no cap recorded)' : (formatMinorWithDecimals(a.maxSupply, a.symbol, assetDecimals(a)) ?? 'unavailable')
   const supplyLabel = (v: number | null | undefined, a: AssetRecord) => v === null || v === undefined ? 'Not reported' : (formatMinorWithDecimals(v, a.symbol, assetDecimals(a)) ?? 'unavailable')
-  const backingLabel = (a: AssetRecord) => { const r = ratios[a.symbol]; if (r === undefined) return 'Loading…'; if (!r || r.ratio === null || r.ratio === undefined) return 'No attestation'; return `${Number(r.ratio).toFixed(4)}×${r.sufficient === undefined ? '' : r.sufficient ? ' · sufficient' : ' · below minimum'}` }
+  // Backing is derived from the amounts/ratio themselves, never from
+  // the backend `sufficient` flag alone: a 0 ratio beside
+  // sufficient=true (TESTUSD) must not read as backed.
+  const backingLabel = (a: AssetRecord) => {
+    const r = ratios[a.symbol]
+    if (r === undefined) return 'Loading…'
+    if (!r || (r.ratio === null || r.ratio === undefined) && r.reserveMinor == null && r.liabilityMinor == null) return 'No attestation'
+    if (r.liabilityMinor === 0) return 'Nothing issued yet'
+    const effective = r.reserveMinor != null && r.liabilityMinor != null && r.liabilityMinor > 0
+      ? r.reserveMinor / r.liabilityMinor
+      : r.ratio === null || r.ratio === undefined ? null : Number(r.ratio)
+    if (effective === null || Number.isNaN(effective)) return 'No attestation'
+    const word = effective >= 1 ? 'fully backed' : effective > 0 ? 'partly backed' : 'not backed'
+    return `${effective.toFixed(4)}× · ${word}`
+  }
   const corridorCount = (a: AssetRecord) => corridors.filter((c) => [c.baseAsset, c.quoteAsset, c.settlementAsset, ...(c.supportedAssets ?? []), ...(c.supportedCurrencies ?? [])].some((x) => x?.toUpperCase() === a.symbol.toUpperCase())).length
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase()
@@ -494,7 +508,7 @@ export default function Assets() {
                   {filtered.map((asset) => (
                     <tr key={asset.id}>
                       <td>{asset.name}</td>
-                      <td>{asset.symbol}</td>
+                      <td className="min-w-[7rem]">{asset.symbol}</td>
                       <td className="max-w-[12rem]"><span className="block truncate" title={issuerLabel(asset)}>{issuerLabel(asset)}</span></td>
                       <td>{asset.denomination ? `${asset.denomination.toUpperCase()} · ` : 'Not recorded · '}{assetDecimals(asset)} decimals{pendingDenominationFor(asset.id) ? <span className="block text-xs text-fg-muted">Change to {approvalDenomination(pendingDenominationFor(asset.id)!) ?? 'a new currency'} waiting for a checker</span> : null}</td>
                       <td>{capLabel(asset)}</td>
@@ -503,7 +517,7 @@ export default function Assets() {
                       <td>{supplyLabel(asset.redeemedTotal, asset)}</td>
                       <td>{backingLabel(asset)}</td>
                       <td>{corridorCount(asset)}</td>
-                      <td>
+                      <td className="min-w-[8.5rem]">
                         {asset.status ? <StatusBadge status={asset.status} /> : '—'}
                       </td>
                       <td>

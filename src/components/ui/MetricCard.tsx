@@ -29,7 +29,7 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
     </>
   )
   const shellClass = cn(
-    'block h-full min-w-0 rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
+    'block h-auto min-w-0 self-start rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
     href &&
       'hover:border-line-strong hover:bg-canvas-subtle/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,
@@ -40,7 +40,7 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
 
 export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
+    <div className={cn('grid grid-cols-1 items-start gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
       {children}
     </div>
   )

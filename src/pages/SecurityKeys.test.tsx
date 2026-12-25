@@ -151,4 +151,29 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     renderWithRouter(<SecurityKeys />, '/security/keys')
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
+
+  it('unhealthy/rotation/copy cells keep a no-break width and source wording stays plain', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      data: [{
+        keyId: 'key_wh_9', kind: 'webhook-subscription-secret', subject: 'Hook secret',
+        owner: 'Platform-wide', status: 'unhealthy', severity: 'unhealthy',
+        expiresAt: '2027-01-03T08:00:00Z', lastRotatedAt: null, rotationState: 'rotation-due',
+      }],
+      page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+      meta: { unavailable: ['mtls'] },
+    }))
+    renderWithRouter(<SecurityKeys />, '/security/keys')
+    await waitFor(() => expect(screen.getByText('Hook secret')).toBeInTheDocument())
+    expect(screen.getAllByText('Unhealthy').length).toBeGreaterThan(0)
+    for (const badge of screen.getAllByText('Unhealthy')) {
+      expect(badge.closest('td')?.className).toContain('min-w-[8rem]')
+    }
+    expect(screen.getByText('Due').closest('td')?.className).toContain('min-w-[9.5rem]')
+    expect(screen.getByRole('button', { name: 'Request rotation' }).closest('td')?.className).toContain('min-w-[11rem]')
+    expect(screen.getByRole('button', { name: 'Copy full key reference' }).closest('td')?.className).toContain('min-w-[11rem]')
+    expect(screen.getByText('Partial')).toBeInTheDocument()
+    expect(screen.queryByText(/Some sources unavailable/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Secret health check failing/)).not.toBeInTheDocument()
+  })
+
 })

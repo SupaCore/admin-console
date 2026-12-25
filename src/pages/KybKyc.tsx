@@ -27,10 +27,24 @@ import {
   type KybBackfillResult,
   type ListSummary,
 } from '../api'
-import { groupCount, scopedCount, summaryCount, isPendingKyb } from '../lib/summaryCounts'
+import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
 import { formatLagosTime } from '../lib/money'
-import { jurisdictionLabel } from './institutionShared'
-import { isApprovedKyb, kybAction, kybExpiryState, lifecycleLabel, mergeSubmissions, pendingKybGroupCount, resolveKybDisplay, type KybSubmission } from './kybShared'
+import { institutionTypeLabel, jurisdictionLabel } from './institutionShared'
+import { kybAction, kybExpiryState, mergeSubmissions, pendingKybGroupCount, resolveInstitutionDisplay, type KybSubmission } from './kybShared'
+
+/** Shared status derivation for one submission row (kybShared). */
+function submissionDisplay(row: KybSubmission, now: number) {
+  return resolveInstitutionDisplay(
+    {
+      status: row.institutionStatus,
+      kybStatus: row.kybStatus,
+      kybExpiresAt: row.kybExpiresAt,
+      kybExpired: row.kybExpired,
+      onboardingStatus: row.onboardingStatus,
+    },
+    now,
+  )
+}
 
 /**
  * KYB / KYC (`/kyb`) — Wave B. Its own page: every submission
@@ -155,27 +169,29 @@ export default function KybKyc() {
             .includes(q)
         )
           return false
-        if (kybFilter && (row.kybStatus ?? '').toLowerCase() !== kybFilter) return false
+        if (kybFilter && (submissionDisplay(row, now).kyb.status ?? '').toLowerCase() !== kybFilter) return false
         if (onboardedFilter === 'onboarded' && !row.onboarded) return false
         if (onboardedFilter === 'not-onboarded' && row.onboarded) return false
         return true
       }),
-    [items, query, kybFilter, onboardedFilter],
+    [items, query, kybFilter, onboardedFilter, now],
   )
-  const kybStatuses = useMemo(
-    () =>
-      [...new Set(items.map((r) => (r.kybStatus ?? '').toLowerCase()).filter(Boolean))].map(
-        (value) => ({ value, label: lifecycleLabel(value) }),
-      ),
-    [items],
-  )
+  const kybStatuses = useMemo(() => {
+    const byValue = new Map<string, string>()
+    for (const row of items) {
+      const display = submissionDisplay(row, now)
+      const value = (display.kyb.status ?? '').toLowerCase()
+      if (value && !byValue.has(value)) byValue.set(value, display.kyb.label)
+    }
+    return [...byValue].map(([value, label]) => ({ value, label }))
+  }, [items, now])
   // Full-set counts from meta.summary; expiry attention has no
   // backend summary, so it stays a returned-page count, labelled.
   const counts = useMemo(() => {
     const total = scopedCount(summaryCount(summary, 'total'), items.length)
     const kybUnavailable = summary?.kybScope === 'unavailable-over-200'
-    const rowApproved = items.filter((r) => isApprovedKyb(r.kybStatus)).length
-    const rowPending = items.filter((r) => isPendingKyb(r.kybStatus)).length
+    const rowApproved = items.filter((r) => submissionDisplay(r, now).isApprovedKyb).length
+    const rowPending = items.filter((r) => submissionDisplay(r, now).isPendingKyb).length
     // Same pending definition as Institutions (directory count
     // first, then the full undecided-spelling group), so the two
     // headers can never disagree about the same institutions.
@@ -235,10 +251,6 @@ export default function KybKyc() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={null} loading={loading} onRefresh={load} />
       <PendingToast toast={toast} onDismiss={dismiss} />
-      <p className="mb-3 text-sm text-fg-muted">
-        KYB checks the business itself. An institution is not active until KYB is approved
-        and a second admin activates it.
-      </p>
       {state.status !== 'loading' && state.status !== 'empty' ? (
         <DataStateView state={state} onRetry={load} />
       ) : !loaded ? (
@@ -324,25 +336,29 @@ export default function KybKyc() {
             <LedgerTable label="KYB / KYC submissions">
               <thead>
                 <tr>
-                  <th scope="col">Institution</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">KYB status</th>
-                  <th scope="col">KYB expires</th>
-                  <th scope="col">Onboarding status</th>
-                  <th scope="col">Submitted</th>
-                  <th scope="col">Decided by</th>
-                  <th scope="col">Action</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Institution</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Type</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">KYB status</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">KYB expires</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Onboarding status</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Submitted</th>
+                  <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Decided by</th>
+                  {/* Action stays pinned to the right edge and never
+                      breaks mid-word, so Onboard/View/Activate is
+                      always visible without sideways scrolling. */}
+                  <th scope="col" className="sticky right-0 z-10 min-w-[7rem] whitespace-nowrap! bg-canvas-elevated [overflow-wrap:normal]! [word-break:normal]!">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((row) => {
                   const expiry = kybExpiryState(row.kybExpiresAt, row.kybExpired, now)
+                  const display = submissionDisplay(row, now)
                   const action = kybAction(row)
                   return (
                     <tr key={row.institutionId}>
-                      <td>
+                      <td className="sticky right-0 min-w-[7rem] whitespace-nowrap! bg-canvas-elevated [overflow-wrap:normal]! [word-break:normal]!">
                         <Link
-                          className="font-semibold text-accent-text underline"
+                          className="font-semibold whitespace-nowrap! text-accent-text underline [overflow-wrap:normal]! [word-break:normal]!"
                           to={`/kyb/${row.institutionId}`}
                         >
                           {row.name}
@@ -353,11 +369,12 @@ export default function KybKyc() {
                           </span>
                         ) : null}
                       </td>
-                      <td>
-                        {row.institutionType ? row.institutionType.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : <span className="text-fg-muted">Type not recorded</span>}
+                      <td className="min-w-[7rem] [overflow-wrap:normal]! [word-break:normal]!">
+                        {row.institutionType ? institutionTypeLabel(row.institutionType) : <span className="text-fg-muted">Type not recorded</span>}
                       </td>
                       <td>
-                        {(() => { const kyb = resolveKybDisplay({ status: row.institutionStatus, kybStatus: row.kybStatus, kybExpiresAt: row.kybExpiresAt, kybExpired: row.kybExpired }, now); return (<><StatusBadge status={kyb.status ?? 'unknown'}>{kyb.label}</StatusBadge>{kyb.contradiction ? <span className="block text-xs text-fg-muted">{kyb.contradiction}</span> : null}</>) })()}
+                        <StatusBadge status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>
+                        {display.kyb.contradiction ? <span className="block text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}
                       </td>
                       <td>
                         {formatLagosTime(row.kybExpiresAt) ?? 'No expiry recorded'}
@@ -373,14 +390,14 @@ export default function KybKyc() {
                       </td>
                       <td>
                         {row.onboardingStatus ? (
-                          <StatusBadge status={row.onboardingStatus} />
+                          <StatusBadge status={display.onboardingStatus ?? row.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
                         ) : (
                           'Not onboarded'
                         )}
                       </td>
                       <td>{formatLagosTime(row.submittedAt) ?? (row.onboarded ? 'Submitted date not recorded' : 'Not submitted yet')}</td>
                       <td>
-                        {row.decidedBy ?? (row.decidedAt ? `Decided ${formatLagosTime(row.decidedAt) ?? ''} — decider not recorded` : ['APPROVED', 'KYB_APPROVED', 'REJECTED'].includes((row.kybStatus ?? '').toUpperCase()) ? 'Decider not recorded' : 'Not decided yet')}
+                        {row.decidedBy ?? (row.decidedAt ? `Decided ${formatLagosTime(row.decidedAt) ?? ''} — decider not recorded` : display.isApprovedKyb || display.kyb.status === 'REJECTED' ? 'Decider not recorded' : 'Not decided yet')}
                         {row.decisionReason ? (
                           <span className="block text-xs text-fg-muted">
                             {row.decisionReason}

@@ -29,14 +29,12 @@ import {
   fetchReconciliationRuns,
   newIdempotencyKey,
   type InstitutionSummary,
-  type ListSummary,
   type PageInfo,
   type ReconciliationRun,
 } from '../api'
 import { formatLagosTime, minorDigitsFor } from '../lib/money'
 import { NameCell } from './wave3'
-import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
-import { groupCount, scopedCount, summaryCount } from '../lib/summaryCounts'
+import { BreakdownDonut, ExportShareBar, useLatestRequest } from './waveC'
 import { useSessionInstitutionId } from './wave5-plain'
 import { plainStatus, statusFilterOptions } from './wave3-helpers'
 
@@ -114,11 +112,40 @@ export function runContradiction(row: ReconciliationRun): string | null {
   return null
 }
 
+export type RunGroup = 'matched' | 'differences' | 'other'
+
+/**
+ * The one grouping the cards, chart and rows all read: a run counts
+ * as "with differences" when its status says so, its reported
+ * difference is non-zero, or it still has open breaks — so the
+ * "Runs with differences" card always agrees with the variance
+ * rows under it. Matched is the converse with nothing open.
+ */
+export function runGroup(row: ReconciliationRun): RunGroup {
+  const status = (row.status ?? '').trim().toLowerCase()
+  const openBreaks =
+    row.breaksFound != null ? Math.max(row.breaksFound - (row.breaksResolved ?? 0), 0) : null
+  if (
+    ['variance', 'failed'].includes(status) ||
+    (row.variance != null && row.variance !== 0) ||
+    (openBreaks != null && openBreaks > 0)
+  ) {
+    return 'differences'
+  }
+  if (['matched', 'completed'].includes(status)) return 'matched'
+  return 'other'
+}
+
+export const RUN_GROUP_LABEL: Record<RunGroup, string> = {
+  matched: 'Matched',
+  differences: 'Runs with differences',
+  other: 'Other runs',
+}
+
 export default function ReconciliationRuns() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [items, setItems] = useState<ReconciliationRun[]>([])
-  const [listSummary, setListSummary] = useState<ListSummary | undefined>(undefined)
   const [loaded, setLoaded] = useState(false)
   const [page, setPage] = useState<PageInfo>({ page: 1, pageSize: 25, totalItems: 0, totalPages: 0 })
   const [pageNumber, setPageNumber] = useState(1)
@@ -130,6 +157,7 @@ export default function ReconciliationRuns() {
   // when a run record states no currency of its own.
   const [breakCurrency, setBreakCurrency] = useState<string | undefined>(undefined)
   const [institutions, setInstitutions] = useState<InstitutionSummary[]>([])
+  const [directorySettled, setDirectorySettled] = useState(false)
   const [search, setSearch] = useState('')
   const [fetchRail, setFetchRail] = useState('')
   const [fetchPending, setFetchPending] = useState(false)
@@ -155,9 +183,10 @@ export default function ReconciliationRuns() {
     (id?: string) => {
       if (!id) return '—'
       const found = institutions.find((i) => (i.institutionId ?? i.id) === id)
-      return found?.name ?? `Institution not reported (ref ${id.slice(0, 8)}…)`
+      if (found?.name?.trim()) return found.name.trim()
+      return directorySettled ? 'Institution not reported' : 'Institution'
     },
-    [institutions],
+    [institutions, directorySettled],
   )
 
   const latest = useLatestRequest()
@@ -182,6 +211,7 @@ export default function ReconciliationRuns() {
       setLastUpdated(new Date())
       setFetchMs(Date.now() - started)
       if (institutionResult.status === 'fulfilled') setInstitutions(institutionResult.value)
+      setDirectorySettled(true)
       setBreakCurrency(
         breaksResult.status === 'fulfilled'
           ? breaksResult.value.items.find((row) => row.currency?.trim())?.currency?.trim()
@@ -190,7 +220,6 @@ export default function ReconciliationRuns() {
       if (runs.status === 'fulfilled') {
         setItems(dedupeRuns(runs.value.items))
         setPage(runs.value.page)
-        setListSummary(runs.value.meta?.summary)
         setLoaded(true)
         setState(
           runs.value.items.length === 0
@@ -241,11 +270,12 @@ export default function ReconciliationRuns() {
   }, [items, search, institutionName])
 
 
-  // Page counts come from the whole returned page, not the
-  // search-narrowed rows, so the card hints stay true while searching.
-  const matchedOnPage = items.filter((row) => ['matched', 'completed'].includes((row.status ?? '').toLowerCase())).length
-  const varianceOnPage = items.filter((row) => ['variance', 'failed'].includes((row.status ?? '').toLowerCase())).length
-  const varianceShown = visible.filter((row) => ['variance', 'failed'].includes((row.status ?? '').toLowerCase())).length
+  // Cards and chart count the same visible rows the table shows,
+  // grouped by runGroup — never a backend summary over a different
+  // set, so "Runs with differences" agrees with the variance rows.
+  const matchedShown = visible.filter((row) => runGroup(row) === 'matched').length
+  const varianceShown = visible.filter((row) => runGroup(row) === 'differences').length
+  const otherShown = visible.length - matchedShown - varianceShown
   // Open differences is a break count only when every shown run
   // reports its break counts; with partial reporting, summing the
   // known rows would understate it, so fall back to the count of
@@ -273,53 +303,20 @@ export default function ReconciliationRuns() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       {/* Cards, chart and table all read the same visible runs, so
-          they can never disagree. (The network summary counts
-          cross-institution runs only — a different dataset — and is
-          no longer shown above this list.) */}
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <MetricsRow className="lg:col-span-2">
-          {(() => {
-            // Matched/variance from meta.summary.byStatus (full set,
-            // all pages); open differences has no backend summary,
-            // so it stays a shown-page count, labelled as such.
-            // Backend status synonyms: a finished run with no
-            // difference may be counted as completed, a differing
-            // one as failed — sum the synonyms so cards agree
-            // with the row statuses beside them.
-            const byStatus = listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? listSummary.byStatus : undefined
-            const matched = scopedCount(groupCount(byStatus, 'matched', 'completed'), matchedOnPage)
-            const variance = scopedCount(groupCount(byStatus, 'variance', 'failed'), varianceOnPage)
-            const totalMatching = summaryCount(listSummary, 'total') ?? page.totalItems
-            const kpiContradiction =
-              loaded && matched.scope === 'full' && variance.scope === 'full' &&
-              matched.value + variance.value > totalMatching
-                ? `Matched (${matched.value}) plus runs with differences (${variance.value}) exceeds runs matching filters (${totalMatching}) — the summary and the list appear to cover different scopes, so both are shown as returned.`
-                : null
-            return (
-              <>
-                <MetricCard label="Runs matching filters" value={loaded ? totalMatching : '—'} />
-                <MetricCard label="Matched runs" value={loaded ? matched.value : '—'} />
-                <MetricCard label="Runs with differences" value={loaded ? variance.value : '—'} />
-                <MetricCard label="Open differences (shown)" value={loaded ? openDifferencesShown : '—'} />
-                {kpiContradiction ? <p className="text-sm text-fg-muted">{kpiContradiction}</p> : null}
-                {(() => {
-                  const total = summaryCount(listSummary, 'total') ?? page.totalItems
-                  const other = matched.scope === 'full' && variance.scope === 'full'
-                    ? Math.max(total - matched.value - variance.value, 0)
-                    : Math.max(items.length - matchedOnPage - varianceOnPage, 0)
-                  return other > 0 ? (
-                    <MetricCard label="Other runs" value={loaded ? other : '—'} />
-                  ) : null
-                })()}
-              </>
-            )
-          })()}
-        </MetricsRow>
-        {listSummary?.byStatus && Object.keys(listSummary.byStatus).length > 0 ? (
-          <CountsDonut title="Runs by status" counts={listSummary.byStatus} centreLabel="runs" labelOf={(key) => plainStatus(key)} />
-        ) : (
-          <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
-        )}
+          they can never disagree. */}
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <MetricsRow className="items-start">
+            <MetricCard compact label="Runs shown" value={loaded ? visible.length : '—'} />
+            <MetricCard compact label="Matched runs" value={loaded ? matchedShown : '—'} />
+            <MetricCard compact label="Runs with differences" value={loaded ? varianceShown : '—'} />
+            <MetricCard compact label="Open differences" value={loaded ? openDifferencesShown : '—'} />
+          </MetricsRow>
+          {loaded && otherShown > 0 ? (
+            <p className="mt-2 text-sm text-fg-muted">Other runs: {otherShown}</p>
+          ) : null}
+        </div>
+        <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => RUN_GROUP_LABEL[runGroup(r)]} centreLabel="shown" />
       </div>
 
       <RoleGate action="mutate">
@@ -361,7 +358,10 @@ export default function ReconciliationRuns() {
             selectedKey={isAllInstitutions ? ALL_INSTITUTIONS : institutionId || null}
             onSelectionChange={(key) => setParam('institutionId', key == null ? ALL_INSTITUTIONS : String(key))}
           >
-            <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
+            <Select.Trigger>
+              <Select.Value>{isAllInstitutions ? 'All institutions' : institutionName(institutionId)}</Select.Value>
+              <Select.Indicator />
+            </Select.Trigger>
             <Select.Popover>
               <ListBox>
                 <ListBox.Item key={ALL_INSTITUTIONS} id={ALL_INSTITUTIONS}>All institutions</ListBox.Item>
@@ -371,15 +371,12 @@ export default function ReconciliationRuns() {
                 {institutions.map((inst) => {
                   const id = inst.institutionId ?? inst.id
                   return (
-                    <ListBox.Item key={id} id={id}>{inst.name ?? `Unnamed institution (ref ${id.slice(0, 8)}…)`}</ListBox.Item>
+                    <ListBox.Item key={id} id={id}>{inst.name?.trim() || 'Institution not reported'}</ListBox.Item>
                   )
                 })}
               </ListBox>
             </Select.Popover>
           </Select>
-          {institutions.length === 0 ? (
-            <span className="text-sm text-fg-muted">Institution list not loaded — only the current scope and all institutions can be chosen.</span>
-          ) : null}
         </FilterField>
         <FilterField label="Status">
           <Select aria-label="Status filter" selectedKey={status} onSelectionChange={(key) => setParam('status', key == null ? '' : String(key))}>
@@ -426,7 +423,7 @@ export default function ReconciliationRuns() {
                   {visible.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        <NameCell name={institutionName(row.institutionId)} code={row.institutionId} />
+                        <NameCell name={institutionName(row.institutionId)} />
                       </td>
                       <td>{row.type ? plainStatus(row.type) : '—'}</td>
                       <td>
@@ -478,7 +475,7 @@ export default function ReconciliationRuns() {
               ...(runContradiction(selectedRun)
                 ? [{ term: 'Check', value: runContradiction(selectedRun) as string }]
                 : []),
-              { term: 'Reference', value: <span className="font-mono text-xs">{selectedRun.runId ?? selectedRun.id}</span> },
+              { term: 'Reference', value: <span className="font-mono text-xs">{(selectedRun.runId ?? selectedRun.id).length > 12 ? `${(selectedRun.runId ?? selectedRun.id).slice(0, 8)}…` : (selectedRun.runId ?? selectedRun.id)}</span> },
             ]}
           />
         </Drawer>

@@ -135,6 +135,23 @@ describe('Users & roles (Wave B)', () => {
     expect(screen.getByText(/no approval was filed/)).toBeInTheDocument()
   })
 
+  it('no raw UUID under each user and no all-accounts/all-pages scope text', async () => {
+    const uuidUsers = [
+      { id: '3ebc7f73-1234-4abc-9def-0123456789ab', subject: '3ebc7f73-1234-4abc-9def-0123456789ab', name: 'Alice Ops', email: 'alice@example.com', roles: ['admin', 'offline_access'], mfa: true, liveSessions: 1 },
+      { id: '9f8e7d6c-1234-4abc-9def-0123456789ab', subject: '9f8e7d6c-1234-4abc-9def-0123456789ab', name: 'Bob Treasury', email: 'bob@example.com', roles: ['treasury'], mfa: false, liveSessions: 0 },
+    ]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/rbac/matrix')) return Promise.resolve(jsonResponse({ data: { roles: [], actions: [] } }))
+      return Promise.resolve(jsonResponse({ data: uuidUsers, page: PAGE }))
+    })
+    renderWithRouter(<Users />, '/users')
+    await waitFor(() => expect(screen.getByText('Alice Ops')).toBeInTheDocument())
+    expect(screen.getByText('alice@example.com')).toBeInTheDocument()
+    expect(screen.queryByText(/3ebc7f73|9f8e7d6c/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/offline_access/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/all accounts|all pages/i)).not.toBeInTheDocument()
+  })
+
   it('shows the 403 state', async () => {
     fetchMock.mockResolvedValue(errorResponse('insufficient role', 'no', 403))
     renderWithRouter(<Users />, '/users')

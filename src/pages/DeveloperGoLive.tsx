@@ -31,8 +31,15 @@ import { maskPii, plainActor, useInstitutionNames } from './wave5-plain'
  * backend `q` matches those plus the request id), filter by status.
  * Row opens the nested detail page where the decision happens.
  */
+/** Plain label with no truncated raw ID: "Institution not reported". */
+function plainName(label: string): string {
+  return label.replace(/\s*\(ref [^)]+\)$/, '')
+}
+
 export default function DeveloperGoLive() {
-  const institutionName = useInstitutionNames()
+  const resolveInstitutionName = useInstitutionNames()
+  const institutionName = (id: string | null | undefined) =>
+    plainName(resolveInstitutionName(id))
   const [searchParams, setSearchParams] = useSearchParams()
   const status = (searchParams.get('status') as GoLiveStatusFilter | null) ?? 'pending_review'
   const [query, setQuery] = useState(searchParams.get('q') ?? '')
@@ -93,13 +100,8 @@ export default function DeveloperGoLive() {
         breadcrumbs={[{ label: 'Identity' }, { label: 'Developer go-live' }]}
       />
       <ApproverTabs active="go-live" />
-      <div className="mb-4 flex flex-col gap-3">
+      <div className="mb-4">
         <RoleNotice />
-        <p className="text-sm text-fg-muted">
-          Approving unlocks production API key creation for that institution. It does not move
-          money and there is no production API surface yet — keys are created, the sandbox API
-          refuses them by environment.
-        </p>
       </div>
       <RefreshBar lastUpdated={lastUpdated} loading={loading} onRefresh={load} />
       <FilterBar>
@@ -174,11 +176,13 @@ export default function DeveloperGoLive() {
                     >
                       {institutionName(row.institution_id)}
                     </Link>
-                    <span className="block text-xs text-fg-muted">
-                      Support: {row.support_contact ? maskPii(row.support_contact) : 'Not reported'}
-                    </span>
+                    {row.support_contact ? (
+                      <span className="block text-xs text-fg-muted">
+                        Support: {maskPii(row.support_contact)}
+                      </span>
+                    ) : null}
                   </td>
-                  <td>{plainActor(row.requested_by)}</td>
+                  <td>{plainName(plainActor(row.requested_by))}</td>
                   <td><GoLiveBadge status={row.status} /></td>
                   <td>
                     <span className="flex flex-col items-start gap-1">

@@ -70,6 +70,18 @@ export type ListSummary = {
   total?: number
   byStatus?: Record<string, number> | null
   bySeverity?: Record<string, number> | null
+  /** Alerts: grouped rows matching filters (same population as total). */
+  matching?: number
+  /** Alerts: every alert matching filters, before grouping. */
+  matchingAlerts?: number
+  /** Alerts: grouped critical rows (subset of matching). */
+  critical?: number
+  /** Alerts: every critical alert before grouping (subset of matchingAlerts). */
+  criticalAlerts?: number
+  /** Reconciliation runs with differences, full filtered set. */
+  withDifferences?: number
+  withoutDifferences?: number
+  breaksOpen?: number | null
   bySource?: Record<string, number> | null
   byOutcome?: Record<string, number> | null
   byAction?: Record<string, number> | null

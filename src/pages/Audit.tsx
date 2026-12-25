@@ -31,6 +31,18 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount } from '../lib/summaryCounts'
 import { cleanText, plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
+import { canonicalLabel } from '../lib/labels'
+
+/** Person/role/target in plain words — never a raw snake_case token. */
+function plainPerson(value: string | null | undefined): string {
+  const name = plainActor(value)
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
+}
+function plainWords(value: string | null | undefined, fallback: string): string {
+  const text = cleanText(value)
+  if (!text || text === 'undefined') return fallback
+  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text, fallback)
+}
 
 /**
  * Audit trail (`/audit`) — Wave 5.
@@ -91,7 +103,7 @@ export default function Audit() {
           setState({
             status: 'empty',
             title: 'No audit records',
-            description: 'No records match these filters. The trail is append-only — nothing is deleted or edited here.',
+            description: 'No records match these filters.',
           })
         }
       })
@@ -129,7 +141,7 @@ export default function Audit() {
         URL.revokeObjectURL(url)
         setExportState(null)
         setExportResult(
-          `Export downloaded (${filename}). The export itself has been recorded in the trail.`,
+          `Export downloaded (${filename}).`,
         )
       })
       .catch((error: unknown) => {
@@ -147,7 +159,7 @@ export default function Audit() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       {loaded ? (
         <MetricsRow>
-          <MetricCard label="Records matching" value={unavailable.some((u) => u.includes('truncated')) ? `${page.totalItems.toLocaleString()}+ (most recent window)` : page.totalItems} />
+          <MetricCard label="Records matching filters" value={unavailable.some((u) => u.includes('truncated')) ? `${page.totalItems.toLocaleString()}+` : page.totalItems} hint={unavailable.some((u) => u.includes('truncated')) ? 'Most recent window' : 'All pages'} />
           {(() => {
             const denied = scopedCount(
               groupCount(listSummary?.byOutcome, 'denied'),
@@ -160,7 +172,7 @@ export default function Audit() {
             const windowHint = listSummary?.truncated ? 'Most recent window' : 'All pages'
             return (
               <>
-                <MetricCard label="Denied outcomes" value={denied.value} hint={denied.scope === 'full' ? `${windowHint} · recorded, not hidden` : 'On this page · recorded, not hidden'} />
+                <MetricCard label="Denied outcomes" value={denied.value} hint={denied.scope === 'full' ? windowHint : 'On this page'} />
                 <MetricCard label="Failed outcomes" value={failed.value} hint={failed.scope === 'full' ? windowHint : 'On this page'} />
               </>
             )
@@ -172,16 +184,16 @@ export default function Audit() {
       {unavailable.length > 0 ? (
         <p className="mb-3 text-sm text-fg-muted" role="note">
           {unavailable.some((u) => u.toLowerCase().includes('truncated'))
-            ? 'Only the most recent records are shown here. Narrow the date range or filters to reach older records.'
-            : 'Some audit records could not be read, so this list may be incomplete. Narrow the date range or filters, or try again.'}
+            ? 'Only the most recent records are shown — narrow the dates or filters for older records.'
+            : 'Some records could not be read — this list may be incomplete.'}
         </p>
       ) : null}
       <FilterBar>
         <FilterField label="Actor (name or email)">
           <Input aria-label="Actor name or email filter" value={actorFilter} onChange={(e) => setActorFilter(e.target.value)} placeholder="Name or email" />
         </FilterField>
-        <FilterField label="Action code">
-          <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. settlement.initiated" />
+        <FilterField label="Action">
+          <Input aria-label="Action filter" value={actionFilter} onChange={(e) => setActionFilter(e.target.value)} placeholder="e.g. Settlement initiated" />
         </FilterField>
         <FilterField label="Result">
           <Select
@@ -214,10 +226,6 @@ export default function Audit() {
 
       <LedgerSection title={<>Export records</>}>
 <div className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Download exactly the records matching the filters above, as CSV or regulator JSON.
-            The export itself is recorded in the trail.
-          </p>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Format
@@ -282,9 +290,9 @@ export default function Audit() {
               {items.map((row) => (
                 <tr key={row.recordId}>
                   <td>
-                    {row.actorName?.trim() || plainActor(row.actorId)}
+                    {row.actorName?.trim() || plainPerson(row.actorId)}
                     <span className="block text-xs text-fg-muted">
-                      {row.actorRole ? row.actorRole.replace(/[-_]+/g, ' ') : 'no role recorded'}
+                      {plainWords(row.actorRole, 'No role recorded')}
                       {row.actorEmail ? ` · ${row.actorEmail}` : row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
                     </span>
                   </td>
@@ -301,11 +309,11 @@ export default function Audit() {
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
                   <td>
-                    {row.targetType && row.targetType !== 'undefined'
-                      ? row.targetType.replace(/[-_]+/g, ' ')
-                      : 'Target not reported'}
+                    {plainWords(row.targetType, 'Target not reported')}
                     {row.targetId && row.targetId !== 'undefined' ? (
-                      <span className="font-mono" title={row.targetId}> {shortId(row.targetId)}</span>
+                      <span className="block text-xs text-fg-muted" title={row.targetId}>
+                        Ref <span className="font-mono">{shortId(row.targetId)}</span>
+                      </span>
                     ) : null}
                   </td>
                   <td>
@@ -331,13 +339,16 @@ export default function Audit() {
 <div className="flex flex-col gap-4 text-sm">
                 <LedgerDl
                   rows={[
-                    { term: 'Who', value: `${selected.actorName?.trim() || plainActor(selected.actorId)} (${selected.actorRole ?? 'no role recorded'})` },
+                    { term: 'Who', value: `${selected.actorName?.trim() || plainPerson(selected.actorId)} (${plainWords(selected.actorRole, 'no role recorded')})` },
                     { term: 'Institution', value: institutionName(selected.institutionId) },
                     { term: 'Outcome', value: selected.outcome || selected.result ? <StatusBadge status={selected.outcome ?? selected.result} /> : '—' },
                     { term: 'When', value: formatLagosTime(selected.createdAt) ?? '—' },
                     { term: 'Reason', value: selected.reason ?? '—' },
-                    { term: 'Target', value: `${selected.targetType ?? '—'} ${selected.targetId ?? ''}`.trim() },
-                    { term: 'Reference', value: <span className="font-mono text-xs">{selected.recordId}</span> },
+                    { term: 'Target', value: plainWords(selected.targetType, 'Target not reported') },
+                    ...(selected.targetId && selected.targetId !== 'undefined'
+                      ? [{ term: 'Target reference', value: <span className="font-mono text-xs">{shortId(selected.targetId)}</span> }]
+                      : []),
+                    { term: 'Record reference', value: <span className="font-mono text-xs">{shortId(selected.recordId)}</span> },
                   ]}
                 />
               </div>

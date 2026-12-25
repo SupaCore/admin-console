@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Alert, Button, Input } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
 import {
   DataStateView,
   FilterBar,
@@ -29,6 +29,15 @@ import {
 import { formatLagosTime, formatMinor } from '../lib/money'
 import { collapseReportFigures, formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
 import { ListBox, Select } from '../components/ui/Select'
+import { canonicalLabel } from '../lib/labels'
+
+function plainPerson(value: string | null | undefined): string {
+  const name = plainActor(value)
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
+}
+function plainRole(role: string): string {
+  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(role.trim()) ? role.trim().toLowerCase() : role, 'Role not reported')
+}
 
 /**
  * Reports & month-end close (`/reports`) — Wave 5.
@@ -77,9 +86,10 @@ function signatoriesOf(row: MonthEndClose): Signatory[] {
 }
 
 function reconciliationSignoffOf(row: MonthEndClose): string {
-  if (row.reconciliationSignoff) return row.reconciliationSignoff
+  const raw = cleanText(row.reconciliationSignoff)
+  if (raw) return /^\S+$/.test(raw) ? canonicalLabel(raw) : raw.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (w) => w.replace(/_/g, ' '))
   const comp = signatoriesOf(row).find((s) => s.role.toLowerCase().includes('compliance'))
-  return comp ? `${plainActor(comp.by)} (${comp.role.replace(/[-_]+/g, ' ')})` : 'not recorded'
+  return comp ? `${plainPerson(comp.by)} (${plainRole(comp.role)})` : 'Not recorded'
 }
 
 export default function Reports() {
@@ -132,7 +142,7 @@ export default function Reports() {
     requestMonthEndClose({ period: closePeriod.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setCloseResult(
-          `Month-end close requested for ${closePeriod.trim()} (request ${shortId(created.approvalId)}, ${created.status.toLowerCase()}). An admin and a compliance officer must sign off in the approvals queue. Missing sign-off blocks formal closure only, not settlement operations.`,
+          `Month-end close requested for ${closePeriod.trim()} (request ${shortId(created.approvalId)}, ${canonicalLabel(created.status.toLowerCase())}). An admin and a compliance officer must sign off.`,
         )
         setCloseState(null)
         setClosePeriod('')
@@ -301,7 +311,7 @@ export default function Reports() {
               </Select.Popover>
             </Select>
           ) : (
-            <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="Institution ID" />
+            <Input aria-label="Institution ID" value={institutionId} onChange={(e) => setInstitutionId(e.target.value)} placeholder="Institution reference" />
           )}
         </FilterField>
         <FilterField label=" ">
@@ -325,23 +335,22 @@ export default function Reports() {
         <LedgerSection className="mb-4" title={<>{period || 'Period'} report
               {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
 <p className="mb-3 text-sm text-fg-muted">
-              {report.from && report.to ? `${report.from} to ${report.to}. ` : ''}
-              {cleanText(report.figureSource) ? `Figures: ${cleanText(report.figureSource)}. ` : 'Figure source not stated. '}
-              Settlements = succeeded + failed + other (pending/cancelled/reversed).
+              {report.from && report.to ? `${report.from} to ${report.to}` : ''}
+              {cleanText(report.figureSource) ? ` · Source: ${canonicalLabel(cleanText(report.figureSource))}` : ''}
               {(() => {
                 const mismatch = (report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u)))
                 const detail = typeof report.ledgerReconciliation?.detail === 'string' ? cleanText(report.ledgerReconciliation.detail) : null
-                if (mismatch) return ' Ledger check: analytics and ledger figures disagree (a mismatch) — treat these figures with care.'
-                if (detail) return ` Ledger check: ${detail}`
-                if ((report.unavailable ?? []).length > 0) return ' Some figures could not be read and are shown as unavailable.'
+                if (mismatch) return ' · Ledger mismatch — analytics and ledger figures disagree.'
+                if (detail) return ` · Ledger check: ${detail}`
+                if ((report.unavailable ?? []).length > 0) return ' · Some figures unavailable.'
                 return ''
               })()}
             </p>
-<div className="flex flex-col gap-3">
+<div className="grid items-start gap-6 lg:grid-cols-2">
+            <div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
               <p className="text-sm text-fg-muted">
-                No figures returned for this period. A source that cannot be read is unavailable —
-                never a fabricated zero.
+No figures returned for this period.
               </p>
             ) : (
               <>
@@ -368,8 +377,10 @@ export default function Reports() {
                 </div>
               </>
             )}
-            {droppedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{droppedDaily} future or invalid daily row{droppedDaily === 1 ? '' : 's'} were returned and are not counted below or in the CSV.</p> : null}
-            {mergedDaily > 0 ? <p className="mb-2 text-sm text-fg-muted">{mergedDaily} duplicate daily row{mergedDaily === 1 ? '' : 's'} for the same date were merged into one day below.</p> : null}
+            </div>
+            <div className="flex flex-col gap-3">
+            {droppedDaily > 0 ? <p className="text-sm text-fg-muted">{droppedDaily} future/invalid daily row{droppedDaily === 1 ? '' : 's'} not counted.</p> : null}
+            {mergedDaily > 0 ? <p className="text-sm text-fg-muted">{mergedDaily} duplicate daily row{mergedDaily === 1 ? '' : 's'} merged.</p> : null}
             {daily.length > 0 ? (
               <>
                 <p className="text-sm font-medium">Day by day</p>
@@ -397,14 +408,12 @@ export default function Reports() {
             ) : (
               <p className="text-sm text-fg-muted">No daily breakdown returned for this period.</p>
             )}
-            <p className="text-sm text-fg-muted">
-              Treasury:{' '}
-              {report.treasuryReports
-                ? 'returned for the chosen institution.'
-                : institutionId
-                  ? 'unavailable.'
-                  : 'choose an institution above to include treasury figures.'}
-            </p>
+            {institutionId ? (
+              <p className="text-sm text-fg-muted">
+                Treasury: {report.treasuryReports ? 'returned' : 'unavailable'}
+              </p>
+            ) : null}
+            </div>
           </div>
         </LedgerSection>
       )}
@@ -412,17 +421,7 @@ export default function Reports() {
       <RoleGate action="mutate">
       <LedgerSection className="mb-4" title={<>Month-end close</>}>
 <div className="flex flex-col gap-3">
-          <Alert>
-            <Alert.Indicator />
-            <Alert.Content>
-              <Alert.Title>Two distinct sign-offs required</Alert.Title>
-              <Alert.Description>
-                An admin and a compliance officer must both sign off — two different people, one
-                slot each. Your request goes to the approvals queue; nothing closes until both
-                sign-offs arrive.
-              </Alert.Description>
-            </Alert.Content>
-          </Alert>
+<p className="text-sm text-fg-muted">Needs two sign-offs — an admin and a compliance officer, two different people.</p>
           <label className="flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
             Period (YYYY-MM) *
             <Input aria-label="Month-end close period" type="month" max={currentPeriod()} value={closePeriod} onChange={(e) => setClosePeriod(e.target.value)} placeholder="YYYY-MM" />
@@ -437,11 +436,7 @@ export default function Reports() {
           {closeState ? <DataStateView state={closeState} /> : null}
           {closeResult ? <p className="text-sm text-fg">{closeResult}</p> : null}
           <p className="text-sm text-fg-muted">
-            Sign-off happens in the{' '}
-            <Link className="text-accent underline" to="/approvals">
-              approvals queue
-            </Link>
-            . A closed month can only be reopened through a correction approval.
+            Sign off in the <Link className="text-accent underline" to="/approvals">approvals queue</Link>.
           </p>
         </div>
       </LedgerSection>
@@ -469,12 +464,12 @@ export default function Reports() {
                   {closed.map((row) => (
                     <tr key={`${row.period}-${row.approvalId ?? ''}`}>
                       <td>
-                        <span className="font-mono">{row.period}</span>
+{row.period}
                       </td>
                       <td>
                         {signatoriesOf(row)
-                          .map((s) => `${plainActor(s.by)} (${s.role.replace(/[-_]+/g, ' ')})`)
-                          .join(', ') || 'not recorded'}
+                          .map((s) => `${plainPerson(s.by)} (${plainRole(s.role)})`)
+                          .join(', ') || 'Not recorded'}
                       </td>
                       <td>{reconciliationSignoffOf(row)}</td>
                       <td>

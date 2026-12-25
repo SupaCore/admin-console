@@ -59,4 +59,40 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
     await user.click(screen.getByText('Show reserves'))
     await waitFor(() => expect(screen.getByText('No attestations for EUR')).toBeInTheDocument())
   })
+
+  it('TESTUSD 0 ratio reads Not backed, raw verifier ref never shows, selector shows the name', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/treasury/reserves/ratios/TESTUSD')) return Promise.resolve(jsonResponse({ data: { assetId: 'TESTUSD', symbol: 'TESTUSD', ratio: 0, reserveMinor: 0, liabilityMinor: 10000, sufficient: true, currency: 'USD', attestedBy: 'reserve-verifier', verifierName: 'Custodian Co', verifiedAt: '2026-12-14T00:00:00Z' } }))
+      if (url.includes('/treasury/reserves')) return Promise.resolve(jsonResponse({ data: [{ id: 'att_test', assetId: 'TESTUSD', reserveAmount: 0, issuedAmount: 10000, ratio: 0, attestedBy: 'reserve-verifier', createdAt: '2026-12-14T00:00:00Z' }], page: { page: 1, pageSize: 100, totalItems: 1, totalPages: 1 } }))
+      if (url.includes('/admin/assets')) return Promise.resolve(jsonResponse({ data: [{ id: 'asset_testusd', symbol: 'TESTUSD', name: 'Test Dollar', issuerName: 'Issuer A' }] }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Reserves />, '/treasury/reserves?assetId=TESTUSD')
+    await waitFor(() => expect(screen.getByText('Not backed')).toBeInTheDocument())
+    expect(screen.queryByText('Fully backed')).not.toBeInTheDocument()
+    expect(screen.queryByText('Yes')).not.toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('reserve-verifier')
+    // verifierName from the ratio is used; the attestation row, which
+    // carries no name, gets the plain honest label instead of the ref.
+    expect(screen.getAllByText('Custodian Co').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Verifier not reported').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Test Dollar (TESTUSD)').length).toBeGreaterThan(0)
+  })
+
+  it('USD with no reserves is one concise empty state, no long-empty panels', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/treasury/reserves/ratios/USD')) return Promise.resolve(jsonResponse({ data: { assetId: 'USD', symbol: 'USD', state: 'empty', ratio: null, emptyLabel: 'No attestation yet' } }))
+      if (url.includes('/treasury/reserves')) return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 100, totalItems: 0, totalPages: 0 }, meta: { summary: { state: 'empty', emptyLabel: 'No attestation yet' } } }))
+      if (url.includes('/admin/assets')) return Promise.resolve(jsonResponse({ data: [{ id: 'asset_usd', symbol: 'USD', name: 'US Dollar' }] }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Reserves />, '/treasury/reserves?assetId=USD')
+    await waitFor(() => expect(screen.getByText('No reserves recorded yet.')).toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: /No attestations for US Dollar \(USD\)/ })).toBeInTheDocument()
+    expect(screen.queryByText('By verifier')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Latest ratio/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Verify reserves')).not.toBeInTheDocument()
+    expect(screen.queryByText('Reserve ratio (US Dollar (USD))')).not.toBeInTheDocument()
+  })
+
 })

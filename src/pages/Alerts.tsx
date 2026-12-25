@@ -93,8 +93,15 @@ function plainRecordText(value: string | null | undefined): string | null {
   return maskPii(
     text
       .replace(UUID_IN_TEXT, (id) => `(ref ${shortId(id)})`)
+      .replace(/\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+\b/g, (token) => plainEventType(token))
       .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' ')),
   )
+}
+
+/** Person name first; a snake_case username reads as plain words. */
+function plainPerson(value: string | null | undefined): string {
+  const name = plainActor(value)
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
 }
 
 /** Plain label for a category/channel/status code, e.g. settlement-failure. */
@@ -246,7 +253,7 @@ export default function Alerts() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then((updated) => {
-        setAssignResult(`Incident ${shortId(updated.id)} assigned to ${plainActor(updated.owner ?? ownerId.trim())}.`)
+        setAssignResult(`Incident ${shortId(updated.id)} assigned to ${plainPerson(updated.owner ?? ownerId.trim())}.`)
         setAssignState(null)
         setAssignTarget(null)
         setOwnerId('')
@@ -421,7 +428,6 @@ export default function Alerts() {
   // Same record returned twice (join fan-out) is one alert, not two:
   // rows, page-fallback counts and the search all read the deduped set.
   const uniqueItems = dedupeBy(items, (row) => row.id)
-  const duplicateRowsRemoved = items.length - uniqueItems.length
   const rowAlertCount = (row: AlertItem) => {
     const n = row.groupCount ?? row.count
     return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.floor(n) : 1
@@ -446,7 +452,6 @@ export default function Alerts() {
         .includes(search.trim().toLowerCase()),
   )
   const grouped = groupRows(searchedItems)
-  const groupedAll = groupRows(uniqueItems)
   const representedOnPage = uniqueItems.reduce((sum, row) => sum + rowAlertCount(row), 0)
   const uniqueIncidents = dedupeBy(incidents, (row) => row.id)
   const uniqueNotifications = dedupeBy(notifications, (row) => row.id)
@@ -467,42 +472,82 @@ export default function Alerts() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadIncidents(); loadNotifications() }} />
 
       <MetricsRow>
-        <MetricCard label="Alerts matching" value={loaded ? page.totalItems : '—'} hint={loaded ? `All pages, current filters · ${uniqueItems.length} row${uniqueItems.length === 1 ? '' : 's'} on this page${representedOnPage !== uniqueItems.length ? ` representing ${representedOnPage} alerts` : ''}${groupedAll.length !== uniqueItems.length ? `, grouped into ${groupedAll.length} rows` : ''}${duplicateRowsRemoved > 0 ? ` · ${duplicateRowsRemoved} duplicate row${duplicateRowsRemoved === 1 ? '' : 's'} removed` : ''}` : 'Loading'} />
+        <MetricCard
+          label="Alerts matching filters"
+          value={loaded ? page.totalItems : '—'}
+          hint={loaded ? `All pages · ${uniqueItems.length} on this page` : 'Loading'}
+        />
         {(() => {
-          // Open = summary.open (not resolved, not suppressed —
-          // acknowledged alerts still count); the page fallback uses
-          // the same definition, not just open/firing/active.
+          // Summary counts (open / bySeverity) cover ALL alerts;
+          // page.totalItems covers only the current filters. When a
+          // summary count is bigger than the matching total it
+          // cannot be a subset of the matching set, so the card
+          // says "all alerts" and names the matching total beside
+          // it — the two numbers are never left to look like a
+          // contradiction (Critical 13 vs matching 2).
+          const filtersActive = Boolean(severityFilter || statusFilter)
+          const matching = page.totalItems
           const open = scopedCount(
             summaryCount(listSummary, 'open'),
             uniqueItems.filter((r) => isOpenAlert(r)).length,
           )
-          const critical = scopedCount(
-            groupCount(listSummary?.bySeverity, 'critical'),
-            uniqueItems.filter((r) => (r.severity ?? '').trim().toLowerCase() === 'critical').length,
-          )
+          const openIsAll = open.scope === 'full' && (filtersActive || open.value > matching)
           const stale = summaryCount(listSummary, 'stale')
+          const criticalTotal = groupCount(listSummary?.bySeverity, 'critical')
+          const criticalOnPage = uniqueItems.filter(
+            (r) => (r.severity ?? '').trim().toLowerCase() === 'critical',
+          ).length
+          // Critical among the matching set, derived from the same
+          // dataset when it can be known exactly: a severity filter
+          // decides it, or the page holds every matching alert.
+          const criticalMatching =
+            severityFilter === 'critical'
+              ? matching
+              : severityFilter
+                ? 0
+                : loaded && matching <= uniqueItems.length
+                  ? criticalOnPage
+                  : undefined
+          const criticalIsAll =
+            criticalTotal !== undefined && (filtersActive || criticalTotal > matching)
           return (
             <>
               <MetricCard
-                label="Open alerts"
-                value={open.value}
+                label={openIsAll ? 'Open alerts (all alerts)' : 'Open alerts'}
+                value={loaded ? open.value : '—'}
                 hint={
-                  open.scope === 'full'
-                    ? stale !== undefined && stale > 0
-                      ? `Of ${page.totalItems} matching, all pages · ${stale} open 7+ days · need acknowledgement`
-                      : `Of ${page.totalItems} matching, all pages · need acknowledgement`
-                    : 'On this page · need acknowledgement'
+                  open.scope !== 'full'
+                    ? 'On this page'
+                    : openIsAll
+                      ? `${matching} match current filters${stale !== undefined && stale > 0 ? ` · ${stale} open 7+ days` : ''}`
+                      : `Of ${matching} matching, all pages${stale !== undefined && stale > 0 ? ` · ${stale} open 7+ days` : ''}`
                 }
               />
               <MetricCard
-                label="Critical"
-                value={critical.value}
-                hint={critical.scope === 'full' ? 'All pages' : 'On this page'}
+                label={
+                  criticalTotal === undefined
+                    ? 'Critical on this page'
+                    : criticalIsAll
+                      ? 'Critical (all alerts)'
+                      : 'Critical matching filters'
+                }
+                value={loaded ? (criticalTotal ?? criticalOnPage) : '—'}
+                hint={
+                  criticalTotal === undefined
+                    ? `${matching} match current filters`
+                    : criticalIsAll
+                      ? `${matching} match current filters${criticalMatching !== undefined ? ` · ${criticalMatching} of those are critical` : ''}`
+                      : `Of ${matching} matching, all pages`
+                }
               />
             </>
           )
         })()}
-        <MetricCard label="Incidents" value={incidentLoaded ? incidentPage.totalItems : '—'} hint={incidentStatusFilter ? `${plainCodeLabel(incidentStatusFilter)} incidents, all pages · every incident needs an owner` : 'All incidents, all pages · every incident needs an owner'} />
+        <MetricCard
+          label="Incidents"
+          value={incidentLoaded ? incidentPage.totalItems : '—'}
+          hint={incidentStatusFilter ? `${plainCodeLabel(incidentStatusFilter)}, all pages` : 'All pages'}
+        />
       </MetricsRow>
       <SectionTabs
         tabs={[
@@ -516,11 +561,6 @@ export default function Alerts() {
 
       {activeTab === 'alerts' ? (
       <>
-      <div className="mb-6 grid gap-4 rounded-lg border border-line bg-canvas-elevated p-4 text-sm shadow-[var(--shadow)] sm:grid-cols-3 md:p-5">
-        <p><strong className="text-fg">Acknowledge</strong><span className="mt-1 block text-fg-muted">Someone is on it. The alert stays open.</span></p>
-        <p><strong className="text-fg">Resolve</strong><span className="mt-1 block text-fg-muted">The problem is fixed. The alert closes.</span></p>
-        <p><strong className="text-fg">Create incident</strong><span className="mt-1 block text-fg-muted">Track bigger work with a named owner.</span></p>
-      </div>
       <FilterBar>
           <FilterField label="Search alerts by name">
             <Input aria-label="Search alerts" placeholder="Title, detail or service" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -581,9 +621,9 @@ export default function Alerts() {
         <>
           <p className="mb-2 text-sm text-fg-muted">
             {search.trim()
-              ? `${searchedItems.length} of ${uniqueItems.length} rows on this page match your search (search checks this page only), shown as ${grouped.length} row${grouped.length === 1 ? '' : 's'}`
-              : `${uniqueItems.length} row${uniqueItems.length === 1 ? '' : 's'} on this page${representedOnPage !== uniqueItems.length ? ` representing ${representedOnPage} alerts` : ''}${grouped.length !== uniqueItems.length ? `, grouped into ${grouped.length} rows (duplicates combined)` : ''}`}
-            {' '}· {page.totalItems} matching the filters across all pages.
+              ? `${searchedItems.length} of ${uniqueItems.length} on this page match your search`
+              : `${uniqueItems.length} on this page${representedOnPage !== uniqueItems.length ? ` representing ${representedOnPage} alerts` : ''}${grouped.length !== uniqueItems.length ? `, grouped into ${grouped.length} rows` : ''}`}
+            {' '}· {page.totalItems} matching filters, all pages
           </p>
           <LedgerTable label="Alerts">
             <thead>
@@ -600,8 +640,7 @@ export default function Alerts() {
               {grouped.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="text-fg-muted">
-                    No alerts on this page match “{search.trim()}”. Clear the search, or check
-                    another page — search only checks this page.
+No alerts on this page match “{search.trim()}”.
                   </td>
                 </tr>
               ) : null}
@@ -634,11 +673,8 @@ export default function Alerts() {
                       <StatusBadge status={status} />
                       {status === 'acknowledged' ? (
                         <span className="block text-xs text-fg-muted">
-                          Someone is on it — still open
-                          {row.acknowledgedAt ? ` · acknowledged ${formatLagosTime(row.acknowledgedAt)}` : ''}
+{row.acknowledgedAt ? `Acknowledged ${formatLagosTime(row.acknowledgedAt)}` : 'Still open'}
                         </span>
-                      ) : status === 'resolved' ? (
-                        <span className="block text-xs text-fg-muted">Closed</span>
                       ) : row.acknowledgedAt ? (
                         <span className="block text-xs text-fg-muted">
                           Acknowledged {formatLagosTime(row.acknowledgedAt)}
@@ -696,9 +732,6 @@ export default function Alerts() {
       <>
       <LedgerSection className="mb-4" title={<>Incidents</>}>
 <div className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Severity follows the worst related alert. Every incident needs a named owner.
-          </p>
           <label className="flex max-w-xs flex-col gap-1 text-sm text-fg-muted">
             Status
             <Select
@@ -748,8 +781,8 @@ export default function Alerts() {
                       </td>
                       <td>{row.status ? <StatusBadge status={row.status} /> : 'Not reported'}</td>
                       <td>{row.severity ? <StatusBadge status={row.severity} /> : 'Not reported'}</td>
-                      <td>{row.owner ? plainActor(row.owner) : <span className="text-fg-muted">Unassigned — needs an owner</span>}</td>
-                      <td>{row.assignedBy ? plainActor(row.assignedBy) : 'Not reported'}</td>
+                      <td>{row.owner ? plainPerson(row.owner) : <span className="text-fg-muted">Unassigned — needs an owner</span>}</td>
+                      <td>{row.assignedBy ? plainPerson(row.assignedBy) : 'Not reported'}</td>
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                       <td>
                         <RoleGate action="operate">
@@ -776,8 +809,8 @@ export default function Alerts() {
             <Modal open title="Assign incident" eyebrow={plainRecordText(assignTarget.title) ?? 'Incident'} onClose={() => setAssignTarget(null)}>
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Assign incident <CopyableRef id={assignTarget.id} label="incident reference" /> — give it a
-                named owner so someone is accountable for it.
+                {plainRecordText(assignTarget.title) ?? 'Incident'}{' '}
+                <span className="text-xs text-fg-muted">Ref <CopyableRef id={assignTarget.id} label="incident reference" /></span>
               </p>
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -851,11 +884,7 @@ export default function Alerts() {
       <RoleGate action="operate">
       <LedgerSection className="mb-4" title={<>Send a message manually</>}>
 <div className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Operational or institutional messages only — settlement, payment and compliance
-            notifications are system-generated and cannot be sent by hand. The recipient is
-            validated, your reason is recorded, and delivery is tracked in the log below.
-          </p>
+<p className="text-sm text-fg-muted">Operational or institutional only — system notifications cannot be sent by hand.</p>
           <div className="grid gap-3 md:grid-cols-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Institution *
@@ -1039,12 +1068,6 @@ export default function Alerts() {
 
       <LedgerSection className="mb-4" title={<>Notification log</>}>
 <div className="flex flex-col gap-3">
-          <p className="text-sm text-fg-muted">
-            Who was actually sent what, by which channel — the real delivery record, never a
-            presumed recipient. Filter by institution and category to find one
-            institution&apos;s lifecycle mail; the event column names, in plain
-            words, the event that produced each send (exact code underneath).
-          </p>
           <FilterBar>
             <FilterField label="Institution">
               {institutionOptions.length > 0 ? (
@@ -1125,29 +1148,11 @@ export default function Alerts() {
                         </span>
                       </td>
                       <td>
-                        {row.eventType ? (
-                          <>
-                            {/* Plain event name, unless the subject already
-                                says exactly that — then the exact code
-                                alone avoids repeating the same words. */}
-                            {plainEventType(row.eventType).toLowerCase() !==
-                            (plainRecordText(row.subject) ?? '').toLowerCase()
-                              ? plainEventType(row.eventType)
-                              : null}
-                            <span className="block font-mono text-xs text-fg-muted">{row.eventType}</span>
-                          </>
-                        ) : '—'}
+{row.eventType && plainEventType(row.eventType).toLowerCase() !== (plainRecordText(row.subject) ?? '').toLowerCase() ? plainEventType(row.eventType) : '—'}
                       </td>
                       <td>{plainRecordText(row.institutionName) ?? institutionName(row.institutionId)}</td>
                       <td>
-                        {row.category ? (
-                          <>
-                            {plainCodeLabel(row.category)}
-                            {plainCodeLabel(row.category) !== row.category ? (
-                              <span className="block font-mono text-xs text-fg-muted">{row.category}</span>
-                            ) : null}
-                          </>
-                        ) : '—'}
+{row.category ? plainCodeLabel(row.category) : '—'}
                       </td>
                       <td>{row.channel ? plainCodeLabel(row.channel) : '—'}</td>
                       <td>

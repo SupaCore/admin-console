@@ -41,6 +41,15 @@ import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import { BreakdownDonut, ExportShareBar } from './waveC'
+import { canonicalLabel } from '../lib/labels'
+
+/** Role/channel/status in plain words (sms → SMS, ack_overdue → Ack overdue). */
+function plainCode(value: string | null | undefined): string {
+  const text = (value ?? '').trim()
+  if (!text) return 'Not reported'
+  if (text.toLowerCase() === 'sms') return 'SMS'
+  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text)
+}
 
 /**
  * On-call (`/oncall`) — Wave 5.
@@ -98,8 +107,8 @@ function Picker({
         <Select.Popover>
           <ListBox>
             {options.map((option) => (
-              <ListBox.Item key={option} id={option}>
-                {option}
+              <ListBox.Item key={option} id={option} textValue={plainCode(option)}>
+                {plainCode(option)}
               </ListBox.Item>
             ))}
           </ListBox>
@@ -152,7 +161,7 @@ export default function Oncall() {
                 status: 'empty',
                 title: 'No on-call contacts',
                 description:
-                  'No contacts match. An institution with no contacts escalates to nobody — add primary, secondary and incident contacts below.',
+                  'An institution with no contacts escalates to nobody.',
               }
             : { status: 'empty', title: '', description: '' },
         )
@@ -180,7 +189,7 @@ export default function Oncall() {
   const submitCreate = () => {
     const institution = (formInstitution || appliedInstitution).trim()
     if (!institution || !formAddress.trim()) {
-      setCreateState({ status: 'error', message: 'Institution ID and address are required.' })
+      setCreateState({ status: 'error', message: 'Institution and address are required.' })
       return
     }
     setCreateState({ status: 'loading' })
@@ -197,7 +206,7 @@ export default function Oncall() {
     )
       .then((created) => {
         setCreateResult(
-          `Contact ${created.id} created: ${created.severity} ${created.role} via ${created.channel} for ${created.institutionId}.`,
+          `Contact ${shortId(created.id)} created: ${created.displayName || 'Name not reported'} — ${created.severity} ${plainCode(created.role)} by ${plainCode(created.channel)} for ${institutionName(created.institutionId)}.`,
         )
         setCreateState(null)
         setFormAddress('')
@@ -248,7 +257,7 @@ export default function Oncall() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then((saved) => {
-        setEditResult(`Contact updated: ${saved.displayName || saved.address} (${saved.severity} ${saved.role}).`)
+        setEditResult(`Contact updated: ${saved.displayName || maskAddress(saved.address)} (${saved.severity} ${plainCode(saved.role)}).`)
         setEditState(null)
         setEditTarget(null)
         loadContacts()
@@ -278,7 +287,7 @@ export default function Oncall() {
     )
       .then((raised) => {
         setTestResult(
-          `Test escalation raised for ${institutionName(appliedInstitution)} (${raised.severity}, ${raised.status.replace(/_/g, ' ')}). Acknowledge it below to close the loop. Email pages send via Resend; SMS/webhook do not.`,
+          `Test escalation raised for ${institutionName(appliedInstitution)} (${raised.severity}, ${plainCode(raised.status)}).`,
         )
         setTestState(null)
         loadEscalations()
@@ -336,7 +345,7 @@ export default function Oncall() {
     )
       .then((saved) => {
         setPolicyResult(
-          `${saved.severity} policy saved (${appliedInstitution || 'platform-wide'}): ack ${formatSeconds(saved.ackSeconds)}, escalate ${
+          `${saved.severity} policy saved (${appliedInstitution ? institutionName(appliedInstitution) : 'platform-wide'}): acknowledge in ${formatSeconds(saved.ackSeconds)}, escalate ${
             saved.escalationNextBusinessDay ? 'next business day' : formatSeconds(saved.escalationSeconds)
           }.`,
         )
@@ -375,7 +384,7 @@ export default function Oncall() {
   const ack = (escalation: OncallEscalation) => {
     ackOncallEscalation(escalation.id, { idempotencyKey: newIdempotencyKey() })
       .then((acked) => {
-        setAckResult(`Escalation ${acked.id} acknowledged${acked.ackLate ? ' (late)' : ''}.`)
+        setAckResult(`Escalation ${shortId(acked.id)} acknowledged${acked.ackLate ? ' (late)' : ''}.`)
         loadEscalations()
       })
       .catch((error: unknown) => setEscalationState(stateForError(error)))
@@ -395,7 +404,7 @@ export default function Oncall() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured (Resend, proven by delivered test pages). SMS is not configured yet — held until SupaCore incorporation — so SMS contacts will not be paged. Webhook delivery is not configured.</p>
+      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured and works. SMS is not configured (held until incorporation) — SMS contacts will not be paged. Webhook is not configured.</p>
       <MetricsRow>
         <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
         <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} />
@@ -405,9 +414,9 @@ export default function Oncall() {
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" />
-        <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => c.channel} centreLabel="shown" />
-        {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact(s) hold multiple tiers (single point of failure).`:''}{missing.length?` No enabled ${missing.join('/')} contact on this page.`:''} Ack/escalation timings are in Policies (P1 5/10 min, P2 15/30 min, P3 4h/next business day by default).</p>:null })()}
-        <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => e.status} centreLabel="escalations" />
+        <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => plainCode(c.channel)} centreLabel="shown" />
+        {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact${solo===1?'':'s'} hold multiple tiers.`:''}{missing.length?` No enabled ${missing.map((r)=>plainCode(r)).join(' / ')} contact on this page.`:''}</p>:null })()}
+        <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => plainCode(e.status)} centreLabel="escalations" />
       </div>
       <LedgerSection>
         <div className="flex flex-wrap items-end gap-3">
@@ -438,7 +447,7 @@ export default function Oncall() {
                 aria-label="Institution ID filter"
                 value={institutionId}
                 onChange={(e) => setInstitutionId(e.target.value)}
-                placeholder="Institution ID"
+                placeholder="Institution reference"
               />
             )}
           </label>
@@ -479,7 +488,7 @@ export default function Oncall() {
             <DataStateView state={contactState} onRetry={loadContacts} />
           ) : (
             <>
-              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? c.id, institutionName(c.institutionId), c.severity, c.role, c.channel, maskAddress(c.address), c.enabled ? 'yes' : 'no'])} />
+              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? `Name not reported (ref ${shortId(c.id)})`, institutionName(c.institutionId), c.severity, plainCode(c.role), plainCode(c.channel), maskAddress(c.address), c.enabled ? 'yes' : 'no'])} />
               <LedgerTable label="On-call contacts">
                   <thead>
                     <tr>
@@ -501,8 +510,8 @@ export default function Oncall() {
                         </td>
                         <td>{institutionName(row.institutionId)}</td>
                         <td>{row.severity}</td>
-                        <td>{row.role}</td>
-                        <td>{row.channel}</td>
+                        <td>{plainCode(row.role)}</td>
+                        <td>{plainCode(row.channel)}</td>
                         <td title="Masked — edit (admin) to view/change">{maskAddress(row.address)}</td>
                         <td><StatusBadge status={row.enabled ? 'active' : 'inactive'}>{row.enabled ? 'Enabled' : 'Disabled'}</StatusBadge></td>
                         <td>
@@ -536,9 +545,8 @@ export default function Oncall() {
             <Modal open title="Edit contact" eyebrow={institutionName(editTarget.institutionId)} onClose={() => setEditTarget(null)}>
             <div className="flex flex-col gap-3">
               <p className="text-sm">
-                Edit contact for {institutionName(editTarget.institutionId)} ({editTarget.severity}).
-                Institution and severity stay fixed — to move a contact, create the new one and
-                disable the old.
+                {institutionName(editTarget.institutionId)} · {editTarget.severity}. Institution and
+                severity cannot change.
               </p>
               <div className="grid gap-3 md:grid-cols-4">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
@@ -569,10 +577,7 @@ export default function Oncall() {
 
           <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
-            <p className="text-sm text-fg-muted">
-              Add a contact (admin only). Institution and severity are fixed once created — to move
-              a contact, create the new one and disable the old.
-            </p>
+<p className="text-sm font-medium">Add a contact</p>
             <div className="grid gap-3 md:grid-cols-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Institution (by name) *
@@ -596,7 +601,7 @@ export default function Oncall() {
                     aria-label="Contact institution ID"
                     value={formInstitution}
                     onChange={(e) => setFormInstitution(e.target.value)}
-                    placeholder={appliedInstitution || 'institution reference'}
+                    placeholder="Institution reference"
                   />
                 )}
               </label>
@@ -662,9 +667,7 @@ export default function Oncall() {
       <LedgerSection title={<>Timer policies{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ' — platform-wide'}</>}>
 <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">
-            The timers in force: an institution's own policy wins, then the platform policy, then
-            the defaults (P1 acknowledge in 5 minutes, escalate at 10; P2 15/30; P3 4 hours, then
-            next business day). Operational targets, not contractual SLAs.
+Defaults: P1 acknowledge 5 min, escalate 10 min · P2 15/30 min · P3 4 hours, then next business day.
           </p>
           {policyState.status === 'loading' || !policiesLoaded ? (
             <DataStateView state={policyState} onRetry={loadPolicies} />
@@ -688,7 +691,7 @@ export default function Oncall() {
                           ? 'next business day'
                           : formatSeconds(row.escalationSeconds)}
                       </td>
-                      <td>{row.source}</td>
+                      <td>{plainCode(row.source)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -696,9 +699,7 @@ export default function Oncall() {
           )}
           <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
-            <p className="text-sm text-fg-muted">
-              Save a policy (admin only) for {appliedInstitution ? institutionName(appliedInstitution) : 'the platform (all institutions)'}.
-            </p>
+<p className="text-sm font-medium">Save a policy for {appliedInstitution ? institutionName(appliedInstitution) : 'the platform'}</p>
             <div className="grid gap-3 md:grid-cols-4">
               <Picker
                 label="Policy severity"
@@ -783,12 +784,13 @@ export default function Oncall() {
                   {escalations.map((row) => (
                     <tr key={row.id}>
                       <td>
-                        {row.title} <span className="font-mono text-fg-muted">({shortId(row.alertId)})</span>
+                        {row.title}{' '}
+                        <span className="block text-xs text-fg-muted">Alert ref <span className="font-mono">{shortId(row.alertId)}</span></span>
                       </td>
                       <td>{row.severity}</td>
                       <td>
                         <StatusBadge status={row.status === 'acknowledged' ? 'resolved' : row.status === 'ack_overdue' ? 'critical' : 'open'}>
-                          {row.status.replace(/_/g, ' ')}
+                          {plainCode(row.status)}
                           {row.ackLate ? ' (late)' : ''}
                         </StatusBadge>
                       </td>
@@ -814,10 +816,7 @@ export default function Oncall() {
           {ackResult ? <p className="text-sm text-fg">{ackResult}</p> : null}
           <RoleGate action="operate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
-            <p className="text-sm text-fg-muted">
-              Raise a test escalation for {appliedInstitution ? institutionName(appliedInstitution) : 'the institution chosen above'} to
-              prove the contact chain.
-            </p>
+<p className="text-sm font-medium">Test escalation{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ''}</p>
             <div className="grid gap-3 md:grid-cols-3">
               <Picker label="Test severity" value={testSeverity} options={SEVERITIES} onChange={(v) => setTestSeverity(v as OncallSeverity)} />
               <label className="flex flex-col gap-1 text-sm text-fg-muted md:col-span-2">

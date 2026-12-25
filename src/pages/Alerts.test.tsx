@@ -99,9 +99,11 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     await user.click(screen.getByRole('tab', { name: /^Notifications/ }))
     await waitFor(() => expect(screen.getByText('Settlement failed')).toBeInTheDocument())
     expect(screen.getByText('o***@supacore.example')).toBeInTheDocument()
-    // The exact event and category that produced the send.
-    expect(screen.getByText('settlement.failed')).toBeInTheDocument()
-    expect(screen.getByText('settlement-failure')).toBeInTheDocument()
+    // Plain event/category labels — raw codes never shown.
+    expect(screen.getByText('Settlement failed')).toBeInTheDocument()
+    expect(screen.getByText('Settlement Failure')).toBeInTheDocument()
+    expect(screen.queryByText('settlement.failed')).not.toBeInTheDocument()
+    expect(screen.queryByText('settlement-failure')).not.toBeInTheDocument()
     expect(screen.getByText('Beta Bank')).toBeInTheDocument()
   })
 
@@ -150,7 +152,8 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     await waitFor(() =>
       expect(screen.getByText('Your institution is now active')).toBeInTheDocument(),
     )
-    expect(screen.getByText('institution.activated')).toBeInTheDocument()
+    expect(screen.getByText('Institution activated')).toBeInTheDocument()
+    expect(screen.queryByText('institution.activated')).not.toBeInTheDocument()
     const filtered = fetchMock.mock.calls
       .map(([u]) => String(u))
       .filter((u) => u.includes('/notifications'))
@@ -180,7 +183,7 @@ describe('Alerts & incidents (A19, E92/E93/E93a/E94/E95a)', () => {
     fireEvent.change(screen.getByLabelText('Incident owner ID'), { target: { value: 'ops_alice' } })
     await user.click(screen.getByRole('button', { name: 'Save assignment' }))
     await waitFor(() =>
-      expect(screen.getByText(/Incident inc_1 assigned to ops_alice/)).toBeInTheDocument(),
+      expect(screen.getByText(/Incident inc_1 assigned to Ops Alice/)).toBeInTheDocument(),
     )
     const assignCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/assign') && (i as RequestInit).method === 'POST')
     expect(assignCalls).toHaveLength(1)
@@ -293,8 +296,10 @@ describe('Alerts Open count (summary.open definition)', () => {
       meta: { summary: { open: 7, byStatus: { open: 1, acknowledged: 6, resolved: 3 } } },
     }))
     renderWithRouter(<Alerts />, '/alerts')
-    await waitFor(() => expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('7'))
-    expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('all pages')
+    // Summary open (7, all alerts) vs matching total (1): scopes named, never "of 1".
+    await waitFor(() => expect(screen.getByText('Open alerts (all alerts)')).toBeInTheDocument())
+    expect(screen.getByText('Open alerts (all alerts)').parentElement?.textContent).toContain('7')
+    expect(screen.getByText('Open alerts (all alerts)').parentElement?.textContent).toContain('1 match current filters')
   })
 
   it('page fallback counts not-resolved, not-suppressed (acknowledged counts)', async () => {
@@ -309,5 +314,25 @@ describe('Alerts Open count (summary.open definition)', () => {
     await waitFor(() => expect(screen.getByText('Open one')).toBeInTheDocument())
     expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('2')
     expect(screen.getAllByText('Open alerts')[0].parentElement?.textContent).toContain('On this page')
+  })
+
+  it('Critical total vs matching filters are reconciled from the same dataset (13 vs 2)', async () => {
+    const rows = [
+      { ...ALERTS[0], id: 'al_crit', severity: 'critical', title: 'Critical one' },
+      { ...ALERTS[0], id: 'al_warn', severity: 'warning', title: 'Warning one' },
+    ]
+    mock(() => jsonResponse({
+      data: rows,
+      page: { ...PAGE, totalItems: 2 },
+      meta: { summary: { open: 13, bySeverity: { critical: 13, warning: 4 } } },
+    }))
+    renderWithRouter(<Alerts />, '/alerts')
+    await waitFor(() => expect(screen.getByText('Critical (all alerts)')).toBeInTheDocument())
+    const card = screen.getByText('Critical (all alerts)').parentElement?.textContent ?? ''
+    expect(card).toContain('13')
+    expect(card).toContain('2 match current filters')
+    expect(card).toContain('1 of those are critical')
+    expect(screen.getByText('Alerts matching filters').parentElement?.textContent).toContain('2')
+    expect(screen.queryByText(/Someone is on it\. The alert stays open/)).not.toBeInTheDocument()
   })
 })

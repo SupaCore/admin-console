@@ -43,7 +43,7 @@ describe('Network (Wave 3)', () => {
     await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
     expect(screen.getAllByText('Planned — Not Activated').length).toBeGreaterThan(0)
     expect(screen.queryByText('Planned (not activated)')).not.toBeInTheDocument()
-    expect(screen.getAllByText('Integrations by status')[0]).toBeInTheDocument()
+    expect(screen.getAllByText(/Integrations by status/)[0]).toBeInTheDocument()
   })
   it('register files dual-control approval (202), not a created entry', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
@@ -65,7 +65,7 @@ describe('Network (Wave 3)', () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Network />, '/network')
     await waitFor(() => expect(screen.getByText('View detail')).toBeInTheDocument())
     await user.click(screen.getByText('View detail'))
-    await waitFor(() => expect(screen.getByText(/credential missing/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/credential missing: Circle API Key/)).toBeInTheDocument())
     expect(screen.getByText('What this connection can do')).toBeInTheDocument()
     await user.type(screen.getByLabelText('Activate integration reason'), 'ready')
     await user.click(screen.getByText('Review & file activation'))
@@ -112,8 +112,23 @@ describe('Network summary disclosure', () => {
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<Network />, '/network?status=active')
-    await waitFor(() => expect(screen.getByText(/Integration counts are truncated/)).toBeInTheDocument())
-    expect(screen.getAllByText('Integrations by category').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Corridors by status').length).toBeGreaterThan(0)
+    await waitFor(() => expect(screen.getByText(/Counts truncated/)).toBeInTheDocument())
+    expect(screen.getAllByText(/Integrations by category/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Corridors by status/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/filters below change the table/)).not.toBeInTheDocument()
+  })
+
+  it('empty corridors chart is one compact line, not a long empty card', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/network/summary')) {
+        return Promise.resolve(jsonResponse({ data: { ...SUMMARY, corridorsByStatus: {} } }))
+      }
+      if (url.includes('/admin/integrations')) return Promise.resolve(jsonResponse({ data: [ROW], page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Network />, '/network')
+    await waitFor(() => expect(screen.getByText('No corridor counts returned.')).toBeInTheDocument())
+    expect(screen.getByText('Corridors by status')).toBeInTheDocument()
+    expect(screen.queryByText(/No counts returned yet/)).not.toBeInTheDocument()
   })
 })

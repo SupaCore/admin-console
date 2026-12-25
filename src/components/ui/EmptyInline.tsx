@@ -10,7 +10,7 @@ export function EmptyInline({
   className?: string
 }) {
   return (
-    <p className={cn('py-8 text-center text-sm text-fg-muted', className)} role="status">
+    <p className={cn('px-3 py-4 text-center text-sm text-fg-muted', className)} role="status">
       {children}
     </p>
   )

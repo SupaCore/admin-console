@@ -19,7 +19,7 @@ import { formatLagosTime, formatMinor } from '../lib/money'
 import { pendingKybCount } from '../lib/summaryCounts'
 import { settledVolumeToday } from '../lib/todayVolume'
 import { dedupeBy, dedupeExact } from '../lib/dedupe'
-import { approvalActionLabel, plainServiceName } from './wave5-plain'
+import { approvalActionLabel, plainActor, plainServiceName } from './wave5-plain'
 import { environmentLabelText, NOT_LIVE_LABEL, railLabel as canonicalRailLabel } from '../lib/labels'
 import { useSessionUser } from '../auth/session-context'
 import {
@@ -116,13 +116,10 @@ function Unavailable() {
 }
 
 function Empty({ children }: { children: ReactNode }) {
-  // Fills the card body so an empty panel matches its neighbour's
-  // height instead of leaving long dead space under one line.
-  return (
-    <p className="grid min-h-24 flex-1 place-items-center py-4 text-center text-sm text-fg-muted">
-      {children}
-    </p>
-  )
+  // Compact: one line at its natural height. An empty panel must
+  // not stretch into a long blank card beside a taller neighbour
+  // (the paired cards below also size to their own content).
+  return <p className="py-3 text-sm text-fg-muted">{children}</p>
 }
 
 function ViewAll({ href, label = 'View all' }: { href: string; label?: string }) {
@@ -149,10 +146,34 @@ function valueText(amountMinor: number, currency: string): string {
   return formatMinor(amountMinor, currency) ?? 'unavailable'
 }
 
+const INTERNAL_ACTION_LABELS: Record<string, string> = {
+  offline_access: 'Offline access',
+  uma_authorization: 'Authorization check',
+}
+
 function plainAction(action: string): string {
   if (APPROVAL_LABELS[action]) return APPROVAL_LABELS[action]
+  if (INTERNAL_ACTION_LABELS[action]) return INTERNAL_ACTION_LABELS[action]
   const words = action.replace(/[._-]+/g, ' ').trim()
   return words ? words[0].toUpperCase() + words.slice(1) : action
+}
+
+/** Keycloak-internal roles are plumbing, never a person's label. */
+const INTERNAL_ROLE = /^(offline_access|uma_authorization|default-roles.*|account|profile|email|openid)$/i
+function plainRole(role: string | null | undefined): string | null {
+  const clean = role?.trim()
+  if (!clean || INTERNAL_ROLE.test(clean)) return null
+  if (clean.toLowerCase() === 'admin') return 'Super Admin'
+  const words = clean.replace(/[-_]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : null
+}
+
+/** Plain target label: "institution" -> "Institution", never a raw code. */
+function plainTargetType(targetType: string | null | undefined): string | null {
+  const clean = targetType?.trim()
+  if (!clean) return null
+  const words = clean.replace(/[-_]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : null
 }
 
 function staleNote(iso: string | null | undefined): string | null {
@@ -342,7 +363,7 @@ export default function Overview() {
         if (row.institutionId) map.set(row.institutionId, row.name)
       }
     }
-    return (id: string | null | undefined) => (id ? (map.get(id) ?? shortId(id)) : '—')
+    return (id: string | null | undefined) => (id ? (map.get(id) ?? 'Institution name not reported') : '—')
   }, [institutions.data])
   const personName = useMemo(() => {
     const map = new Map<string, string>()
@@ -352,8 +373,40 @@ export default function Overview() {
       const id = (record.id ?? record.userId ?? record.sub) as string | undefined
       if (id && name) map.set(id, name)
     }
-    return (id: string | null | undefined) => (id ? (map.get(id) ?? shortId(id)) : '—')
+    return (id: string | null | undefined) => (id ? (map.get(id) ?? 'Name not reported') : '—')
   }, [people.data])
+
+  // Recent audit, name first: a resolved person/institution name
+  // leads; an unresolved actor is plainly "Name not reported"
+  // (never a truncated raw ID, never an internal role), and an
+  // unresolved target shows only its plain type.
+  const auditActor = useMemo(() => {
+    const names = new Map<string, string>()
+    for (const row of people.data ?? []) {
+      const record = row as unknown as Record<string, unknown>
+      const name = (record.name ?? record.displayName ?? record.email) as string | undefined
+      const id = (record.id ?? record.userId ?? record.sub) as string | undefined
+      if (id && name) names.set(id, name)
+    }
+    return (actorId: string | null | undefined): string => {
+      if (!actorId?.trim()) return 'Not recorded'
+      const known = names.get(actorId)
+      if (known) return known
+      const plain = plainActor(actorId)
+      // plainActor's unresolved fallback carries a truncated ref;
+      // the audit list shows the plain words only.
+      return plain.replace(/\s*\(ref [^)]+\)$/, '')
+    }
+  }, [people.data])
+  const auditTarget = (row: AuditRecord): string | null => {
+    const type = plainTargetType(row.targetType)
+    const named =
+      row.targetId && institutionName(row.targetId) !== 'Institution name not reported'
+        ? institutionName(row.targetId)
+        : null
+    if (type && named) return `${type} · ${named}`
+    return named ?? type
+  }
 
   const recent = usePanel(() => fetchSettlements({}, { page: 1, pageSize: 5 }).then((p) => p.items))
   const failedList = usePanel(() =>
@@ -572,19 +625,19 @@ export default function Overview() {
                 href="/settlements"
               />
               <MetricCard
-                label="Completed settlements (all time)"
+                label="Completed settlements"
                 value={confirmed == null ? <Unavailable /> : confirmed.toLocaleString('en-US')}
-                hint={pending != null ? `${pending} pending (all time)` : 'All time, as reported'}
+                hint={pending != null ? `${pending} pending` : undefined}
                 href="/settlements?status=confirmed"
               />
               <MetricCard
-                label="Success rate (analytics)"
+                label="Success rate"
                 value={successText ?? <Unavailable />}
-                hint={failed != null ? `All time · ${failed} failed in status counts below` : 'All time, as reported by analytics'}
+                hint={failed != null ? `${failed} failed` : undefined}
                 href="/settlements?status=failed"
               />
               <MetricCard
-                label="Needs attention (all time)"
+                label="Needs attention"
                 value={needsAttention == null ? <Unavailable /> : needsAttention.toLocaleString('en-US')}
                 hint={`${failed ?? '—'} failed · ${pendingApprovals ?? '—'} awaiting approval`}
                 href="/approvals"
@@ -616,7 +669,7 @@ export default function Overview() {
                 hint={
                   overview.counts.corridorsByStatus?.active != null
                     ? `${overview.counts.corridorsByStatus.active} active`
-                    : 'All corridors'
+                    : undefined
                 }
                 href="/corridors"
               />
@@ -626,7 +679,7 @@ export default function Overview() {
                 hint={
                   overview.counts.networkByStatus?.active != null
                     ? `${overview.counts.networkByStatus.active} active`
-                    : 'All integrations'
+                    : undefined
                 }
                 href="/network"
               />
@@ -635,7 +688,7 @@ export default function Overview() {
                 value={overview.counts.rails ?? overview.railHealth?.rails ?? <Unavailable />}
                 hint={
                   overview.railHealth?.healthy != null
-                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy (rail integrations, whole platform)`
+                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy`
                     : 'Rail health unavailable'
                 }
                 href="/rails"
@@ -697,8 +750,8 @@ export default function Overview() {
 
         {/* Row 3 — corridor + rail value */}
         <ChartCard
-          className="col-span-12 xl:col-span-8"
-          title="Value by corridor (all time)"
+          className="col-span-12 h-auto self-start xl:col-span-8"
+          title="Value by corridor"
           actions={<ViewAll href="/corridors" />}
           loading={loading}
         >
@@ -716,7 +769,7 @@ export default function Overview() {
             <Unavailable />
           )}
         </ChartCard>
-        <ChartCard className="col-span-12 xl:col-span-4" title="Value by rail (all time)" loading={loading}>
+        <ChartCard className="col-span-12 h-auto self-start xl:col-span-4" title="Value by rail" loading={loading}>
           {overview?.valueByRail ? (
             <HorizontalBars
               bars={railBars.map((row) => ({
@@ -734,7 +787,7 @@ export default function Overview() {
 
         {/* Row 4 — recent settlements + pending approvals */}
         <ChartCard
-          className="col-span-12 xl:col-span-7"
+          className="col-span-12 h-auto self-start xl:col-span-7"
           title="Recent settlements"
           actions={<ViewAll href="/settlements" />}
           loading={recent.loading}
@@ -759,7 +812,7 @@ export default function Overview() {
             </div>
           )}
           {byStatus ? (
-            <div className="mt-auto flex flex-wrap gap-x-5 gap-y-1 pt-3 text-sm text-fg-muted">
+            <div className="flex flex-wrap gap-x-5 gap-y-1 pt-3 text-sm text-fg-muted">
               <span><span className="font-semibold text-fg">{confirmed ?? '—'}</span> completed</span>
               <span><span className="font-semibold text-fg">{pending ?? '—'}</span> pending</span>
               <span><span className="font-semibold text-fg">{failed ?? '—'}</span> failed</span>
@@ -767,11 +820,11 @@ export default function Overview() {
           ) : null}
         </ChartCard>
         <ChartCard
-          className="col-span-12 xl:col-span-5"
+          className="col-span-12 h-auto self-start xl:col-span-5"
           title="Pending approvals"
           actions={
             pendingApprovals != null ? (
-              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting · all pending</StatusBadge>
+              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting</StatusBadge>
             ) : undefined
           }
           loading={approvals.loading}
@@ -803,10 +856,7 @@ export default function Overview() {
                 </li>
               ))}
             </ol>
-            <div className="mt-auto flex items-center justify-between pt-3 text-sm">
-              <span className="text-fg-muted">
-                {pendingApprovals ?? approvalRows.length} waiting
-              </span>
+            <div className="flex justify-end pt-3 text-sm">
               <ViewAll href="/approvals" label="Review queue" />
             </div>
             </>
@@ -875,7 +925,7 @@ export default function Overview() {
             </p>
           ) : null}
           {overview?.failedEvents ? (
-            <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{overview.failedEvents.count} failed events (all sources)</Link> — dead-letter queue count is on Events.</p>
+            <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{overview.failedEvents.count} failed events</Link></p>
           ) : null}
           {(() => {
             const services = health.data?.services ?? []
@@ -1026,18 +1076,15 @@ export default function Overview() {
                   {auditRows.map((row: AuditRecord) => (
                     <tr key={row.recordId}>
                       <td className="font-semibold text-fg">
-                        {row.actorId ? personName(row.actorId) : 'Not recorded'}
-                        {row.actorRole ? (
-                          <span className="block text-xs font-normal text-fg-muted">{row.actorRole}</span>
+                        {auditActor(row.actorId)}
+                        {plainRole(row.actorRole) ? (
+                          <span className="block text-xs font-normal text-fg-muted">{plainRole(row.actorRole)}</span>
                         ) : null}
                       </td>
                       <td className="text-fg">
                         {plainAction(row.action)}
-                        {row.targetType ? (
-                          <span className="block text-xs text-fg-muted">
-                            {row.targetType}
-                            {row.targetId ? ` · ${shortId(row.targetId)}` : ''}
-                          </span>
+                        {auditTarget(row) ? (
+                          <span className="block text-xs text-fg-muted">{auditTarget(row)}</span>
                         ) : null}
                       </td>
                       <td>

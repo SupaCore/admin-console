@@ -65,8 +65,8 @@ function railLabel(rail: string): string {
   return canonicalRailLabel(rail)
 }
 const SORT_OPTIONS = [
-  { value: 'createdAt:desc', label: 'Created — newest first' },
-  { value: 'createdAt:asc', label: 'Created — oldest first' },
+  { value: 'createdAt:desc', label: 'Newest first' },
+  { value: 'createdAt:asc', label: 'Oldest first' },
 ]
 
 function filtersFromParams(params: URLSearchParams): SettlementFilters {
@@ -198,7 +198,7 @@ export default function Settlements() {
           setState({
             status: 'empty',
             title: 'No settlements match',
-            description: 'No settlements match these filters. Clear a filter or widen the date range.',
+            description: 'Clear a filter or widen the date range.',
           })
         }
       })
@@ -325,11 +325,6 @@ export default function Settlements() {
     ),
   ].sort()
 
-  // Scope of the matching total: the list request carries no date
-  // limit unless the operator set From/To, so unfiltered it is the
-  // all-time count for the current filters.
-  const dateScoped = Boolean(filters.from || filters.to)
-  const scopeLabel = dateScoped ? 'selected dates' : 'all time'
   const failedOnPage = items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length
   const completedOnPage = items.filter((r) =>
     ['completed', 'confirmed'].includes((r.status ?? '').toLowerCase()),
@@ -356,8 +351,7 @@ export default function Settlements() {
               <Alert.Content>
                 <Alert.Title>Sandbox only</Alert.Title>
                 <Alert.Description>
-                  Sandbox only — no production money moves through Admin. You will review the exact
-                  values before anything is submitted.
+                  No production money moves through Admin.
                 </Alert.Description>
               </Alert.Content>
             </Alert>
@@ -558,7 +552,7 @@ export default function Settlements() {
             onSelectionChange={(key) => setSort(key == null ? 'createdAt:desc' : String(key))}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>{SORT_OPTIONS.find((o) => o.value === sort)?.label ?? 'Newest first'}</Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -587,25 +581,17 @@ export default function Settlements() {
       </FilterBar>
       {loaded ? (
         <MetricsRow>
+          <MetricCard label="Settlements" value={page.totalItems.toLocaleString('en-US')} />
+          <MetricCard label="On this page" value={items.length} />
           <MetricCard
-            label={`Matching settlements (${scopeLabel})`}
-            value={page.totalItems.toLocaleString('en-US')}
-            hint="Current filters · across all pages"
-          />
-          <MetricCard
-            label="Shown on this page"
-            value={items.length}
-            hint={`Page ${page.page} of ${page.totalPages || 1} · this page only`}
-          />
-          <MetricCard
-            label="Failed (all matching)"
+            label="Failed"
             value={statusCounts ? statusCounts.failed.toLocaleString('en-GB') : '—'}
-            hint={statusCounts ? `All pages · other filters applied · ${failedOnPage} on this page · need action` : 'Counting across all pages…'}
+            hint={statusCounts && failedOnPage > 0 ? `${failedOnPage} on this page` : undefined}
           />
           <MetricCard
-            label="Completed (all matching)"
+            label="Completed"
             value={statusCounts ? statusCounts.completed.toLocaleString('en-GB') : '—'}
-            hint={statusCounts ? `All pages · other filters applied · ${completedOnPage} on this page` : 'Counting across all pages…'}
+            hint={statusCounts && completedOnPage > 0 ? `${completedOnPage} on this page` : undefined}
           />
         </MetricsRow>
       ) : null}
@@ -614,20 +600,16 @@ export default function Settlements() {
         <div className="mb-4 grid gap-4 lg:grid-cols-2">
           {listSummary?.byStatus ? (
             <CountsDonut
-              title={
-                filters.institutionId
-                  ? 'Settlements by status (this institution, all pages, other filters ignored)'
-                  : 'Settlements by status (all institutions, all pages, list filters ignored)'
-              }
+              title="By status"
               counts={listSummary.byStatus}
               centreLabel="settlements"
               hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`}
             />
           ) : (
-            <BreakdownDonut title="Settlements shown by status (this page)" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+            <BreakdownDonut title="By status" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
           )}
           <BreakdownDonut
-            title="Settlements shown by rail (this page)"
+            title="By rail"
             rows={items}
             labelOf={(r) => (r.rail ? railLabel(r.rail) : 'Rail not reported')}
             centreLabel="shown"

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { ListBox, Select as HeroSelect } from '@heroui/react'
-import { canonicalLabel } from '../../lib/labels'
+import { canonicalLabel, plainLabel } from '../../lib/labels'
 
 /**
  * Shared Select (W4, Stage 1 — design system).
@@ -90,7 +90,19 @@ const RAW_TOKEN =
  */
 function plainSelectedText(text: string): string {
   const trimmed = text.trim()
-  return RAW_TOKEN.test(trimmed) ? readableKeyLabel(trimmed) : text
+  return RAW_TOKEN.test(trimmed) ? readableKeyLabel(trimmed) : plainLabel(text)
+}
+
+/**
+ * Placeholder-ish text a call site may echo while its own list
+ * loads. It is never a chosen name: when the selected option's
+ * real name is known it must win over every one of these, and a
+ * short ref must never shadow a known name either.
+ */
+const PLACEHOLDER_LABEL =
+  /^(?:loading choice|selected name unavailable|name unavailable|loading|unavailable|selected \(ref [^)]*\)|ref \S+…?)[.…]*$/i
+function isPlaceholderLabel(text: string): boolean {
+  return PLACEHOLDER_LABEL.test(text.trim())
 }
 
 type ValueRenderProps = {
@@ -171,7 +183,7 @@ function SelectValueLabel({
 
   const fallback = (): ReactNode => {
     const text = selectedText?.trim() ?? ''
-    if (text && !isOpaqueKey(text)) return plainSelectedText(text)
+    if (text && !isOpaqueKey(text) && !isPlaceholderLabel(text)) return plainSelectedText(text)
     // A selection whose option has not landed also reports
     // isPlaceholder (no selected item yet) — the selection wins
     // over the placeholder, or an unloaded id would read as
@@ -198,12 +210,22 @@ function SelectValueLabel({
     if (typeof result !== 'string') return <>{result}</>
     const text = result.trim()
     // Keep a real label; sanitise an echo of the key / raw token.
-    if (text && text !== keyText && !isOpaqueKey(text) && !RAW_TOKEN.test(text)) {
+    if (text && text !== keyText && !isOpaqueKey(text) && !isPlaceholderLabel(text) && !RAW_TOKEN.test(text)) {
       return <>{result}</>
     }
     return <>{fallback()}</>
   }
   if (userChildren !== undefined && userChildren !== null) {
+    // A static label is kept only when it is a real label: a
+    // placeholder/ref/raw token echoed by the call site must not
+    // shadow the chosen option's known name.
+    if (typeof userChildren === 'string') {
+      const text = userChildren.trim()
+      if (!text || isPlaceholderLabel(text) || isOpaqueKey(text) || RAW_TOKEN.test(text)) {
+        return <>{fallback()}</>
+      }
+      return <>{plainLabel(userChildren)}</>
+    }
     return <>{userChildren}</>
   }
   return <>{fallback()}</>
