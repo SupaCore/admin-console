@@ -29,7 +29,6 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { goLiveLabel, plainGateReason, plainHealth } from './Rails'
 import { ApprovalReceipt, ReasonAction } from './wave3'
-import { plainStatus } from './wave3-helpers'
 import { statusLabel } from '../components/ui/StatusBadge'
 import { canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
 import { plainActor } from './wave5-plain'

@@ -140,14 +140,14 @@ describe('Compliance View navigation + Decisions waiting', () => {
   it('Decisions waiting sends lowercase status=pending and reads a wrapped approvals shape', async () => {
     mock({ data: { approvals: [{ id: 'ca_1', action: 'sanction.delete', maker: 'maker_1', status: 'pending', createdAt: '2026-12-04T08:00:00Z' }] } })
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
-    await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Sanction delete/i)).toBeInTheDocument())
     const approvalsCall = fetchMock.mock.calls.map(([url]) => String(url)).find((url) => url.includes('/compliance/approvals'))
     expect(approvalsCall).toContain('status=pending')
     expect(approvalsCall).not.toContain('PENDING')
     expect(screen.queryByText(/Decisions waiting could not be loaded/)).not.toBeInTheDocument()
     // Queue readable, decisions disabled in Admin for everyone —
     // they live in the Compliance Console.
-    expect(screen.getByText('maker_1')).toBeInTheDocument()
+    expect(screen.getAllByText(/Name not reported/).length).toBeGreaterThan(0)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
     expect(

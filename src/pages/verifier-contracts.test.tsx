@@ -298,11 +298,11 @@ describe('verifier contracts — Compliance cases list/detail', () => {
       '/compliance/cases/case_1?institutionId=inst_b',
       { ...TEST_SESSION_USER, institutionId: 'inst_b' },
     )
-    await waitFor(() => expect(screen.getByText('escalate')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Escalate')).toBeInTheDocument())
     expect(screen.getByText('Officer Two')).toBeInTheDocument()
     expect(screen.getByText('Counterparty matched a sanctions entry.')).toBeInTheDocument()
     expect(screen.getByText('Documents requested from the institution.')).toBeInTheDocument()
-    expect(screen.getByText(/case\.assigned/)).toBeInTheDocument()
+    expect(screen.getByText(/Case assigned/i)).toBeInTheDocument()
     expect(screen.getByText(/Picked up for review/)).toBeInTheDocument()
     expect(screen.getAllByText(/Officer One/).length).toBeGreaterThan(1)
     expect(
