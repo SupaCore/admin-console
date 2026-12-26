@@ -104,6 +104,18 @@
   .ledger-table tbody tr:hover td { background: var(--canvas-subtle); }
   .ledger-table tbody tr:focus-within td { background: var(--canvas-subtle); }
   .ledger-table td:first-child { font-weight: 500; }
+  /* Sticky action column: pages opt in with class="sticky-action"
+     on the last th/td instead of hand-rolling right-0/z-index. */
+  .ledger-table th.sticky-action,
+  .ledger-table td.sticky-action {
+    position: sticky;
+    right: 0;
+    white-space: nowrap;
+    box-shadow: -8px 0 12px -8px rgb(0 0 0 / 0.18);
+  }
+  .ledger-table th.sticky-action { z-index: 30; background: var(--canvas-subtle); }
+  .ledger-table td.sticky-action { z-index: 10; background: var(--canvas-elevated); }
+  .ledger-table tbody tr:hover td.sticky-action { background: var(--canvas-subtle); }
   .ledger-table .num { text-align: right; font-variant-numeric: tabular-nums; }
   th.num { text-align: right; }
   /* Any raw table a page renders outside LedgerTable gets the same

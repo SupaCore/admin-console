@@ -52,6 +52,7 @@ const ACRONYMS: Record<string, string> = {
   pdf: 'PDF',
   rtgs: 'RTGS',
   sla: 'SLA',
+  sms: 'SMS',
   sql: 'SQL',
   sso: 'SSO',
   tls: 'TLS',

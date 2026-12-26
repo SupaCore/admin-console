@@ -41,6 +41,47 @@ import { useSessionInstitutionId } from './wave5-plain'
 import { canonicalLabel } from '../lib/labels'
 import { plainStatus } from './wave3-helpers'
 
+const CURRENCY_NAMES: Record<string, string> = {
+  NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound',
+  GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand',
+  AED: 'UAE dirham', TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira',
+  TESTEUR: 'Test euro', TESTZERO: 'Test zero-decimal asset',
+}
+/** Full currency name + code; never "Unknown" for a sent code. */
+export function currencyDisplayLabel(code?: string | null): string {
+  const clean = code?.trim().toUpperCase()
+  if (!clean || clean === 'XXX') return 'Currency not reported'
+  return CURRENCY_NAMES[clean] ? `${CURRENCY_NAMES[clean]} (${clean})` : clean
+}
+/** Plain difference label: direction in words, amount as money. */
+export function varianceLabel(minor: number | null | undefined, currency?: string | null): string {
+  if (minor === null || minor === undefined) return 'Difference not reported'
+  if (minor === 0) return 'No difference'
+  return minor > 0 ? 'Rail side is higher by' : 'Ledger side is higher by'
+}
+const SIDE_FIELD_LABELS: Record<string, string> = {
+  amountMinor: 'Amount', currency: 'Currency', status: 'Status',
+  reference: 'Reference', railReference: 'Rail reference', batchId: 'Batch',
+  settlementId: 'Settlement', journalId: 'Journal', createdAt: 'Created',
+  valueDate: 'Value date', accountId: 'Account',
+}
+export function sideFieldLabel(key: string): string {
+  return SIDE_FIELD_LABELS[key] ?? canonicalLabel(key)
+}
+export function sideValueText(key: string, value: unknown): string {
+  if (value === null || value === undefined || value === '') return 'Not reported'
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  if (key.toLowerCase().includes('currency') && typeof value === 'string') return currencyDisplayLabel(value)
+  if (typeof value === 'string') {
+    if (isUuidLike(value)) return `Ref ${shortRefText(value)}`
+    if (/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(value) || /^[A-Z0-9_]+$/.test(value)) return plainStatus(value.toLowerCase())
+    return value
+  }
+  if (Array.isArray(value)) return value.length ? `${value.length} item${value.length === 1 ? '' : 's'}` : 'None'
+  if (typeof value === 'object') return 'See detail in the source record'
+  return String(value)
+}
+
 /**
  * A9 Reconciliation — breaks (`/reconciliation`) — Phase A2.
  *
@@ -104,7 +145,7 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
             <tbody>
               {entries.map(([key, value]) => (
                 <tr key={key}>
-                  <td>{canonicalLabel(key)}</td>
+                  <td>{sideFieldLabel(key)}</td>
                   <td>
                     {typeof value === 'number' && key.toLowerCase().includes('minor') ? (
                       typeof side.currency === 'string' && side.currency.trim() ? (
@@ -113,15 +154,7 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
                         <span className="font-mono text-xs">{value.toLocaleString()} minor units (currency not reported)</span>
                       )
                     ) : (
-                      <span className="font-mono text-xs" title={typeof value === 'string' ? value : undefined}>
-                        {value === null || value === undefined
-                          ? 'Not reported'
-                          : typeof value === 'object'
-                            ? JSON.stringify(value)
-                            : typeof value === 'string' && isUuidLike(value)
-                              ? shortRefText(value)
-                              : String(value)}
-                      </span>
+<span>{sideValueText(key, value)}</span>
                     )}
                   </td>
                 </tr>
@@ -210,6 +243,7 @@ export default function Reconciliation() {
       if (value) next.set(key, value)
       else next.delete(key)
       setSearchParams(next)
+      setPageNumber(1)
     },
     [searchParams, setSearchParams],
   )
@@ -297,7 +331,7 @@ export default function Reconciliation() {
       { idempotencyKey: newIdempotencyKey() },
     )
       .then(() => {
-        setResolveResult(`Break ${shortRefText(selectedId)} resolved as “${resolveResolution}”.`)
+        setResolveResult(`Break ${shortRefText(selectedId)} resolved as “${plainStatus(resolveResolution)}”.`)
         setResolveState(null)
         load()
         // Refresh the open detail too, so its status cannot keep
@@ -346,9 +380,9 @@ export default function Reconciliation() {
         actions={<Link className="text-sm font-semibold text-accent-text underline" to="/reconciliation/runs">Runs</Link>}
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
-      <MetricsRow>
-        <MetricCard label="Breaks matching" value={loaded ? page.totalItems : '—'} hint={`All pages · ${kpiScope}`} />
-        <MetricCard
+      <MetricsRow className="items-start">
+        <MetricCard compact label="Breaks matching" value={loaded ? page.totalItems : '—'} hint={`All pages · ${kpiScope}`} />
+        <MetricCard compact
           label="Open breaks"
           value={loaded ? openCount.value : '—'}
           hint={
@@ -357,12 +391,12 @@ export default function Reconciliation() {
               : 'On this page · not resolved (explained still counts)'
           }
         />
-        <MetricCard
+        <MetricCard compact
           label="Resolved"
           value={loaded ? resolvedCount.value : '—'}
           hint={resolvedCount.scope === 'full' ? `All pages · ${kpiScope}` : 'On this page'}
         />
-        <MetricCard
+        <MetricCard compact
           label="Open breaks (all institutions)"
           value={overviewOpenBreaks ?? 'Not reported'}
           hint="Platform total"
@@ -448,16 +482,23 @@ export default function Reconciliation() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {hasData ? (
+      {hasData && visibleItems.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">No breaks on this page match “{search.trim()}”.</p>
+          <p className="text-sm text-fg-muted">Search covers the breaks on this page only; the cards above cover all pages under the current filters.</p>
+          <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+        </div>
+      ) : null}
+      {hasData && visibleItems.length > 0 ? (
         <>
-          <div className="mb-4 grid gap-4 lg:grid-cols-3">
-            {listSummary?.byStatus ? (
-              <CountsDonut title="Breaks by status (all pages)" counts={listSummary.byStatus} centreLabel="breaks" />
+          <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+            {listSummary?.byStatus && Object.values(listSummary.byStatus).some((v) => v > 0) ? (
+              <CountsDonut title="Breaks by status (all pages)" counts={listSummary.byStatus} centreLabel="breaks" labelOf={(key) => plainStatus(key)} />
             ) : (
-              <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" />
+              <BreakdownDonut title="Breaks shown by status" rows={visibleItems} labelOf={(r) => plainStatus(r.status)} centreLabel="shown" />
             )}
-            <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => r.currency?.trim() || 'Not reported'} centreLabel="shown" />
-            <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => (r.ageDays ?? 0) === 0 ? 'today' : (r.ageDays ?? 0) <= 7 ? '1–7 days' : (r.ageDays ?? 0) <= 30 ? '8–30 days' : 'over 30 days'} centreLabel="shown" />
+            <BreakdownDonut title="Breaks shown by currency" rows={visibleItems} labelOf={(r) => currencyDisplayLabel(r.currency)} centreLabel="shown" />
+            <BreakdownDonut title="Breaks shown by age" rows={visibleItems} labelOf={(r) => r.ageDays == null ? 'Age not reported' : r.ageDays === 0 ? 'Today' : r.ageDays <= 7 ? '1–7 days' : r.ageDays <= 30 ? '8–30 days' : 'Over 30 days'} centreLabel="shown" />
           </div>
           <p className="mb-2 text-sm text-fg-muted">
             Showing {visibleItems.length} of {items.length} breaks on this page for {institutionLabel}
@@ -472,7 +513,7 @@ export default function Reconciliation() {
                 <th scope="col">Settlement</th>
                 <th scope="col">Rail reference</th>
                 <th scope="col">Batch</th>
-                <th scope="col" className="num">Variance</th>
+                <th scope="col" className="num">Difference</th>
                 <th scope="col">Age (days)</th>
                 <th scope="col">Status</th>
                 <th scope="col">Detail</th>
@@ -497,11 +538,18 @@ export default function Reconciliation() {
                     <td>{row.batchId ? <span title={row.batchId}>{refDisplay(row.batchId)}</span> : <span className="text-fg-muted">Not reported</span>}</td>
                     <td>
                       {row.varianceMinor === null || row.varianceMinor === undefined ? (
-                        <span className="text-fg-muted">unavailable</span>
-                      ) : row.currency?.trim() ? (
-                        <Money amountMinor={row.varianceMinor} currency={row.currency} />
+                        <span className="text-fg-muted">Difference not reported</span>
+                      ) : row.varianceMinor === 0 ? (
+                        <span>No difference</span>
                       ) : (
-                        <span className="font-mono">{row.varianceMinor.toLocaleString()} minor units (currency not reported)</span>
+                        <span>
+                          <span className="block text-xs text-fg-muted">{varianceLabel(row.varianceMinor, row.currency)}</span>
+                          {row.currency?.trim() && row.currency.trim().toUpperCase() !== 'XXX' ? (
+                            <Money amountMinor={Math.abs(row.varianceMinor)} currency={row.currency} />
+                          ) : (
+                            <span>{Math.abs(row.varianceMinor).toLocaleString('en-GB')} minor units (currency not reported)</span>
+                          )}
+                        </span>
                       )}
                     </td>
                     <td>{row.ageDays ?? '—'}</td>
@@ -541,13 +589,20 @@ export default function Reconciliation() {
                   <SideTable title="Ledger side (ledger / settlement)" side={detail.ledgerSide} />
                 </div>
                 <p className="text-sm text-fg-muted">
-                  Variance:{' '}
+                  Difference:{' '}
                   {detail.varianceMinor === null || detail.varianceMinor === undefined ? (
-                    'unavailable'
-                  ) : detail.currency?.trim() ? (
-                    <Money amountMinor={detail.varianceMinor} currency={detail.currency} />
+                    'not reported'
+                  ) : detail.varianceMinor === 0 ? (
+                    'none'
                   ) : (
-                    `${detail.varianceMinor.toLocaleString()} minor units (currency not reported)`
+                    <>
+                      {varianceLabel(detail.varianceMinor, detail.currency)}{' '}
+                      {detail.currency?.trim() && detail.currency.trim().toUpperCase() !== 'XXX' ? (
+                        <Money amountMinor={Math.abs(detail.varianceMinor)} currency={detail.currency} />
+                      ) : (
+                        `${Math.abs(detail.varianceMinor).toLocaleString('en-GB')} minor units (currency not reported)`
+                      )}
+                    </>
                   )}{' '}
                   · Status: {plainStatus(detail.status)}
                   {detail.auditRecordIds && detail.auditRecordIds.length > 0
@@ -558,7 +613,7 @@ export default function Reconciliation() {
                   const implied = sideVarianceMinor(detail)
                   return implied !== null && detail.varianceMinor != null && Math.abs(implied) !== Math.abs(detail.varianceMinor) ? (
                     <p className="text-sm text-fg-muted">
-                      The reported variance does not match rail side minus ledger side
+                      The reported difference does not match rail side minus ledger side
                       ({implied.toLocaleString()} minor units) — both are shown as returned.
                     </p>
                   ) : null
@@ -583,7 +638,7 @@ export default function Reconciliation() {
                             <ListBox>
                               {['explained', 'resolved', 'timing-difference', 'fee-difference', 'duplicate'].map((r) => (
                                 <ListBox.Item key={r} id={r}>
-                                  {r}
+                                  {plainStatus(r)}
                                 </ListBox.Item>
                               ))}
                             </ListBox>
@@ -592,7 +647,7 @@ export default function Reconciliation() {
                       </label>
                       <label className="flex flex-col gap-1 text-sm text-fg-muted">
                         Note
-                        <Input aria-label="Resolution note" value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} placeholder="What explains this variance?" />
+                        <Input aria-label="Resolution note" value={resolveNote} onChange={(e) => setResolveNote(e.target.value)} placeholder="What explains this difference?" />
                       </label>
                     </div>
                     <div>

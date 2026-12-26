@@ -47,6 +47,26 @@ import { activationReason, canActivateInstitution, deriveKybStatus, kybExpirySta
  */
 type Tab = 'overview' | 'settlements' | 'transactions' | 'reserves'
 
+/** Plain label for a raw token; names/phrases pass through. */
+export function plainInstitutionText(value?: string | null, fallback = '—'): string {
+  const text = value?.trim()
+  if (!text) return fallback
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(text)) return `Name not reported (ref ${shortId(text)})`
+  if (/^[A-Z]{2,3}-[A-Z]{2,3}$/.test(text)) return text
+  if (/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) {
+    const words = text.toLowerCase().replace(/[._-]+/g, ' ').trim()
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : fallback
+  }
+  if (/^[a-z][a-z ]*$/.test(text)) return text.charAt(0).toUpperCase() + text.slice(1)
+  return text
+}
+export function currencyDisplayLabel(code?: string | null): string {
+  const clean = code?.trim().toUpperCase()
+  if (!clean || clean === 'XXX') return 'Currency not reported'
+  const names: Record<string, string> = { NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand', AED: 'UAE dirham', TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira', TESTEUR: 'Test euro', TESTZERO: 'Test zero-decimal asset' }
+  return names[clean] ? `${names[clean]} (${clean})` : clean
+}
+
 export default function InstitutionDetail() {
   const { id = '' } = useParams()
   const [tab, setTab] = useState<Tab>('overview')
@@ -204,13 +224,16 @@ export default function InstitutionDetail() {
       .catch((error: unknown) => setSaveState(stateForError(error)))
   }
 
+  const displayName = detail
+    ? plainInstitutionText(detail.name ?? detail.legalName, 'Unnamed institution')
+    : 'Institution'
   return (
     <>
       <PageHeader
-        title={detail?.name ?? 'Institution'}
+        title={displayName}
         breadcrumbs={[
           { label: 'Institutions', href: '/institutions' },
-          { label: detail?.name ?? shortId(id) },
+          { label: displayName },
         ]}
         actions={
           detail?.status && display ? <StatusBadge status={display.lifecycleStatus ?? detail.status}>{display.lifecycleLabel}</StatusBadge> : undefined
@@ -318,8 +341,8 @@ export default function InstitutionDetail() {
               </LedgerSection>
               <LedgerDl
                 rows={[
-                  { term: 'Name', value: detail.name ?? '—' },
-                  { term: 'Legal name', value: detail.legalName ?? '—' },
+                  { term: 'Name', value: plainInstitutionText(detail.name, 'Unnamed institution') },
+                  { term: 'Legal name', value: plainInstitutionText(detail.legalName) },
                   { term: 'Institution type', value: institutionTypeLabel(detail.institutionType) },
                   { term: 'Jurisdiction', value: jurisdictionLabel(detail.jurisdiction) },
                   { term: 'Registration number', value: detail.registrationNumber ?? '—' },
@@ -352,24 +375,24 @@ export default function InstitutionDetail() {
                       '—'
                     ),
                   },
-                  { term: 'Contact name', value: detail.contactName ?? detail.contact ?? '—' },
+                  { term: 'Contact name', value: plainInstitutionText(detail.contactName ?? detail.contact) },
                   { term: 'Contact email', value: detail.contactEmail ?? '—' },
                   {
                     term: 'Rails',
                     value:
                       rails.length > 0
-                        ? `${rails.join(', ')}${detailRails.length === 0 ? ' (from settlements)' : ''}`
+                        ? `${rails.map((r) => plainInstitutionText(r)).join(', ')}${detailRails.length === 0 ? ' (from settlements)' : ''}`
                         : '—',
                   },
                   {
                     term: 'Corridors',
                     value:
                       corridors.length > 0
-                        ? `${corridors.join(', ')}${detailCorridors.length === 0 ? ' (from settlements)' : ''}`
+                        ? `${corridors.map((c) => plainInstitutionText(c)).join(', ')}${detailCorridors.length === 0 ? ' (from settlements)' : ''}`
                         : '—',
                   },
                   { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
-                  { term: 'Reference', value: <span className="font-mono text-xs">{id}</span> },
+                  { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(id)}</span> },
                 ]}
               />
               <p className="mt-3 text-sm">
@@ -380,7 +403,7 @@ export default function InstitutionDetail() {
               <Modal
                 open={activateOpen}
                 title="Activate institution"
-                eyebrow={detail.name}
+                eyebrow={displayName}
                 onClose={() => setActivateOpen(false)}
                 footer={
                   <>
@@ -445,7 +468,7 @@ export default function InstitutionDetail() {
                   </ListBox.Item>
                   {settlementStatuses.map((s) => (
                     <ListBox.Item key={s} id={s}>
-                      {s}
+                      {plainInstitutionText(s)}
                     </ListBox.Item>
                   ))}
                 </ListBox>
@@ -458,7 +481,18 @@ export default function InstitutionDetail() {
           ) : null}
           {settlementsState.status === 'empty' ? (
             visibleSettlements.length === 0 ? (
-              <p className="text-sm text-fg-muted">No settlements.</p>
+              <div className="flex flex-col items-start gap-2" role="status">
+                <p className="text-sm text-fg">
+                  {settlements.length === 0
+                    ? 'No settlements for this institution.'
+                    : 'No settlements match the current search or status filter.'}
+                </p>
+                {settlements.length > 0 ? (
+                  <Button variant="primary" size="sm" onPress={() => { setQuery(''); setStatusFilter('') }}>
+                    Clear search and filter
+                  </Button>
+                ) : null}
+              </div>
             ) : (
               <LedgerTable label="Institution settlements">
                 <thead>
@@ -474,8 +508,8 @@ export default function InstitutionDetail() {
                 <tbody>
                   {visibleSettlements.map((row) => (
                     <tr key={row.id}>
-                      <td>{row.corridor || '—'}</td>
-                      <td>{row.rail || '—'}</td>
+                      <td>{plainInstitutionText(row.corridor)}</td>
+                      <td>{plainInstitutionText(row.rail)}</td>
                       <td>
                         <Money amountMinor={row.amountMinor} currency={row.currency} />
                       </td>
@@ -515,7 +549,7 @@ export default function InstitutionDetail() {
                     {balanceTotals.map(([currency, total], index) => (
                       <span key={currency}>
                         {index > 0 ? ' · ' : ''}
-                        {currency} <Money amountMinor={total} currency={currency} />
+                        {currencyDisplayLabel(currency)} <Money amountMinor={total} currency={currency} />
                       </span>
                     ))}
                   </p>
@@ -536,12 +570,12 @@ export default function InstitutionDetail() {
                       {accounts.map((row) => (
                         <tr key={row.accountId}>
                           <td>
-                            {`${row.type || 'Account'} · ${row.currency}`}
+                            {`${plainInstitutionText(row.type, 'Account')} · ${currencyDisplayLabel(row.currency)}`}
                             <span className="block font-mono text-[11.5px] text-fg-muted">
                               {shortId(row.accountId)}
                             </span>
                           </td>
-                          <td>{row.currency}</td>
+                          <td>{currencyDisplayLabel(row.currency)}</td>
                           <td>
                             <Money amountMinor={row.availableMinor} currency={row.currency} />
                           </td>
@@ -572,7 +606,7 @@ export default function InstitutionDetail() {
                     <tbody>
                       {movements.map((row) => (
                         <tr key={row.movementId}>
-                          <td>{row.type ?? row.description ?? 'Movement'}</td>
+                          <td>{plainInstitutionText(row.type ?? row.description, 'Movement')}</td>
                           <td>
                             <Money amountMinor={row.amountMinor} currency={row.currency} />
                           </td>
@@ -611,27 +645,27 @@ export default function InstitutionDetail() {
                 <tbody>
                   {positions.map((row, index) => (
                     <tr key={row.accountId ?? `${row.currency}-${index}`}>
-                      <td className="font-semibold text-fg">{row.currency}</td>
+                      <td className="font-semibold text-fg">{currencyDisplayLabel(row.currency)}</td>
                       <td>
-                        <Money amountMinor={row.availableMinor} currency={row.currency} />
+                        {row.availableMinor == null ? 'Not reported' : <Money amountMinor={row.availableMinor} currency={row.currency} />}
                       </td>
                       <td>
-                        <Money amountMinor={row.reservedMinor} currency={row.currency} />
+                        {row.reservedMinor == null ? 'Not reported' : <Money amountMinor={row.reservedMinor} currency={row.currency} />}
                       </td>
                       <td>
-                        <Money amountMinor={row.creditLineMinor} currency={row.currency} />
+                        {row.creditLineMinor == null ? 'Not reported' : <Money amountMinor={row.creditLineMinor} currency={row.currency} />}
                       </td>
                     </tr>
                   ))}
                   {(treasury?.creditLines ?? []).map((row) => (
                     <tr key={`credit-${row.currency}`}>
-                      <td className="font-semibold text-fg">{row.currency}</td>
+                      <td className="font-semibold text-fg">{currencyDisplayLabel(row.currency)} credit line</td>
                       <td>—</td>
                       <td>
-                        <Money amountMinor={row.usedMinor} currency={row.currency} />
+                        {row.usedMinor == null ? 'Used amount not reported' : <><Money amountMinor={row.usedMinor} currency={row.currency} /> <span className="text-xs text-fg-muted">used</span></>}
                       </td>
                       <td>
-                        <Money amountMinor={row.limitMinor} currency={row.currency} />
+                        {row.limitMinor == null ? 'Limit not reported' : <><Money amountMinor={row.limitMinor} currency={row.currency} /> <span className="text-xs text-fg-muted">limit</span></>}
                       </td>
                     </tr>
                   ))}

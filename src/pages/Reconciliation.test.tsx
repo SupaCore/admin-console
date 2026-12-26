@@ -5,7 +5,7 @@ import { configure, screen, waitFor } from '@testing-library/react'
 // (vitest.config already gives interaction tests a 15s testTimeout).
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
-import Reconciliation from './Reconciliation'
+import Reconciliation, { currencyDisplayLabel, sideFieldLabel, sideValueText, varianceLabel } from './Reconciliation'
 import {
   errorResponse,
   installFetchMock,
@@ -117,7 +117,7 @@ describe('Reconciliation breaks (A9)', () => {
     expect(screen.getAllByText('Resolved')[0].parentElement?.textContent).toContain('1')
     await waitFor(() => expect(screen.getByText('Open breaks (all institutions)').parentElement?.textContent).toContain('1'))
     // Currency joined from the break sides: chart says NGN, never Unknown.
-    expect(screen.getAllByText('NGN').length).toBeGreaterThanOrEqual(1) // chart legend badge keeps the NGN acronym
+    expect(screen.getAllByText('Nigerian naira (NGN)').length).toBeGreaterThanOrEqual(1)
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument()
     expect(screen.queryByText('unknown')).not.toBeInTheDocument()
     expect(screen.getByText('NGN 1.00')).toBeInTheDocument()
@@ -203,3 +203,21 @@ describe('Reconciliation Open count (summary.open definition)', () => {
     expect(screen.getByText('Open breaks').parentElement?.textContent).toContain('On this page')
   })
 })
+
+describe('Reconciliation plain labels (re-walk fix)', () => {
+  it('currency full name + code; difference direction in words', () => {
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+    expect(currencyDisplayLabel('XXX')).toBe('Currency not reported')
+    expect(varianceLabel(100)).toBe('Rail side is higher by')
+    expect(varianceLabel(-100)).toBe('Ledger side is higher by')
+    expect(varianceLabel(0)).toBe('No difference')
+    expect(varianceLabel(null)).toBe('Difference not reported')
+  })
+  it('side fields/values are plain, never raw keys, JSON or full ids', () => {
+    expect(sideFieldLabel('amountMinor')).toBe('Amount')
+    expect(sideValueText('currency', 'NGN')).toBe('Nigerian naira (NGN)')
+    expect(sideValueText('status', 'IN_REVIEW')).toBe('In Review')
+    expect(sideValueText('meta', { a: 1 })).not.toContain('{')
+  })
+})
+

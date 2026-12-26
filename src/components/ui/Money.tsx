@@ -2,7 +2,7 @@ import { currencyCode, formatMinor } from '../../lib/money'
 
 /**
  * Render a backend-returned minor-unit amount exactly as returned.
- * A missing amount renders "unavailable" — never a fake zero (BFF contract
+ * A missing amount renders "Amount not reported" — never a fake zero (BFF contract
  * §2.2: a page must never silently show 0 for a source it could not read).
  */
 export function Money({
@@ -17,7 +17,9 @@ export function Money({
     const hasAmount = amountMinor !== null && amountMinor !== undefined && amountMinor !== ''
     return (
       <span className="text-fg-muted">
-        {hasAmount && !currencyCode(currency) ? 'Unknown currency' : 'unavailable'}
+        {hasAmount && !currencyCode(currency)
+          ? `${Number(amountMinor).toLocaleString('en-US')} smallest currency units (currency not reported)`
+          : 'Amount not reported'}
       </span>
     )
   }

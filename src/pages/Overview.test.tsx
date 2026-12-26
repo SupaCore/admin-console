@@ -424,3 +424,45 @@ describe('Overview compact cards + plain audit (seal25)', () => {
     expect(within(auditCard).queryByText(/3ebc7f73|9f8e7d6c/)).not.toBeInTheDocument()
   })
 })
+
+describe('Overview one settlement population (re-walk fix)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('empty/zero daily series is a compact honest state, not a blank chart; counts share one population', async () => {
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) {
+        return Promise.resolve(jsonResponse({ data: {
+          // completed + confirmed are one terminal state; processing
+          // is a status the old donut silently dropped.
+          settlementsByStatus: { completed: 400, confirmed: 165, pending: 10, failed: 5, processing: 15 },
+          settlementsScope: 'all institutions',
+          settlementsTotal: 610,
+          valueByRail: [],
+          valueByCorridor: [],
+          analyticsExecutive: { daily: [{ date: '2026-12-25', volume: 0 }, { date: '2026-12-26', volume: 0 }] },
+        } }))
+      }
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
+      if (url.includes('/api/v1/admin/treasury')) return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }))
+    })
+    renderWithRouter(<Overview />)
+    // No blank chart card for a zero series.
+    expect(await screen.findByText('No daily settlement volume reported yet.')).toBeInTheDocument()
+    expect(screen.queryByTestId('area-chart')).not.toBeInTheDocument()
+    // Completed card merges both spellings; donut total includes
+    // every status (565 + 10 + 5 + 15 = 595) and says whose it is.
+    expect(screen.getAllByText('565').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/595/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/all institutions/).length).toBeGreaterThan(0)
+    expect(screen.getByText('Processing')).toBeInTheDocument()
+    // Backend total disagreement is explained, not hidden.
+    expect(screen.getByText(/reports 610 settlements in total/)).toBeInTheDocument()
+    // Empty rail/corridor value is compact text, not zero-width bars.
+    expect(screen.getByText('No settlement value reported by rail yet.')).toBeInTheDocument()
+    expect(screen.getByText('No settlement value reported by corridor yet.')).toBeInTheDocument()
+  })
+})

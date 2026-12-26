@@ -12,7 +12,6 @@ import {
   LedgerTable,
   MetricCard,
   MetricsRow,
-  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -30,7 +29,7 @@ import { canonicalLabel } from '../lib/labels'
 import { plainAction, plainActor } from './wave5-plain'
 
 function plainPerson(value: string | null | undefined): string {
-  const name = plainActor(value)
+  const name = plainActor(value).replace(/ \(ref [^)]+\)$/, '')
   return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
 }
 /** Pause-history action in plain words (kill-switch.release → Release the pause). */
@@ -169,7 +168,8 @@ export default function Config() {
   }
 
   const pause = data?.globalPause
-  const history = data?.history ?? []
+  // Exact duplicate history rows are one event, shown and counted once.
+  const history = [...new Map((data?.history ?? []).map((row) => [`${row.action}|${row.actor ?? row.actorId ?? ''}|${row.at ?? ''}|${row.reason ?? ''}`, row])).values()]
 
   return (
     <>
@@ -194,42 +194,29 @@ export default function Config() {
             <MetricCard label="Pause history" value={history.length} />
             <MetricCard label="Emergency pause" value={pause?.emergency ? 'Active' : 'No'} hint={pause?.emergency ? 'Ends within 1 hour' : 'Not active'} />
           </MetricsRow>
-          <div className="mt-6 grid items-start gap-6 lg:grid-cols-[1fr_2fr]">
-          <LedgerSection className="mt-0" title={<>Environment</>}>
-            <dl className="grid gap-4 text-sm">
-              <div><dt className="text-fg-muted">Environment</dt><dd className="mt-1 font-semibold text-fg">{environmentLabel()}</dd></div>
-              <div><dt className="text-fg-muted">New settlements</dt><dd className="mt-1"><StatusBadge status={pause?.active ? 'paused' : 'active'}>{pause?.active ? 'Paused' : 'Running'}</StatusBadge></dd></div>
-            </dl>
-          </LedgerSection>
-          <LedgerSection className="mt-0" title={<>Settlement pause</>}>
-<div className="flex flex-col gap-2 text-sm">
-              <p>
-                New settlements:{' '}
-                <StatusBadge status={pause?.active ? 'active' : 'inactive'}>
-                  {pause?.active ? 'Paused' : 'Running'}
-                </StatusBadge>
+          <LedgerSection className="mt-4" title={<>Environment &amp; settlement pause</>}>
+            <div className="flex flex-col gap-2 text-sm">
+              <p>Environment: <strong>{environmentLabel()}</strong> · New settlements:{' '}
+                <StatusBadge status={pause?.active ? 'paused' : 'active'}>{pause?.active ? 'Paused' : 'Running'}</StatusBadge>
                 {pause?.active && pause.reason ? ` — ${pause.reason}` : ''}
               </p>
               {pause?.active ? (
                 <p>
-                  Paused {formatLagosTime(pause.activatedAt) ?? '—'}.
+                  Paused {formatLagosTime(pause.activatedAt) ?? 'time not reported'}.
                   {pause.emergency
-                    ? ` Emergency pause — ends ${formatLagosTime(pause.emergencyExpiresAt) ?? '—'} at the latest. Settlements already in progress are not stopped.`
+                    ? ` Emergency pause — ends ${formatLagosTime(pause.emergencyExpiresAt) ?? 'within 1 hour'} at the latest. Settlements already in progress are not stopped.`
                     : ''}
                 </p>
               ) : null}
               <p>
                 Pause check:{' '}
                 {data.enginePause?.verified
-                  ? pause?.active
-                    ? 'confirmed paused.'
-                    : 'confirmed running.'
-                  : 'unconfirmed.'}
+                  ? pause?.active ? 'confirmed paused.' : 'confirmed running.'
+                  : 'not confirmed — treat the state above with care.'}
               </p>
-              <p>Stops new settlements only — in-progress settlements, balances, reports and notifications continue. A different admin must approve.</p>
+              <p className="text-fg-muted">A pause stops new settlements only — in-progress settlements, balances, reports and notifications continue. A different admin must approve.</p>
             </div>
           </LedgerSection>
-          </div>
 
           {!pause?.active ? (
           <RoleGate action="mutate">
@@ -304,15 +291,17 @@ export default function Config() {
           </RoleGate>
           ) : null}
 
-          <div className="mb-6 mt-6 grid gap-6 lg:grid-cols-2">
+          {history.length > 0 ? (
+          <div className="mb-4 mt-4 grid items-start gap-4 lg:grid-cols-2">
             <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => plainPauseAction(r.action)} centreLabel="events" />
             <BreakdownDonut title="Pause history by person" rows={history} labelOf={(r) => plainPerson(r.actor ?? r.actorId)} centreLabel="events" />
           </div>
-          <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [plainPauseAction(r.action), plainPerson(r.actor ?? r.actorId), r.reason ?? '', r.approvalId ?? '', r.at ?? ''])} />
+          ) : null}
+          <ExportShareBar filename="pause-history.csv" headers={['action','actor','reason','approval','when']} rows={history.map((r) => [plainPauseAction(r.action), plainPerson(r.actor ?? r.actorId), r.reason ?? '', r.approvalId ? 'Approved' : '', r.at ?? ''])} />
           <LedgerSection title={<>Pause history</>}>
 <div>
               {history.length === 0 ? (
-                <p className="text-sm text-fg-muted">No pause history returned.</p>
+                <p className="text-sm text-fg-muted">No pause or release has been recorded.</p>
               ) : (
                 <LedgerTable label="Pause history">
                   <thead>
@@ -331,7 +320,7 @@ export default function Config() {
                         <td>{plainPerson(row.actor ?? row.actorId)}</td>
                         <td>{row.reason ?? '—'}</td>
                         <td>
-                          {row.approvalId ? <CopyableRef id={row.approvalId} label="approval reference" /> : '—'}
+                          {row.approvalId ? 'Approved' : 'Not reported'}
                         </td>
                         <td>{formatLagosTime(row.at) ?? '—'}</td>
                       </tr>

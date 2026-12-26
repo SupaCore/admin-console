@@ -4,7 +4,7 @@ configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import { installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
 
-import ReconciliationRuns from './ReconciliationRuns'
+import ReconciliationRuns, { currencyDisplayLabel } from './ReconciliationRuns'
 const SESSION_INST = '11111111-1111-4111-8111-111111111111'
 const RUN = { id: 'run_1', runId: 'run_1', institutionId: SESSION_INST, type: 'rail-report', ledgerBalance: 10000, externalBalance: 10000, variance: 0, status: 'matched', startedAt: '2026-12-14T00:00:00Z' }
 describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
@@ -109,3 +109,11 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
     await waitFor(() => expect(screen.getByText('No reconciliation runs match')).toBeInTheDocument())
   })
 })
+
+describe('Run currency label (re-walk fix)', () => {
+  it('full name + code, never Unknown for a sent code', () => {
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+    expect(currencyDisplayLabel(undefined)).toBe('Currency not reported')
+  })
+})
+

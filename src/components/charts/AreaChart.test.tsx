@@ -11,8 +11,8 @@ describe('AreaChart sizing (founder walk 16 Dec 2026)', () => {
         <AreaChart
           valueLabel="Volume"
           data={[
-            { label: '2026-12-15', value: 0, valueText: '0' },
-            { label: '2026-12-16', value: 0, valueText: '0' },
+            { label: '2026-12-15', value: 3, valueText: '3' },
+            { label: '2026-12-16', value: 5, valueText: '5' },
           ]}
         />
       </ChartCard>,
@@ -38,5 +38,15 @@ describe('AreaChart sizing (founder walk 16 Dec 2026)', () => {
     expect(empty.className).not.toContain('h-64')
     expect(empty.className).not.toContain('min-h-64')
     expect(screen.getByText('No daily volume points returned.')).toBeInTheDocument()
+  })
+})
+
+describe('AreaChart all-zero series (re-walk 26 Dec 2026)', () => {
+  it('is a compact empty state, not a flat blank chart', () => {
+    renderWithRouter(
+      <AreaChart data={[{ label: '2026-12-15', value: 0, valueText: '0' }]} emptyText="No volume reported yet." />,
+    )
+    expect(screen.getByTestId('area-chart-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('area-chart')).not.toBeInTheDocument()
   })
 })

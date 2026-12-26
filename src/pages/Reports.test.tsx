@@ -104,7 +104,8 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     // Closed periods list, newest first, with both signatories.
     expect(screen.getByText('2026-10')).toBeInTheDocument()
     expect(screen.getByText(/Super Carol \(Admin\), Comp Dan \(Compliance\)/)).toBeInTheDocument()
-    expect(screen.getByText('ap_me_1')).toBeInTheDocument()
+    expect(screen.queryByText('ap_me_1')).not.toBeInTheDocument()
+    expect(screen.getByText('Approved')).toBeInTheDocument()
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
 
@@ -147,7 +148,7 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     fireEvent.change(screen.getByLabelText('Month-end close period'), { target: { value: '2026-11' } })
     await user.click(screen.getByRole('button', { name: 'Request month-end close' }))
     await waitFor(() =>
-      expect(screen.getByText(/Month-end close requested for 2026-11 \(request ap_me_2, Pending\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Month-end close requested for 2026-11 \(Pending\)/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/An admin and a compliance officer must sign off/)).toBeInTheDocument()
     expect(screen.queryByText(/Two distinct sign-offs required/)).not.toBeInTheDocument()

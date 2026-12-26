@@ -68,14 +68,14 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
       return Promise.resolve(jsonResponse({ data: {} }))
     })
     renderWithRouter(<Reserves />, '/treasury/reserves?assetId=TESTUSD')
-    await waitFor(() => expect(screen.getByText('Not backed')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Not backed').length).toBeGreaterThan(0))
     expect(screen.queryByText('Fully backed')).not.toBeInTheDocument()
     expect(screen.queryByText('Yes')).not.toBeInTheDocument()
     expect(document.body.textContent).not.toContain('reserve-verifier')
     // verifierName from the ratio is used; the attestation row, which
     // carries no name, gets the plain honest label instead of the ref.
     expect(screen.getAllByText('Custodian Co').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Verifier not reported').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Verifier not reported/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Test Dollar (TESTUSD)').length).toBeGreaterThan(0)
   })
 
@@ -95,4 +95,24 @@ describe('Reserves (Wave 3 hung-page fix)', () => {
     expect(screen.queryByText('Reserve ratio (US Dollar (USD))')).not.toBeInTheDocument()
   })
 
+})
+
+describe('Reserves one backing derivation (re-walk fix)', () => {
+  it('0% is Not backed and ratio/percent/label agree', async () => {
+    const { backingState, attestationBacking, reserveDateText } = await import('./Reserves')
+    const zero = backingState({ assetId: 'TESTUSD', ratio: 0, reserveMinor: 0, liabilityMinor: 10000, sufficient: true })
+    expect(zero.label).toBe('Not backed')
+    expect(zero.ratioText).toContain('0.0000×')
+    expect(zero.ratioText).toContain('0%')
+    const full = backingState({ assetId: 'USD', ratio: 1.02, reserveMinor: 10200, liabilityMinor: 10000 })
+    expect(full.label).toBe('Fully backed')
+    expect(full.ratioText).toContain('102%')
+    // A row claiming a sufficient status beside 0 reserves derives
+    // the same Not backed label as the headline.
+    const row = attestationBacking({ attestationId: 'a1', ratio: 0, reserveMinor: 0, liabilityMinor: 500, status: 'sufficient' })
+    expect(row.label).toBe('Not backed')
+    expect(reserveDateText(null)).toBe('Not recorded')
+    expect(reserveDateText('not-a-date')).toBe('Not recorded')
+    expect(reserveDateText('2026-12-14T00:00:00Z')).toMatch(/14 Dec 2026/)
+  })
 })

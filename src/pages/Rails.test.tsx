@@ -4,7 +4,7 @@ configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
 
-import Rails from './Rails'
+import Rails, { plainGateReason, plainHealth } from './Rails'
 const RAILS = [
   { rail: 'circle', corridors: [{ corridor: 'NG-US', environment: 'sandbox', health: 'up', getStatus: 'stored-only', lastPollAt: null, credential: { present: false, missingCredentialName: 'CIRCLE_API_KEY' }, goLiveGate: 'sandbox', gateBlockingReason: 'sandbox only' }] },
   { rail: 'stellar', corridors: null },
@@ -25,10 +25,12 @@ describe('Rails (Wave 3)', () => {
     // ("Live rou…", "Down r…", "Need att…").
     // No word breaks: corridor cell stays on one line, never split mid-word.
     const corridorCell = screen.getByText('NG-US').closest('td') as HTMLElement
-    expect(corridorCell.style.whiteSpace).toBe('nowrap')
+    expect(corridorCell.style.whiteSpace).not.toBe('nowrap')
+    expect(screen.getAllByText('Working').length).toBeGreaterThan(0)
+    expect(screen.queryByText('Up')).not.toBeInTheDocument()
     expect(corridorCell.style.overflowWrap).toBe('normal')
     expect(corridorCell.style.wordBreak).toBe('normal')
-    for (const text of ['Live routes', 'Down routes', 'Need attention']) {
+    for (const text of ['Live routes', 'Down routes']) {
       const el = screen.getByText(text)
       expect(el).toBeInTheDocument()
       expect(el.className).not.toContain('truncate')
@@ -64,7 +66,7 @@ describe('Rails all-returned fallback (no summary total)', () => {
     }))
     fetchMock.mockResolvedValue(jsonResponse({ data: rails }))
     renderWithRouter(<Rails />, '/rails')
-    await waitFor(() => expect(screen.getByText('Routes').parentElement?.textContent).toContain('returned rails only'))
+    await waitFor(() => expect(screen.getByText('Routes').parentElement?.textContent).toContain('Returned rails only'))
     expect(screen.getByText('Down routes').parentElement?.textContent).toContain('Returned rails only')
   })
 
@@ -75,13 +77,21 @@ describe('Rails all-returned fallback (no summary total)', () => {
     }))
     renderWithRouter(<Rails />, '/rails')
     await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
-    expect(screen.getByText('Routes').parentElement?.textContent).toContain('returned rails only')
+    expect(screen.getByText('Routes').parentElement?.textContent).toContain('Returned rails only')
   })
 
   it('fewer than the 100 cap with no summary is the whole set', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ data: RAILS }))
     renderWithRouter(<Rails />, '/rails')
     await waitFor(() => expect(screen.getByText('Circle')).toBeInTheDocument())
-    expect(screen.getByText('Routes').parentElement?.textContent).toContain('all rails')
+    expect(screen.getByText('Routes').parentElement?.textContent).toContain('All rails')
+  })
+})
+
+describe('plain rail labels', () => {
+  it('health and gate reasons are plain, with no UUID or snake_case', () => {
+    expect(plainHealth('up')).toBe('Working')
+    expect(plainHealth('unknown')).toBe('Health not reported')
+    expect(plainGateReason('credential_missing for 123e4567-e89b-12d3-a456-426614174000')).toBe('Credential missing for')
   })
 })

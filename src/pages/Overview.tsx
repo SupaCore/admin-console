@@ -62,6 +62,7 @@ const SETTLEMENT_STATUSES = ['confirmed', 'pending', 'accepted', 'failed', 'reve
 
 const STATUS_LABELS: Record<string, string> = {
   confirmed: 'Completed',
+  completed: 'Completed',
   pending: 'Pending',
   accepted: 'Accepted',
   failed: 'Failed',
@@ -449,9 +450,31 @@ export default function Overview() {
   const loading = state.status === 'loading' && !overview
   const refreshing = state.status === 'loading' && !!overview
   const byStatus = overview?.settlementsByStatus
-  const confirmed = byStatus?.confirmed
-  const failed = byStatus?.failed
-  const pending = byStatus?.pending
+  // ONE settlement population for the KPI cards, the status donut
+  // and the recent-settlements footer: every status key the backend
+  // sent, case-folded, with `completed` merged into `confirmed`
+  // (the same terminal state under two spellings). The donut used
+  // to sum only six hard-coded statuses, so its centre total could
+  // disagree with the cards and with the Settlements list total.
+  const statusCounts = (() => {
+    const counts = new Map<string, number>()
+    for (const [key, value] of Object.entries(byStatus ?? {})) {
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue
+      const status = key.trim().toLowerCase() === 'completed' ? 'confirmed' : key.trim().toLowerCase()
+      if (!status) continue
+      counts.set(status, (counts.get(status) ?? 0) + value)
+    }
+    return counts
+  })()
+  const statusTotal = byStatus
+    ? [...statusCounts.values()].reduce((sum, value) => sum + value, 0)
+    : null
+  const statusScope = overview?.settlementsScope?.trim() || null
+  const backendTotal =
+    typeof overview?.settlementsTotal === 'number' ? overview.settlementsTotal : null
+  const confirmed = byStatus ? statusCounts.get('confirmed') : undefined
+  const failed = byStatus ? statusCounts.get('failed') : undefined
+  const pending = byStatus ? statusCounts.get('pending') : undefined
   const pendingApprovals = overview?.counts?.directoryPending ?? approvals.data?.page.totalItems
   const needsAttention =
     failed != null && pendingApprovals != null
@@ -495,6 +518,10 @@ export default function Overview() {
       value: point.volume ?? 0,
       valueText: (point.volume ?? 0).toLocaleString('en-US'),
     })) ?? []
+  // An empty series, a missing series, or a series of zeros has
+  // nothing to plot: a flat line on the axis read as a blank chart
+  // card in the re-walk. Those states get one compact honest line.
+  const hasDailyVolume = areaData.some((point) => point.value > 0)
 
   const liquidityByCurrency = (() => {
     const rows = new Map<string, { available: number; reserved: number; known: boolean }>()
@@ -572,7 +599,7 @@ export default function Overview() {
         {formatMinor(row.amountMinor, row.currency) ?? <Unavailable />}
       </td>
       <td>
-        <StatusBadge status={STATUS_LABELS[row.status] ?? row.status} />
+        <StatusBadge status={row.status}>{STATUS_LABELS[row.status?.toLowerCase()] ?? plainAction(row.status ?? 'unknown')}</StatusBadge>
       </td>
       <td className="text-right font-mono text-xs text-fg-muted">
         {formatLagosTime(row.createdAt ?? row.updatedAt) ?? '—'}
@@ -627,13 +654,19 @@ export default function Overview() {
               <MetricCard
                 label="Completed settlements"
                 value={confirmed == null ? <Unavailable /> : confirmed.toLocaleString('en-US')}
-                hint={pending != null ? `${pending} pending` : undefined}
+                hint={
+                  statusTotal != null
+                    ? `of ${statusTotal.toLocaleString('en-US')} settlements${statusScope ? ` · ${statusScope}` : ''}${pending != null ? ` · ${pending} pending` : ''}`
+                    : pending != null
+                      ? `${pending} pending`
+                      : undefined
+                }
                 href="/settlements?status=confirmed"
               />
               <MetricCard
                 label="Success rate"
                 value={successText ?? <Unavailable />}
-                hint={failed != null ? `${failed} failed` : undefined}
+                hint={failed != null ? `${failed} failed · from analytics` : 'From analytics'}
                 href="/settlements?status=failed"
               />
               <MetricCard
@@ -699,7 +732,7 @@ export default function Overview() {
 
         {/* Row 2 — volume chart + status donut */}
         <ChartCard
-          className="col-span-12 xl:col-span-8"
+          className="col-span-12 h-auto self-start xl:col-span-8"
           title="Settlement volume by day"
           actions={
             seriesUnavailable ? (
@@ -720,29 +753,51 @@ export default function Overview() {
           loading={loading}
         >
           {seriesUnavailable ? (
-            <Empty>unavailable</Empty>
-          ) : (
+            <Empty>Daily volume unavailable.</Empty>
+          ) : hasDailyVolume ? (
             <AreaChart compact data={areaData} valueLabel="Volume" emptyText="No daily volume yet." />
+          ) : (
+            <Empty>No daily settlement volume reported yet.</Empty>
           )}
         </ChartCard>
         <ChartCard
-          className="col-span-12 xl:col-span-4"
+          className="col-span-12 h-auto self-start xl:col-span-4"
           title="Settlements by status"
+          actions={
+            statusScope ? (
+              <span className="text-sm text-fg-muted">{statusScope}</span>
+            ) : undefined
+          }
           loading={loading}
         >
-          {byStatus ? (
-            <DonutChart
-              centreLabel="settlements"
-              slices={SETTLEMENT_STATUSES.filter((status) => byStatus[status] != null).map(
-                (status) => ({
-                  label: STATUS_LABELS[status] ?? status,
-                  value: byStatus[status] as number,
-                  valueText: String(byStatus[status]),
+          {byStatus && statusTotal != null && statusTotal > 0 ? (
+            <>
+              <DonutChart
+                centreLabel="settlements"
+                slices={[
+                  ...SETTLEMENT_STATUSES.filter((status) => statusCounts.has(status)),
+                  ...[...statusCounts.keys()].filter(
+                    (status) => !SETTLEMENT_STATUSES.includes(status),
+                  ),
+                ].map((status) => ({
+                  label: STATUS_LABELS[status] ?? plainAction(status),
+                  value: statusCounts.get(status) as number,
+                  valueText: (statusCounts.get(status) as number).toLocaleString('en-US'),
                   href: `/settlements?status=${status}`,
                   tone: SETTLEMENT_STATUS_TONES[status],
-                }),
-              )}
-            />
+                }))}
+              />
+              {backendTotal != null && backendTotal !== statusTotal ? (
+                <p className="pt-3 text-xs text-fg-muted">
+                  These statuses add to {statusTotal.toLocaleString('en-US')}. The backend
+                  reports {backendTotal.toLocaleString('en-US')} settlements in total, so{' '}
+                  {Math.abs(backendTotal - statusTotal).toLocaleString('en-US')} are outside
+                  the statuses above.
+                </p>
+              ) : null}
+            </>
+          ) : byStatus ? (
+            <Empty>No settlements reported yet.</Empty>
           ) : (
             <Unavailable />
           )}
@@ -755,7 +810,7 @@ export default function Overview() {
           actions={<ViewAll href="/corridors" />}
           loading={loading}
         >
-          {overview?.valueByCorridor ? (
+          {overview?.valueByCorridor && corridorBars.some((row) => row.amountMinor > 0) ? (
             <HorizontalBars
               bars={corridorBars.map((row) => ({
                 label: row.label,
@@ -765,12 +820,14 @@ export default function Overview() {
               }))}
               emptyText="No settlement value reported by corridor."
             />
+          ) : overview?.valueByCorridor ? (
+            <Empty>No settlement value reported by corridor yet.</Empty>
           ) : (
             <Unavailable />
           )}
         </ChartCard>
         <ChartCard className="col-span-12 h-auto self-start xl:col-span-4" title="Value by rail" loading={loading}>
-          {overview?.valueByRail ? (
+          {overview?.valueByRail && railBars.some((row) => row.amountMinor > 0) ? (
             <HorizontalBars
               bars={railBars.map((row) => ({
                 label: railName(row.rail),
@@ -780,6 +837,8 @@ export default function Overview() {
               }))}
               emptyText="No settlement value reported by rail."
             />
+          ) : overview?.valueByRail ? (
+            <Empty>No settlement value reported by rail yet.</Empty>
           ) : (
             <Unavailable />
           )}
@@ -813,6 +872,12 @@ export default function Overview() {
           )}
           {byStatus ? (
             <div className="flex flex-wrap gap-x-5 gap-y-1 pt-3 text-sm text-fg-muted">
+              {statusTotal != null ? (
+                <span>
+                  <span className="font-semibold text-fg">{statusTotal.toLocaleString('en-US')}</span>{' '}
+                  settlements{statusScope ? ` · ${statusScope}` : ''}
+                </span>
+              ) : null}
               <span><span className="font-semibold text-fg">{confirmed ?? '—'}</span> completed</span>
               <span><span className="font-semibold text-fg">{pending ?? '—'}</span> pending</span>
               <span><span className="font-semibold text-fg">{failed ?? '—'}</span> failed</span>

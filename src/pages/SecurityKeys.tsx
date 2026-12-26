@@ -53,6 +53,28 @@ import { canonicalLabel } from '../lib/labels'
  * recorded. A rotation *request* — the rotation itself is a backend/Vault
  * operation; this endpoint never rotates a key.
  */
+const ALGORITHM_LABELS: Record<string, string> = {
+  rs256: 'RS256', rs384: 'RS384', rs512: 'RS512',
+  es256: 'ES256', es384: 'ES384', es512: 'ES512',
+  hs256: 'HS256', hs384: 'HS384', hs512: 'HS512',
+  ps256: 'PS256', ed25519: 'Ed25519', x25519: 'X25519',
+  sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512',
+  rsa: 'RSA', ecdsa: 'ECDSA', hmac: 'HMAC',
+}
+
+/** Plain words for a backend slug; a real name passes through. */
+function plainSlug(value: string | null | undefined, fallback: string): string {
+  const text = cleanText(value)
+  if (!text) return fallback
+  const algorithm = ALGORITHM_LABELS[text.toLowerCase().replace(/[^a-z0-9]/g, '')]
+  if (algorithm) return algorithm
+  // Only machine spellings (kebab/snake/shouting) are rewritten;
+  // a name the backend sent as words stays exactly as sent.
+  return /^[a-z0-9]+(?:[-_][a-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)
+    ? canonicalLabel(text.toLowerCase(), fallback)
+    : text
+}
+
 export default function SecurityKeys() {
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
@@ -77,7 +99,7 @@ export default function SecurityKeys() {
       {
         status: statusFilter || undefined,
         severity: severityFilter || undefined,
-        kind: kindFilter || undefined,
+        kind: kindFilter.trim().toLowerCase().replace(/\s+/g, '-') || undefined,
       },
       { page: pageNumber, pageSize },
     )
@@ -127,7 +149,7 @@ export default function SecurityKeys() {
     )
       .then((created) => {
         setRotateResult(
-          `Rotation requested for ${rotateTarget.name ?? `key ${shortId(rotateTarget.id)}`} (approval ${shortId(created.approvalId)}). Status: ${created.status} — a different person must approve it in the approvals queue. This records a rotation request only; the key itself is changed by the platform team after approval.`,
+          `Rotation requested for ${plainSlug(rotateTarget.name, 'this key')} (approval ${shortId(created.approvalId)}). It is waiting for approval — a different person must approve it in the approvals queue. This records a rotation request only; the key itself is changed by the platform team after approval.`,
         )
         setRotateState(null)
         setRotateTarget(null)
@@ -201,7 +223,9 @@ export default function SecurityKeys() {
             onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>
+                {statusFilter ? plainSlug(statusFilter, 'All statuses') : 'All statuses'}
+              </Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -222,7 +246,9 @@ export default function SecurityKeys() {
             onSelectionChange={(key) => setSeverityFilter(key == null ? '' : String(key))}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>
+                {severityFilter ? plainSlug(severityFilter, 'All severities') : 'All severities'}
+              </Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -236,8 +262,8 @@ export default function SecurityKeys() {
             </Select.Popover>
           </Select>
         </FilterField>
-        <FilterField label="Kind code">
-          <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. trust-anchor" />
+        <FilterField label="Kind">
+          <Input aria-label="Kind filter" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} placeholder="e.g. Trust anchor" />
         </FilterField>
         <FilterField label="Search keys">
           <Input aria-label="Search keys" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name, kind or status" />
@@ -245,7 +271,7 @@ export default function SecurityKeys() {
       </FilterBar>
 
       {rotateTarget ? (
-        <Modal open title={`Request rotation for ${rotateTarget.name ?? 'this key'} (${rotateTarget.id})`} eyebrow="Dual-control filing" onClose={() => setRotateTarget(null)}>
+        <Modal open title={`Request rotation for ${plainSlug(rotateTarget.name, 'this key')}`} eyebrow="Dual-control filing" onClose={() => setRotateTarget(null)}>
 <div className="flex flex-col gap-3">
             <p className="text-sm text-fg-muted">
               Dual control: this files a request waiting for a second admin. A different
@@ -302,27 +328,27 @@ export default function SecurityKeys() {
               <th scope="col">Expires</th>
               <th scope="col">Last rotated</th>
               <th scope="col">Rotation state</th>
-              <th scope="col">Rotate</th>
+              <th scope="col" className="sticky right-0 z-30 min-w-[11rem] whitespace-nowrap bg-canvas-subtle shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">Rotate</th>
             </tr>
 </thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>
                   <td className="min-w-[11rem]">
-                    {cleanText(row.name) ?? 'Name not reported'}
+                    {plainSlug(row.name, 'Name not reported')}
                     <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="key reference" /></span>
                   </td>
-                  <td>{row.kind ? canonicalLabel(row.kind, 'Kind not reported') : 'Kind not reported'}</td>
+                  <td className="min-w-[9rem]">{plainSlug(row.kind, 'Kind not reported')}</td>
                   <td>
-                    {cleanText(row.owner) ?? cleanText(row.ownerName) ?? (
+                    {plainSlug(row.owner, '') || plainSlug(row.ownerName, '') || (
                       cleanText(row.ownerId) ? (
                         <CopyableRef id={row.ownerId!} label="owner reference" />
                       ) : (
-                        cleanText(row.source) ?? 'Owner not reported'
+                        plainSlug(row.source, 'Owner not reported')
                       )
                     )}
                   </td>
-                  <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{row.algorithm}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
+                  <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{plainSlug(row.algorithm, 'Algorithm not reported')}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
                   <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
                   <td className="min-w-[8rem]">
@@ -342,10 +368,10 @@ export default function SecurityKeys() {
                     ) : null}
                   </td>
                   <td>{formatLagosTime(row.lastRotatedAt) ?? (row.lastRotatedAt === null ? 'Never rotated' : 'Not reported')}</td>
-                  <td className="min-w-[9.5rem]">{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{row.rotationStateLabel?.trim() || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : canonicalLabel(row.rotationState!))}</StatusBadge> : 'Not reported'}</td>
-                  <td className="min-w-[11rem]">
+                  <td className="min-w-[9.5rem]">{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{plainSlug(row.rotationStateLabel, '') || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : plainSlug(row.rotationState, 'Current'))}</StatusBadge> : 'Not reported'}</td>
+                  <td className="sticky right-0 z-10 min-w-[11rem] whitespace-nowrap bg-canvas-elevated shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                     <RoleGate action="mutate">
-                      <Button variant="secondary" size="sm" onPress={() => setRotateTarget(row)}>
+                      <Button variant="secondary" size="sm" className="whitespace-nowrap" onPress={() => setRotateTarget(row)}>
                         Request rotation
                       </Button>
                     </RoleGate>

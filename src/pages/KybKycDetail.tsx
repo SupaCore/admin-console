@@ -326,12 +326,12 @@ export default function KybKycDetail() {
               },
               {
                 term: 'Contact email',
-                value: submission.contactEmail ?? detail?.contactEmail ?? '—',
+                value: <span className="break-all">{submission.contactEmail ?? detail?.contactEmail ?? '—'}</span>,
               },
               {
                 term: 'Institution status',
                 value: submission.institutionStatus && display ? (
-                  <StatusBadge status={display.lifecycleStatus ?? submission.institutionStatus}>{display.lifecycleLabel}</StatusBadge>
+                  <span className="flex min-w-0 flex-wrap gap-1.5"><StatusBadge className="whitespace-normal text-left" status={display.lifecycleStatus ?? submission.institutionStatus}>{display.lifecycleLabel}</StatusBadge></span>
                 ) : (
                   '—'
                 ),
@@ -339,7 +339,7 @@ export default function KybKycDetail() {
               {
                 term: 'KYB',
                 value: display ? (
-                  <><StatusBadge status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>{display.kyb.contradiction ? <span className="block text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}</>
+                  <><span className="flex min-w-0 flex-wrap gap-1.5"><StatusBadge className="whitespace-normal text-left" status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge></span>{display.kyb.contradiction ? <span className="mt-1 block break-words text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}</>
                 ) : (
                   '—'
                 ),
@@ -362,7 +362,7 @@ export default function KybKycDetail() {
               {
                 term: 'Onboarding',
                 value: submission.onboardingStatus && display ? (
-                  <StatusBadge status={display.onboardingStatus ?? submission.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
+                  <span className="flex min-w-0 flex-wrap gap-1.5"><StatusBadge className="whitespace-normal text-left" status={display.onboardingStatus ?? submission.onboardingStatus}>{display.onboardingLabel}</StatusBadge></span>
                 ) : (
                   'Not onboarded'
                 ),
@@ -372,7 +372,7 @@ export default function KybKycDetail() {
                 value: formatLagosTime(submission.submittedAt) ?? '—',
               },
               { term: 'Decided by', value: submission.decidedBy ?? '—' },
-              { term: 'Decision reason', value: submission.decisionReason ?? '—' },
+              { term: 'Decision reason', value: <span className="break-words">{submission.decisionReason ?? '—'}</span> },
               {
                 term: 'Decided',
                 value: formatLagosTime(submission.decidedAt) ?? '—',

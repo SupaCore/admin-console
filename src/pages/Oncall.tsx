@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Input, ListBox, Select } from '@heroui/react'
+import { Button, Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import {
   DataStateView,
   PageHeader,
@@ -16,7 +17,6 @@ import {
   MetricsRow,
   Modal,
   SkeletonTable,
-  CopyableRef,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import {
@@ -39,7 +39,7 @@ import {
 } from '../api'
 import { RoleGate } from '../auth/session-context'
 import { formatLagosTime } from '../lib/money'
-import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
+import { useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import { BreakdownDonut, ExportShareBar } from './waveC'
 import { canonicalLabel } from '../lib/labels'
 
@@ -48,6 +48,8 @@ function plainCode(value: string | null | undefined): string {
   const text = (value ?? '').trim()
   if (!text) return 'Not reported'
   if (text.toLowerCase() === 'sms') return 'SMS'
+  if (text.toLowerCase() === 'ack_overdue') return 'Acknowledgement overdue'
+  if (text.toLowerCase() === 'acknowledged') return 'Acknowledged'
   return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text)
 }
 
@@ -121,7 +123,8 @@ function Picker({
 type OncallTab = 'contacts' | 'policies' | 'escalations'
 
 export default function Oncall() {
-  const institutionName = useInstitutionNames()
+  const rawInstitutionName = useInstitutionNames()
+  const institutionName = (id: string | null | undefined) => rawInstitutionName(id).replace(/ \(ref [^)]+\)$/, '')
   const institutionOptions = useInstitutionOptions()
   const [activeTab, setActiveTab] = useState<OncallTab>('contacts')
   const [institutionId, setInstitutionId] = useState('')
@@ -206,7 +209,7 @@ export default function Oncall() {
     )
       .then((created) => {
         setCreateResult(
-          `Contact ${shortId(created.id)} created: ${created.displayName || 'Name not reported'} — ${created.severity} ${plainCode(created.role)} by ${plainCode(created.channel)} for ${institutionName(created.institutionId)}.`,
+          `Contact created: ${created.displayName || 'Name not reported'} — ${created.severity} ${plainCode(created.role)} by ${plainCode(created.channel)} for ${institutionName(created.institutionId)}.`,
         )
         setCreateState(null)
         setFormAddress('')
@@ -384,7 +387,7 @@ export default function Oncall() {
   const ack = (escalation: OncallEscalation) => {
     ackOncallEscalation(escalation.id, { idempotencyKey: newIdempotencyKey() })
       .then((acked) => {
-        setAckResult(`Escalation ${shortId(acked.id)} acknowledged${acked.ackLate ? ' (late)' : ''}.`)
+        setAckResult(`Escalation acknowledged${acked.ackLate ? ' (late)' : ''}.`)
         loadEscalations()
       })
       .catch((error: unknown) => setEscalationState(stateForError(error)))
@@ -407,17 +410,19 @@ export default function Oncall() {
       <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured and works. SMS is not configured (held until incorporation) — SMS contacts will not be paged. Webhook is not configured.</p>
       <MetricsRow>
         <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
-        <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} />
-        <MetricCard label="Timer policies" value={policies.length} />
-        <MetricCard label="Escalations waiting" value={escalations.filter((e) => e.status !== 'acknowledged').length} hint="Not yet acknowledged" />
+        <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} hint="On this page" />
+        <MetricCard label="Timer policies" value={policies.length} hint={appliedInstitution ? institutionName(appliedInstitution) : 'Platform-wide'} />
+        <MetricCard label="Escalations waiting" value={escalations.filter((e) => e.status !== 'acknowledged').length} hint="On this page · not yet acknowledged" />
       </MetricsRow>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
-        <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" />
-        <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => plainCode(c.channel)} centreLabel="shown" />
-        {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact${solo===1?'':'s'} hold multiple tiers.`:''}{missing.length?` No enabled ${missing.map((r)=>plainCode(r)).join(' / ')} contact on this page.`:''}</p>:null })()}
-        <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => plainCode(e.status)} centreLabel="escalations" />
+      {visibleContacts.length > 0 || escalations.length > 0 ? (
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
+        {visibleContacts.length > 0 ? <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" /> : null}
+        {visibleContacts.length > 0 ? <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => plainCode(c.channel) === 'SMS' ? 'SMS channel' : plainCode(c.channel)} centreLabel="shown" /> : null}
+        {escalations.length > 0 ? <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => plainCode(e.status)} centreLabel="escalations" /> : null}
       </div>
+      ) : null}
+      {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return contacts.length && (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact${solo===1?'':'s'} hold multiple tiers.`:''}{missing.length?` No enabled ${missing.map((r)=>plainCode(r)).join(' / ')} contact on this page.`:''}</p>:null })()}
       <LedgerSection>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
@@ -435,7 +440,7 @@ export default function Oncall() {
                 <Select.Popover>
                   <ListBox>
                     {institutionOptions.map((option) => (
-                      <ListBox.Item key={option.id} id={option.id}>
+                      <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
                         {option.label}
                       </ListBox.Item>
                     ))}
@@ -488,7 +493,7 @@ export default function Oncall() {
             <DataStateView state={contactState} onRetry={loadContacts} />
           ) : (
             <>
-              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? `Name not reported (ref ${shortId(c.id)})`, institutionName(c.institutionId), c.severity, plainCode(c.role), plainCode(c.channel), maskAddress(c.address), c.enabled ? 'yes' : 'no'])} />
+              <ExportShareBar filename="oncall-contacts.csv" headers={['contact','institution','severity','role','channel','address','enabled']} rows={visibleContacts.map((c) => [c.displayName ?? 'Name not reported', institutionName(c.institutionId), c.severity, plainCode(c.role), plainCode(c.channel), maskAddress(c.address), c.enabled ? 'yes' : 'no'])} />
               <LedgerTable label="On-call contacts">
                   <thead>
                     <tr>
@@ -503,10 +508,16 @@ export default function Oncall() {
                     </tr>
                   </thead>
                   <tbody>
+                    {visibleContacts.length === 0 ? (
+                      <tr><td colSpan={8} className="py-6 text-center text-sm text-fg-muted">
+                        No contacts match your search.{' '}
+                        <button type="button" className="font-semibold text-accent underline" onClick={() => setContactSearch('')}>Clear search</button>
+                      </td></tr>
+                    ) : null}
                     {visibleContacts.map((row) => (
                       <tr key={row.id}>
                         <td>
-                          {row.displayName || <>Name not reported · <CopyableRef id={row.id} label="contact reference" /></>}
+                          {row.displayName || 'Name not reported'}
                         </td>
                         <td>{institutionName(row.institutionId)}</td>
                         <td>{row.severity}</td>
@@ -591,7 +602,7 @@ export default function Oncall() {
                     <Select.Popover>
                       <ListBox>
                         {institutionOptions.map((option) => (
-                          <ListBox.Item key={option.id} id={option.id}>{option.label}</ListBox.Item>
+                          <ListBox.Item key={option.id} id={option.id} textValue={option.label}>{option.label}</ListBox.Item>
                         ))}
                       </ListBox>
                     </Select.Popover>
@@ -785,7 +796,6 @@ Defaults: P1 acknowledge 5 min, escalate 10 min · P2 15/30 min · P3 4 hours, t
                     <tr key={row.id}>
                       <td>
                         {row.title}{' '}
-                        <span className="block text-xs text-fg-muted">Alert ref <span className="font-mono">{shortId(row.alertId)}</span></span>
                       </td>
                       <td>{row.severity}</td>
                       <td>

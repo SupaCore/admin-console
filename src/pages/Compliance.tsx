@@ -85,10 +85,41 @@ import {
  * queue, with Approve/Reject disabled. An `admin` token attempting a
  * case mutation gets 403 `requires Compliance Console`.
  */
+
+/** Plain label for a raw token; real names/phrases pass through. */
+export function plainComplianceText(value?: string | null, fallback = '—'): string {
+  const text = value?.trim()
+  if (!text) return fallback
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(text)) return `Name not reported (ref ${text.slice(0, 8)}…)`
+  const acronyms: Record<string, string> = { lseg: 'LSEG', trisa: 'TRISA', notabene: 'Notabene', kyb: 'KYB', kyc: 'KYC', aml: 'AML' }
+  if (acronyms[text.toLowerCase()]) return acronyms[text.toLowerCase()]
+  if (/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) {
+    const words = text.toLowerCase().replace(/[._-]+/g, ' ').trim()
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : fallback
+  }
+  if (/^[a-z][a-z ]*$/.test(text)) return text.charAt(0).toUpperCase() + text.slice(1)
+  return text
+}
+export function shortRef(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  return text.length > 12 ? `Ref ${text.slice(0, 8)}…` : `Ref ${text}`
+}
+export function plainPerson(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  if (text.includes('@')) {
+    const local = text.split('@')[0].replace(/[._-]+/g, ' ').trim()
+    return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : text
+  }
+  if (/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(text)) return `Name not reported (ref ${text.length > 12 ? `${text.slice(0, 8)}…` : text})`
+  return plainComplianceText(text)
+}
+
 function countOf(value: number | { count?: number } | null | undefined): string {
-  if (value === undefined || value === null) return 'unavailable'
+  if (value === undefined || value === null) return 'Not reported'
   if (typeof value === 'number') return String(value)
-  return value.count === undefined || value.count === null ? 'unavailable' : String(value.count)
+  return value.count === undefined || value.count === null ? 'Not reported' : String(value.count)
 }
 
 const NO_INSTITUTION: DataState = {
@@ -349,7 +380,7 @@ export default function Compliance() {
   const screeningVolume = screeningFull
     ? String(screening.length)
     : summary?.screeningVolume === undefined || summary.screeningVolume === null
-      ? 'unavailable'
+      ? 'Not reported'
       : String(summary.screeningVolume)
   const sanctionsMatchesKpi = screeningFull
     ? String(screening.filter((row) => row.reason === 'sanctions match').length)
@@ -415,10 +446,10 @@ export default function Compliance() {
           ) : (
             <>
               <MetricsRow>
-                <MetricCard label="Institutions" value={institutionsTotal.value} hint={institutionsTotal.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-                <MetricCard label="KYB needs attention" value={kybNeedsAttention.value} hint={kybNeedsAttention.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-                <MetricCard label="KYB approved" value={kybApproved === null ? 'Unavailable' : kybApproved.value} hint={kybApproved === null ? 'Over 200 institutions' : kybApproved.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-                <MetricCard
+                <MetricCard compact label="Institutions" value={institutionsTotal.value} hint={institutionsTotal.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard compact label="KYB needs attention" value={kybNeedsAttention.value} hint={kybNeedsAttention.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard compact label="KYB approved" value={kybApproved === null ? 'Unavailable' : kybApproved.value} hint={kybApproved === null ? 'Over 200 institutions' : kybApproved.scope === 'full' ? 'All institutions' : 'Returned page only'} />
+                <MetricCard compact
                   label="Decisions waiting"
                   value={
                     compApprovalsState.status === 'loading' && compApprovals.length === 0
@@ -562,8 +593,8 @@ export default function Compliance() {
                     <tbody>
                       {compApprovals.map((row) => (
                         <tr key={row.id}>
-                          <td>{row.action ?? row.kind ?? 'Compliance approval'}</td>
-                          <td>{row.maker ?? '—'}</td>
+                          <td>{plainComplianceText(row.action ?? row.kind, 'Compliance approval')}</td>
+                          <td>{plainPerson(row.maker)}</td>
                           <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                           <td>
                             <div className="flex gap-2">
@@ -586,8 +617,8 @@ export default function Compliance() {
           <LedgerSection className="mb-4" title={<>Screening summary</>}>
 <div className="flex flex-col gap-4">
               <MetricsRow>
-                <MetricCard label="Screening volume" value={screeningVolume} />
-                <MetricCard
+                <MetricCard compact label="Screening volume" value={screeningVolume} />
+                <MetricCard compact
                   label="Sanctions matches"
                   value={
                     <Link className="text-accent underline" to="#screening">
@@ -595,7 +626,7 @@ export default function Compliance() {
                     </Link>
                   }
                 />
-                <MetricCard
+                <MetricCard compact
                   label="KYB failures"
                   value={
                     <Link className="text-accent underline" to="#screening">
@@ -603,7 +634,7 @@ export default function Compliance() {
                     </Link>
                   }
                 />
-                <MetricCard label="Open cases" value={openCasesKpi} />
+                <MetricCard compact label="Open cases" value={openCasesKpi} />
               </MetricsRow>
               <p className="text-sm text-fg-muted">
                 Sanctions matches and KYB failures are separate findings. A
@@ -627,7 +658,7 @@ export default function Compliance() {
                   <dt className="text-fg-muted">Travel Rule — vendors</dt>
                   <dd>
                     {summary.travelRuleStatus?.vendors?.length
-                      ? summary.travelRuleStatus.vendors.join(', ')
+                      ? summary.travelRuleStatus.vendors.map((v) => plainComplianceText(v)).join(', ')
                       : 'unavailable'}
                   </dd>
                 </div>
@@ -645,12 +676,11 @@ export default function Compliance() {
                 </div>
               </dl>
               <p className="text-sm text-fg-muted">
-                Watchlist status:{' '}
-                <span className="font-mono">{watchlist?.listStatus ?? 'unavailable'}</span>
+                Watchlist status: {plainComplianceText(watchlist?.listStatus, 'unavailable')}
                 {' '}· last sync:{' '}
                 {formatLagosTime(watchlist?.lastSyncAt) ?? 'unavailable'}
                 {watchlist?.localCount !== undefined ? ` · local entries: ${watchlist.localCount}` : ''}
-                {watchlist?.vendor ? ` · vendor: ${watchlist.vendor}` : ''}
+                {watchlist?.vendor ? ` · vendor: ${plainComplianceText(watchlist.vendor)}` : ''}
               </p>
             </div>
           </LedgerSection>
@@ -676,7 +706,7 @@ export default function Compliance() {
                             <td>{plainLabel(row.sourceLabel, row.source) ?? '—'}</td>
                             <td>{caseSubject(row)}</td>
                             <td>{statusText ? <StatusBadge status={row.status ?? statusText}>{statusText}</StatusBadge> : '—'}</td>
-                            <td>{row.assignee ?? 'Unassigned'}</td>
+                            <td>{row.assignee ? plainPerson(row.assignee) : 'Unassigned'}</td>
                             <td>{formatLagosTime(row.slaDueAt) ?? '—'}</td>
                             <td>{formatLagosTime(complianceCaseOpenedAt(row)) ?? '—'}</td>
                             <td><Link className="text-sm font-semibold text-accent-text underline" aria-label={`View case ${caseTitle(row)}`} to={`/compliance/cases/${encodeURIComponent(cid)}?institutionId=${encodeURIComponent(institutionId)}`}>View</Link></td>
@@ -717,12 +747,12 @@ export default function Compliance() {
                         {holds.map((row) => (
                           <tr key={row.id ?? row.holdId}>
                             <td>
-                              {row.reason ?? '—'}
-                              <span className="block text-xs text-fg-muted">{row.reference ?? row.settlementId ?? row.caseId ?? row.id ?? row.holdId ?? ''}</span>
+                              {plainComplianceText(row.reason, 'Hold')}
+                              <span className="block text-xs text-fg-muted">{shortRef(row.reference ?? row.settlementId ?? row.caseId ?? row.id ?? row.holdId)}</span>
                             </td>
                             <td><Money amountMinor={row.amountMinor} currency={row.currency} /></td>
-                            <td>{row.accountId ?? row.paymentId ?? '—'}</td>
-                            <td>{row.placedBy ?? '—'}</td>
+                            <td>{row.accountId || row.paymentId ? shortRef(row.accountId ?? row.paymentId) : '—'}</td>
+                            <td>{plainPerson(row.placedBy)}</td>
                             <td>{formatLagosTime(row.createdAt) ?? (row.ageDays !== undefined ? `${row.ageDays} days ago` : '—')}</td>
                             <td>
                               {row.status ? <StatusBadge status={row.status} /> : '—'}
@@ -774,6 +804,14 @@ export default function Compliance() {
                       </tr>
 </thead>
                       <tbody>
+                        {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''} ${(row.institutionId && institutionNameById.get(row.institutionId)) ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).length === 0 ? (
+                          <tr><td colSpan={9}>
+                            <span className="flex flex-col items-start gap-2" role="status">
+                              <span>No screening results on this page match “{screeningSearch.trim()}”.</span>
+                              <Button variant="primary" size="sm" onPress={() => setScreeningSearch('')}>Clear search</Button>
+                            </span>
+                          </td></tr>
+                        ) : null}
                         {screening.filter((row) => !screeningSearch.trim() || `${row.id} ${row.reason ?? ''} ${row.vendor ?? ''} ${row.institutionId ?? ''} ${(row.institutionId && institutionNameById.get(row.institutionId)) ?? ''}`.toLowerCase().includes(screeningSearch.trim().toLowerCase())).map((row) => (
                           <tr key={row.id}>
                             <td>
@@ -787,18 +825,18 @@ export default function Compliance() {
                             </td>
                             <td>
                               {row.reason === 'sanctions match' ? (
-                                <span className="text-fg">sanctions match</span>
+                                <span className="text-fg">Sanctions match</span>
                               ) : (
-                                (row.reason ?? '—')
+                                plainComplianceText(row.reason)
                               )}
                             </td>
                             <td>{row.riskScore ?? '—'}</td>
                             <td>
-                              {row.approved === undefined ? '—' : row.approved ? 'yes' : 'no'}
+                              {row.approved === undefined ? '—' : row.approved ? 'Yes' : 'No'}
                             </td>
-                            <td>{row.sanctionsListStatus ?? '—'}</td>
-                            <td>{row.sanctionsWarning ?? '—'}</td>
-                            <td>{row.vendor ? row.vendor : 'none'}</td>
+                            <td>{plainComplianceText(row.sanctionsListStatus)}</td>
+                            <td>{plainComplianceText(row.sanctionsWarning)}</td>
+                            <td>{row.vendor ? plainComplianceText(row.vendor) : 'None'}</td>
                             <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                           </tr>
                         ))}
@@ -844,10 +882,10 @@ export default function Compliance() {
                             </td>
                             <td>{cleanDisplayName(row.originator) ?? (row.originator ? 'Name not reported' : '—')}</td>
                             <td>{cleanDisplayName(row.beneficiary) ?? (row.beneficiary ? 'Name not reported' : '—')}</td>
-                            <td>{row.asset ?? '—'}</td>
+                            <td>{row.asset ? row.asset.trim().toUpperCase() : '—'}</td>
                             <td>{row.amount ?? '—'}</td>
-                            <td>{row.vendor ?? 'unavailable'}</td>
-                            <td>{row.protocol ?? '—'}</td>
+                            <td>{plainComplianceText(row.vendor, 'Unavailable')}</td>
+                            <td>{plainComplianceText(row.protocol)}</td>
                             <td>
                               {row.status ? <StatusBadge status={row.status} /> : '—'}
                             </td>

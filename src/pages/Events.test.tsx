@@ -89,8 +89,9 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
     mockAll(jsonResponse({ data: OUTBOX, page: PAGE }))
     renderWithRouter(<Events />, '/events')
     await waitFor(() => expect(screen.getByText('Settlement completed')).toBeInTheDocument())
-    expect(screen.getByRole('link', { name: 'Settlement st_9' })).toHaveAttribute('href', '/settlements/st_9')
-    expect(screen.getByText('reconciliation unreachable')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View settlement' })).toHaveAttribute('href', '/settlements/st_9')
+    expect(screen.getByText('Reconciliation unreachable'))
+    expect(screen.queryByText(/st_9|dead_letter|kafka/i)).not.toBeInTheDocument().toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Messages waiting' }))
     await waitFor(() => expect(screen.getByText(/Messages waiting:/)).toBeInTheDocument())
     expect(screen.getByText('Settlement events')).toBeInTheDocument()
@@ -124,7 +125,7 @@ describe('Events, outbox & messaging (A24, E111/E111b/E112/E114)', () => {
     const submitButtons = screen.getAllByRole('button', { name: 'Request replay' })
     await user.click(submitButtons[0])
     await waitFor(() =>
-      expect(screen.getByText(/Replay requested \(request ap_ob_1, Pending\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Replay requested \(Pending\)/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/A different person must approve it/)).toBeInTheDocument()
     const replayCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/replay') && (i as RequestInit).method === 'POST')

@@ -27,7 +27,8 @@ describe('Rail detail (Wave 3)', () => {
     mockAll(); renderAt(<RailDetail />, '/rails/:rail', '/rails/circle')
     await waitFor(() => expect(screen.getByText('Corridors on this rail')).toBeInTheDocument())
     expect(screen.getByText('Missing: Credential not named')).toBeInTheDocument()
-    expect(screen.getByText('stl_1')).toBeInTheDocument()
+    expect(screen.queryByText('stl_1')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'View settlement' })).toBeInTheDocument()
     expect(screen.getByText('Ada Admin')).toBeInTheDocument()
   })
   it('pause files dual-control request, never claims paused', async () => {

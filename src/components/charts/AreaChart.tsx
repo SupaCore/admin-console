@@ -46,7 +46,7 @@ export function AreaChart({
   compact?: boolean
 }) {
   const heightClass = compact ? 'h-40 min-h-40' : 'h-64 min-h-64'
-  if (data.length === 0) {
+  if (data.length === 0 || data.every((point) => !(point.value > 0))) {
     // Compact empty state: no chart-height blank stretch when
     // there is nothing to plot.
     return (
