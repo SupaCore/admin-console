@@ -124,7 +124,9 @@ export function DonutChart({
                     statusLabel turned 'Planned — Not Activated' into a
                     second wording and 'Status not reported' into
                     'Status Not Reported'. */}
-                <StatusBadge status={slice.label}>{slice.label}</StatusBadge>
+                <StatusBadge status={slice.label} className="min-w-0 shrink whitespace-normal break-words text-left">
+                  {slice.label}
+                </StatusBadge>
               </span>
               <span className="shrink-0 pl-3 text-sm font-semibold tabular-nums text-fg">{slice.valueText}</span>
             </>

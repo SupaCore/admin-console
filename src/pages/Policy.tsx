@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Input, ListBox, Select } from '@heroui/react'
+import { Input } from '@heroui/react'
+import { ListBox, Select } from '../components/ui/Select'
 import { FilterBar, FilterField, MetricCard, MetricsRow, Money, PageHeader, StatusBadge, LedgerTable } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
 import { fetchInstitutionsPage, fetchPolicyPage, fetchRiskLimits } from '../api'
@@ -8,8 +9,32 @@ import { formatLagosTime } from '../lib/money'
 import { assetCodeLabel, canonicalLabel } from '../lib/labels'
 import RuleChangeForm from './RuleChangeForm'
 import { BreakdownDonut, CountsDonut, ExportShareBar } from './waveC'
-import { policyNameLabel, sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
+import { sessionInstitutionDefault, useSessionInstitutionId } from './wave5-plain'
 import { ChangeRequestsCard, InstitutionPicker, SectionCard, useSection } from './ruleSections'
+
+const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+/** A name/description in plain words: never a UUID or snake_case token. */
+function plainPolicyText(value: string | null | undefined): string {
+  const text = (value ?? '').replace(UUID_TEXT, '').replace(/\(ref\s*\)/gi, '').trim()
+  if (!text || /^(undefined|null)$/i.test(text)) return 'Policy name not recorded'
+  if (/^[a-z0-9]+(?:[-_][a-z0-9]+)+$/i.test(text)) return canonicalLabel(text.toLowerCase(), 'Policy name not recorded')
+  return text.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => t.replace(/_/g, ' '))
+}
+function plainDescription(value: string | null | undefined): string {
+  const text = plainPolicyText(value)
+  return text === 'Policy name not recorded' ? '' : text
+}
+/** Limit scope: corridor codes stay readable (NG-US); slugs become words. */
+function plainLimitScope(limit: { scope?: string | null; corridor?: string | null }): string {
+  const corridor = (limit.corridor ?? '').trim().toUpperCase()
+  if (/^[A-Z]{2}-[A-Z]{2}$/.test(corridor)) return corridor
+  if (limit.scope?.trim()) return canonicalLabel(limit.scope.trim().toLowerCase(), 'Limit')
+  if (corridor) return canonicalLabel(corridor.toLowerCase(), 'Limit')
+  return 'Limit'
+}
+function plainStatusLabel(status: string | null | undefined): string {
+  return canonicalLabel((status ?? '').trim().toLowerCase(), 'Status not reported')
+}
 
 /**
  * Policies & risk limits (Wave 2).
@@ -56,7 +81,7 @@ export default function Policy() {
 
   const institutionName =
     institutions.data?.find((i) => (i.institutionId ?? i.id) === institutionId)?.name ??
-    (institutionId ? `Institution not reported (ref ${institutionId.slice(0, 8)}…)` : '')
+    (institutionId ? 'Institution name not reported' : '')
 
   const REGION_NAMES: Record<string, string> = {
     NG: 'Nigeria', GH: 'Ghana', KE: 'Kenya', ZA: 'South Africa',
@@ -97,10 +122,10 @@ export default function Policy() {
         }}
       />
       <MetricsRow>
-        <MetricCard label={`Policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || policyCount.scope === 'full' ? policyCount.value : 'unavailable'} hint={policyCount.scope === 'full' ? 'All pages' : 'On this page'} />
-        <MetricCard label="Risk limits" value={!institutionId ? '—' : risk.loading ? '—' : (risk.data?.length ?? 'unavailable')} hint={institutionId ? `${institutionName}${institutionId === sessionInstitutionId ? ' (your institution)' : ''}` : 'Pick an institution'} />
+        <MetricCard label={`Policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || policyCount.scope === 'full' ? policyCount.value : '—'} hint={policies.data || policyCount.scope === 'full' ? (policyCount.scope === 'full' ? 'All pages' : 'On this page') : 'Not reported'} />
+        <MetricCard label="Risk limits" value={!institutionId ? '—' : risk.loading ? '—' : (risk.data?.length ?? '—')} hint={institutionId ? `${institutionName}${institutionId === sessionInstitutionId ? ' (your institution)' : ''}` : 'Pick an institution'} />
         <MetricCard label="Institutions" value={institutions.data || institutionCount.scope === 'full' ? institutionCount.value : '—'} hint={institutionCount.scope === 'full' ? 'All institutions' : 'Returned page only'} />
-        <MetricCard label={`Active policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || activePolicyCount.scope === 'full' ? activePolicyCount.value : 'unavailable'} hint={activePolicyCount.scope === 'full' ? 'All pages' : 'On this page'} />
+        <MetricCard label={`Active policies in ${REGION_NAMES[region] ?? region}`} value={policies.loading ? '—' : policies.data || activePolicyCount.scope === 'full' ? activePolicyCount.value : '—'} hint={policies.data || activePolicyCount.scope === 'full' ? (activePolicyCount.scope === 'full' ? 'All pages' : 'On this page') : 'Not reported'} />
       </MetricsRow>
       <FilterBar>
         <FilterField label="Region">
@@ -118,15 +143,21 @@ export default function Policy() {
         </FilterField>
       </FilterBar>
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
-        {policiesPage.data?.meta?.summary?.byStatus ? (
-          <CountsDonut title={`Policies in ${REGION_NAMES[region] ?? region} by status`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" />
-        ) : (
-          <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => canonicalLabel(r.status, 'Status not reported')} centreLabel="shown" />
-        )}
-        <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => (r.currency?.trim() && r.currency.trim().toUpperCase() !== 'XXX' ? r.currency.trim().toUpperCase() : 'Unknown currency')} centreLabel="limits" />
+      {visiblePolicies.length > 0 || (risk.data ?? []).length > 0 ? (
+      <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+        {visiblePolicies.length > 0 ? (
+          !search.trim() && policiesPage.data?.meta?.summary?.byStatus && Object.values(policiesPage.data.meta.summary.byStatus).some((v) => v > 0) ? (
+            <CountsDonut title={`Policies in ${REGION_NAMES[region] ?? region} by status`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" labelOf={plainStatusLabel} />
+          ) : (
+            <BreakdownDonut title="Policies shown by status" rows={visiblePolicies} labelOf={(r) => plainStatusLabel(r.status)} centreLabel="shown" />
+          )
+        ) : null}
+        {(risk.data ?? []).length > 0 ? (
+          <BreakdownDonut title="Risk limits by currency" rows={risk.data ?? []} labelOf={(r) => (r.currency?.trim() && r.currency.trim().toUpperCase() !== 'XXX' ? assetCodeLabel(r.currency) : 'Currency not reported')} centreLabel="limits" />
+        ) : null}
       </div>
-      <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [policyNameLabel(r.name), r.status ?? '', r.region ?? region, r.currentVersion ?? r.version ?? ''])} />
+      ) : null}
+      <ExportShareBar filename="policies.csv" headers={['policy','status','region','version']} rows={visiblePolicies.map((r) => [plainPolicyText(r.name), plainStatusLabel(r.status), REGION_NAMES[(r.region ?? region).toUpperCase()] ?? plainPolicyText(r.region ?? region), r.currentVersion != null ? `v${r.currentVersion}` : ''])} />
       <SectionCard
         title="Policies"
         section={policies}
@@ -148,24 +179,24 @@ export default function Policy() {
                 {visiblePolicies.map((row) => (
                   <tr key={row.id ?? row.policyId ?? row.ruleId ?? row.name}>
                     <td>
-                      {policyNameLabel(row.name)}
+                      {plainPolicyText(row.name)}
                       <span className="block text-xs text-fg-muted">
                         {REGION_NAMES[(row.region ?? region).toUpperCase()] ?? canonicalLabel(row.region ?? region)}
-                        {row.description ? ` · ${row.description}` : ''}
+                        {plainDescription(row.description) ? ` · ${plainDescription(row.description)}` : ''}
                       </span>
                     </td>
                     <td>
-                      {row.status ? <StatusBadge status={row.status.toLowerCase()} /> : '—'}
+                      {row.status ? <StatusBadge status={row.status}>{plainStatusLabel(row.status)}</StatusBadge> : 'Status not reported'}
                     </td>
                     <td>
-                      {row.currentVersion != null ? `v${row.currentVersion}` : (row.version ?? '—')}
+                      {row.currentVersion != null ? `v${row.currentVersion}` : (typeof row.version === 'number' ? `v${row.version}` : 'Not reported')}
                     </td>
                     <td>
                       {(row.limits ?? []).length === 0
-                        ? '—'
+                        ? 'No limit set'
                         : (row.limits ?? []).map((limit, index) => (
                             <span key={index} className="block text-sm">
-                              {limit.scope ? canonicalLabel(limit.scope, 'Limit') : limit.corridor ? limit.corridor.toUpperCase() : 'Limit'}
+                              {plainLimitScope(limit)}
                               {limit.minAmountMinor != null ? (
                                 <>
                                   {' · from '}
@@ -184,6 +215,7 @@ export default function Policy() {
                                   />
                                 </>
                               ) : null}
+                              {limit.minAmountMinor == null && limit.maxAmountMinor == null ? ' · amount not reported' : ''}
                             </span>
                           ))}
                     </td>
@@ -210,7 +242,7 @@ export default function Policy() {
             onChange={setInstitutionId}
           />
           {institutions.state && !institutions.loading ? (
-            <p className="mt-1 text-xs text-fg-muted">Institution list unavailable — type the reference.</p>
+            <p className="mt-1 text-xs text-fg-muted">Institution list could not be read.</p>
           ) : null}
         </div>
         {!institutionId ? (
@@ -230,11 +262,11 @@ export default function Policy() {
                   const max = row.maxExposure ?? row.maxAmountMinor
                   return (
                     <tr key={row.limitId ?? `${row.institutionId}-${row.currency}-${index}`}>
-                      <td>{institutionName || (row.institutionId ? `Institution not reported (ref ${row.institutionId.slice(0, 8)}…)` : '—')}</td>
+                      <td>{institutionName || 'Institution name not reported'}</td>
                       <td>{row.currency ? assetCodeLabel(row.currency) : '—'}</td>
                       <td>
                         {max === null || max === undefined ? (
-                          <span className="text-fg-muted">unavailable</span>
+                          <span className="text-fg-muted">Not reported</span>
                         ) : (
                           <Money amountMinor={max} currency={row.currency} />
                         )}

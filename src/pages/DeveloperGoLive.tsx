@@ -10,6 +10,7 @@ import {
   PageHeader,
   PaginationControls,
   SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -35,6 +36,41 @@ import { maskPii, plainActor, useInstitutionNames } from './wave5-plain'
 function plainName(label: string): string {
   return label.replace(/\s*\(ref [^)]+\)$/, '')
 }
+
+/**
+ * The backend has sent these states in more than one spelling
+ * (`pending_review`, `Pending Review`, `PENDING_REVIEW`). The shared
+ * badges only know the canonical spelling, so any other spelling
+ * fell through to the raw words on screen and, on the detail page,
+ * made a waiting request look already decided. Normalise here —
+ * one plain label per state, whatever spelling arrived.
+ */
+function stateKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
+function goLiveStatus(value: string | null | undefined): 'pending_review' | 'approved' | 'rejected' | null {
+  const key = stateKey(value)
+  if (['pending_review', 'pending', 'in_review', 'under_review', 'awaiting_decision'].includes(key)) return 'pending_review'
+  if (key === 'approved') return 'approved'
+  if (['rejected', 'declined'].includes(key)) return 'rejected'
+  return null
+}
+function entitlementStatus(value: string | null | undefined): 'none' | 'entitled' | 'revoked' | null {
+  const key = stateKey(value)
+  if (['none', 'not_entitled', 'locked'].includes(key)) return 'none'
+  if (['entitled', 'granted', 'active'].includes(key)) return 'entitled'
+  if (key === 'revoked') return 'revoked'
+  return null
+}
+function keysState(value: string | null | undefined): 'locked' | 'unlocked' | null {
+  const key = stateKey(value)
+  return key === 'locked' || key === 'unlocked' ? key : null
+}
+function plainStateWords(value: string | null | undefined): string {
+  const words = stateKey(value).replace(/_/g, ' ')
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Status not reported'
+}
+
 
 export default function DeveloperGoLive() {
   const resolveInstitutionName = useInstitutionNames()
@@ -123,7 +159,15 @@ export default function DeveloperGoLive() {
             onSelectionChange={(key) => setStatus((key as GoLiveStatusFilter) ?? 'pending_review')}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>
+                {status === 'approved'
+                  ? 'Approved'
+                  : status === 'rejected'
+                    ? 'Rejected'
+                    : status === 'all'
+                      ? 'All requests'
+                      : 'Waiting for a decision'}
+              </Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -167,14 +211,27 @@ export default function DeveloperGoLive() {
               </tr>
             </thead>
             <tbody>
-              {items.map((row) => (
+              {items.map((row) => {
+                const institution = institutionName(row.institution_id)
+                const requester = plainName(plainActor(row.requested_by))
+                const status = goLiveStatus(row.status)
+                const entitlement = entitlementStatus(row.entitlement?.status)
+                const keys = keysState(row.production_api_keys)
+                // One honest unknown per row: when neither the
+                // institution nor the person is named, say it once
+                // (in the institution cell) instead of repeating
+                // "not reported" across the row.
+                const bothUnknown =
+                  institution === 'Institution not reported' &&
+                  (requester === 'Name not reported' || requester === 'Not reported')
+                return (
                 <tr key={row.request_id}>
-                  <td>
+                  <td className="min-w-[12rem]">
                     <Link
-                      className="font-semibold text-accent-text underline"
+                      className="font-semibold break-words text-accent-text underline"
                       to={`/developer-go-live/${encodeURIComponent(row.request_id)}`}
                     >
-                      {institutionName(row.institution_id)}
+                      {institution}
                     </Link>
                     {row.support_contact ? (
                       <span className="block text-xs text-fg-muted">
@@ -182,17 +239,28 @@ export default function DeveloperGoLive() {
                       </span>
                     ) : null}
                   </td>
-                  <td>{plainName(plainActor(row.requested_by))}</td>
-                  <td><GoLiveBadge status={row.status} /></td>
+                  <td>{bothUnknown ? '—' : requester}</td>
+                  <td>
+                    {status ? (
+                      <GoLiveBadge status={status} />
+                    ) : (
+                      <StatusBadge status="unknown">{plainStateWords(row.status)}</StatusBadge>
+                    )}
+                  </td>
                   <td>
                     <span className="flex flex-col items-start gap-1">
-                      <EntitlementBadge status={row.entitlement.status} />
-                      <KeysBadge keys={row.production_api_keys} />
+                      {entitlement ? (
+                        <EntitlementBadge status={entitlement} />
+                      ) : (
+                        <StatusBadge status="unknown">Production access not reported</StatusBadge>
+                      )}
+                      {keys ? <KeysBadge keys={keys} /> : null}
                     </span>
                   </td>
-                  <td>{formatLagosTime(row.created_at) ?? row.created_at}</td>
+                  <td className="whitespace-nowrap">{formatLagosTime(row.created_at) ?? 'Date not reported'}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </LedgerTable>
           <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />

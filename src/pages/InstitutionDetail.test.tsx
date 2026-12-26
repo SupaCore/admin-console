@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configure, screen, waitFor } from '@testing-library/react'
 configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
-import InstitutionDetail from './InstitutionDetail'
+import InstitutionDetail, { currencyDisplayLabel, plainInstitutionText } from './InstitutionDetail'
 import { installFetchMock, jsonResponse, renderAt } from '../test-helpers'
 
 const DETAIL = {
@@ -44,7 +44,7 @@ describe('Institution detail page (Wave B)', () => {
     expect(screen.getByText('ops@banka.example')).toBeInTheDocument()
     expect(screen.getByText('RC123456')).toBeInTheDocument()
     // Rails/corridors derived from settlements when detail arrays are empty.
-    await waitFor(() => expect(screen.getByText(/circle \(from settlements\)/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Circle \(from settlements\)/)).toBeInTheDocument())
     expect(screen.getByText(/NG-USD \(from settlements\)/)).toBeInTheDocument()
     // Save is visibly disabled until a status is chosen.
     const save = screen.getByRole('button', { name: 'Save' })
@@ -59,15 +59,15 @@ describe('Institution detail page (Wave B)', () => {
     await screen.findByRole('heading', { name: 'Bank A' })
     await user.click(screen.getByRole('tab', { name: /Settlements/ }))
     await waitFor(() => expect(screen.getByText('NG-USD')).toBeInTheDocument())
-    expect(screen.getByText('circle')).toBeInTheDocument()
+    expect(screen.getByText('Circle')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'st_1' })).toHaveAttribute('href', '/settlements/st_1')
     expect(screen.queryByText('Settlement')).not.toBeInTheDocument()
     expect(screen.getByText(/10\.50/)).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: /Transactions/ }))
-    await waitFor(() => expect(screen.getByText('funding')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Funding')).toBeInTheDocument())
     expect(screen.getByText(/Totals:/)).toBeInTheDocument()
     expect(screen.getAllByText(/500\.00/).length).toBeGreaterThan(0)
-    expect(screen.getByText('settlement · USD')).toBeInTheDocument()
+    expect(screen.getByText('Settlement · US dollar (USD)')).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: /Reserves/ }))
     await waitFor(() => expect(screen.getByText(/100\.00/)).toBeInTheDocument())
   })
@@ -106,6 +106,15 @@ describe('Institution detail page (Wave B)', () => {
     await waitFor(() => expect(screen.getByText('No movements yet — balances above.')).toBeInTheDocument())
     // Per-currency total sums both USD accounts: 500.00 + 250.00.
     expect(screen.getByText(/750\.00/)).toBeInTheDocument()
-    expect(screen.getByText('reserve · USD')).toBeInTheDocument()
+    expect(screen.getByText('Reserve · US dollar (USD)')).toBeInTheDocument()
   })
 })
+
+describe('Institution detail plain labels (re-walk fix)', () => {
+  it('uuid names and raw tokens never show as names', () => {
+    expect(plainInstitutionText('12345678-1234-4234-8234-123456789abc')).toContain('Name not reported')
+    expect(plainInstitutionText('rail_report')).toBe('Rail report')
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+  })
+})
+

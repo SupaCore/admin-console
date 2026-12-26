@@ -30,18 +30,37 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { groupCount, scopedCount } from '../lib/summaryCounts'
-import { cleanText, plainAction, plainActor, shortId, useInstitutionNames } from './wave5-plain'
+import { cleanText, plainAction, plainActor, useInstitutionNames } from './wave5-plain'
 import { canonicalLabel } from '../lib/labels'
 
-/** Person/role/target in plain words — never a raw snake_case token. */
+const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+/** Person/role/target/action in plain words — never a raw token or UUID. */
 function plainPerson(value: string | null | undefined): string {
-  const name = plainActor(value)
-  return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
+  const name = plainActor(value).replace(/ \(ref [^)]+\)$/, '')
+  if (/^[0-9a-f-]{20,}$/i.test(name)) return 'Name not reported'
+  return /^[a-z]+(?:[-_][a-z0-9]+)+$/i.test(name) ? canonicalLabel(name.toLowerCase()) : name
 }
 function plainWords(value: string | null | undefined, fallback: string): string {
-  const text = cleanText(value)
+  const text = cleanText(value)?.replace(UUID_TEXT, '').trim()
   if (!text || text === 'undefined') return fallback
-  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(text) ? text.toLowerCase() : text, fallback)
+  const role = text.toLowerCase().replace(/^role[_:-]/, '').replace(/:/g, ' ')
+  const known: Record<string,string> = { admin:'Admin', super_admin:'Super admin', read_only:'Read-only', readonly:'Read-only', compliance_officer:'Compliance officer', sms:'SMS' }
+  return known[role] ?? canonicalLabel(role, fallback)
+}
+function plainAuditAction(action: string | null | undefined): string {
+  const text = cleanText(action)?.replace(UUID_TEXT, '').trim()
+  if (!text) return 'Action not reported'
+  const known = plainAction(text.toLowerCase())
+  if (known !== 'Action not reported' && !/_/.test(known)) return known
+  const words = text.split('.').filter((part) => part && part.toLowerCase() !== 'admin').join(' ').replace(/[-_]+/g, ' ').trim().toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : 'Action not reported'
+}
+function plainReason(value: string | null | undefined): string {
+  const text = (cleanText(value) ?? '').replace(UUID_TEXT, '').replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => t.replace(/_/g, ' ')).replace(/\s+/g, ' ').trim()
+  return text
+}
+function plainOutcome(value: string | null | undefined): string {
+  return canonicalLabel((value ?? '').trim().toLowerCase(), 'Outcome not reported')
 }
 
 /**
@@ -53,7 +72,8 @@ function plainWords(value: string | null | undefined, fallback: string): string 
  * matches the filtered list exactly and is itself audited.
  */
 export default function Audit() {
-  const institutionName = useInstitutionNames()
+  const rawInstitutionName = useInstitutionNames()
+  const institutionName = (id: string | null | undefined) => rawInstitutionName(id).replace(/ \(ref [^)]+\)$/, '')
   const [selected, setSelected] = useState<AuditRecord | null>(null)
   const [state, setState] = useState<DataState>({ status: 'loading' })
   const [loading, setLoading] = useState(true)
@@ -208,7 +228,7 @@ export default function Audit() {
             <Select.Popover>
               <ListBox>
                 {['', 'success', 'denied', 'failed'].map((s) => (
-                  <ListBox.Item key={s} id={s}>
+                  <ListBox.Item key={s} id={s} textValue={s === '' ? 'All results' : s.charAt(0).toUpperCase() + s.slice(1)}>
                     {s === '' ? 'All results' : s.charAt(0).toUpperCase() + s.slice(1)}
                   </ListBox.Item>
                 ))}
@@ -225,7 +245,7 @@ export default function Audit() {
       </FilterBar>
 
       <LedgerSection title={<>Export records</>}>
-<div className="flex flex-col gap-3">
+<div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Format
@@ -240,10 +260,10 @@ export default function Audit() {
                 </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    <ListBox.Item key="csv" id="csv">
+                    <ListBox.Item key="csv" id="csv" textValue="CSV">
                       CSV
                     </ListBox.Item>
-                    <ListBox.Item key="regulator" id="regulator">
+                    <ListBox.Item key="regulator" id="regulator" textValue="Regulator JSON">
                       Regulator JSON
                     </ListBox.Item>
                   </ListBox>
@@ -290,35 +310,30 @@ export default function Audit() {
               {items.map((row) => (
                 <tr key={row.recordId}>
                   <td>
-                    {row.actorName?.trim() || plainPerson(row.actorId)}
+                    {plainPerson(row.actorName?.trim() || row.actorId)}
                     <span className="block text-xs text-fg-muted">
                       {plainWords(row.actorRole, 'No role recorded')}
                       {row.actorEmail ? ` · ${row.actorEmail}` : row.actorId && row.actorId.includes('@') ? ` · ${row.actorId}` : ''}
                     </span>
                   </td>
                   <td>
-                    {plainAction(row.action)}
-                    {cleanText(row.reason) ? (
+                    {plainAuditAction(row.action)}
+                    {plainReason(row.reason) ? (
                       <details>
                         <summary className="cursor-pointer text-xs text-fg-muted">
-                          {row.reason!.length > 120 ? `${row.reason!.slice(0, 120)}… Show full reason` : row.reason}
+                          {plainReason(row.reason).length > 120 ? `${plainReason(row.reason).slice(0, 120)}… Show full reason` : plainReason(row.reason)}
                         </summary>
-                        {row.reason!.length > 120 ? <span className="block whitespace-pre-wrap break-words text-xs text-fg-muted">{row.reason}</span> : null}
+                        {plainReason(row.reason).length > 120 ? <span className="block whitespace-pre-wrap break-words text-xs text-fg-muted">{plainReason(row.reason)}</span> : null}
                       </details>
                     ) : null}
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
                   <td>
                     {plainWords(row.targetType, 'Target not reported')}
-                    {row.targetId && row.targetId !== 'undefined' ? (
-                      <span className="block text-xs text-fg-muted" title={row.targetId}>
-                        Ref <span className="font-mono">{shortId(row.targetId)}</span>
-                      </span>
-                    ) : null}
                   </td>
                   <td>
                     {row.outcome || row.result ? (
-                      <StatusBadge status={row.outcome ?? row.result} />
+                      <StatusBadge status={row.outcome ?? row.result}>{plainOutcome(row.outcome ?? row.result)}</StatusBadge>
                     ) : (
                       '—'
                     )}
@@ -335,20 +350,16 @@ export default function Audit() {
           </LedgerTable>
           </LedgerSection>
           {selected ? (
-            <Drawer open title={`${plainAction(selected.action)} — detail`} eyebrow="Audit record" onClose={() => setSelected(null)}>
+            <Drawer open title={`${plainAuditAction(selected.action)} — detail`} eyebrow="Audit record" onClose={() => setSelected(null)}>
 <div className="flex flex-col gap-4 text-sm">
                 <LedgerDl
                   rows={[
-                    { term: 'Who', value: `${selected.actorName?.trim() || plainPerson(selected.actorId)} (${plainWords(selected.actorRole, 'no role recorded')})` },
+                    { term: 'Who', value: `${plainPerson(selected.actorName?.trim() || selected.actorId)} (${plainWords(selected.actorRole, 'no role recorded')})` },
                     { term: 'Institution', value: institutionName(selected.institutionId) },
-                    { term: 'Outcome', value: selected.outcome || selected.result ? <StatusBadge status={selected.outcome ?? selected.result} /> : '—' },
+                    { term: 'Outcome', value: selected.outcome || selected.result ? <StatusBadge status={selected.outcome ?? selected.result}>{plainOutcome(selected.outcome ?? selected.result)}</StatusBadge> : '—' },
                     { term: 'When', value: formatLagosTime(selected.createdAt) ?? '—' },
-                    { term: 'Reason', value: selected.reason ?? '—' },
+                    { term: 'Reason', value: plainReason(selected.reason) || 'No reason recorded' },
                     { term: 'Target', value: plainWords(selected.targetType, 'Target not reported') },
-                    ...(selected.targetId && selected.targetId !== 'undefined'
-                      ? [{ term: 'Target reference', value: <span className="font-mono text-xs">{shortId(selected.targetId)}</span> }]
-                      : []),
-                    { term: 'Record reference', value: <span className="font-mono text-xs">{shortId(selected.recordId)}</span> },
                   ]}
                 />
               </div>

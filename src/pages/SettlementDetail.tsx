@@ -31,6 +31,7 @@ import {
 } from '../api'
 import { formatLagosTime } from '../lib/money'
 import { shortId, useInstitutionNames } from './wave5-plain'
+import { railLabel } from '../lib/labels'
 
 /**
  * Settlement detail (`/settlements/:id`) — Wave 5.
@@ -70,6 +71,12 @@ const STEP_STATUS_LABEL: Record<string, string> = {
   done: 'Done',
   failed: 'Failed',
   skipped: 'Skipped',
+}
+
+/** Plain words for a backend token; a chosen phrase passes through. */
+function plainWords(value: string | null | undefined, fallback = 'Not reported'): string {
+  const words = (value ?? '').trim().replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[-_.]+/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : fallback
 }
 
 function stepFor(timeline: TimelineStep[] | undefined, stepName: string): TimelineStep | undefined {
@@ -193,7 +200,7 @@ export default function SettlementDetail() {
   const cancellable = PRE_SUBMISSION_STATUSES.includes(status)
   const cancelDisabledReason = cancellable
     ? null
-    : `Too late to cancel — this settlement is ${detail.status ?? 'unknown'}. Cancel only works before submission.`
+    : `Too late to cancel — this settlement is ${plainWords(detail.status, 'in an unknown state').toLowerCase()}. Cancel only works before submission.`
   const retryable = status === 'failed'
   const reversible = status === 'completed'
   const hasTimeline = Boolean(detail.timeline && detail.timeline.length > 0)
@@ -202,6 +209,17 @@ export default function SettlementDetail() {
     ? 'Not reported'
     : rawInstitution
   const institutionRef = rawInstitution.match(/\(ref ([^)]+)\)/)?.[1]
+  // Missing detail is said once, in one line — not repeated as a
+  // "not reported" row for every absent field.
+  const missingFields = [
+    !detail.rail && !isInternalSettlement(detail) ? 'rail' : null,
+    !detail.corridor && !isInternalSettlement(detail) ? 'corridor' : null,
+    !detail.updatedAt ? 'updated time' : null,
+    !detail.railReference ? 'rail reference' : null,
+    !detail.journalId ? 'journal' : null,
+    !detail.reconciliationId ? 'reconciliation record' : null,
+    !(detail.auditRecordIds && detail.auditRecordIds.length > 0) ? 'audit records' : null,
+  ].filter((field): field is string => field !== null)
 
   return (
     <>
@@ -211,21 +229,25 @@ export default function SettlementDetail() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
       <MetricsRow>
         <MetricCard label="Amount" value={<Money amountMinor={detail.amountMinor} currency={detail.currency} />} />
-        <MetricCard label="Status" value={<StatusBadge status={detail.status} />} />
+        <MetricCard label="Status" value={<StatusBadge status={detail.status}>{plainWords(detail.status, 'Status not reported')}</StatusBadge>} />
         <MetricCard compact label="Institution" value={institutionDisplay} hint={institutionRef ? `Ref ${institutionRef}` : undefined} />
-        <MetricCard compact label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail || 'Rail not reported'} />
+        <MetricCard compact label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail ? railLabel(detail.rail) : undefined} />
       </MetricsRow>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <LedgerSection title={<>Summary</>}>
 <div className="flex flex-col gap-2.5 text-sm leading-relaxed">
-            <p>Rail: {detail.rail || (isInternalSettlement(detail) ? 'No rail — internal' : 'Not reported')}</p>
-            <p>Corridor: {detail.corridor || (isInternalSettlement(detail) ? 'No corridor — internal' : 'Not reported')}</p>
-            <p>Updated: {formatLagosTime(detail.updatedAt) ?? 'Not reported'}</p>
+            {detail.rail || isInternalSettlement(detail) ? (
+              <p>Rail: {detail.rail ? railLabel(detail.rail) : 'No rail — internal'}</p>
+            ) : null}
+            {detail.corridor || isInternalSettlement(detail) ? (
+              <p>Corridor: {detail.corridor || 'No corridor — internal'}</p>
+            ) : null}
+            {detail.updatedAt ? <p>Updated: {formatLagosTime(detail.updatedAt) ?? 'Not reported'}</p> : null}
             {detail.submittedAt ? <p>Submitted: {formatLagosTime(detail.submittedAt) ?? 'Not reported'}</p> : null}
             {detail.completedAt ? <p>Completed: {formatLagosTime(detail.completedAt) ?? 'Not reported'}</p> : null}
             {detail.settledAt ? <p>Settled: {formatLagosTime(detail.settledAt) ?? 'Not reported'}</p> : null}
             {detail.failedAt ? <p>Failed: {formatLagosTime(detail.failedAt) ?? 'Not reported'}</p> : null}
-            {detail.idempotencyKey ? <p>Idempotency key: <span className="font-mono">{detail.idempotencyKey}</span></p> : null}
+            {detail.idempotencyKey ? <p>Idempotency key: <span className="font-mono">{shortId(detail.idempotencyKey)}</span></p> : null}
             {detail.fx && (detail.fx.fromCurrency || detail.fx.toCurrency || detail.fx.rate || detail.fx.quoteId) ? (
               <p>
                 FX:{' '}
@@ -233,7 +255,7 @@ export default function SettlementDetail() {
                   ? `${detail.fx.fromCurrency ?? '?'}→${detail.fx.toCurrency ?? '?'}`
                   : ''}
                 {detail.fx.rate ? ` @ ${detail.fx.rate}` : ''}
-                {detail.fx.quoteId ? ` (quote ${detail.fx.quoteId})` : ''}
+                {detail.fx.quoteId ? ` (quote ${shortId(detail.fx.quoteId)})` : ''}
                 {detail.fx.expiresAt ? `, expires ${formatLagosTime(detail.fx.expiresAt)}` : ''}
               </p>
             ) : (
@@ -242,44 +264,41 @@ export default function SettlementDetail() {
             {detail.fees && detail.fees.amountMinor != null ? (
               <p>
                 Fees: <Money amountMinor={detail.fees.amountMinor} currency={detail.fees.currency ?? detail.currency} />
-                {detail.fees.scheduleId ? ` (schedule ${detail.fees.scheduleId})` : ''}
+                {detail.fees.scheduleId ? ` (schedule ${shortId(detail.fees.scheduleId)})` : ''}
               </p>
             ) : (
               <p className="text-fg-muted">{feeAbsenceLabel(detail) === 'Fee not reported' ? 'Fees: not reported.' : `${feeAbsenceLabel(detail)}.`}</p>
             )}
-            <p>
-              Rail reference: {detail.railReference ? <span className="font-mono">{detail.railReference}</span> : 'not reported'}
-            </p>
-            <p>
-              Journal:{' '}
-              {detail.journalId ? (
+            {detail.railReference ? (
+              <p>Rail reference: <span className="font-mono">{detail.railReference}</span></p>
+            ) : null}
+            {detail.journalId ? (
+              <p>
+                Journal:{' '}
                 <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(detail.journalId)}`}>
-                  {detail.journalId}
+                  {shortId(detail.journalId)}
                 </Link>
-              ) : (
-                'not reported'
-              )}
-            </p>
-            <p>
-              Reconciliation:{' '}
-              {detail.reconciliationId ? (
+              </p>
+            ) : null}
+            {detail.reconciliationId ? (
+              <p>
+                Reconciliation:{' '}
                 <Link className="text-accent-text underline" to="/reconciliation">
-                  {detail.reconciliationId}
+                  Reconciliation record
                 </Link>
-              ) : (
-                'not reported'
-              )}
-            </p>
-            <p>
-              Audit records:{' '}
-              {detail.auditRecordIds && detail.auditRecordIds.length > 0 ? (
+              </p>
+            ) : null}
+            {detail.auditRecordIds && detail.auditRecordIds.length > 0 ? (
+              <p>
+                Audit records:{' '}
                 <Link className="text-accent-text underline" to="/audit">
                   {detail.auditRecordIds.length} record(s)
                 </Link>
-              ) : (
-                'not reported'
-              )}
-            </p>
+              </p>
+            ) : null}
+            {missingFields.length > 0 ? (
+              <p className="text-fg-muted">Not reported: {missingFields.join(', ')}.</p>
+            ) : null}
           </div>
         </LedgerSection>
 
@@ -306,15 +325,15 @@ export default function SettlementDetail() {
                   return (
                     <li key={stepName} className="flex flex-wrap items-baseline gap-x-2 border-b border-line py-1.5 last:border-0">
                       <span className="font-mono text-xs text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
-                      <span className="font-medium text-fg">{STEP_LABEL[stepName] ?? stepName}</span>
-                      <span className="text-fg-muted">{STEP_STATUS_LABEL[step.status] ?? step.status}</span>
+                      <span className="font-medium text-fg">{STEP_LABEL[stepName] ?? plainWords(stepName)}</span>
+                      <span className="text-fg-muted">{STEP_STATUS_LABEL[step.status?.toLowerCase()] ?? plainWords(step.status)}</span>
                       {step.startedAt || step.endedAt ? (
                         <span className="text-xs text-fg-muted">
                           {step.startedAt ? formatLagosTime(step.startedAt) : '—'} → {step.endedAt ? formatLagosTime(step.endedAt) : '—'}
                         </span>
                       ) : null}
                       {step.error ? (
-                        <span className="w-full text-xs text-danger-text">{step.error.code}: {step.error.message}</span>
+                        <span className="w-full text-xs text-danger-text">{plainWords(step.error.code)}: {step.error.message}</span>
                       ) : null}
                     </li>
                   )

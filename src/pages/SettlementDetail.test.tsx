@@ -71,7 +71,7 @@ describe('Settlement detail (A3)', () => {
     expect(steps[0].textContent).toContain('Check the asset')
     expect(steps.map((item) => item.textContent).join(' ')).toContain('Send to the rail')
     expect(steps.map((item) => item.textContent).join(' ')).toContain('Write the ledger journal')
-    expect(screen.getByText('insufficient liquidity: Reserve below the required amount.')).toBeInTheDocument()
+    expect(screen.getByText('Insufficient liquidity: Reserve below the required amount.')).toBeInTheDocument()
     // Linked journal, rail reference, reconciliation + audit links.
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByText('SWIFT-REF-1')).toBeInTheDocument()
@@ -206,11 +206,11 @@ describe('Settlement detail (A3)', () => {
     expect(screen.queryByRole('list')).not.toBeInTheDocument()
     // Missing rail/corridor/FX/fee/updated say so; the real completed
     // timestamp is shown under its own label, not as "Updated".
-    expect(screen.getByText('Rail: Not reported')).toBeInTheDocument()
-    expect(screen.getByText('Corridor: Not reported')).toBeInTheDocument()
+    // Missing fields are said once, in one line.
+    expect(screen.getByText(/Not reported: rail, corridor, updated time/)).toBeInTheDocument()
+    expect(screen.queryByText('Rail: Not reported')).not.toBeInTheDocument()
     expect(screen.getByText('FX: not reported.')).toBeInTheDocument()
     expect(screen.getByText('Fees: not reported.')).toBeInTheDocument()
-    expect(screen.getByText('Updated: Not reported')).toBeInTheDocument()
     expect(screen.getByText(/Completed: /)).toBeInTheDocument()
   })
 
@@ -227,7 +227,7 @@ describe('Settlement detail (A3)', () => {
       feeCurrency: 'NGN',
     }))
     await waitFor(() => expect(screen.getByText('Progress reported')).toBeInTheDocument())
-    expect(screen.getByText('Rail: xrpl')).toBeInTheDocument()
+    expect(screen.getByText('Rail: XRPL')).toBeInTheDocument()
     expect(screen.getByText('Corridor: NG-US')).toBeInTheDocument()
     expect(screen.getByText(/FX:.*@ 1\.5/)).toBeInTheDocument()
     expect(screen.getByText('NGN 0.25')).toBeInTheDocument()

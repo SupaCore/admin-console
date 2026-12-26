@@ -101,10 +101,10 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
   it('shows pause state, blast radius and history', async () => {
     mockAll()
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Settlement pause')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Environment & settlement pause/)).toBeInTheDocument())
     expect(screen.getByText(/New settlements:/)).toBeInTheDocument()
     expect(screen.getAllByText('Running').length).toBeGreaterThan(0)
-    expect(screen.getByText(/Stops new settlements only/)).toBeInTheDocument()
+    expect(screen.getByText(/A pause stops new settlements only/)).toBeInTheDocument()
     expect(screen.getByText(/in-progress settlements, balances, reports and notifications continue/)).toBeInTheDocument()
     expect(screen.getAllByText(/A different admin must approve/).length).toBeGreaterThan(0)
     // History actions/people plain — raw keys never shown.
@@ -121,8 +121,9 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     expect(screen.getByText(/confirmed running\./)).toBeInTheDocument()
     // History rows render with the table collection — wait for them rather
     // than asserting synchronously (flaked under parallel load on a slow VM).
-    await waitFor(() => expect(screen.getByText('ap_ks_1')).toBeInTheDocument())
-    expect(screen.getByText('ap_ks_2')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('Approved').length).toBeGreaterThan(0))
+    expect(screen.queryByText(/ap_ks_/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Environment & settlement pause/)).toHaveLength(1)
     expect(screen.getByText(/Last updated:/)).toBeInTheDocument()
   })
 
@@ -130,7 +131,7 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Settlement pause')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Environment & settlement pause/)).toBeInTheDocument())
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
     await user.click(screen.getByRole('button', { name: 'Request pause' }))
@@ -148,7 +149,7 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Settlement pause')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Environment & settlement pause/)).toBeInTheDocument())
     const ksCalls = () =>
       fetchMock.mock.calls.filter(([u, i]) => (u as string).endsWith('/kill-switch') && (i as RequestInit).method === 'POST')
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
@@ -173,7 +174,7 @@ describe('Configuration & kill-switch (A22, E103–E105)', () => {
     const user = userEvent.setup()
     mockAll()
     renderWithRouter(<Config />, '/config')
-    await waitFor(() => expect(screen.getByText('Settlement pause')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Environment & settlement pause/)).toBeInTheDocument())
     await user.type(screen.getByLabelText('Kill-switch reason'), 'Rail outage.')
     await user.type(screen.getByLabelText('Type PAUSE to confirm'), 'PAUSE')
     await user.click(screen.getByLabelText('Emergency pause (1 hour maximum)'))

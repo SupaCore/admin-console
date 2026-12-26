@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import Settings from './Settings'
+import Settings, { plainRoleName } from './Settings'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import {
   errorResponse,
@@ -126,5 +126,13 @@ describe('Settings — persisted preferences (Wave 5)', () => {
     )
     expect(document.documentElement.classList.contains('dark')).toBe(true)
     expect(localStorage.getItem('supacore-theme')).toBe('dark')
+  })
+})
+
+describe('plain role names', () => {
+  it('raw role tokens become plain names', () => {
+    expect(plainRoleName('ROLE_SUPER_ADMIN')).toBe('Super admin')
+    expect(plainRoleName('compliance-officer')).toBe('Compliance officer')
+    expect(plainRoleName('read_only')).toBe('Read-only')
   })
 })

@@ -6,6 +6,7 @@ import {
   LedgerSection,
   PageHeader,
   SkeletonTable,
+  StatusBadge,
   stateForError,
   type DataState,
 } from '../components/ui'
@@ -45,6 +46,41 @@ type ModalKind = 'approve' | 'reject' | 'grant' | 'revoke' | null
 function plainName(label: string): string {
   return label.replace(/\s*\(ref [^)]+\)$/, '')
 }
+
+/**
+ * The backend has sent these states in more than one spelling
+ * (`pending_review`, `Pending Review`, `PENDING_REVIEW`). The shared
+ * badges only know the canonical spelling, so any other spelling
+ * fell through to the raw words on screen and, on the detail page,
+ * made a waiting request look already decided. Normalise here —
+ * one plain label per state, whatever spelling arrived.
+ */
+function stateKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+}
+function goLiveStatus(value: string | null | undefined): 'pending_review' | 'approved' | 'rejected' | null {
+  const key = stateKey(value)
+  if (['pending_review', 'pending', 'in_review', 'under_review', 'awaiting_decision'].includes(key)) return 'pending_review'
+  if (key === 'approved') return 'approved'
+  if (['rejected', 'declined'].includes(key)) return 'rejected'
+  return null
+}
+function entitlementStatus(value: string | null | undefined): 'none' | 'entitled' | 'revoked' | null {
+  const key = stateKey(value)
+  if (['none', 'not_entitled', 'locked'].includes(key)) return 'none'
+  if (['entitled', 'granted', 'active'].includes(key)) return 'entitled'
+  if (key === 'revoked') return 'revoked'
+  return null
+}
+function keysState(value: string | null | undefined): 'locked' | 'unlocked' | null {
+  const key = stateKey(value)
+  return key === 'locked' || key === 'unlocked' ? key : null
+}
+function plainStateWords(value: string | null | undefined): string {
+  const words = stateKey(value).replace(/_/g, ' ')
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Status not reported'
+}
+
 
 export default function DeveloperGoLiveDetail() {
   const { requestId = '' } = useParams()
@@ -92,18 +128,25 @@ export default function DeveloperGoLiveDetail() {
     )
   }
 
-  const pending = row.status === 'pending_review'
+  const status = goLiveStatus(row.status)
+  const pending = status === 'pending_review'
   const isOwnRequest = user?.sub != null && user.sub === row.requested_by
-  const entStatus = entitlement?.entitlement?.status ?? row.entitlement?.status ?? 'none'
-  const keys = entitlement?.production_api_keys ?? row.production_api_keys
+  const entStatus = entitlementStatus(
+    entitlement?.entitlement?.status ?? row.entitlement?.status,
+  )
+  const keys = keysState(entitlement?.production_api_keys ?? row.production_api_keys)
   const latestApproved = entitlement
-    ? entitlement.latest_go_live_request?.status === 'approved'
-    : row.status === 'approved'
+    ? goLiveStatus(entitlement.latest_go_live_request?.status) === 'approved'
+    : status === 'approved'
+  const institution = institutionName(row.institution_id)
+  const institutionKnown = institution !== 'Institution not reported'
+  const requester = plainName(plainActor(row.requested_by))
+  const decider = plainName(plainActor(row.decided_by))
 
   const decideBlocker = !canDecide
     ? roleReason
     : !pending
-      ? `This request was already ${row.status}. A request is decided exactly once.`
+      ? `This request was already ${status === 'approved' ? 'approved' : status === 'rejected' ? 'rejected' : plainStateWords(row.status).toLowerCase()}. A request is decided exactly once.`
       : isOwnRequest
         ? 'You made this request, so you cannot decide it. Another SupaCore admin must decide.'
         : null
@@ -133,7 +176,7 @@ export default function DeveloperGoLiveDetail() {
         title="Go-live request"
         breadcrumbs={[
           { label: 'Developer go-live', href: '/developer-go-live' },
-          { label: institutionName(row.institution_id) },
+          { label: institutionKnown ? institution : 'Request' },
         ]}
       />
       <RefreshBar lastUpdated={lastUpdated} loading={loading} onRefresh={load} />
@@ -148,16 +191,16 @@ export default function DeveloperGoLiveDetail() {
 
       <LedgerSection title="The request">
         <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
-          <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold">{institutionName(row.institution_id)}</dd></div>
-          <div><dt className="text-fg-muted">Status</dt><dd><GoLiveBadge status={row.status} /></dd></div>
-          <div><dt className="text-fg-muted">Asked by</dt><dd>{plainName(plainActor(row.requested_by))}</dd></div>
+          <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold break-words">{institution}</dd></div>
+          <div><dt className="text-fg-muted">Status</dt><dd>{status ? <GoLiveBadge status={status} /> : <StatusBadge status="unknown">{plainStateWords(row.status)}</StatusBadge>}</dd></div>
+          <div><dt className="text-fg-muted">Asked by</dt><dd>{!institutionKnown && (requester === 'Name not reported' || requester === 'Not reported') ? '—' : requester}</dd></div>
           <div><dt className="text-fg-muted">Support contact</dt><dd>{row.support_contact ? maskPii(row.support_contact) : 'No support contact given'}</dd></div>
-          <div><dt className="text-fg-muted">Asked</dt><dd>{formatLagosTime(row.created_at) ?? row.created_at}</dd></div>
+          <div><dt className="text-fg-muted">Asked</dt><dd>{formatLagosTime(row.created_at) ?? 'Date not reported'}</dd></div>
           <div>
             <dt className="text-fg-muted">Decided</dt>
             <dd>
               {row.decided_at
-                ? `${formatLagosTime(row.decided_at) ?? row.decided_at} by ${plainName(plainActor(row.decided_by))}`
+                ? `${formatLagosTime(row.decided_at) ?? 'Date not reported'}${decider !== 'Name not reported' && decider !== 'Not reported' ? ` by ${decider}` : ''}`
                 : 'Not decided yet'}
             </dd>
           </div>
@@ -186,8 +229,12 @@ export default function DeveloperGoLiveDetail() {
 
       <LedgerSection title="Production access for this institution">
         <div className="flex flex-wrap items-center gap-2">
-          <EntitlementBadge status={entStatus} />
-          <KeysBadge keys={keys} />
+          {entStatus ? (
+            <EntitlementBadge status={entStatus} />
+          ) : (
+            <StatusBadge status="unknown">Production access not reported</StatusBadge>
+          )}
+          {keys ? <KeysBadge keys={keys} /> : null}
         </div>
         {entitlement?.entitlement?.note ? (
           <p className="mt-2 text-sm">Last note: {entitlement.entitlement.note}</p>
@@ -217,7 +264,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'approve'}
         title="Approve go-live?"
-        eyebrow={institutionName(row.institution_id)}
+        eyebrow={institutionKnown ? institution : 'Go-live request'}
         consequence={
           <p>
             This approves the request and grants production access in the same step, so the
@@ -236,7 +283,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'reject'}
         title="Reject go-live?"
-        eyebrow={institutionName(row.institution_id)}
+        eyebrow={institutionKnown ? institution : 'Go-live request'}
         consequence={
           <p>
             The institution stays locked out of production keys and is told your reason, so they
@@ -256,7 +303,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'grant'}
         title="Grant production access?"
-        eyebrow={institutionName(row.institution_id)}
+        eyebrow={institutionKnown ? institution : 'Go-live request'}
         consequence={
           <p>
             The latest go-live request is approved, so granting unlocks production API key
@@ -275,7 +322,7 @@ export default function DeveloperGoLiveDetail() {
       <DecisionModal
         open={modal === 'revoke'}
         title="Revoke production access?"
-        eyebrow={institutionName(row.institution_id)}
+        eyebrow={institutionKnown ? institution : 'Go-live request'}
         consequence={
           <p>
             Creating new production API keys locks again at once. Keys already created are{' '}

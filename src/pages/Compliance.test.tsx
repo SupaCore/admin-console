@@ -4,7 +4,7 @@ import { configure, screen, waitFor } from '@testing-library/react'
 // Slow shared-CPU runner: the default 1s waitFor flakes on first paint
 // (vitest.config already gives interaction tests a 15s testTimeout).
 configure({ asyncUtilTimeout: 10000 })
-import Compliance from './Compliance'
+import Compliance, { plainComplianceText, plainPerson, shortRef } from './Compliance'
 import {
   TEST_SESSION_USER,
   errorResponse,
@@ -118,15 +118,17 @@ describe('Compliance oversight (A15)', () => {
     expect(screen.getByText('1200')).toBeInTheDocument()
     // No cases/holds store exists — E64 returns null, rendered unavailable, never a fake zero.
     expect(screen.getByText('Open cases')).toBeInTheDocument()
-    expect(screen.getAllByText('unavailable').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Not reported').length).toBeGreaterThan(0)
   })
 
   it('lists holds with reason and amount — read-only', async () => {
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
-    await waitFor(() => expect(screen.getByText('sanctions review')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Sanctions review')).toBeInTheDocument())
     expect(screen.getByText('NGN 2,500.00')).toBeInTheDocument()
-    expect(screen.getByText('st_9')).toBeInTheDocument()
+    expect(screen.getByText('Ref st_9')).toBeInTheDocument()
+    expect(screen.queryByText('acct_9')).not.toBeInTheDocument()
+    expect(screen.queryByText('ops_alice')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /release hold/i })).not.toBeInTheDocument()
   })
 
@@ -135,7 +137,7 @@ describe('Compliance oversight (A15)', () => {
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('scr_1')).toBeInTheDocument())
     // The persisted B-19 vocabulary: reason + risk score, not an invented enum.
-    expect(screen.getByText('sanctions match')).toBeInTheDocument()
+    expect(screen.getByText('Sanctions match')).toBeInTheDocument()
     expect(screen.getByText('100')).toBeInTheDocument()
     expect(screen.getByText('KYB not completed')).toBeInTheDocument()
     expect(screen.getByText('90')).toBeInTheDocument()
@@ -143,8 +145,8 @@ describe('Compliance oversight (A15)', () => {
     expect(screen.queryByText('kyb-failure')).not.toBeInTheDocument()
     expect(screen.queryByText('sanctions-match')).not.toBeInTheDocument()
     // Persisted decision fields pass through unchanged.
-    expect(screen.getByText('vendor-live')).toBeInTheDocument()
-    expect(screen.getByText('lseg')).toBeInTheDocument()
+    expect(screen.getByText('Vendor live')).toBeInTheDocument()
+    expect(screen.getByText('LSEG')).toBeInTheDocument()
     // No case actions exist in Admin.
     expect(screen.queryByRole('button', { name: /release hold/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /clear case/i })).not.toBeInTheDocument()
@@ -154,10 +156,10 @@ describe('Compliance oversight (A15)', () => {
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, institutionId: 'inst_b' })
     await waitFor(() => expect(screen.getByText('ex_1')).toBeInTheDocument())
-    expect(screen.getByText('notabene')).toBeInTheDocument()
-    expect(screen.getByText('trisa')).toBeInTheDocument()
+    expect(screen.getByText('Notabene')).toBeInTheDocument()
+    expect(screen.getByText('TRISA')).toBeInTheDocument()
     expect(screen.getByText(/01 Dec 2026/)).toBeInTheDocument()
-    expect(screen.getAllByText('local').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getAllByText(/Local/).length).toBeGreaterThanOrEqual(1)
   })
 
   it('prompts for an institution instead of firing requests that require one', async () => {
@@ -193,8 +195,8 @@ describe('Compliance oversight (A15)', () => {
     expect(screen.getByText(/KYB is decided in the Compliance Console/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confirm KYB approval' })).not.toBeInTheDocument()
     // Queue stays readable…
-    await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
-    expect(screen.getByText('maker_1')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Sanction delete')).toBeInTheDocument())
+    expect(screen.getByText('Name not reported (ref maker_1)')).toBeInTheDocument()
     // …but Approve/Reject are disabled for everyone in Admin, with
     // the plain reason named, and no decide write is ever sent.
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
@@ -220,8 +222,8 @@ describe('Compliance oversight (A15)', () => {
   ])('%s can read the decisions queue, with Approve/Reject disabled', async (_label, roles) => {
     mockCompliance()
     renderWithRouter(<Compliance />, '/compliance?institutionId=inst_b', { ...TEST_SESSION_USER, roles, institutionId: 'inst_b' })
-    await waitFor(() => expect(screen.getByText('sanction.delete')).toBeInTheDocument())
-    expect(screen.getByText('maker_1')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Sanction delete')).toBeInTheDocument())
+    expect(screen.getByText('Name not reported (ref maker_1)')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
     expect(
@@ -304,3 +306,14 @@ describe('Compliance KYB all-clear gating (full-set needs-attention)', () => {
     expect(screen.queryByText('Every institution has approved, unexpired KYB.')).not.toBeInTheDocument()
   })
 })
+
+describe('Compliance plain labels (re-walk fix)', () => {
+  it('raw tokens, vendors and ids become plain name-first text', () => {
+    expect(plainComplianceText('sanction.delete')).toBe('Sanction delete')
+    expect(plainComplianceText('vendor-live')).toBe('Vendor live')
+    expect(plainComplianceText('lseg')).toBe('LSEG')
+    expect(plainPerson('ops_alice')).toContain('Name not reported')
+    expect(shortRef('12345678-1234-4234-8234-123456789abc')).toBe('Ref 12345678…')
+  })
+})
+

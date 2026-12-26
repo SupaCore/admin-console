@@ -43,6 +43,24 @@ const LANDING_SECTIONS = [
   { value: 'settings', label: 'Settings' },
 ]
 
+const ROLE_NAMES: Record<string,string> = {
+  admin:'Admin', super_admin:'Super admin', operator:'Operator', ops:'Operations',
+  auditor:'Auditor', compliance:'Compliance', compliance_officer:'Compliance officer',
+  treasury:'Treasury', read_only:'Read-only', readonly:'Read-only', viewer:'Viewer',
+  issuer:'Issuer', developer:'Developer', support:'Support', sms:'SMS',
+}
+/** Role in plain words: ROLE_ADMIN / admin:read / compliance-officer alike. */
+export function plainRoleName(role: string | null | undefined): string {
+  const key = (role ?? '').trim().toLowerCase().replace(/^role[_:-]/, '').replace(/[:/]/g, '_').replace(/-/g, '_')
+  if (!key) return 'Role not reported'
+  return ROLE_NAMES[key] ?? canonicalLabel(key, 'Role not reported')
+}
+function plainProfileSource(source: string | null | undefined): string {
+  const key = (source ?? '').trim().toLowerCase()
+  const known: Record<string,string> = { sign_in_claims:'sign-in details', claims:'sign-in details', idp:'sign-in provider', profile:'saved profile' }
+  return known[key] ?? canonicalLabel(key)
+}
+
 function Picker({
   label,
   value,
@@ -281,12 +299,12 @@ export default function Settings() {
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <p><span className="block text-fg-muted">Email</span>{profileEmail ?? 'Not reported'}</p>
-              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? sessionUser.roles.map((role) => canonicalLabel(/^[A-Z0-9_\s-]+$/.test(role.trim()) ? role.trim().toLowerCase() : role)).join(', ') : 'Not reported'}</p>
+              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? [...new Set(sessionUser.roles.map(plainRoleName))].join(', ') : 'Not reported'}</p>
             </div>
             {profileReadOnly ? (
               <p className="text-sm text-fg-muted">
                 Read-only here
-                {profile?.source ? ` — from your ${canonicalLabel(profile.source)}` : ''}.
+                {profile?.source ? ` — from your ${plainProfileSource(profile.source)}` : ''}.
               </p>
             ) : null}
             {profileState ? <DataStateView state={profileState} onRetry={load} /> : null}
@@ -335,7 +353,7 @@ export default function Settings() {
               <Picker
                 label="Open the console on"
                 value={draft.landingSection}
-                options={LANDING_SECTIONS}
+                options={LANDING_SECTIONS.some((o) => o.value === draft.landingSection) ? LANDING_SECTIONS : [...LANDING_SECTIONS, { value: draft.landingSection, label: canonicalLabel(draft.landingSection.toLowerCase(), 'Current section') }]}
                 onChange={(value) => setDraft({ ...draft, landingSection: value })}
               />
               <Picker

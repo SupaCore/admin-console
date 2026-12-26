@@ -42,7 +42,7 @@ export function currencyCode(currency: string | null | undefined): string | null
 
 /** Plain currency label: normalised code, or an honest unknown. */
 export function currencyLabel(currency: string | null | undefined): string {
-  return currencyCode(currency) ?? 'Unknown currency'
+  return currencyCode(currency) ?? 'Currency not reported'
 }
 
 function groupIntegerPart(digits: string): string {

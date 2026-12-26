@@ -59,6 +59,37 @@ import {
  */
 type Section<T> = { rows: T[]; state: DataState | null }
 
+/** Plain label for a raw token; real names/phrases pass through. */
+export function plainComplianceText(value?: string | null, fallback = '—'): string {
+  const text = value?.trim()
+  if (!text) return fallback
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(text)) return `Name not reported (ref ${text.slice(0, 8)}…)`
+  const acronyms: Record<string, string> = { lseg: 'LSEG', trisa: 'TRISA', notabene: 'Notabene', kyb: 'KYB', kyc: 'KYC', aml: 'AML' }
+  if (acronyms[text.toLowerCase()]) return acronyms[text.toLowerCase()]
+  if (/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) {
+    const words = text.toLowerCase().replace(/[._-]+/g, ' ').trim()
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : fallback
+  }
+  if (/^[a-z][a-z ]*$/.test(text)) return text.charAt(0).toUpperCase() + text.slice(1)
+  return text
+}
+export function shortRef(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  return text.length > 12 ? `Ref ${text.slice(0, 8)}…` : `Ref ${text}`
+}
+export function plainPerson(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  if (text.includes('@')) {
+    const local = text.split('@')[0].replace(/[._-]+/g, ' ').trim()
+    return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : text
+  }
+  if (/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(text)) return `Name not reported (ref ${text.length > 12 ? `${text.slice(0, 8)}…` : text})`
+  return plainComplianceText(text)
+}
+
+
 export default function ComplianceInstitutionDetail() {
   const { institutionId = '' } = useParams()
   const [detail, setDetail] = useState<InstitutionDetail | null>(null)
@@ -202,7 +233,7 @@ export default function ComplianceInstitutionDetail() {
                   '—'
                 ),
               },
-              { term: 'Contact', value: detail.contactName ?? detail.contact ?? '—' },
+              { term: 'Contact', value: cleanDisplayName(detail.contactName ?? detail.contact) ?? (detail.contactName || detail.contact ? 'Name not reported' : '—') },
               { term: 'Contact email', value: detail.contactEmail ?? '—' },
               { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
               {
@@ -240,10 +271,10 @@ export default function ComplianceInstitutionDetail() {
         ) : (
           <div className="flex flex-col gap-4">
             <MetricsRow>
-              <MetricCard label="Screening volume" value={count(summary.screeningVolume)} />
-              <MetricCard label="Sanctions matches" value={count(summary.sanctionsMatches)} />
-              <MetricCard label="KYB failures" value={count(summary.kybFailures)} />
-              <MetricCard label="Open cases" value={count(summary.openCases)} />
+              <MetricCard compact label="Screening volume" value={count(summary.screeningVolume)} />
+              <MetricCard compact label="Sanctions matches" value={count(summary.sanctionsMatches)} />
+              <MetricCard compact label="KYB failures" value={count(summary.kybFailures)} />
+              <MetricCard compact label="Open cases" value={count(summary.openCases)} />
             </MetricsRow>
             <LedgerDl
               rows={[
@@ -257,7 +288,7 @@ export default function ComplianceInstitutionDetail() {
                 {
                   term: 'Travel Rule vendors',
                   value: summary.travelRuleStatus?.vendors?.length
-                    ? summary.travelRuleStatus.vendors.join(', ')
+                    ? summary.travelRuleStatus.vendors.map((v) => plainComplianceText(v)).join(', ')
                     : 'Unavailable',
                 },
                 {
@@ -301,7 +332,7 @@ export default function ComplianceInstitutionDetail() {
                         '—'
                       )}
                     </td>
-                    <td>{row.assignee ?? 'Unassigned'}</td>
+                    <td>{row.assignee ? plainPerson(row.assignee) : 'Unassigned'}</td>
                     <td>{formatLagosTime(row.slaDueAt) ?? '—'}</td>
                     <td>{formatLagosTime(complianceCaseOpenedAt(row)) ?? '—'}</td>
                     <td>
@@ -337,12 +368,12 @@ export default function ComplianceInstitutionDetail() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id ?? row.holdId}>
-                  <td>{row.reason ?? '—'}</td>
+                  <td>{plainComplianceText(row.reason, 'Hold')}</td>
                   <td>
                     <Money amountMinor={row.amountMinor} currency={row.currency} />
                   </td>
-                  <td>{row.accountId ?? row.paymentId ?? '—'}</td>
-                  <td>{row.placedBy ?? '—'}</td>
+                  <td>{row.accountId || row.paymentId ? shortRef(row.accountId ?? row.paymentId) : '—'}</td>
+                  <td>{plainPerson(row.placedBy)}</td>
                   <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                   <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                 </tr>
@@ -372,11 +403,11 @@ export default function ComplianceInstitutionDetail() {
                   <td>
                     <CopyableRef id={row.id} label="screening reference" />
                   </td>
-                  <td>{row.reason ?? '—'}</td>
+                  <td>{plainComplianceText(row.reason, 'Hold')}</td>
                   <td>{row.riskScore ?? '—'}</td>
                   <td>{row.approved === undefined ? '—' : row.approved ? 'Yes' : 'No'}</td>
-                  <td>{row.sanctionsListStatus ?? '—'}</td>
-                  <td>{row.vendor ? row.vendor : 'None'}</td>
+                  <td>{plainComplianceText(row.sanctionsListStatus)}</td>
+                  <td>{row.vendor ? plainComplianceText(row.vendor) : 'None'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                 </tr>
               ))}
@@ -406,11 +437,11 @@ export default function ComplianceInstitutionDetail() {
                   <td>
                     <CopyableRef id={row.exchangeId ?? row.id} label="exchange reference" />
                   </td>
-                  <td>{cleanDisplayName(row.originator) ?? '—'}</td>
-                  <td>{cleanDisplayName(row.beneficiary) ?? '—'}</td>
-                  <td>{row.asset ?? '—'}</td>
+                  <td>{cleanDisplayName(row.originator) ?? (row.originator ? 'Name not reported' : '—')}</td>
+                  <td>{cleanDisplayName(row.beneficiary) ?? (row.beneficiary ? 'Name not reported' : '—')}</td>
+                  <td>{row.asset ? row.asset.trim().toUpperCase() : '—'}</td>
                   <td>{row.amount ?? '—'}</td>
-                  <td>{row.vendor ?? 'Unavailable'}</td>
+                  <td>{plainComplianceText(row.vendor, 'Unavailable')}</td>
                   <td>{row.status ? <StatusBadge status={row.status} /> : '—'}</td>
                   <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                 </tr>

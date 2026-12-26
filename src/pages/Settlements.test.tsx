@@ -71,10 +71,10 @@ describe('Settlements list (A2)', () => {
     expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
     expect(screen.getByText('EUR 0.00')).toBeInTheDocument()
     // FX/fee breakdown exactly as returned.
-    expect(screen.getByText(/FX NGN→KES @ 0\.00065 \(q_1\)/)).toBeInTheDocument()
+    expect(screen.getByText(/FX NGN→KES @ 0\.00065 \(quote q_1\)/)).toBeInTheDocument()
     expect(screen.getAllByText(/Fee/).length).toBeGreaterThan(0)
     expect(screen.getByText('NGN 25.00')).toBeInTheDocument()
-    expect(screen.getByText(/fee_std/)).toBeInTheDocument()
+    expect(screen.getByText(/schedule fee_std/)).toBeInTheDocument()
     // Rows without a breakdown say so, rather than showing a zero.
     expect(screen.getByText('FX not reported')).toBeInTheDocument()
     expect(screen.getByText('Fee not reported')).toBeInTheDocument()
@@ -396,7 +396,7 @@ describe('Settlements list (A2)', () => {
     expect(screen.getAllByText('NG-US').length).toBeGreaterThan(0)
     expect(screen.getByText(/FX @ 1\.5/)).toBeInTheDocument()
     expect(screen.getByText('USD 0.25')).toBeInTheDocument()
-    expect(screen.getByText('By rail')).toBeInTheDocument()
+    expect(screen.getByText('By rail (this page)')).toBeInTheDocument()
     expect(screen.getAllByText(/rail not reported/i).length).toBeGreaterThan(0)
 
     // Rail/corridor filters are dropdowns of known values, not free text.
@@ -462,5 +462,42 @@ describe('Settlements by-status donut scope disclosure', () => {
         screen.getAllByText('By status').length,
       ).toBeGreaterThan(0),
     )
+  })
+})
+
+describe('Settlements labelled populations (re-walk fix)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('no rail on the page is a compact honest state, not a blank/one-slice chart', async () => {
+    const rows = [{ ...ROWS[0], rail: '', corridor: '', status: 'completed' }]
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/settlements')) {
+        return Promise.resolve(jsonResponse({ data: rows, page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 } }))
+      }
+      return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+    })
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getByText('By rail (this page)')).toBeInTheDocument())
+    expect(screen.getByText('Rail not reported for the settlements on this page.')).toBeInTheDocument()
+    expect(screen.getByText('By status (this page)')).toBeInTheDocument()
+  })
+
+  it('summary counts merge completed+confirmed once and label the total', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/settlements')) {
+        return Promise.resolve(jsonResponse({
+          data: ROWS,
+          page: { page: 1, pageSize: 25, totalItems: 2166, totalPages: 87 },
+          meta: { summary: { total: 2166, byStatus: { completed: 400, confirmed: 165, failed: 7, pending: 1594 } } },
+        }))
+      }
+      return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+    })
+    renderWithRouter(<Settlements />, '/settlements')
+    await waitFor(() => expect(screen.getAllByText('565').length).toBeGreaterThan(0))
+    expect(screen.getAllByText(/of 2,166 settlements/).length).toBeGreaterThan(0)
+    expect(screen.getByText('By status')).toBeInTheDocument()
   })
 })

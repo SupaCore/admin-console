@@ -44,7 +44,7 @@ import {
   type PageInfo,
 } from '../api'
 import { ApprovalReceipt, CountsChart, FormField, NameCell, ReasonAction } from './wave3'
-import { corridorName, listText, plainStatus, statusFilterOptions } from './wave3-helpers'
+import { corridorName, plainStatus, statusFilterOptions } from './wave3-helpers'
 import { groupCount } from '../lib/summaryCounts'
 import { activationLabelText, railLabel } from '../lib/labels'
 
@@ -161,6 +161,50 @@ export function settledCurrency(row: Corridor, value: SettledValue): string | nu
  * base / quote asset fields, excluding plain currencies already
  * shown in the Currencies column.
  */
+const CURRENCY_NAMES: Record<string, string> = {
+  NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound',
+  GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand',
+  AED: 'UAE dirham', CAD: 'Canadian dollar', AUD: 'Australian dollar',
+  JPY: 'Japanese yen', CHF: 'Swiss franc', CNY: 'Chinese yuan', INR: 'Indian rupee',
+  TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira', TESTEUR: 'Test euro',
+  TESTZERO: 'Test zero-decimal asset', USDC: 'USD Coin', USDT: 'Tether USD',
+}
+/** Full currency name + code ("Nigerian naira (NGN)"); never "Unknown"
+ * for a code/name that was actually sent. Backend labels win. */
+export function currencyDisplayLabel(value?: string | null, backendLabel?: string | null): string {
+  const label = clean(backendLabel)
+  if (label && !/unknown/i.test(label)) return label
+  const code = currencyCodeOf(value) ?? clean(value)?.toUpperCase()
+  if (!code || code === 'XXX') return 'Currency not reported'
+  const name = CURRENCY_NAMES[code]
+  if (name) return `${name} (${code})`
+  try {
+    const intl = new Intl.DisplayNames(['en'], { type: 'currency' }).of(code)
+    if (intl && intl !== code) return `${intl} (${code})`
+  } catch { /* test/asset code — code alone below */ }
+  return code
+}
+/** Currencies with full names, using backend labels aligned by index. */
+export function corridorCurrencyLabels(row: Corridor): string[] {
+  const codes = corridorCurrencies(row)
+  const labels = row.supportedCurrencyLabels ?? []
+  const byCode = new Map<string, string>()
+  ;(row.supportedCurrencies ?? []).forEach((raw, i) => {
+    const code = currencyCodeOf(raw)
+    if (code && labels[i]) byCode.set(code, labels[i])
+  })
+  return codes.map((code) => currencyDisplayLabel(code, byCode.get(code)))
+}
+/** Plain words for a method/requirement token list. */
+export function plainListText(value?: string | string[] | null): string {
+  const items = (Array.isArray(value) ? value : value ? [value] : [])
+    .map((item) => item.trim()).filter(Boolean)
+    .map((item) => /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(item) || /^[A-Z0-9_]+$/.test(item)
+      ? item.toLowerCase().replace(/[-_]+/g, ' ').replace(/^\w/, (c) => c.toUpperCase())
+      : item)
+  return items.length ? items.join(', ') : '—'
+}
+
 export function corridorAssets(row: Corridor): string[] {
   const currencies = new Set(corridorCurrencies(row).map((c) => c.toUpperCase()))
   return unique([
@@ -279,10 +323,6 @@ export function aggregateSettled(values: SettledValue[]): SettledValue[] {
   return [...byCurrency.values()]
 }
 
-const notReported = <span className="text-fg-muted">Not reported</span>
-function listOrNotReported(values: string[]) {
-  return values.length > 0 ? values.join(', ') : notReported
-}
 
 export default function Corridors() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -490,17 +530,18 @@ export default function Corridors() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
-        <MetricsRow className="items-start lg:col-span-2 lg:grid-cols-3">
-          <MetricCard compact label="Corridors shown" value={loaded ? visible.length : '—'} />
-          <MetricCard compact label="Active corridors" value={loaded ? (summaryActive ?? activeOnPage) : '—'} />
-          <MetricCard compact label="Matching corridors" value={loaded ? page.totalItems : '—'} />
-        </MetricsRow>
-        <CountsChart
-          title="Corridors by status"
-          counts={loaded ? statusCounts : null}
-        />
-      </div>
+      {loaded && items.length > 0 ? (
+        <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0">
+          <MetricsRow className="items-start lg:col-span-2 lg:grid-cols-3">
+            <MetricCard compact label="Corridors shown" value={visible.length} />
+            <MetricCard compact label="Active corridors" value={summaryActive ?? activeOnPage} />
+            <MetricCard compact label="Matching corridors" value={page.totalItems} />
+          </MetricsRow>
+          {Object.keys(statusCounts).length > 0 ? (
+            <CountsChart title="Corridors by status" counts={statusCounts} />
+          ) : null}
+        </div>
+      ) : null}
 
       {listSummary?.truncated ? (
         <p className="mb-4 text-sm font-medium text-danger-text">Counts truncated.</p>
@@ -617,7 +658,14 @@ export default function Corridors() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {hasData ? (
+      {hasData && visible.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">No corridors on this page match “{search.trim()}”.</p>
+          <p className="text-sm text-fg-muted">Search covers the corridors on this page only.</p>
+          <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+        </div>
+      ) : null}
+      {hasData && visible.length > 0 ? (
         <>
           {duplicateCorridors > 0 || conflictingCorridorIds.size > 0 ? (
             <p className="mb-2 text-sm text-fg-muted">
@@ -650,10 +698,10 @@ export default function Corridors() {
                       <td>
                         <NameCell name={corridorDisplayName(row)} code={row.corridorId} />
                       </td>
-                      <td>{route ? `${route[0]} → ${route[1]}` : notReported}</td>
-                      <td>{listOrNotReported(corridorCurrencies(row).map((c) => c.toUpperCase()))}</td>
-                      <td>{listOrNotReported(corridorAssets(row).map((a) => a.toUpperCase()))}</td>
-                      <td>{listOrNotReported(corridorRails(row, railsByCorridor).map(railLabel))}</td>
+                      <td>{route ? `${route[0]} → ${route[1]}` : '—'}</td>
+                      <td>{corridorCurrencyLabels(row).length ? corridorCurrencyLabels(row).join(', ') : '—'}</td>
+                      <td>{corridorAssets(row).length ? corridorAssets(row).map((a) => a.toUpperCase()).join(', ') : '—'}</td>
+                      <td>{corridorRails(row, railsByCorridor).length ? corridorRails(row, railsByCorridor).map(railLabel).join(', ') : '—'}</td>
                       <td>
                         <StatusBadge status={corridorStatusKey(corridorStatus(row))}>{activationLabelText(row.activationLabel, corridorStatus(row))}</StatusBadge>
                         {corridorStatusConflict(row) ? (
@@ -665,7 +713,7 @@ export default function Corridors() {
                       </td>
                       <td>
                         {settled === null ? (
-                          notReported
+                          '—'
                         ) : settled.length === 0 ? (
                           <span className="text-fg-muted">No settled value reported</span>
                         ) : (
@@ -713,25 +761,49 @@ export default function Corridors() {
             {detailState ? <DataStateView state={detailState} onRetry={() => openDetail(selectedId)} /> : null}
             {detail ? (
               <>
-                <dl className="grid gap-3 text-sm">
-                  <div><dt className="text-fg-muted">Corridor code</dt><dd className="font-mono">{detail.corridorId}</dd></div>
-                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</dd></div>
-                  <div><dt className="text-fg-muted">Route</dt><dd>{corridorRoute(detail) ? `${corridorRoute(detail)![0]} → ${corridorRoute(detail)![1]}` : 'Not reported'}</dd></div>
-                  <div><dt className="text-fg-muted">Currencies</dt><dd>{listOrNotReported(corridorCurrencies(detail))}</dd></div>
-                  <div><dt className="text-fg-muted">Assets</dt><dd>{listOrNotReported(corridorAssets(detail))}</dd></div>
-                  <div><dt className="text-fg-muted">Institutions taking part</dt><dd>{detail.participatingInstitutions?.length ? detail.participatingInstitutions.map(institutionLabel).join(', ') : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the start</dt><dd>{listOrNotReported(unique(detail.sourceRails ?? []).map(railLabel))}</dd></div>
-                  <div><dt className="text-fg-muted">Rails at the end</dt><dd>{listOrNotReported(unique(detail.destinationRails ?? []).map(railLabel))}</dd></div>
-                  <div><dt className="text-fg-muted">How it settles</dt><dd>{listText(detail.settlementMethods)}</dd></div>
-                  <div><dt className="text-fg-muted">Exchange-rate needs</dt><dd>{listText(detail.fxRequirements)}</dd></div>
-                  <div><dt className="text-fg-muted">Liquidity providers</dt><dd>{detail.liquidityProviders?.length ? detail.liquidityProviders.map((provider) => (isUuidLike(provider) ? `Provider not reported (ref ${shortRefText(provider)})` : provider)).join(', ') : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Compliance checks</dt><dd>{listText(detail.complianceRequirements)}</dd></div>
-                  <div><dt className="text-fg-muted">Sender/receiver data (Travel Rule)</dt><dd>{listText(detail.travelRuleRequirements)}</dd></div>
-                  <div><dt className="text-fg-muted">Operating hours</dt><dd>{detail.operatingHours ?? 'Not set'}</dd></div>
-                  <div><dt className="text-fg-muted">Time to final</dt><dd>{detail.finalityWindow ?? 'Not set'}</dd></div>
-                  <div><dt className="text-fg-muted">Settlements on this corridor</dt><dd>{detail.linkedSettlementsCount ?? 'unavailable'}</dd></div>
-                  <div><dt className="text-fg-muted">Settled value</dt><dd>{(() => { const settled = settledFor(detail); return settled === null ? 'Not reported' : settled.length === 0 ? 'No settled value reported' : settled.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block">{currencyCodeOf(value.currency) ? <Money amountMinor={value.amountMinor} currency={value.currency} /> : <span className="text-fg-muted">{value.amountMinor.toLocaleString()} minor units (currency not reported)</span>}</span>) })()}</dd></div>
-                </dl>
+                {(() => {
+                  const route = corridorRoute(detail)
+                  const settled = settledFor(detail)
+                  const rows: Array<[string, React.ReactNode]> = [
+                    ['Corridor code', <span className="font-mono">{detail.corridorId}</span>],
+                    ['Status', <><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</>],
+                  ]
+                  const missing: string[] = []
+                  const add = (term: string, value: React.ReactNode, present: boolean) => {
+                    if (present) rows.push([term, value])
+                    else missing.push(term.toLowerCase())
+                  }
+                  add('Route', route ? `${route[0]} → ${route[1]}` : null, Boolean(route))
+                  add('Currencies', corridorCurrencyLabels(detail).join(', '), corridorCurrencyLabels(detail).length > 0)
+                  add('Assets', corridorAssets(detail).map((a) => a.toUpperCase()).join(', '), corridorAssets(detail).length > 0)
+                  add('Institutions taking part', detail.participatingInstitutions?.map(institutionLabel).join(', '), Boolean(detail.participatingInstitutions?.length))
+                  add('Rails at the start', unique(detail.sourceRails ?? []).map(railLabel).join(', '), unique(detail.sourceRails ?? []).length > 0)
+                  add('Rails at the end', unique(detail.destinationRails ?? []).map(railLabel).join(', '), unique(detail.destinationRails ?? []).length > 0)
+                  add('How it settles', plainListText(detail.settlementMethods), plainListText(detail.settlementMethods) !== '—')
+                  add('Exchange-rate needs', plainListText(detail.fxRequirements), plainListText(detail.fxRequirements) !== '—')
+                  add('Liquidity providers', detail.liquidityProviders?.map((provider) => (isUuidLike(provider) ? `Provider not named (ref ${shortRefText(provider)})` : provider)).join(', '), Boolean(detail.liquidityProviders?.length))
+                  add('Compliance checks', plainListText(detail.complianceRequirements), plainListText(detail.complianceRequirements) !== '—')
+                  add('Sender/receiver data (Travel Rule)', plainListText(detail.travelRuleRequirements), plainListText(detail.travelRuleRequirements) !== '—')
+                  add('Operating hours', detail.operatingHours, Boolean(detail.operatingHours))
+                  add('Time to final', detail.finalityWindow, Boolean(detail.finalityWindow))
+                  add('Settlements on this corridor', detail.linkedSettlementsCount, detail.linkedSettlementsCount != null)
+                  add('Settled value', settled?.map((value) => <span key={`${value.corridor}-${value.currency}`} className="block">{currencyCodeOf(value.currency) ? <Money amountMinor={value.amountMinor} currency={value.currency} /> : <span className="text-fg-muted">{value.amountMinor.toLocaleString()} minor units (currency not reported)</span>}</span>), Boolean(settled?.length))
+                  return (
+                    <>
+                      <dl className="grid gap-3 text-sm">
+                        {rows.map(([term, value]) => (
+                          <div key={term}><dt className="text-fg-muted">{term}</dt><dd>{value}</dd></div>
+                        ))}
+                      </dl>
+                      {missing.length > 0 ? (
+                        <p className="text-sm text-fg-muted">Not reported: {missing.join(', ')}.</p>
+                      ) : null}
+                      {settled !== null && settled.length === 0 ? (
+                        <p className="text-sm text-fg-muted">No settled value reported for this corridor.</p>
+                      ) : null}
+                    </>
+                  )
+                })()}
 
                 {rails.length > 0 ? (
                   <div>
@@ -751,15 +823,15 @@ export default function Corridors() {
                               <td>{railLabel(row.rail)}</td>
                               <td>{row.activationStatus ? <StatusBadge status={corridorStatusKey(row.activationStatus)}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge> : '—'}</td>
                               <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
-                              <td>{listText(row.corridorsServed)}</td>
+                              <td>{plainListText(row.corridorsServed)}</td>
                             </tr>
                           ))}
                         </tbody>
                     </LedgerTable>
                   </div>
-                ) : (
-                  <p className="text-sm text-fg-muted">Rails serving this corridor: {listOrNotReported(corridorRails(detail, railsByCorridor).map(railLabel))}.</p>
-                )}
+                ) : corridorRails(detail, railsByCorridor).length > 0 ? (
+                  <p className="text-sm text-fg-muted">Rails serving this corridor: {corridorRails(detail, railsByCorridor).map(railLabel).join(', ')}.</p>
+                ) : null}
 
                 <RoleGate action="mutate" label="Edit corridor">
                   <EditCorridorForm

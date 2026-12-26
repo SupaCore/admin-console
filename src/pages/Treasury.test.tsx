@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 // Slow shared-CPU runner: the default 1s waitFor flakes on first paint
 // (vitest.config already gives interaction tests a 15s testTimeout).
 configure({ asyncUtilTimeout: 10000 })
-import Treasury from './Treasury'
+import Treasury, { currencyDisplayLabel, plainTreasuryStatus } from './Treasury'
 import {
   errorResponse,
   installFetchMock,
@@ -131,6 +131,9 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.getByText('USD 30,022.00')).toBeInTheDocument()
     expect(screen.queryByText(/totalExposure:/)).not.toBeInTheDocument()
     expect(screen.getAllByText('Completed').length).toBeGreaterThan(0)
+    // Reserved: NGN reported in full, USD not reported — never summed as zero.
+    expect(screen.getByText(/NGN 1,000\.00 · USD not reported/)).toBeInTheDocument()
+    expect(screen.getByText(/NGN 100,000\.00 reported \(1 account not reported\) · USD not reported \(per-account figures\)/)).toBeInTheDocument()
   })
 
   it('a movement with no journal link shows "unlinked — investigate", never as funded', async () => {
@@ -178,7 +181,8 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(filingCalls(fetchMock)).toHaveLength(0)
 
     await user.click(screen.getByRole('button', { name: 'File fund for approval' }))
-    await waitFor(() => expect(screen.getByText(/Filed — approval ap_fund_1 is PENDING/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Filed — request ref ap_fund_1 is pending/)).toBeInTheDocument())
+    expect(screen.queryByText(/PENDING_APPROVAL|treasury\.fund/)).not.toBeInTheDocument()
     expect(screen.getByText(/No limits were set up/)).toBeInTheDocument()
 
     const calls = filingCalls(fetchMock)
@@ -361,3 +365,11 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     await waitFor(() => expect(screen.getByText('Access denied')).toBeInTheDocument())
   })
 })
+
+describe('Treasury plain labels (re-walk fix)', () => {
+  it('status and currency are plain', () => {
+    expect(plainTreasuryStatus('PENDING_APPROVAL')).toBe('Pending approval')
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+  })
+})
+

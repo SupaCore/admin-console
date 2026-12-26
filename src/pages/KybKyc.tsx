@@ -285,7 +285,9 @@ export default function KybKyc() {
                 onSelectionChange={(key) => setKybFilter(key == null ? '' : String(key))}
               >
                 <Select.Trigger>
-                  <Select.Value />
+                  <Select.Value>
+                    {kybStatuses.find((s) => s.value === kybFilter)?.label ?? 'All KYB statuses'}
+                  </Select.Value>
                   <Select.Indicator />
                 </Select.Trigger>
                 <Select.Popover>
@@ -311,7 +313,13 @@ export default function KybKyc() {
                 }
               >
                 <Select.Trigger>
-                  <Select.Value />
+                  <Select.Value>
+                    {onboardedFilter === 'onboarded'
+                      ? 'Onboarded'
+                      : onboardedFilter === 'not-onboarded'
+                        ? 'Not onboarded'
+                        : 'All'}
+                  </Select.Value>
                   <Select.Indicator />
                 </Select.Trigger>
                 <Select.Popover>
@@ -346,7 +354,7 @@ export default function KybKyc() {
                   {/* Action stays pinned to the right edge and never
                       breaks mid-word, so Onboard/View/Activate is
                       always visible without sideways scrolling. */}
-                  <th scope="col" className="sticky right-0 z-10 min-w-[7rem] whitespace-nowrap! bg-canvas-elevated [overflow-wrap:normal]! [word-break:normal]!">Action</th>
+                  <th scope="col" className="sticky right-0 z-30 min-w-[7rem] whitespace-nowrap! bg-canvas-subtle shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)] [overflow-wrap:normal]! [word-break:normal]!">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -356,9 +364,9 @@ export default function KybKyc() {
                   const action = kybAction(row)
                   return (
                     <tr key={row.institutionId}>
-                      <td className="sticky right-0 min-w-[7rem] whitespace-nowrap! bg-canvas-elevated [overflow-wrap:normal]! [word-break:normal]!">
+                      <td className="min-w-[12rem] max-w-[18rem]">
                         <Link
-                          className="font-semibold whitespace-nowrap! text-accent-text underline [overflow-wrap:normal]! [word-break:normal]!"
+                          className="font-semibold break-words text-accent-text underline"
                           to={`/kyb/${row.institutionId}`}
                         >
                           {row.name}
@@ -372,11 +380,13 @@ export default function KybKyc() {
                       <td className="min-w-[7rem] [overflow-wrap:normal]! [word-break:normal]!">
                         {row.institutionType ? institutionTypeLabel(row.institutionType) : <span className="text-fg-muted">Type not recorded</span>}
                       </td>
-                      <td>
-                        <StatusBadge status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>
-                        {display.kyb.contradiction ? <span className="block text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}
+                      <td className="min-w-[10rem]">
+                        <span className="flex flex-wrap items-start gap-1.5">
+                          <StatusBadge className="whitespace-normal text-left" status={display.kyb.status ?? 'unknown'}>{display.kyb.label}</StatusBadge>
+                        </span>
+                        {display.kyb.contradiction ? <span className="mt-1 block max-w-[16rem] break-words text-xs text-fg-muted">{display.kyb.contradiction}</span> : null}
                       </td>
-                      <td>
+                      <td className="min-w-[9rem] whitespace-nowrap">
                         {formatLagosTime(row.kybExpiresAt) ?? 'No expiry recorded'}
                         {expiry === 'expired' ? (
                           <span className="block text-xs font-semibold text-danger-text">
@@ -388,25 +398,27 @@ export default function KybKyc() {
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td className="min-w-[10rem]">
                         {row.onboardingStatus ? (
-                          <StatusBadge status={display.onboardingStatus ?? row.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
+                          <span className="flex flex-wrap items-start gap-1.5">
+                            <StatusBadge className="whitespace-normal text-left" status={display.onboardingStatus ?? row.onboardingStatus}>{display.onboardingLabel}</StatusBadge>
+                          </span>
                         ) : (
                           'Not onboarded'
                         )}
                       </td>
-                      <td>{formatLagosTime(row.submittedAt) ?? (row.onboarded ? 'Submitted date not recorded' : 'Not submitted yet')}</td>
-                      <td>
+                      <td className="min-w-[9rem]">{formatLagosTime(row.submittedAt) ?? (row.onboarded ? 'Submitted date not recorded' : 'Not submitted yet')}</td>
+                      <td className="min-w-[10rem] max-w-[16rem] break-words">
                         {row.decidedBy ?? (row.decidedAt ? `Decided ${formatLagosTime(row.decidedAt) ?? ''} — decider not recorded` : display.isApprovedKyb || display.kyb.status === 'REJECTED' ? 'Decider not recorded' : 'Not decided yet')}
                         {row.decisionReason ? (
-                          <span className="block text-xs text-fg-muted">
+                          <span className="mt-1 block break-words text-xs text-fg-muted">
                             {row.decisionReason}
                           </span>
                         ) : null}
                       </td>
-                      <td>
+                      <td className="sticky right-0 z-10 min-w-[7rem] whitespace-nowrap bg-canvas-elevated shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                         <Link
-                          className="font-semibold text-accent-text underline"
+                          className="font-semibold whitespace-nowrap text-accent-text underline"
                           title={action === 'activate' ? 'KYB approved — activate on the institution page' : undefined}
                           to={action === 'activate' ? `/institutions/${row.institutionId}` : `/kyb/${row.institutionId}`}
                         >

@@ -33,6 +33,37 @@ import {
  * and history. View only — case decisions are made in the
  * Compliance Console.
  */
+
+/** Plain label for a raw token; real names/phrases pass through. */
+export function plainComplianceText(value?: string | null, fallback = '—'): string {
+  const text = value?.trim()
+  if (!text) return fallback
+  if (/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(text)) return `Name not reported (ref ${text.slice(0, 8)}…)`
+  const acronyms: Record<string, string> = { lseg: 'LSEG', trisa: 'TRISA', notabene: 'Notabene', kyb: 'KYB', kyc: 'KYC', aml: 'AML' }
+  if (acronyms[text.toLowerCase()]) return acronyms[text.toLowerCase()]
+  if (/^[A-Za-z0-9]+(?:[._-][A-Za-z0-9]+)+$/.test(text) || /^[A-Z0-9_]+$/.test(text)) {
+    const words = text.toLowerCase().replace(/[._-]+/g, ' ').trim()
+    return words ? words.charAt(0).toUpperCase() + words.slice(1) : fallback
+  }
+  if (/^[a-z][a-z ]*$/.test(text)) return text.charAt(0).toUpperCase() + text.slice(1)
+  return text
+}
+export function shortRef(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  return text.length > 12 ? `Ref ${text.slice(0, 8)}…` : `Ref ${text}`
+}
+export function plainPerson(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return '—'
+  if (text.includes('@')) {
+    const local = text.split('@')[0].replace(/[._-]+/g, ' ').trim()
+    return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : text
+  }
+  if (/^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(text)) return `Name not reported (ref ${text.length > 12 ? `${text.slice(0, 8)}…` : text})`
+  return plainComplianceText(text)
+}
+
 export default function ComplianceCaseDetail() {
   const { caseId = '' } = useParams()
   const [searchParams] = useSearchParams()
@@ -125,41 +156,41 @@ export default function ComplianceCaseDetail() {
                 ...(plainComplianceLabel(row.priorityLabel, row.priority)
                   ? [{ term: 'Priority', value: plainComplianceLabel(row.priorityLabel, row.priority) }]
                   : []),
-                { term: 'Assignee', value: row.assignee ?? 'Unassigned' },
-                ...(row.openedBy ? [{ term: 'Opened by', value: row.openedBy }] : []),
+                { term: 'Assignee', value: row.assignee ? plainPerson(row.assignee) : 'Unassigned' },
+                ...(row.openedBy ? [{ term: 'Opened by', value: plainPerson(row.openedBy) }] : []),
                 { term: 'Opened', value: formatLagosTime(complianceCaseOpenedAt(row)) ?? '—' },
                 { term: 'SLA due', value: formatLagosTime(row.slaDueAt) ?? '—' },
                 ...(row.escalationLevel
                   ? [{ term: 'Escalation level', value: String(row.escalationLevel) }]
                   : []),
-                { term: 'Disposition', value: row.disposition ?? 'No disposition yet' },
-                ...(row.dispositionBy ? [{ term: 'Disposition by', value: row.dispositionBy }] : []),
+                { term: 'Disposition', value: plainComplianceText(row.disposition, 'No disposition yet') },
+                ...(row.dispositionBy ? [{ term: 'Disposition by', value: plainPerson(row.dispositionBy) }] : []),
                 ...(row.dispositionNote
                   ? [{ term: 'Disposition note', value: row.dispositionNote }]
                   : []),
-                ...(row.approvedBy ? [{ term: 'Approved by', value: row.approvedBy }] : []),
+                ...(row.approvedBy ? [{ term: 'Approved by', value: plainPerson(row.approvedBy) }] : []),
                 ...(row.screeningRef
                   ? [
                       {
                         term: 'Screening reference',
-                        value: <span className="font-mono text-xs">{row.screeningRef}</span>,
+                        value: <span className="font-mono text-xs">{shortRef(row.screeningRef)}</span>,
                       },
                     ]
                   : []),
                 ...(row.screeningOutcome
-                  ? [{ term: 'Screening outcome', value: row.screeningOutcome }]
+                  ? [{ term: 'Screening outcome', value: plainComplianceText(row.screeningOutcome) }]
                   : []),
                 ...(row.alertRef
                   ? [
                       {
                         term: 'Alert reference',
-                        value: <span className="font-mono text-xs">{row.alertRef}</span>,
+                        value: <span className="font-mono text-xs">{shortRef(row.alertRef)}</span>,
                       },
                     ]
                   : []),
                 {
                   term: 'Reference',
-                  value: <span className="font-mono text-xs">{complianceCaseId(row) || '—'}</span>,
+                  value: <span className="font-mono text-xs">{shortRef(complianceCaseId(row))}</span>,
                 },
               ]}
             />
@@ -183,7 +214,7 @@ export default function ComplianceCaseDetail() {
                   <li key={note.id ?? index} className="text-sm">
                     <span className="block">{note.body ?? '—'}</span>
                     <span className="block text-xs text-fg-muted">
-                      {note.author ?? 'Author not reported'}
+                      {note.author ? plainPerson(note.author) : 'Author not reported'}
                       {formatLagosTime(note.at) ? ` · ${formatLagosTime(note.at)}` : ''}
                     </span>
                   </li>
@@ -202,7 +233,7 @@ export default function ComplianceCaseDetail() {
                   <li key={attachment.id ?? index}>
                     {attachment.name ?? 'Unnamed attachment'}
                     <span className="block text-xs text-fg-muted">
-                      {[attachment.mimeType, attachment.uploadedBy, formatLagosTime(attachment.at)]
+                      {[attachment.mimeType ? plainComplianceText(attachment.mimeType.split('/').pop()) : null, attachment.uploadedBy ? plainPerson(attachment.uploadedBy) : null, formatLagosTime(attachment.at)]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
@@ -222,13 +253,13 @@ export default function ComplianceCaseDetail() {
                 {row.history.map((entry, index) => (
                   <li key={index} className="text-sm">
                     <span className="block">
-                      {entry.action ?? 'Case updated'}
+                      {plainComplianceText(entry.action, 'Case updated')}
                       {entry.from || entry.to
-                        ? ` — ${entry.from ?? '—'} → ${entry.to ?? '—'}`
+                        ? ` — ${plainComplianceText(entry.from)} → ${plainComplianceText(entry.to)}`
                         : ''}
                     </span>
                     <span className="block text-xs text-fg-muted">
-                      {entry.actor ?? 'Actor not reported'}
+                      {entry.actor ? plainPerson(entry.actor) : 'Actor not reported'}
                       {formatLagosTime(entry.at) ? ` · ${formatLagosTime(entry.at)}` : ''}
                       {entry.reason ? ` · ${entry.reason}` : ''}
                     </span>

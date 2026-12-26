@@ -27,12 +27,12 @@ import {
   type RailDetail as RailDetailData,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { goLiveLabel } from './Rails'
+import { goLiveLabel, plainGateReason, plainHealth } from './Rails'
 import { ApprovalReceipt, ReasonAction } from './wave3'
 import { plainStatus } from './wave3-helpers'
 import { statusLabel } from '../components/ui/StatusBadge'
 import { canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
-import { plainActor, shortId } from './wave5-plain'
+import { plainActor } from './wave5-plain'
 
 /**
  * Rail detail — Wave 3. Pause/resume the whole rail or one corridor.
@@ -40,7 +40,7 @@ import { plainActor, shortId } from './wave5-plain'
  * different admin before new settlements are blocked or reopened.
  * Settlements already moving are listed, never hidden or cancelled.
  */
-const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal', whiteSpace: 'nowrap' } as const
+const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal' } as const
 const WRAP_AT_SPACES = { overflowWrap: 'normal', wordBreak: 'normal' } as const
 
 export default function RailDetail() {
@@ -117,7 +117,7 @@ export default function RailDetail() {
               <Alert.Content>
                 <Alert.Title>This rail is paused</Alert.Title>
                 <Alert.Description>
-                  Paused{detail.pausedBy ? ` by ${plainActor(detail.pausedBy)}` : ''}
+                  Paused{detail.pausedBy ? ` by ${plainActor(detail.pausedBy).replace(/ \(ref [^)]+\)$/, '')}` : ''}
                   {detail.pausedAt ? ` at ${formatLagosTime(detail.pausedAt) ?? detail.pausedAt}` : ''}
                   {detail.pauseReason ? ` — ${detail.pauseReason}` : ''}. New settlements are
                   blocked.
@@ -135,7 +135,7 @@ export default function RailDetail() {
 <div>
               {(detail.corridors ?? []).length ? (
                 <div>
-                  <LedgerTable label="Corridors on this rail">
+                  <LedgerTable label="Corridors on this rail" className="[&_td]:py-2 [&_th]:py-2">
                       <thead>
 <tr>
                         <th scope="col" style={NO_WORD_BREAK}>Corridor</th>
@@ -152,16 +152,16 @@ export default function RailDetail() {
                           const credential = corridor.credential ?? { present: false as const, missingCredentialName: 'unknown' }
                           return (
                             <tr key={corridor.corridor}>
-                              <td style={NO_WORD_BREAK}><Link className="text-accent underline" to="/corridors">{corridor.corridor}</Link></td>
+                              <td style={NO_WORD_BREAK}><Link className="text-accent underline" to="/corridors">{corridor.corridor.trim().toUpperCase()}</Link></td>
                               <td style={NO_WORD_BREAK}>{environmentLabelText(corridor.environment)}</td>
-                              <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
-                              <td style={NO_WORD_BREAK}>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Stored status only' : corridor.getStatus === 'unreachable' ? 'No — unreachable' : '—'}</td>
+                              <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainHealth(corridor.health)}</StatusBadge> : '—'}</td>
+                              <td style={NO_WORD_BREAK}>{corridor.getStatus === 'live' ? 'Yes' : corridor.getStatus === 'stored-only' ? 'Last known only' : corridor.getStatus === 'unreachable' ? 'No' : '—'}</td>
                               <td style={NO_WORD_BREAK}>{credential.present ? 'Present' : `Missing: ${canonicalLabel(credential.missingCredentialName.toLowerCase(), 'Credential not named')}`}</td>
                               <td style={NO_WORD_BREAK}>{formatLagosTime(corridor.lastPollAt) ?? 'Never'}</td>
                               <td style={WRAP_AT_SPACES}>
-                                {goLiveLabel(corridor.goLiveGate)}
+                                <StatusBadge status={corridor.goLiveGate === 'live' ? 'live' : corridor.goLiveGate === 'go-live-gated' ? 'blocked' : 'planned'}>{goLiveLabel(corridor.goLiveGate)}</StatusBadge>
                                 {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
-                                  <span className="block max-w-xs whitespace-normal text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
+                                  <span className="block max-w-56 whitespace-normal text-xs leading-snug text-fg-muted">{plainGateReason(corridor.gateBlockingReason)}</span>
                                 ) : null}
                               </td>
                             </tr>
@@ -191,12 +191,12 @@ export default function RailDetail() {
                       {detail.inFlightSettlements.map((s) => (
                         <tr key={s.id}>
                           <td>
-                            <Link className="text-accent underline" title={s.id} to={`/settlements/${encodeURIComponent(s.id)}`}>Settlement <span className="font-mono text-xs">{shortId(s.id)}</span></Link>
+                            <Link className="text-accent underline" to={`/settlements/${encodeURIComponent(s.id)}`}>View settlement</Link>
                           </td>
                           <td>{s.status ? <StatusBadge status={s.status}>{statusLabel(s.status)}</StatusBadge> : '—'}</td>
                           <td>
                             {s.amountMinor === null || s.amountMinor === undefined
-                              ? <span className="text-fg-muted">unavailable</span>
+                              ? <span className="text-fg-muted">Amount not reported</span>
                               : <Money amountMinor={s.amountMinor} currency={s.currency ?? 'NGN'} />}
                           </td>
                         </tr>
@@ -224,9 +224,9 @@ export default function RailDetail() {
                     <tbody>
                       {detail.pauseHistory.map((entry, index) => (
                         <tr key={`${entry.action}-${entry.createdAt ?? index}`}>
-                          <td>{plainStatus(entry.action)}</td>
-                          <td>{entry.actorId ? plainActor(entry.actorId) : '—'}</td>
-                          <td>{entry.reason ?? '—'}</td>
+                          <td>{canonicalLabel(entry.action.trim().toLowerCase(), 'Action not reported')}</td>
+                          <td>{entry.actorId ? plainActor(entry.actorId).replace(/ \(ref [^)]+\)$/, '') : 'Name not reported'}</td>
+                          <td>{plainGateReason(entry.reason) || 'No reason recorded'}</td>
                           <td>{formatLagosTime(entry.createdAt) ?? '—'}</td>
                         </tr>
                       ))}
@@ -266,8 +266,8 @@ export default function RailDetail() {
                       <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
                       <Select.Popover>
                         <ListBox>
-                          <ListBox.Item key="rail" id="rail">Whole rail ({railLabel(rail)})</ListBox.Item>
-                          <ListBox.Item key="corridor" id="corridor">One corridor</ListBox.Item>
+                          <ListBox.Item key="rail" id="rail" textValue="Whole rail">Whole rail ({railLabel(rail)})</ListBox.Item>
+                          <ListBox.Item key="corridor" id="corridor" textValue="One corridor">One corridor</ListBox.Item>
                         </ListBox>
                       </Select.Popover>
                     </Select>
@@ -284,7 +284,7 @@ export default function RailDetail() {
                         <Select.Popover>
                           <ListBox>
                             {corridorNames.map((name) => (
-                              <ListBox.Item key={name} id={name}>{name}</ListBox.Item>
+                              <ListBox.Item key={name} id={name} textValue={name.trim().toUpperCase()}>{name.trim().toUpperCase()}</ListBox.Item>
                             ))}
                           </ListBox>
                         </Select.Popover>

@@ -76,7 +76,8 @@ describe('Developer go-live approver UI', () => {
     expect(link).toHaveAttribute('href', '/developer-go-live/gl_1')
     expect(screen.queryByText(/Not reported/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Support:/)).not.toBeInTheDocument()
-    expect(screen.getByText('Name not reported')).toBeInTheDocument()
+    // One honest unknown per row: the institution cell says it once.
+    expect(screen.queryByText('Name not reported')).not.toBeInTheDocument()
     expect(screen.queryByText(/3ebc7f73|inst-alpha/)).not.toBeInTheDocument()
     expect(screen.queryByText(/does not move money|no production API surface/i)).not.toBeInTheDocument()
   })
@@ -237,5 +238,32 @@ describe('Developer go-live approver UI', () => {
     expect(approveCall).toBeDefined()
     expect(JSON.parse((approveCall![1] as RequestInit).body as string)).toEqual({})
     expect(new Headers((approveCall![1] as RequestInit).headers).get('Idempotency-Key')).toBeTruthy()
+  })
+})
+
+describe('Developer go-live plain states (re-walk fix)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('"Pending Review" spelling reads as Waiting for a decision, never raw', async () => {
+    const row = { ...ROW, status: 'Pending Review', entitlement: { ...ROW.entitlement, status: 'NONE' }, production_api_keys: 'LOCKED' }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: [row], page: PAGE })))
+    renderWithRouter(<DeveloperGoLive />, '/developer-go-live')
+    await screen.findByRole('link', { name: /Institution not reported/ })
+    expect(screen.getAllByText('Waiting for a decision').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('Pending Review')).not.toBeInTheDocument()
+    expect(screen.getByText('No production access yet')).toBeInTheDocument()
+    expect(screen.getByText('Production keys locked')).toBeInTheDocument()
+  })
+
+  it('detail: "Pending Review" is still decidable, not already decided', async () => {
+    const row = { ...ROW, status: 'Pending Review' }
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(jsonResponse({ data: url.includes('/entitlement') ? ENT_NONE : row })))
+    renderAt(<DeveloperGoLiveDetail />, '/developer-go-live/:requestId', '/developer-go-live/gl_1')
+    await screen.findByText('Ready for production keys.')
+    expect(screen.getByText('Waiting for a decision')).toBeInTheDocument()
+    expect(screen.queryByText(/already/)).not.toBeInTheDocument()
   })
 })

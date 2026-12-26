@@ -149,10 +149,39 @@ export function backingState(ratio: ReserveRatio | null): { ratioText: string; l
   if (effective === null || Number.isNaN(effective)) {
     return { ratioText: 'Unavailable', label: 'Unavailable' }
   }
+  const percent = effective * 100
+  const percentText = Number.isInteger(percent) ? String(percent) : percent.toFixed(1)
   return {
-    ratioText: `${effective.toFixed(4)}×`,
+    // Ratio and percent from the same number, so 0.0000×, 0% and
+    // "Not backed" always agree wherever they are shown.
+    ratioText: `${effective.toFixed(4)}× (${percentText}%)`,
     label: effective >= 1 ? 'Fully backed' : effective > 0 ? 'Partly backed' : 'Not backed',
   }
+}
+
+/** Effective ratio for one attestation row, derived exactly as the headline. */
+export function attestationRatio(row: Attestation): number | null {
+  if (row.reserveMinor != null && row.liabilityMinor != null && row.liabilityMinor > 0) {
+    return row.reserveMinor / row.liabilityMinor
+  }
+  if (row.liabilityMinor === 0) return null
+  const value = row.ratio === null || row.ratio === undefined ? null : Number(row.ratio)
+  return value === null || Number.isNaN(value) ? null : value
+}
+
+/** Backing label for one row — the same derivation as the headline card. */
+export function attestationBacking(row: Attestation): { ratioText: string; label: string } {
+  return backingState({
+    assetId: row.assetId ?? '',
+    ratio: row.ratio,
+    reserveMinor: row.reserveMinor,
+    liabilityMinor: row.liabilityMinor,
+  } as ReserveRatio)
+}
+
+/** Every date on this page in the one format, or the one honest fallback. */
+export function reserveDateText(iso: string | null | undefined): string {
+  return formatLagosTime(iso) ?? 'Not recorded'
 }
 
 /**
@@ -316,14 +345,36 @@ export default function Reserves() {
     )
   }, [dedupedItems, search, assetDirectory, assetId, institutionName])
 
+  // "Verifier not reported" is not a verifier: it is counted once,
+  // separately, and never appears as a donut slice or in the
+  // Verifiers metric.
   const verifierCounts = useMemo(() => {
     const counts: Record<string, number> = {}
     for (const row of dedupedItems) {
       const key = verifierLabel(row)
+      if (key === 'Verifier not reported') continue
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts
   }, [dedupedItems, institutionName])
+  const unknownVerifierCount = dedupedItems.filter(
+    (row) => verifierLabel(row) === 'Verifier not reported',
+  ).length
+  const namedVerifierRows = visible.filter(
+    (row) => verifierLabel(row) !== 'Verifier not reported',
+  )
+  // One verifier for the headline: the ratio record's verifier when
+  // named, else a named attestation verifier, else not reported —
+  // so the panel and the table cannot name different verifiers.
+  const headlineVerifier = (() => {
+    if (!ratio) return 'Verifier not reported'
+    const fromRatio = verifierDisplayLabel(ratio.attestedBy, institutionName, ratio.verifierName)
+    if (fromRatio !== 'Verifier not reported') return fromRatio
+    const named = dedupedItems
+      .map((row) => verifierLabel(row))
+      .find((label) => label !== 'Verifier not reported')
+    return named ?? 'Verifier not reported'
+  })()
 
   // A ratio record saying "empty" beside listed attestations is a
   // contradiction in the evidence, not "no attestation yet".
@@ -409,19 +460,43 @@ export default function Reserves() {
             <MetricCard label={`Reserve ratio (${selectedAssetLabel})`} value={ratioText} />
             <MetricCard label="Backing" value={ratioEmpty ? 'No attestation yet' : backing.label} />
             {(() => {
-              const total = scopedCount(summaryCount(attestationsSummary, 'total'), items.length)
+              const total = scopedCount(summaryCount(attestationsSummary, 'total'), dedupedItems.length)
               return (
                 <>
-                  <MetricCard label="Attestations" value={total.value} />
-                  <MetricCard label="Verifiers" value={Object.keys(verifierCounts).length} />
+                  <MetricCard
+                    label="Attestations"
+                    value={total.value}
+                    hint={total.scope === 'full' ? undefined : 'Shown here'}
+                  />
+                  <MetricCard
+                    label="Verifiers"
+                    value={Object.keys(verifierCounts).length}
+                    hint={
+                      unknownVerifierCount > 0
+                        ? `Verifier not reported for ${unknownVerifierCount}`
+                        : undefined
+                    }
+                  />
                 </>
               )
             })()}
           </MetricsRow>
           {dedupedItems.length > 0 ? (
-            <div className="[&_ul]:max-h-44 [&_ul]:overflow-y-auto">
-              <BreakdownDonut title="By verifier" rows={visible} labelOf={(r) => verifierLabel(r)} centreLabel="shown" />
-            </div>
+            namedVerifierRows.length > 0 ? (
+              <div className="[&_ul]:max-h-44 [&_ul]:overflow-y-auto">
+                <BreakdownDonut title="By verifier" rows={namedVerifierRows} labelOf={(r) => verifierLabel(r)} centreLabel="shown" />
+                {unknownVerifierCount > 0 ? (
+                  <p className="mt-2 text-xs text-fg-muted">
+                    Verifier not reported for {unknownVerifierCount} attestation
+                    {unknownVerifierCount === 1 ? '' : 's'}.
+                  </p>
+                ) : null}
+              </div>
+            ) : (
+              <ChartCard title="By verifier">
+                <p className="py-3 text-sm text-fg-muted">Verifier not reported.</p>
+              </ChartCard>
+            )
           ) : null}
         </div>
       ) : null}
@@ -435,7 +510,7 @@ export default function Reserves() {
                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Reserves held</dt>
                 <dd>
                   {ratio.reserveMinor === null || ratio.reserveMinor === undefined
-                    ? 'unavailable'
+                    ? 'Amount not reported'
                     : ratio.currency
                       ? <Money amountMinor={ratio.reserveMinor} currency={ratio.currency} />
                       : ratio.reserveMinor.toLocaleString()}
@@ -445,14 +520,14 @@ export default function Reserves() {
                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Issued</dt>
                 <dd>
                   {ratio.liabilityMinor === null || ratio.liabilityMinor === undefined
-                    ? 'unavailable'
+                    ? 'Amount not reported'
                     : ratio.currency
                       ? <Money amountMinor={ratio.liabilityMinor} currency={ratio.currency} />
                       : ratio.liabilityMinor.toLocaleString()}
                 </dd>
               </div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verifier</dt><dd className="mt-1 font-medium text-fg">{verifierDisplayLabel(ratio.attestedBy, institutionName, ratio.verifierName)}</dd></div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verified at</dt><dd className="mt-1 font-medium text-fg">{formatLagosTime(ratio.verifiedAt) ?? 'Not recorded'}</dd></div>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verifier</dt><dd className="mt-1 font-medium text-fg">{headlineVerifier}</dd></div>
+              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verified at</dt><dd className="mt-1 font-medium text-fg">{reserveDateText(ratio.verifiedAt)}</dd></div>
             </dl>
             {ratio.ratio !== null && ratio.ratio !== undefined && ratio.reserveMinor != null && ratio.liabilityMinor != null && ratio.liabilityMinor !== 0 && Math.abs(Number(ratio.ratio) - ratio.reserveMinor / ratio.liabilityMinor) > 0.0001 ? (
               <p className="mt-2 text-sm font-medium text-danger-text">
@@ -502,7 +577,7 @@ export default function Reserves() {
                 <Alert.Content>
                   <Alert.Title>Verification passed for {assetDisplayLabel(verifyResult.assetId ?? assetId, assetDirectory, ratio?.symbol)}</Alert.Title>
                   <Alert.Description>
-                    Ratio {verifyResult.ratio !== undefined ? `${Number(verifyResult.ratio).toFixed(4)}×` : 'unavailable'}
+                    Ratio {verifyResult.ratio !== undefined ? backingState({ ratio: verifyResult.ratio } as ReserveRatio).ratioText : 'unavailable'}
                     {(() => { const name = verifierDisplayLabel(verifyResult.attestedBy, institutionName, verifyResult.attestedByName ?? verifyResult.verifierName); return name !== 'Verifier not reported' ? ` · attested by ${name}` : '' })()}
                     {verifyResult.independentChecked
                       ? ` · cross-checked against ${verifyResult.independentSource ?? 'independent source'}`
@@ -532,14 +607,49 @@ export default function Reserves() {
           </FilterBar>
           <div className="mb-4 grid gap-4 lg:grid-cols-2">
             <ChartCard title="Ratio over time">
-              <AreaChart
-                compact
-                valueLabel="Reserve ratio"
-                emptyText="No ratio history yet for the attestations shown."
-                data={visible.filter((r) => r.ratio !== null && r.ratio !== undefined).map((r) => ({ label: formatLagosTime(r.verifiedAt ?? r.createdAt) ?? `Ref ${shortRefText(r.attestationId)}`, value: Number(r.ratio), valueText: `${Number(r.ratio).toFixed(4)}×` }))}
-              />
+              {(() => {
+                const points = visible
+                  .map((r) => ({ row: r, value: attestationRatio(r) }))
+                  .filter((point) => point.value !== null)
+                  .sort((a, b) =>
+                    (a.row.verifiedAt ?? a.row.createdAt ?? '').localeCompare(
+                      b.row.verifiedAt ?? b.row.createdAt ?? '',
+                    ),
+                  )
+                if (points.length === 0) {
+                  return <p className="py-3 text-sm text-fg-muted">No ratio history yet for the attestations shown.</p>
+                }
+                if (points.every((point) => point.value === 0)) {
+                  return (
+                    <p className="py-3 text-sm text-fg-muted">
+                      Ratio is 0.0000× (0%) for the attestations shown — not backed.
+                    </p>
+                  )
+                }
+                return (
+                  <AreaChart
+                    compact
+                    valueLabel="Reserve ratio"
+                    emptyText="No ratio history yet for the attestations shown."
+                    data={points.map((point) => ({
+                      label: reserveDateText(point.row.verifiedAt ?? point.row.createdAt),
+                      value: point.value as number,
+                      valueText: attestationBacking(point.row).ratioText,
+                    }))}
+                  />
+                )
+              })()}
             </ChartCard>
-            <BreakdownDonut title="By status" rows={visible} labelOf={(r) => statusLabel(r.status ?? 'unknown')} centreLabel="shown" />
+            <BreakdownDonut
+              title="By status"
+              rows={visible}
+              labelOf={(r) =>
+                attestationRatio(r) !== null || r.liabilityMinor === 0
+                  ? attestationBacking(r).label
+                  : statusLabel(r.status ?? 'unknown')
+              }
+              centreLabel="shown"
+            />
           </div>
           <ExportShareBar filename={`reserves-${ratio?.symbol?.trim() || (isUuidLike(assetId) ? 'asset' : assetId)}.csv`} headers={['asset','ratio','reserves held (minor)','issued (minor)','currency','verifier','status','recorded','reference']} rows={visible.map((r) => [assetDisplayLabel(r.assetId ?? assetId, assetDirectory), r.ratio ?? '', r.reserveMinor ?? '', r.liabilityMinor ?? '', r.currency ?? '', verifierLabel(r), r.status ?? '', r.verifiedAt ?? r.createdAt ?? '', r.attestationId])} />
           {duplicateAttestations > 0 ? (
@@ -560,33 +670,52 @@ export default function Reserves() {
                   </tr>
                 </thead>
                 <tbody>
+                  {visible.length === 0 ? (
+                    <tr><td colSpan={8} className="py-6 text-center text-sm text-fg-muted">
+                      No attestations match your search.{' '}
+                      <button type="button" className="font-semibold text-accent underline" onClick={() => setSearch('')}>Clear search</button>
+                    </td></tr>
+                  ) : null}
                   {visible.map((row) => (
                     <tr key={row.attestationId}>
                       <td>{assetDisplayLabel(row.assetId ?? assetId, assetDirectory)}</td>
-                      <td>{row.ratio === null || row.ratio === undefined ? 'unavailable' : `${Number(row.ratio).toFixed(4)}×`}</td>
+                      <td className="whitespace-nowrap">{attestationBacking(row).ratioText === 'Unavailable' ? 'Not reported' : attestationBacking(row).ratioText}</td>
                       <td>
                         {row.reserveMinor === null || row.reserveMinor === undefined
-                          ? 'unavailable'
+                          ? 'Amount not reported'
                           : row.currency
                             ? <Money amountMinor={row.reserveMinor} currency={row.currency} />
                             : row.reserveMinor.toLocaleString()}
                       </td>
                       <td>
                         {row.liabilityMinor === null || row.liabilityMinor === undefined
-                          ? 'unavailable'
+                          ? 'Amount not reported'
                           : row.currency
                             ? <Money amountMinor={row.liabilityMinor} currency={row.currency} />
                             : row.liabilityMinor.toLocaleString()}
                       </td>
-                      <td>{verifierLabel(row)}</td>
-                      <td>{row.status ? <StatusBadge status={row.status}>{statusLabel(row.status)}</StatusBadge> : 'Recorded'}</td>
-                      <td>{formatLagosTime(row.verifiedAt ?? row.createdAt) ?? '—'}</td>
+                      <td>{verifierLabel(row) === 'Verifier not reported' ? '—' : verifierLabel(row)}</td>
+                      <td>
+                        {attestationRatio(row) !== null || row.liabilityMinor === 0 ? (
+                          <StatusBadge status={attestationBacking(row).label}>{attestationBacking(row).label}</StatusBadge>
+                        ) : row.status ? (
+                          <StatusBadge status={row.status}>{statusLabel(row.status)}</StatusBadge>
+                        ) : (
+                          'Recorded'
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">{reserveDateText(row.verifiedAt ?? row.createdAt)}</td>
                       <td><CopyableRef id={row.attestationId} label="attestation reference" /></td>
                     </tr>
                   ))}
                 </tbody>
             </LedgerTable>
           </div>
+          {unknownVerifierCount > 0 ? (
+            <p className="mt-2 text-xs text-fg-muted">
+              Verifier not reported where the Verifier column shows —.
+            </p>
+          ) : null}
         </>
       ) : null}
     </>

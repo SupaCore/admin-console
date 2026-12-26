@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import Ledger from './Ledger'
+import Ledger, { currencyDisplayLabel, plainLedgerLabel } from './Ledger'
 import {
   errorResponse,
   installFetchMock,
@@ -41,7 +41,7 @@ describe('Ledger accounts & balances (A4)', () => {
     expect(screen.getAllByText('NGN 0.00')).toHaveLength(1)
     expect(screen.getByText('(account exists, zero balance)')).toBeInTheDocument()
     // Missing balance: "unavailable", never a zero.
-    expect(screen.getByText('unavailable')).toBeInTheDocument()
+    expect(screen.getAllByText('Amount not reported').length).toBeGreaterThan(0)
   })
 
   it('shows the empty state when an institution has no accounts', async () => {
@@ -199,7 +199,8 @@ describe('Ledger accounts & balances (A4)', () => {
       expect(screen.getByText('Account created and read back.')).toBeInTheDocument(),
     )
     expect(screen.getByText(/TESTUSD account created/)).toBeInTheDocument()
-    expect(screen.getAllByText('acct_testusd').length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Ref acct_tes/).length).toBeGreaterThan(0)
+    expect(screen.queryByText('acct_testusd')).not.toBeInTheDocument()
     const postCall = fetchMock.mock.calls.find(
       ([url, init]) =>
         (url as string).includes('/api/v1/ledgers/accounts') && init?.method === 'POST',
@@ -335,9 +336,10 @@ describe('Ledger accounts & balances (A4)', () => {
     })
     renderWithRouter(<Ledger />, '/ledger')
     await waitFor(() =>
-      expect(screen.getByText(/Institution A · TESTUSD SETTLEMENT account/)).toBeInTheDocument(),
+      expect(screen.getByText(/Institution A · TESTUSD Settlement account/)).toBeInTheDocument(),
     )
-    expect(screen.getByText(/Institution B · USDC SETTLEMENT account/)).toBeInTheDocument()
+    expect(screen.getByText(/Institution B · USDC Settlement account/)).toBeInTheDocument()
+    expect(screen.getAllByText('Test US dollar (TESTUSD)').length).toBeGreaterThan(0)
     expect(screen.queryByText(/ledger only|not in asset registry|in asset registry/)).not.toBeInTheDocument()
     expect(screen.queryByText(/accounts? match these filters/)).not.toBeInTheDocument()
     expect(screen.getByText('By currency')).toBeInTheDocument()
@@ -389,7 +391,7 @@ describe('Ledger accounts & balances (A4)', () => {
     expect(screen.getByRole('button', { name: 'Journals' })).toHaveAttribute('aria-pressed', 'true')
   })
 
-  it('journals view says trial balance unavailable when the list reports no lines or totals', async () => {
+  it('journals view says trial balance not reported when the list reports no lines or totals', async () => {
     fetchMock.mockImplementation((url: string) => {
       if (url.includes('/api/v1/admin/ledger/journals')) {
         return Promise.resolve(
@@ -402,8 +404,32 @@ describe('Ledger accounts & balances (A4)', () => {
       return Promise.resolve(jsonResponse({ data: [] }))
     })
     renderWithRouter(<Ledger />, '/ledger?view=journals')
-    await waitFor(() => expect(screen.getByText(/Trial balance unavailable/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Trial balance not reported/)).toBeInTheDocument())
     expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)
     expect(screen.queryByText('Balanced')).not.toBeInTheDocument()
   })
 })
+
+describe('Ledger search no-match (re-walk fix)', () => {
+  it('search with zero matches shows a clear state with reset, no blank donuts or table', async () => {
+    const fetchMock = installFetchMock()
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: ACCOUNTS, page: PAGE })))
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger')
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Search accounts'), 'zzz-no-match')
+    await waitFor(() => expect(screen.getByText(/No accounts on this page match/)).toBeInTheDocument())
+    expect(screen.queryByText('By currency')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nothing shown to chart.')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
+    vi.unstubAllGlobals()
+  })
+  it('plain labels: full currency name + code, no snake_case', () => {
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+    expect(currencyDisplayLabel('TESTUSD')).toBe('Test US dollar (TESTUSD)')
+    expect(currencyDisplayLabel('XXX')).toBe('Currency not reported')
+    expect(plainLedgerLabel('FX_CLEARING')).toBe('FX Clearing')
+  })
+})
+

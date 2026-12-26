@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import LedgerCorrections from './LedgerCorrections'
+import LedgerCorrections, { CorrectionAmount, plainPerson } from './LedgerCorrections'
 import {
   errorResponse,
   installFetchMock,
@@ -52,12 +52,13 @@ describe('Ledger corrections & reversals (A6)', () => {
     await waitFor(() => expect(screen.getByText('cr_1')).toBeInTheDocument())
     expect(screen.getByRole('link', { name: 'j_1' })).toHaveAttribute('href', '/ledger/journals/j_1')
     expect(screen.getByText('Wrong currency on line 2.')).toBeInTheDocument()
-    expect(screen.getByText('ops_alice')).toBeInTheDocument()
+    expect(screen.getByText('Name not reported (ref ops_alice)')).toBeInTheDocument()
+    expect(screen.queryByText('ops_alice')).not.toBeInTheDocument()
     // Pending request: no approver yet — "Awaiting approver", not a repeat of the status.
     expect(screen.getByText('Awaiting approver')).toBeInTheDocument()
     expect(screen.queryByText('pending approval')).not.toBeInTheDocument()
     // Executed request shows its approver and compensating journal.
-    expect(screen.getByText('super_carol')).toBeInTheDocument()
+    expect(screen.getByText('Name not reported (ref super_carol)')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'j_3' })).toHaveAttribute('href', '/ledger/journals/j_3')
     expect((fetchMock.mock.calls[0][0] as string)).toContain('/api/v1/admin/ledger/corrections?page=1&pageSize=25')
   })
@@ -103,7 +104,7 @@ describe('Ledger corrections & reversals (A6)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Confirm request' }))
     await waitFor(() =>
-      expect(screen.getByText(/Correction request created \(ID: cr_new\).*pending approval/)).toBeInTheDocument(),
+      expect(screen.getByText(/Correction request created \(ref cr_new\).*pending approval/)).toBeInTheDocument(),
     )
     const posts = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit)?.method === 'POST')
     expect(posts).toHaveLength(1)
@@ -203,7 +204,7 @@ describe('Ledger corrections & reversals (A6)', () => {
     await user.type(screen.getByLabelText('Decision reason'), 'Verified against source.')
     await user.click(screen.getByRole('button', { name: 'Confirm approval' }))
     await waitFor(() =>
-      expect(screen.getByText(/Correction request cr_appr executed/)).toBeInTheDocument(),
+      expect(screen.getByText(/Correction request cr_appr: Executed/)).toBeInTheDocument(),
     )
     const post = fetchMock.mock.calls.find(([url]) => String(url).includes('/approvals/ap_7/approve'))
     expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({
@@ -211,3 +212,18 @@ describe('Ledger corrections & reversals (A6)', () => {
     })
   })
 })
+
+describe('Corrections amount/person labels (re-walk fix)', () => {
+  it('amount without a currency is honest minor units, never Unknown currency', () => {
+    render(<CorrectionAmount amountMinor={125000} currency={null} />)
+    expect(screen.getByText('125,000 minor units (currency not reported)')).toBeInTheDocument()
+    expect(screen.queryByText(/Unknown currency/)).not.toBeInTheDocument()
+  })
+  it('amount with a currency formats as money; opaque maker ids are not names', () => {
+    render(<CorrectionAmount amountMinor={125000} currency="NGN" />)
+    expect(screen.getByText('NGN 1,250.00')).toBeInTheDocument()
+    expect(plainPerson('ops_alice')).toBe('Name not reported (ref ops_alice)')
+    expect(plainPerson('Alice Ops')).toBe('Alice Ops')
+  })
+})
+

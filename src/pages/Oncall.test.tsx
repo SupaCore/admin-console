@@ -12,7 +12,7 @@ const CONTACTS = [
     institutionId: 'inst-1',
     severity: 'P1',
     role: 'primary',
-    channel: 'email',
+    channel: 'sms',
     address: 'primary@example.invalid',
     displayName: 'Primary on-call',
     enabled: true,
@@ -86,6 +86,9 @@ describe('On-call escalation (A5 chunk 4)', () => {
     renderWithRouter(<Oncall />, '/oncall')
     await waitFor(() => expect(screen.getByText('pr•••@example.invalid')).toBeInTheDocument())
     expect(screen.getByText(/Email paging is configured/)).toBeInTheDocument()
+    expect(screen.getAllByText('SMS').length).toBeGreaterThan(0)
+    expect(screen.getByText('SMS channel')).toBeInTheDocument()
+    expect(screen.queryByText('Sms')).not.toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Policies' }))
     await waitFor(() => expect(screen.getByText('next business day')).toBeInTheDocument())
     expect(screen.getByText('5m')).toBeInTheDocument()
@@ -105,7 +108,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
       target: { value: 'secondary@example.invalid' },
     })
     await user.click(screen.getByRole('button', { name: 'Create contact' }))
-    await waitFor(() => expect(screen.getByText(/Contact oc_2 created/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Contact created/)).toBeInTheDocument())
     const calls = fetchMock.mock.calls.filter(
       ([u, i]) => (u as string).includes('/oncall/contacts') && (i as RequestInit).method === 'POST',
     )
@@ -131,7 +134,7 @@ describe('On-call escalation (A5 chunk 4)', () => {
     await user.click(screen.getByRole('tab', { name: 'Escalations' }))
     await waitFor(() => expect(screen.getByText(/Settlement backlog/)).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Acknowledge' }))
-    await waitFor(() => expect(screen.getByText(/Escalation esc_1 acknowledged/)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/Escalation acknowledged/)).toBeInTheDocument())
   })
 
   it('saves a timer policy in seconds', async () => {

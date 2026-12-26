@@ -14,13 +14,12 @@ import {
   StatusBadge,
   stateForError,
   type DataState,
-  CopyableRef,
   Drawer,
   LedgerTable,
   Modal,
 } from '../components/ui'
 import RefreshBar from '../components/RefreshBar'
-import { categoryDisplayLabel, categoryLabel, cleanText, shortId } from './wave5-plain'
+import { categoryDisplayLabel, categoryLabel, cleanText } from './wave5-plain'
 import { activationLabelText, assetCodeLabel, canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
 import { dedupeBy, labelledCountsByKey } from '../lib/dedupe'
 import { RoleGate } from '../auth/session-context'
@@ -89,7 +88,7 @@ function plainRecordText(value: string | null | undefined): string | null {
     }
   }
   return text
-    .replace(UUID_IN_TEXT, (id) => `(ref ${shortId(id)})`)
+    .replace(UUID_IN_TEXT, '').replace(/\(ref\s*\)/gi,'').replace(/\s+/g,' ').trim()
     .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' '))
 }
 
@@ -117,10 +116,40 @@ function integrationDisplayName(row: {
   return (
     plainRecordText(row.name) ??
     (row.networkOrRail ? railLabel(row.networkOrRail) : null) ??
-    `Integration (ref ${shortId(row.integrationId)})`
+    'Integration name not reported'
   )
 }
 
+const COUNTRY_NAMES: Record<string,string> = { NG:'Nigeria', GH:'Ghana', KE:'Kenya', ZA:'South Africa', GB:'United Kingdom', US:'United States', AE:'UAE', SG:'Singapore', EG:'Egypt', MA:'Morocco', TZ:'Tanzania', UG:'Uganda', RW:'Rwanda', CM:'Cameroon', CI:"Côte d'Ivoire", SN:'Senegal', EU:'European Union' }
+function plainCountry(code: string | null | undefined): string {
+  const c=(code ?? '').trim().toUpperCase(); if(!c) return 'Country not reported'
+  try { return COUNTRY_NAMES[c] ?? new Intl.DisplayNames(['en'],{type:'region'}).of(c) ?? c } catch { return COUNTRY_NAMES[c] ?? c }
+}
+function plainHealthLabel(v: string | null | undefined): string {
+  const k=(v ?? '').trim().toLowerCase()
+  if(['up','healthy','ok','live'].includes(k)) return 'Working'
+  if(['down','unhealthy'].includes(k)) return 'Down'
+  if(k==='degraded') return 'Working slowly'
+  return 'Health not reported'
+}
+function plainTypeLabel(v: string | null | undefined): string {
+  const t=(v ?? '').trim(); if(!t) return 'Type not reported'
+  const known: Record<string,string>={api:'API connection',banking_rail:'Banking rail',payment_rail:'Payment rail',crypto_rail:'Crypto rail',messaging:'Messaging',sms:'SMS',webhook:'Webhook'}
+  return known[t.toLowerCase()] ?? canonicalLabel(t.toLowerCase(),'Type not reported')
+}
+/** Backend label verbatim only when it is already plain words. */
+function plainBackendLabel(label: string | null | undefined, status: string | null | undefined): string {
+  const t=(label ?? '').trim()
+  if(t && !/_/.test(t) && !/^[A-Z0-9 -]+$/.test(t)) return t
+  return plainStatus(status)
+}
+function plainGoLive(v: string | null | undefined): string {
+  const k=(v ?? '').trim().toLowerCase()
+  if(k==='go-live-gated'||k==='go_live_gated') return 'Blocked by go-live checks'
+  if(k==='not-started'||k==='not_started') return 'Not started'
+  if(k==='uat') return 'Testing (UAT)'
+  return canonicalLabel(k,'Go-live state not reported')
+}
 function labelKeyCounts(
   counts: Record<string, number> | null | undefined,
   labelOf: (key: string) => string,
@@ -272,11 +301,11 @@ export default function Network() {
           <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters" />
           <MetricCard
             label="Active"
-            value={groupCount(summary?.countsByStatus, 'active') ?? groupCount(listSummary?.byStatus, 'active') ?? 'unavailable'}
+            value={groupCount(summary?.countsByStatus, 'active') ?? groupCount(listSummary?.byStatus, 'active') ?? '—'}
             hint={summary?.countsByStatus || listSummary?.byStatus ? 'Whole registry' : 'Not reported'}
           />
-          <MetricCard label="Corridors" value={summary?.corridors ?? 'unavailable'} hint="Platform total" />
-          <MetricCard label="Institutions" value={summary?.institutions ?? 'unavailable'} hint="Platform total" />
+          <MetricCard label="Corridors" value={summary?.corridors ?? '—'} hint="Platform total" />
+          <MetricCard label="Institutions" value={summary?.institutions ?? '—'} hint="Platform total" />
         </MetricsRow>
         {(() => {
           const statusCounts = summary?.countsByStatus ?? listSummary?.byStatus ?? null
@@ -288,6 +317,7 @@ export default function Network() {
             <CountsChart
               title="Integrations by status — whole registry"
               counts={statusCounts}
+              labelOf={(key) => plainBackendLabel(null, key)}
               hrefFor={(key) =>
                 (perLabel.get(plainStatus(key)) ?? 0) > 1
                   ? undefined
@@ -305,7 +335,7 @@ export default function Network() {
           const categoryCounts =
             labelled?.counts ?? summary?.countsByCategory ?? listSummary?.byCategory ?? null
           const labelOf = labelled
-            ? (key: string) => labelled.labels[key] ?? categoryLabel(key)
+            ? (key: string) => { const l = labelled.labels[key]; return l && !/_/.test(l) && !/^[a-z]+$/.test(l) ? l : categoryLabel(key) }
             : categoryLabel
           // A bar merging several raw keys under one label must
           // not link to just one of them; single-key bars link
@@ -328,7 +358,7 @@ export default function Network() {
           )
         })()}
         {hasCounts(summary?.corridorsByStatus) ? (
-          <CountsChart title="Corridors by status — platform total" counts={summary?.corridorsByStatus ?? null} />
+          <CountsChart title="Corridors by status — platform total" counts={summary?.corridorsByStatus ?? null} labelOf={(key) => plainBackendLabel(null, key)} />
         ) : (
           <CompactChartCard title="Corridors by status" text="No corridor counts returned." />
         )}
@@ -527,14 +557,14 @@ No integrations on this page match “{search.trim()}”.
                   ) : null}
                   {visible.map((row) => (
                     <tr key={row.integrationId}>
-                      <td><NameCell name={integrationDisplayName(row)} code={row.integrationId} /></td>
+                      <td><NameCell name={integrationDisplayName(row)} /></td>
                       <td>{categoryDisplayLabel(row)}</td>
-                      <td>{row.type ? plainStatus(row.type) : '—'}</td>
+                      <td>{plainTypeLabel(row.type)}</td>
                       <td>{row.networkOrRail ? railLabel(row.networkOrRail) : '—'}</td>
                       <td>{row.environment ? environmentLabelText(row.environment) : '—'}</td>
-                      <td>{row.health ? <StatusBadge status={row.health}>{plainStatus(row.health)}</StatusBadge> : '—'}</td>
+                      <td>{row.health ? <StatusBadge status={row.health}>{plainHealthLabel(row.health)}</StatusBadge> : 'Health not reported'}</td>
                       <td>
-                        <StatusBadge status={row.activationStatus}>{activationLabelText(row.activationLabel, row.activationStatus)}</StatusBadge>
+                        <StatusBadge status={row.activationStatus}>{plainBackendLabel(activationLabelText(row.activationLabel, row.activationStatus), row.activationStatus)}</StatusBadge>
                       </td>
                       <td>
                         <Button variant="secondary" size="sm" onPress={() => openDetail(row.integrationId)}>View detail</Button>
@@ -571,15 +601,14 @@ No integrations on this page match “{search.trim()}”.
             {detail ? (
               <>
                 <dl className="grid gap-3 text-sm">
-                  <div><dt className="text-fg-muted">Code</dt><dd><CopyableRef id={detail.integrationId} label="integration code" /></dd></div>
-                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{activationLabelText(detail.activationLabel, detail.activationStatus)}</StatusBadge></dd></div>
+                  <div><dt className="text-fg-muted">Status</dt><dd><StatusBadge status={detail.activationStatus}>{plainBackendLabel(activationLabelText(detail.activationLabel, detail.activationStatus), detail.activationStatus)}</StatusBadge></dd></div>
                   <div><dt className="text-fg-muted">Category</dt><dd>{categoryDisplayLabel(detail)}</dd></div>
                   <div><dt className="text-fg-muted">Network / rail</dt><dd>{detail.networkOrRail ? railLabel(detail.networkOrRail) : '—'}</dd></div>
-                  <div><dt className="text-fg-muted">Type</dt><dd>{detail.type ? plainStatus(detail.type) : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Type</dt><dd>{plainTypeLabel(detail.type)}</dd></div>
                   <div><dt className="text-fg-muted">Environment</dt><dd>{detail.environment ? environmentLabelText(detail.environment) : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Assets</dt><dd>{detail.supportedAssets?.length ? detail.supportedAssets.map(assetCodeLabel).join(', ') : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Currencies</dt><dd>{currencyListText(detail.supportedCurrencies)}</dd></div>
-                  <div><dt className="text-fg-muted">Countries</dt><dd>{detail.supportedJurisdictions?.length ? detail.supportedJurisdictions.map((c) => c.trim().toUpperCase()).join(', ') : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Countries</dt><dd>{detail.supportedJurisdictions?.length ? detail.supportedJurisdictions.map(plainCountry).join(', ') : 'Not reported'}</dd></div>
                   <div>
                     <dt className="text-fg-muted">Corridors</dt>
                     <dd>
@@ -588,17 +617,17 @@ No integrations on this page match “{search.trim()}”.
                       )) : '—'}
                     </dd>
                   </div>
-                  <div><dt className="text-fg-muted">Compliance checks</dt><dd>{detail.complianceRequirements?.length ? detail.complianceRequirements.map((c) => canonicalLabel(c, 'Check not reported')).join(', ') : '—'}</dd></div>
+                  <div><dt className="text-fg-muted">Compliance checks</dt><dd>{detail.complianceRequirements?.length ? detail.complianceRequirements.map((c) => c.trim().toLowerCase() === 'sms' ? 'SMS' : canonicalLabel(c.trim().toLowerCase(), 'Check not reported')).join(', ') : '—'}</dd></div>
                   <div><dt className="text-fg-muted">Version</dt><dd>{detail.version ?? '—'}</dd></div>
                 </dl>
 
                 {health ? (
                   <p className="text-sm text-fg-muted">
-                    Health check: {health.getStatus === 'live' ? 'responding' : plainStatus(health.getStatus)}
+                    Health check: {health.getStatus === 'live' ? 'responding' : health.getStatus === 'stored-only' ? 'last known only' : health.getStatus === 'unreachable' ? 'not responding' : plainHealthLabel(health.getStatus)}
                     {health.credential && !health.credential.present
                       ? ` · credential missing: ${canonicalLabel(health.credential.missingCredentialName.toLowerCase(), 'not named')}`
                       : ''}
-                    {health.goLiveGate ? ` · go-live: ${plainStatus(health.goLiveGate)}` : ''}
+                    {health.goLiveGate ? ` · go-live: ${plainGoLive(health.goLiveGate)}` : ''}
                     {plainRecordText(health.gateBlockingReason) ? ` — ${plainRecordText(health.gateBlockingReason)}` : ''}
                   </p>
                 ) : null}
@@ -618,7 +647,7 @@ No integrations on this page match “{search.trim()}”.
                             .filter(([, v]) => typeof v === 'boolean' || typeof v === 'string')
                             .map(([key, value]) => (
                               <tr key={key}>
-                                <td>{plainStatus(key.replace(/([A-Z])/g, ' $1'))}</td>
+                                <td>{key.toLowerCase() === 'sms' ? 'SMS' : canonicalLabel(key.replace(/([A-Z])/g, ' $1').toLowerCase(), 'Capability')}</td>
                                 <td>{typeof value === 'boolean' ? (value ? 'Yes' : 'No') : plainCapabilityValue(String(value))}</td>
                               </tr>
                             ))}
@@ -708,7 +737,7 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
           return (
             <ApprovalReceipt
               approval={approval}
-              what={`Registering ${form.name.trim()} (${form.id.trim()})`}
+              what={`Registering ${form.name.trim()}`}
             />
           )
         }}
@@ -802,7 +831,7 @@ function EditIntegrationForm({
         <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
         <FormField label="Category (needs second admin)" value={form.category} onChange={set('category')} hint={`Shown as ${categoryDisplayLabel(detail)}.`} />
         <FormField label="Network / rail (needs second admin)" value={form.networkOrRail} onChange={set('networkOrRail')} hint={detail.networkOrRail ? `Shown as ${railLabel(detail.networkOrRail)}.` : undefined} />
-        <FormField label="Type (needs second admin)" value={form.type} onChange={set('type')} hint={detail.type ? `Shown as ${plainStatus(detail.type)}.` : undefined} />
+        <FormField label="Type (needs second admin)" value={form.type} onChange={set('type')} hint={detail.type ? `Shown as ${plainTypeLabel(detail.type)}.` : undefined} />
         <FormField label="Assets (needs second admin)" value={form.assets} onChange={set('assets')} hint="Comma separated." />
         <FormField label="Currencies (needs second admin)" value={form.currencies} onChange={set('currencies')} hint="Comma separated." />
         <FormField label="Corridor codes (needs second admin)" value={form.corridors} onChange={set('corridors')} hint="Comma separated." />

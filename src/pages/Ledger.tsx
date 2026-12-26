@@ -44,6 +44,20 @@ import { sessionInstitutionDefault, shortId, useInstitutionNames, useInstitution
 import { minorToWireNumber, parseMajorToMinor } from '../lib/moneyInput'
 import { formatLagosTime } from '../lib/money'
 import { BreakdownDonut, CopyLinkButton, ExportShareBar } from './waveC'
+import { canonicalLabel } from '../lib/labels'
+
+/** Plain account-type/status label — never a raw snake_case token. */
+export function plainLedgerLabel(value?: string | null): string {
+  return value?.trim() ? canonicalLabel(value.trim().toLowerCase(), 'Not reported') : 'Not reported'
+}
+/** Full currency name + code when known; the code alone for test assets. */
+export function currencyDisplayLabel(code?: string | null): string {
+  const clean = code?.trim().toUpperCase()
+  if (!clean || clean === 'XXX') return 'Currency not reported'
+  const known: Record<string, string> = { NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand', AED: 'UAE dirham', TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira', TESTEUR: 'Test euro', TESTZERO: 'Test zero-decimal asset' }
+  const name = known[clean]
+  return name ? `${name} (${clean})` : clean
+}
 
 /**
  * Ledger — accounts & balances (`/ledger`) — Wave 5.
@@ -168,6 +182,14 @@ export default function Ledger() {
     if (value) next.set(key, value)
     else next.delete(key)
     setSearchParams(next)
+    // A new filter is a new population: staying on page N of the old
+    // one can show an empty page while matches exist on page 1.
+    if (key !== 'view') setPageNumber(1)
+  }
+  const clearAllFilters = () => {
+    setSearch('')
+    setSearchParams(new URLSearchParams())
+    setPageNumber(1)
   }
 
 
@@ -180,7 +202,7 @@ export default function Ledger() {
           return {
             id,
             label: row.name.trim(),
-            detail: row.status ? `Status: ${row.status}` : undefined,
+            detail: row.status ? `Status: ${plainLedgerLabel(row.status)}` : undefined,
           }
         })
         .filter((row): row is { id: string; label: string; detail: string | undefined } => row !== null)
@@ -208,7 +230,7 @@ export default function Ledger() {
   const createCurrencyOptions = createCurrencyAssets.map((asset) => ({
     id: asset.id,
     label: `${asset.name} (${asset.symbol})`,
-    detail: `${assetDecimals(asset)} decimals${asset.status ? ` · ${asset.status}` : ''}`,
+    detail: `${assetDecimals(asset)} decimals${asset.status ? ` · ${plainLedgerLabel(asset.status)}` : ''}`,
   }))
 
   const loadCreateReference = useCallback(() => {
@@ -483,21 +505,18 @@ export default function Ledger() {
           <Button
             variant="secondary"
             size="sm"
-            onPress={() => {
-              setSearchParams(new URLSearchParams())
-              setPageNumber(1)
-            }}
+            onPress={clearAllFilters}
           >
             Clear filters
           </Button>
         </FilterField>
       </FilterBar>
-      {loaded ? (
-        <MetricsRow>
-          <MetricCard label="Accounts matching" value={accountId ? items.length : page.totalItems} />
-          <MetricCard label="On this page" value={visibleItems.length} hint={search ? 'After search' : undefined} />
-          <MetricCard label="Currencies on this page" value={new Set(items.map((r) => r.currency).filter(Boolean)).size} />
-          <MetricCard label="Zero balances on this page" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
+      {loaded && items.length > 0 ? (
+        <MetricsRow className="items-start">
+          <MetricCard compact label="Accounts matching" value={accountId ? items.length : page.totalItems} hint="All pages" />
+          <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
+          <MetricCard compact label="Currencies on this page" value={new Set(items.map((r) => r.currency).filter(Boolean)).size} />
+          <MetricCard compact label="Zero balances on this page" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
         </MetricsRow>
       ) : null}
       {accountId ? (
@@ -520,12 +539,27 @@ export default function Ledger() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {hasData ? (
+      {hasData && visibleItems.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">
+            No accounts on this page match “{search.trim()}”.
+          </p>
+          <p className="text-sm text-fg-muted">
+            Search covers the accounts on this page only. Clear the search to see them again,
+            or clear all filters to widen the list.
+          </p>
+          <span className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+            <Button variant="secondary" size="sm" onPress={clearAllFilters}>Clear all filters</Button>
+          </span>
+        </div>
+      ) : null}
+      {hasData && visibleItems.length > 0 ? (
         <>
-          <div className="mb-4 grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-3 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
-            <BreakdownDonut title="By currency" rows={visibleItems} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="shown" />
-            <BreakdownDonut title="By type" rows={visibleItems} labelOf={(r) => (r.type || 'Type not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
-            <BreakdownDonut title="By status" rows={visibleItems} labelOf={(r) => (r.status || 'Status not reported').replace(/[-_]+/g, ' ')} centreLabel="shown" />
+          <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+            <BreakdownDonut title="By currency" rows={visibleItems} labelOf={(r) => currencyDisplayLabel(r.currency)} centreLabel="shown" />
+            <BreakdownDonut title="By type" rows={visibleItems} labelOf={(r) => plainLedgerLabel(r.type)} centreLabel="shown" />
+            <BreakdownDonut title="By status" rows={visibleItems} labelOf={(r) => plainLedgerLabel(r.status)} centreLabel="shown" />
           </div>
           <ExportShareBar filename="ledger-accounts.csv" headers={['account','institution','currency','type','available (minor)','status']} rows={visibleItems.map((r) => [r.accountId, institutionName(r.institutionId), r.currency, r.type, r.availableMinor ?? '', r.status ?? ''])} />
           <div >
@@ -547,18 +581,18 @@ export default function Ledger() {
                   <td>
                     <span className="font-medium">
                       {institutionName(row.institutionId)} · {row.currency ? row.currency.trim().toUpperCase() : '—'}{' '}
-                      {row.type ? row.type.replace(/[-_]+/g, ' ') : 'account'} account
+                      {row.type ? plainLedgerLabel(row.type) : 'Account'} account
                     </span>
                     <span className="block font-mono text-xs text-fg-muted" title={row.accountId}>
                       ref {shortId(row.accountId)}
                     </span>
                   </td>
                   <td>{institutionName(row.institutionId)}</td>
-                  <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
-                  <td>{row.type ? row.type.replace(/[-_]+/g, ' ') : '—'}</td>
+                  <td>{currencyDisplayLabel(row.currency)}</td>
+                  <td>{row.type ? plainLedgerLabel(row.type) : '—'}</td>
                   <td>
                     {row.availableMinor === null || row.availableMinor === undefined ? (
-                      <span className="text-fg-muted">unavailable</span>
+                      <span className="text-fg-muted">Amount not reported</span>
                     ) : row.availableMinor === 0 ? (
                       <span>
                         <Money amountMinor={0} currency={row.currency} />{' '}
@@ -581,6 +615,12 @@ export default function Ledger() {
             </tbody>
           </LedgerTable>
           </div>
+          {search.trim() ? (
+            <p className="mt-2 text-sm text-fg-muted">
+              Search covers this page only; the page count below covers every account matching
+              the filters, not this search.
+            </p>
+          ) : null}
           {accountId ? null : (
             <PaginationControls
               page={page}
@@ -648,14 +688,14 @@ export default function Ledger() {
                     term: 'Institution',
                     value: selectedCreateInstitution?.name ?? institutionName(createdAccount.institutionId),
                   },
-                  { term: 'Currency', value: createdAccount.currency },
-                  { term: 'Type', value: createdAccount.type.replace(/[-_]+/g, ' ') },
+                  { term: 'Currency', value: currencyDisplayLabel(createdAccount.currency) },
+                  { term: 'Type', value: plainLedgerLabel(createdAccount.type) },
                   {
                     term: 'Available balance',
                     value:
                       createdAccount.availableMinor === null ||
                       createdAccount.availableMinor === undefined ? (
-                        'unavailable'
+                        'Amount not reported'
                       ) : (
                         <Money
                           amountMinor={createdAccount.availableMinor}
@@ -675,7 +715,7 @@ export default function Ledger() {
                     term: 'Reference',
                     value: (
                       <span className="font-mono text-xs">
-                        {createdAccount.accountId || 'unavailable'}
+                        {createdAccount.accountId ? `Ref ${shortId(createdAccount.accountId)}` : 'Not reported'}
                       </span>
                     ),
                   },
@@ -805,19 +845,19 @@ export default function Ledger() {
           <LedgerDl
             rows={[
               { term: 'Institution', value: institutionName(selectedAccount.institutionId) },
-              { term: 'Currency', value: selectedAccount.currency ? selectedAccount.currency.trim().toUpperCase() : '—' },
-              { term: 'Type', value: selectedAccount.type ? selectedAccount.type.replace(/[-_]+/g, ' ') : '—' },
+              { term: 'Currency', value: currencyDisplayLabel(selectedAccount.currency) },
+              { term: 'Type', value: selectedAccount.type ? plainLedgerLabel(selectedAccount.type) : '—' },
               {
                 term: 'Available balance',
                 value:
                   selectedAccount.availableMinor === null || selectedAccount.availableMinor === undefined ? (
-                    'unavailable'
+                    'Amount not reported'
                   ) : (
                     <Money amountMinor={selectedAccount.availableMinor} currency={selectedAccount.currency} />
                   ),
               },
               { term: 'Status', value: selectedAccount.status ? <StatusBadge status={selectedAccount.status} /> : '—' },
-              { term: 'Reference', value: <span className="font-mono text-xs">{selectedAccount.accountId}</span> },
+              { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(selectedAccount.accountId)}</span> },
             ]}
           />
           </>
@@ -961,12 +1001,19 @@ function JournalView() {
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
-      {hasData ? (
+      {hasData && visibleItems.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">No journals on this page match “{search.trim()}”.</p>
+          <p className="text-sm text-fg-muted">Search covers the journals on this page only.</p>
+          <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+        </div>
+      ) : null}
+      {hasData && visibleItems.length > 0 ? (
         <>
-          <MetricsRow>
-            <MetricCard label="Journals matching" value={page.totalItems} />
-            <MetricCard label="On this page" value={visibleItems.length} hint={search ? 'After search' : undefined} />
-            <MetricCard
+          <MetricsRow className="items-start">
+            <MetricCard compact label="Journals matching" value={page.totalItems} hint="All pages" />
+            <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
+            <MetricCard compact
               label="Trial balance (this page)"
               value={
                 trial.rows.length === 0
@@ -996,7 +1043,7 @@ function JournalView() {
                 <tbody>
                   {trial.rows.map((row) => (
                     <tr key={row.currency}>
-                      <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
+                      <td>{currencyDisplayLabel(row.currency)}</td>
                       <td><Money amountMinor={row.debitMinor} currency={row.currency} /></td>
                       <td><Money amountMinor={row.creditMinor} currency={row.currency} /></td>
                       <td>
@@ -1024,7 +1071,7 @@ function JournalView() {
             </div>
           ) : (
             <p className="mb-4 text-sm text-fg-muted" role="status">
-              Trial balance unavailable: the journal list reports neither lines nor debit/credit
+              Trial balance not reported: the journal list reports neither lines nor debit/credit
               totals, so no balance check is claimed here. Open a journal to see its lines and check.
             </p>
           )}

@@ -128,6 +128,18 @@ function plainWords(value?: string | null): string {
   if (!value) return 'Account'
   return value.toLowerCase().replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
+/** Plain status text — never a raw PENDING_APPROVAL-style token. */
+export function plainTreasuryStatus(value?: string | null): string {
+  if (!value?.trim()) return 'Status not reported'
+  const words = value.trim().toLowerCase().replace(/[-_]+/g, ' ')
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+export function currencyDisplayLabel(code?: string | null): string {
+  const clean = code?.trim().toUpperCase()
+  if (!clean || clean === 'XXX') return 'Currency not reported'
+  const names: Record<string, string> = { NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound', GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand', AED: 'UAE dirham', TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira' }
+  return names[clean] ? `${names[clean]} (${clean})` : clean
+}
 function accountLabel(row: TreasuryPosition): string {
   const base = `${row.currency ? row.currency.trim().toUpperCase() : 'Currency not reported'} ${plainWords(row.accountType)} account`
   const available =
@@ -287,7 +299,7 @@ export default function Treasury() {
                 status: 'empty',
                 title: 'No treasury filings',
                 description:
-                  'No treasury.fund or treasury.transfer approvals were returned. File a fund or transfer above — it appears here as PENDING until a second admin decides.',
+                  'No treasury fund or transfer requests were returned. File one above — it appears here as pending until a second admin decides.',
               }
             : { status: 'loading' },
         )
@@ -345,12 +357,49 @@ export default function Treasury() {
     .sort((a, b) => positions.filter((r) => r.currency === b).reduce((n, r) => n + (r.availableMinor ?? 0), 0)
       - positions.filter((r) => r.currency === a).reduce((n, r) => n + (r.availableMinor ?? 0), 0))
   const defaultCurrency = currencies[0] ?? ''
-  const totalsByCurrency = currencies.map((currency) => ({
-    currency,
-    available: positions.filter((r) => r.currency === currency).reduce((n, r) => n + (r.availableMinor ?? 0), 0),
-    reservedKnown: positions.filter((r) => r.currency === currency).every((r) => r.reservedMinor != null),
-    reserved: positions.filter((r) => r.currency === currency).reduce((n, r) => n + (r.reservedMinor ?? 0), 0),
-  }))
+  const totalsByCurrency = currencies.map((currency) => {
+    const rows = positions.filter((r) => r.currency === currency)
+    const sumKnown = (pick: (r: TreasuryPosition) => number | null | undefined) => {
+      const known = rows.map(pick).filter((v): v is number => v != null)
+      return { total: known.reduce((n, v) => n + v, 0), knownCount: known.length, rowCount: rows.length }
+    }
+    return {
+      currency,
+      available: sumKnown((r) => r.availableMinor),
+      reserved: sumKnown((r) => r.reservedMinor),
+      credit: sumKnown((r) => r.creditLineMinor),
+    }
+  })
+  const totalText = (
+    pick: (t: (typeof totalsByCurrency)[number]) => { total: number; knownCount: number; rowCount: number },
+  ) =>
+    totalsByCurrency
+      .map((t) => {
+        const part = pick(t)
+        if (part.knownCount === 0) return `${t.currency} not reported`
+        const amount = formatMinor(part.total, t.currency)
+        return part.knownCount < part.rowCount
+          ? `${amount} reported (${part.rowCount - part.knownCount} account${part.rowCount - part.knownCount === 1 ? '' : 's'} not reported)`
+          : amount
+      })
+      .filter(Boolean)
+      .join(' · ') || 'Not reported'
+  // Credit lines reported as lines (limit/used) win over per-account
+  // credit figures, which may repeat the same line on several accounts.
+  const creditLines = (data?.creditLines ?? []).filter((row) => row.currency)
+  const creditText = creditLines.length
+    ? creditLines
+        .map((row) => {
+          const limit = row.limitMinor != null ? formatMinor(row.limitMinor, row.currency) : null
+          const used = row.usedMinor != null ? formatMinor(row.usedMinor, row.currency) : null
+          return [limit ? `${limit} limit` : `${row.currency} limit not reported`, used ? `${used} used` : null]
+            .filter(Boolean)
+            .join(' · ')
+        })
+        .join(' · ')
+    : positions.some((r) => r.creditLineMinor != null)
+      ? `${totalText((t) => t.credit)} (per-account figures)`
+      : 'Not reported'
   const accountOptions = (currency: string) => positions
     .filter((row) => row.accountId && row.currency === currency)
     .map((row) => ({ id: row.accountId as string, label: accountLabel(row) }))
@@ -567,7 +616,7 @@ export default function Treasury() {
         <Alert.Indicator />
         <Alert.Content>
           <Alert.Title>
-            Filed — approval {shortId(record.approvalId)} is {record.status}
+            Filed — request ref {shortId(record.approvalId)} is {plainTreasuryStatus(record.status).toLowerCase()}
           </Alert.Title>
           <Alert.Description>
             Nothing has moved yet. Filed by {plainActor(record.makerId)}; a second, different admin decides in the{' '}
@@ -655,9 +704,9 @@ export default function Treasury() {
       {state.status === 'loading' && !hasData ? <SkeletonTable cols={6} /> : null}
       {hasData ? (
         <MetricsRow className="items-start">
-          <MetricCard compact label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={totalsByCurrency.map((t) => formatMinor(t.available, t.currency)).filter(Boolean).join(' · ') || '—'} />
-          <MetricCard compact label="Reserved" value={totalsByCurrency.map((t) => t.reservedKnown ? formatMinor(t.reserved, t.currency) : `${t.currency} not reported`).filter(Boolean).join(' · ') || '—'} />
-          <MetricCard compact label="Credit line" value={positions.some((r) => r.creditLineMinor != null) ? positions.filter((r) => r.creditLineMinor != null).map((r) => formatMinor(r.creditLineMinor as number, r.currency)).join(' · ') : 'Not reported'} />
+          <MetricCard compact label={scopeInstitutionId ? `Total available — ${institutionName(scopeInstitutionId)}` : 'Total available — all institutions returned'} value={positions.length ? totalText((t) => t.available) : 'No balances reported'} />
+          <MetricCard compact label="Reserved" value={positions.length ? totalText((t) => t.reserved) : 'Not reported'} />
+          <MetricCard compact label="Credit line" value={creditText} />
           <MetricCard
             compact
             label="Filings waiting"
@@ -669,11 +718,17 @@ export default function Treasury() {
           />
         </MetricsRow>
       ) : null}
-      {hasData ? (
-        <div className="mb-6 mt-6 grid min-w-0 items-start gap-6 lg:grid-cols-3 [&>*]:min-w-0">
-          <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => (r.currency ? r.currency.trim().toUpperCase() : 'Currency not reported')} centreLabel="accounts" />
-          <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="filings" />
-          <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'linked' : 'unlinked — investigate'} centreLabel="movements" />
+      {hasData && (positions.length > 0 || visibleApprovals.length > 0 || movements.length > 0) ? (
+        <div className="mb-6 mt-6 grid min-w-0 items-start gap-6 lg:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+          {positions.length > 0 ? (
+            <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => currencyDisplayLabel(r.currency)} centreLabel="accounts" />
+          ) : null}
+          {visibleApprovals.length > 0 ? (
+            <BreakdownDonut title="Filings by status" rows={visibleApprovals} labelOf={(r) => plainTreasuryStatus(r.status)} centreLabel="filings" />
+          ) : null}
+          {movements.length > 0 ? (
+            <BreakdownDonut title="Movements by journal link" rows={movements} labelOf={(m) => m.journalId ? 'Linked to a journal' : 'Unlinked — investigate'} centreLabel="movements" />
+          ) : null}
         </div>
       ) : null}
       {state.status !== 'loading' && !hasData ? (
@@ -705,7 +760,10 @@ export default function Treasury() {
               </div>
               <ExportShareBar filename="treasury-balances.csv" headers={['account','institution','currency','available (minor)','reserved (minor)']} rows={positions.filter((row) => !balanceSearch.trim() || `${accountLabel(row)} ${institutionName(row.institutionId)} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).map((r) => [accountLabel(r), institutionName(r.institutionId), r.currency, r.availableMinor ?? '', r.reservedMinor ?? ''])} />
               {positions.filter((row) => !balanceSearch.trim() || `${accountLabel(row)} ${institutionName(row.institutionId)} ${row.currency}`.toLowerCase().includes(balanceSearch.trim().toLowerCase())).length === 0 ? (
-                <p className="text-sm text-fg-muted">No balances match.</p>
+                <div className="flex flex-col items-start gap-2" role="status">
+                  <p className="text-sm text-fg">No balances match “{balanceSearch.trim()}”.</p>
+                  <Button variant="primary" size="sm" onPress={() => setBalanceSearch('')}>Clear search</Button>
+                </div>
               ) : (
                 <LedgerTable label="Prefunded balances">
                     <thead>
@@ -723,7 +781,7 @@ export default function Treasury() {
                         <tr key={row.accountId ?? `${row.currency}-${index}`}>
                           <td>{accountLabel(row)}</td>
                           <td>{institutionName(row.institutionId)}</td>
-                          <td>{row.currency ? row.currency.trim().toUpperCase() : '—'}</td>
+                          <td>{currencyDisplayLabel(row.currency)}</td>
                           <td>
                             {row.availableMinor === null || row.availableMinor === undefined ? (
                               <span className="text-fg-muted">unavailable</span>
@@ -771,7 +829,7 @@ export default function Treasury() {
               {fundPreview && fundAmount !== null ? (
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
-                    Preview — exactly what will be filed: <span className="font-mono">treasury.fund</span>{' '}
+                    Preview — exactly what will be filed: fund a treasury account{' '}
                     for {institutionName(fund.institutionId.trim())},{' '}
                     <Money amountMinor={fundAmount} currency={fund.currency.trim()} />, source{' '}
                     {accountDisplay(fund.sourceAccount.trim() || null)}{' '}
@@ -779,7 +837,7 @@ export default function Treasury() {
                     {accountDisplay(fund.account.trim() || null)},
                     jurisdiction {fund.jurisdiction.trim() || 'not supplied'}, purpose “
                     {fund.reason.trim()}”, operator recorded as the maker, status{' '}
-                    <span className="font-mono">PENDING_APPROVAL</span>.
+                    pending approval.
                   </p>
                   {fundBalance ? <p className="text-sm">{fundBalance.text}</p> : null}
                   {previewNotes}
@@ -823,13 +881,13 @@ export default function Treasury() {
                 <div className="flex flex-col gap-2">
                   <p className="text-sm">
                     Preview — exactly what will be filed:{' '}
-                    <span className="font-mono">treasury.transfer</span> for {institutionName(transfer.institutionId.trim())},{' '}
+                    transfer treasury funds for {institutionName(transfer.institutionId.trim())},{' '}
                     <Money amountMinor={transferAmount} currency={transfer.currency.trim()} />, source{' '}
                     {accountDisplay(transfer.fromAccount.trim())} → destination{' '}
                     {accountDisplay(transfer.toAccount.trim())}, jurisdiction{' '}
                     {transfer.jurisdiction.trim() || 'not supplied'}, purpose “
                     {transfer.reason.trim()}”, operator recorded as the maker, status{' '}
-                    <span className="font-mono">PENDING_APPROVAL</span>.
+                    pending approval.
                   </p>
                   {transferBalance ? <p className="text-sm">{transferBalance.text}</p> : null}
                   {previewNotes}
@@ -1060,8 +1118,8 @@ export default function Treasury() {
           <LedgerSection title={<>Exposure — {institutionName(scopeInstitutionId)}</>}>
             {data.exposure && Object.keys(data.exposure).length > 0 ? (
               <LedgerDl rows={[
-                { term: 'Total exposure', value: formatMinor(Number(data.exposure.totalExposureMinor ?? data.exposure.totalExposure ?? 0), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported' },
-                { term: 'Currency', value: String(data.exposure.currency ?? defaultCurrency) },
+                { term: 'Total exposure', value: data.exposure.totalExposureMinor != null || data.exposure.totalExposure != null ? (formatMinor(Number(data.exposure.totalExposureMinor ?? data.exposure.totalExposure), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
+                { term: 'Currency', value: currencyDisplayLabel(String(data.exposure.currency ?? defaultCurrency)) },
                 { term: 'Peak exposure', value: data.exposure.peakExposureMinor != null || data.exposure.peakExposure != null ? (formatMinor(Number(data.exposure.peakExposureMinor ?? data.exposure.peakExposure), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
                 { term: 'Intraday exposure', value: data.exposure.intradayExposureMinor != null || data.exposure.intradayExposure != null ? (formatMinor(Number(data.exposure.intradayExposureMinor ?? data.exposure.intradayExposure), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
                 { term: 'Exposure limit', value: data.exposure.limitMinor != null || data.exposure.limit != null ? (formatMinor(Number(data.exposure.limitMinor ?? data.exposure.limit), String(data.exposure.currency ?? defaultCurrency)) ?? 'Not reported') : 'Not reported' },
@@ -1111,8 +1169,8 @@ function IntentDetail({
           ['Source', accountDisplay(intent.source || null)],
           ['Destination', accountDisplay(intent.destination || null)],
           ['Jurisdiction', intent.jurisdiction || 'not supplied'],
-          ['Approvals required', intent.approvalsRequired],
-          ['Status when filed', intent.status ? intent.status.charAt(0) + intent.status.slice(1).toLowerCase().replace(/_/g, ' ') : 'Not reported'],
+          ['Approvals required', intent.approvalsRequired.replace(/[-_]+/g, ' ')],
+          ['Status when filed', plainTreasuryStatus(intent.status)],
           ['Filed at', formatLagosTime(intent.filedAt) ?? 'unavailable'],
           [
             'Limits check',
@@ -1140,8 +1198,8 @@ function IntentDetail({
   return (
     <Drawer
       open
-      title={`Treasury request ${shortId(record.approvalId)}`}
-      eyebrow={`${plainAction(record.action)} · ${record.status ? record.status.charAt(0) + record.status.slice(1).toLowerCase() : 'Status not reported'}`}
+      title={`Treasury request (ref ${shortId(record.approvalId)})`}
+      eyebrow={`${plainAction(record.action)} · ${plainTreasuryStatus(record.status)}`}
       onClose={onClose}
     >
       {intent === null ? (

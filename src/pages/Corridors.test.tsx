@@ -4,7 +4,7 @@ configure({ asyncUtilTimeout: 10000 })
 import userEvent from '@testing-library/user-event'
 import { errorResponse, installFetchMock, jsonResponse, renderWithRouter } from '../test-helpers'
 
-import Corridors from './Corridors'
+import Corridors, { corridorCurrencyLabels, currencyDisplayLabel, plainListText } from './Corridors'
 const PAGE = { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 }
 const ROW = {
   corridorId: 'NG-US', originJurisdiction: 'NG', destinationJurisdiction: 'US',
@@ -158,7 +158,7 @@ describe('Corridors (Wave 3)', () => {
     // Placeholder + name rows for the same USD leg sum under USD.
     await waitFor(() => expect(screen.getByText('USD 105.00')).toBeInTheDocument())
     expect(screen.queryByText(/Unknown currency/)).not.toBeInTheDocument()
-    expect(screen.getByText('NGN, USD')).toBeInTheDocument()
+    expect(screen.getByText('Nigerian naira (NGN), US dollar (USD)')).toBeInTheDocument()
     for (const wording of ['All pages', 'On this page', 'Current filters', 'All corridors']) {
       expect(screen.queryByText(wording)).not.toBeInTheDocument()
     }
@@ -199,3 +199,18 @@ describe('Corridors summary disclosure', () => {
     expect(screen.getAllByText('Corridors by status').length).toBeGreaterThan(0)
   })
 })
+
+describe('Corridor currency names (re-walk fix)', () => {
+  it('full name + code, backend labels win, never Unknown for a sent code', () => {
+    expect(currencyDisplayLabel('NGN')).toBe('Nigerian naira (NGN)')
+    expect(currencyDisplayLabel('USD', 'US dollar (USD)')).toBe('US dollar (USD)')
+    expect(currencyDisplayLabel('TESTUSD')).toBe('Test US dollar (TESTUSD)')
+    expect(corridorCurrencyLabels({
+      corridorId: 'NG-US', activationStatus: 'planned',
+      supportedCurrencies: ['NGN', 'USD'],
+      supportedCurrencyLabels: ['Nigerian naira (NGN)', 'US dollar (USD)'],
+    } as never)).toEqual(['Nigerian naira (NGN)', 'US dollar (USD)'])
+    expect(plainListText(['SANCTIONS_SCREENING'])).toBe('Sanctions screening')
+  })
+})
+

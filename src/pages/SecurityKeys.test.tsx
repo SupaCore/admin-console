@@ -107,7 +107,7 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     const submitButtons = screen.getAllByRole('button', { name: 'Request rotation' })
     await user.click(submitButtons[0])
     await waitFor(() =>
-      expect(screen.getByText(/Rotation requested for key_wh_1 \(approval ap_key_1\)/)).toBeInTheDocument(),
+      expect(screen.getByText(/Rotation requested for .*\(approval ap_key_1\)\. It is waiting for approval/)).toBeInTheDocument(),
     )
     expect(screen.getByText(/records a rotation request only/)).toBeInTheDocument()
     const rotateCalls = fetchMock.mock.calls.filter(([u, i]) => (u as string).includes('/rotate-request') && (i as RequestInit).method === 'POST')
@@ -176,4 +176,38 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     expect(screen.queryByText(/Secret health check failing/)).not.toBeInTheDocument()
   })
 
+})
+
+describe('Keys sticky action + plain slugs (re-walk fix)', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('Rotate column is pinned right and slugs/algorithm read plainly', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({
+      data: [{
+        keyId: 'key_1', kind: 'federation-trust-anchor', subject: 'Anchor key',
+        owner: null, ownerName: null, source: 'federation-registry', algorithm: 'rs256',
+        status: 'ACTIVE', severity: 'warning', expiresAt: '2027-01-03T08:00:00Z',
+        rotationState: 'rotation_due', rotationStateLabel: 'rotation_due',
+      }],
+      page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+    }))
+    renderWithRouter(<SecurityKeys />, '/security/keys')
+    await waitFor(() => expect(screen.getByText('Anchor key')).toBeInTheDocument())
+    const header = screen.getByRole('columnheader', { name: 'Rotate' })
+    expect(header.className).toContain('sticky')
+    expect(header.className).toContain('right-0')
+    expect(header.className).toContain('z-30')
+    const button = screen.getByRole('button', { name: 'Request rotation' })
+    const cell = button.closest('td') as HTMLElement
+    expect(cell.className).toContain('sticky')
+    expect(cell.className).toContain('right-0')
+    expect(cell.className).toContain('bg-canvas-elevated')
+    expect(screen.getByText('Federation Trust Anchor')).toBeInTheDocument()
+    expect(screen.getByText('Federation Registry')).toBeInTheDocument()
+    expect(screen.getByText('RS256')).toBeInTheDocument()
+    expect(screen.queryByText(/federation-registry|rotation_due/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Kind filter')).toHaveAttribute('placeholder', 'e.g. Trust anchor')
+  })
 })

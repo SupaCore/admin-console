@@ -109,3 +109,31 @@ describe('KYB / KYC (Wave B)', () => {
     expect(calls.some(([url, init]) => url.includes('/compliance/kyb/') && init?.method === 'POST')).toBe(false)
   })
 })
+
+describe('KYB overlap fix', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('institution cell is not sticky; only the Action column is pinned right', async () => {
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/onboarding')) return Promise.resolve(jsonResponse({ data: ONBOARDING }))
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<KybKyc />, '/kyb')
+    const bankA = await screen.findByRole('link', { name: 'Bank A' })
+    const institutionCell = bankA.closest('td') as HTMLElement
+    expect(institutionCell.className).not.toContain('sticky')
+    expect(institutionCell.className).not.toContain('right-0')
+    const actionHeader = screen.getByRole('columnheader', { name: 'Action' })
+    expect(actionHeader.className).toContain('sticky')
+    expect(actionHeader.className).toContain('right-0')
+    expect(actionHeader.className).toContain('z-30')
+    const view = screen.getAllByRole('link', { name: 'View' })[0]
+    const actionCell = view.closest('td') as HTMLElement
+    expect(actionCell.className).toContain('sticky')
+    expect(actionCell.className).toContain('right-0')
+    expect(actionCell.className).toContain('bg-canvas-elevated')
+  })
+})

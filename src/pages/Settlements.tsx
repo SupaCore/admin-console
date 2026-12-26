@@ -39,6 +39,20 @@ import { railLabel as canonicalRailLabel } from '../lib/labels'
 import { shortId, useInstitutionNames, useInstitutionOptions } from './wave5-plain'
 import type { ListSummary, PageInfo } from '../api'
 import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from './waveC'
+import { ChartCard } from '../components/charts/ChartCard'
+
+/** One plain label per settlement status, whatever spelling arrived. */
+function plainStatusLabel(status: string | null | undefined): string {
+  const key = (status ?? '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_')
+  const labels: Record<string, string> = {
+    confirmed: 'Completed', completed: 'Completed', pending: 'Pending',
+    accepted: 'Accepted', failed: 'Failed', reversed: 'Reversed',
+    cancelled: 'Cancelled', canceled: 'Cancelled',
+  }
+  if (labels[key]) return labels[key]
+  const words = key.replace(/_/g, ' ').trim()
+  return words ? words[0].toUpperCase() + words.slice(1) : 'Status not reported'
+}
 
 /**
  * Settlements list (`/settlements`) — Wave 5.
@@ -54,12 +68,11 @@ import { BreakdownDonut, CountsDonut, ExportShareBar, useLatestRequest } from '.
  * major units (10.50) and converted to minor units behind the scenes
  * using the currency's decimal places (JPY 0, USD 2, KWD 3).
  */
-// 'completed' is the status live settlement rows actually carry
-// (founder walk 16 Dec 2026: a page full of Completed); 'confirmed'
-// is kept because Overview's by-status counts use that word and its
-// deep links land here as ?status=confirmed. Both are offered so
-// neither vocabulary is unfilterable.
-const STATUS_OPTIONS = ['', 'pending', 'accepted', 'completed', 'confirmed', 'failed', 'reversed', 'cancelled']
+// One Completed option only (re-walk 26 Dec 2026): 'completed' is
+// the status live rows carry; Overview deep links may still land
+// as ?status=confirmed, normalised to completed in filtersFromParams
+// so the dropdown never shows two indistinguishable Completed rows.
+const STATUS_OPTIONS = ['', 'pending', 'accepted', 'completed', 'failed', 'reversed', 'cancelled']
 
 function railLabel(rail: string): string {
   return canonicalRailLabel(rail)
@@ -72,7 +85,7 @@ const SORT_OPTIONS = [
 function filtersFromParams(params: URLSearchParams): SettlementFilters {
   const pick = (key: string) => params.get(key) ?? undefined
   return {
-    status: pick('status'),
+    status: pick('status') === 'confirmed' ? 'completed' : pick('status'),
     rail: pick('rail'),
     corridor: pick('corridor'),
     institutionId: pick('institutionId'),
@@ -325,6 +338,27 @@ export default function Settlements() {
     ),
   ].sort()
 
+  // Prefer the list endpoint's own grouped counts: they are the
+  // same population as the By status donut and the Settlements
+  // total. The per-status count queries are only the fallback —
+  // summing `completed` + `confirmed` query totals can double-count
+  // when the backend treats the two spellings as one state.
+  const summaryCounts = (() => {
+    const byStatus = listSummary?.byStatus
+    if (!byStatus) return null
+    let failed = 0
+    let completed = 0
+    for (const [key, value] of Object.entries(byStatus)) {
+      if (typeof value !== 'number') continue
+      const status = key.trim().toLowerCase()
+      if (status === 'failed') failed += value
+      if (status === 'completed' || status === 'confirmed') completed += value
+    }
+    return { failed, completed }
+  })()
+  const shownStatusCounts = summaryCounts ?? statusCounts
+  const namedRailRows = items.filter((r) => r.rail?.trim())
+  const unnamedRailCount = items.length - namedRailRows.length
   const failedOnPage = items.filter((r) => (r.status ?? '').toLowerCase() === 'failed').length
   const completedOnPage = items.filter((r) =>
     ['completed', 'confirmed'].includes((r.status ?? '').toLowerCase()),
@@ -364,7 +398,9 @@ export default function Settlements() {
                     onSelectionChange={(key) => setInitForm({ ...initForm, institutionId: key == null ? '' : String(key) })}
                   >
                     <Select.Trigger>
-                      <Select.Value />
+                      <Select.Value>
+                        {institutionOptions.find((o) => o.id === initForm.institutionId)?.label ?? 'Choose an institution'}
+                      </Select.Value>
                       <Select.Indicator />
                     </Select.Trigger>
                     <Select.Popover>
@@ -441,14 +477,16 @@ export default function Settlements() {
             onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>
+                {filters.status ? plainStatusLabel(filters.status) : 'All statuses'}
+              </Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
               <ListBox>
                 {STATUS_OPTIONS.map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s.charAt(0).toUpperCase() + s.slice(1)}
+                    {s === '' ? 'All statuses' : plainStatusLabel(s)}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -462,7 +500,9 @@ export default function Settlements() {
             onSelectionChange={(key) => setFilter('rail', key == null ? '' : String(key))}
           >
             <Select.Trigger>
-              <Select.Value />
+              <Select.Value>
+                {filters.rail ? railLabel(filters.rail) : 'All rails'}
+              </Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
@@ -511,7 +551,9 @@ export default function Settlements() {
               onSelectionChange={(key) => setFilter('institutionId', key == null ? '' : String(key))}
             >
               <Select.Trigger>
-                <Select.Value />
+                <Select.Value>
+                  {institutionOptions.find((o) => o.id === filters.institutionId)?.label ?? 'All institutions'}
+                </Select.Value>
                 <Select.Indicator />
               </Select.Trigger>
               <Select.Popover>
@@ -585,13 +627,21 @@ export default function Settlements() {
           <MetricCard label="On this page" value={items.length} />
           <MetricCard
             label="Failed"
-            value={statusCounts ? statusCounts.failed.toLocaleString('en-GB') : '—'}
-            hint={statusCounts && failedOnPage > 0 ? `${failedOnPage} on this page` : undefined}
+            value={shownStatusCounts ? shownStatusCounts.failed.toLocaleString('en-GB') : '—'}
+            hint={
+              shownStatusCounts
+                ? `${!filters.status ? `of ${page.totalItems.toLocaleString('en-US')} settlements` : 'with these filters'}${failedOnPage > 0 ? ` · ${failedOnPage} on this page` : ''}`
+                : undefined
+            }
           />
           <MetricCard
             label="Completed"
-            value={statusCounts ? statusCounts.completed.toLocaleString('en-GB') : '—'}
-            hint={statusCounts && completedOnPage > 0 ? `${completedOnPage} on this page` : undefined}
+            value={shownStatusCounts ? shownStatusCounts.completed.toLocaleString('en-GB') : '—'}
+            hint={
+              shownStatusCounts
+                ? `${!filters.status ? `of ${page.totalItems.toLocaleString('en-US')} settlements` : 'with these filters'}${completedOnPage > 0 ? ` · ${completedOnPage} on this page` : ''}`
+                : undefined
+            }
           />
         </MetricsRow>
       ) : null}
@@ -603,22 +653,44 @@ export default function Settlements() {
               title="By status"
               counts={listSummary.byStatus}
               centreLabel="settlements"
+              labelOf={(key) => plainStatusLabel(key)}
               hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`}
             />
           ) : (
-            <BreakdownDonut title="By status" rows={items} labelOf={(r) => (r.status ?? 'unknown').toLowerCase()} centreLabel="shown" hrefFor={(label) => `/settlements?status=${encodeURIComponent(label)}`} />
+            <BreakdownDonut
+              title="By status (this page)"
+              rows={items}
+              labelOf={(r) => plainStatusLabel(r.status)}
+              centreLabel="on this page"
+              hrefFor={(label) =>
+                `/settlements?status=${encodeURIComponent(items.find((r) => plainStatusLabel(r.status) === label)?.status ?? label)}`
+              }
+            />
           )}
-          <BreakdownDonut
-            title="By rail"
-            rows={items}
-            labelOf={(r) => (r.rail ? railLabel(r.rail) : 'Rail not reported')}
-            centreLabel="shown"
-            hrefFor={(label) =>
-              label === 'Rail not reported'
-                ? undefined
-                : `/settlements?rail=${encodeURIComponent(items.find((r) => railLabel(r.rail) === label)?.rail ?? label)}`
-            }
-          />
+          {namedRailRows.length > 0 ? (
+            <div>
+              <BreakdownDonut
+                title="By rail (this page)"
+                rows={namedRailRows}
+                labelOf={(r) => railLabel(r.rail)}
+                centreLabel="on this page"
+                hrefFor={(label) =>
+                  `/settlements?rail=${encodeURIComponent(namedRailRows.find((r) => railLabel(r.rail) === label)?.rail ?? label)}`
+                }
+              />
+              {unnamedRailCount > 0 ? (
+                <p className="mt-2 text-xs text-fg-muted">
+                  Rail not reported for {unnamedRailCount} on this page.
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <ChartCard title="By rail (this page)">
+              <p className="py-3 text-sm text-fg-muted">
+                Rail not reported for the settlements on this page.
+              </p>
+            </ChartCard>
+          )}
         </div>
       ) : null}
       {hasData && state.status !== 'loading' && state.status !== 'empty' ? (
@@ -669,7 +741,7 @@ export default function Settlements() {
                           ? ` ${row.fx.fromCurrency ?? '?'}→${row.fx.toCurrency ?? '?'}`
                           : ''}
                         {row.fx.rate ? ` @ ${row.fx.rate}` : ''}
-                        {row.fx.quoteId ? ` (${row.fx.quoteId})` : ''}
+                        {row.fx.quoteId ? ` (quote ${shortId(row.fx.quoteId)})` : ''}
                       </span>
                     ) : (
                       <span className="block text-xs text-fg-muted">{fxAbsenceLabel(row)}</span>
@@ -677,14 +749,14 @@ export default function Settlements() {
                     {row.fees && row.fees.amountMinor != null ? (
                       <span className="block text-xs">
                         Fee <Money amountMinor={row.fees.amountMinor} currency={row.fees.currency ?? row.currency} />
-                        {row.fees.scheduleId ? ` (${row.fees.scheduleId})` : ''}
+                        {row.fees.scheduleId ? ` (schedule ${shortId(row.fees.scheduleId)})` : ''}
                       </span>
                     ) : (
                       <span className="block text-xs text-fg-muted">{feeAbsenceLabel(row)}</span>
                     )}
                   </td>
                   <td>
-                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                    {row.status ? <StatusBadge status={row.status}>{plainStatusLabel(row.status)}</StatusBadge> : '—'}
                   </td>
                   <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                 </tr>

@@ -36,8 +36,26 @@ import { canonicalLabel, environmentLabelText, railLabel } from '../lib/labels'
  * stay on one line and the table scrolls sideways instead.
  * Inline styles win over the shared table's wrap-anywhere rule.
  */
-const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal', whiteSpace: 'nowrap' } as const
+const NO_WORD_BREAK = { overflowWrap: 'normal', wordBreak: 'normal' } as const
 const WRAP_AT_SPACES = { overflowWrap: 'normal', wordBreak: 'normal' } as const
+/** Health in plain words — never a raw up/down/unknown token alone. */
+export function plainHealth(health: string | null | undefined): string {
+  switch ((health ?? '').trim().toLowerCase()) {
+    case 'up': case 'healthy': case 'ok': case 'live': return 'Working'
+    case 'down': case 'unhealthy': return 'Down'
+    case 'degraded': return 'Working slowly'
+    default: return 'Health not reported'
+  }
+}
+/** Backend blocking text in plain words so rows stay compact. */
+export function plainGateReason(value: string | null | undefined): string {
+  const text = (value ?? '')
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '')
+    .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => t.replace(/_/g, ' '))
+    .replace(/\s+/g, ' ').trim()
+  if (!text || /^(undefined|null)$/i.test(text)) return ''
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
 
 export function goLiveLabel(gate: GoLiveGate): string {
   switch (gate) {
@@ -155,7 +173,7 @@ export default function Rails() {
 
   const healthCounts = useMemo(() => {
     const counts: Record<string, number> = {}
-    for (const { corridor } of routeRows) if (corridor) counts[corridor.health] = (counts[corridor.health] ?? 0) + 1
+    for (const { corridor } of routeRows) if (corridor) counts[plainHealth(corridor.health)] = (counts[plainHealth(corridor.health)] ?? 0) + 1
     return counts
   }, [rows])
   const gateCounts = useMemo(() => {
@@ -201,9 +219,9 @@ export default function Rails() {
           <MetricCard
             label="Rails"
             value={loaded ? (allRailsReturned ? dedupedRails.length : (summaryCount(listSummary, 'total') ?? dedupedRails.length)) : '—'}
-            hint={allRailsReturned ? 'All rails (duplicates merged)' : summaryCount(listSummary, 'total') !== undefined ? 'All rails' : 'Returned page only'}
+            hint={allRailsReturned || summaryCount(listSummary, 'total') !== undefined ? 'All rails' : 'Returned page only'}
           />
-          <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint={allRailsReturned ? 'Rail × corridor, all rails' : 'Rail × corridor, returned rails only'} />
+          <MetricCard label="Routes" value={loaded ? routeRows.length : '—'} hint={allRailsReturned ? 'All rails' : 'Returned rails only'} />
           <MetricCard
             label="Live routes"
             value={loaded ? liveCount : '—'}
@@ -215,10 +233,10 @@ export default function Rails() {
                   : 'Returned rails only'
             }
           />
-          <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint={allRailsReturned ? 'Need attention' : 'Returned rails only · need attention'} />
+          <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint={allRailsReturned ? 'All rails' : 'Returned rails only'} />
         </MetricsRow>
-        <CountsChart title="Routes by health" counts={loaded ? healthCounts : null} />
-        <CountsChart title="Routes by go-live state" counts={loaded ? gateCounts : null} />
+        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by health" counts={healthCounts} labelOf={(k) => k} /> : <section className="rounded-lg border border-line bg-canvas-elevated p-4"><h2 className="text-[15px] font-semibold">Routes by health</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
+        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by go-live state" counts={gateCounts} labelOf={(k) => k} /> : <section className="rounded-lg border border-line bg-canvas-elevated p-4"><h2 className="text-[15px] font-semibold">Routes by go-live state</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
       </div>
 
       <FilterBar
@@ -236,10 +254,10 @@ export default function Rails() {
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                <ListBox.Item key="" id="">All health states</ListBox.Item>
-                <ListBox.Item key="up" id="up">Up</ListBox.Item>
-                <ListBox.Item key="down" id="down">Down</ListBox.Item>
-                <ListBox.Item key="unknown" id="unknown">Unknown</ListBox.Item>
+                <ListBox.Item key="" id="" textValue="All health states">All health states</ListBox.Item>
+                <ListBox.Item key="up" id="up" textValue="Working">Working</ListBox.Item>
+                <ListBox.Item key="down" id="down" textValue="Down">Down</ListBox.Item>
+                <ListBox.Item key="unknown" id="unknown" textValue="Health not reported">Health not reported</ListBox.Item>
               </ListBox>
             </Select.Popover>
           </Select>
@@ -249,12 +267,12 @@ export default function Rails() {
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                <ListBox.Item key="" id="">All go-live states</ListBox.Item>
-                <ListBox.Item key="live" id="live">Live</ListBox.Item>
-                <ListBox.Item key="sandbox" id="sandbox">Sandbox</ListBox.Item>
-                <ListBox.Item key="uat" id="uat">Testing (UAT)</ListBox.Item>
-                <ListBox.Item key="go-live-gated" id="go-live-gated">Blocked by go-live checks</ListBox.Item>
-                <ListBox.Item key="not-started" id="not-started">Not started</ListBox.Item>
+                <ListBox.Item key="" id="" textValue="All go-live states">All go-live states</ListBox.Item>
+                <ListBox.Item key="live" id="live" textValue="Live">Live</ListBox.Item>
+                <ListBox.Item key="sandbox" id="sandbox" textValue="Sandbox">Sandbox</ListBox.Item>
+                <ListBox.Item key="uat" id="uat" textValue="Testing (UAT)">Testing (UAT)</ListBox.Item>
+                <ListBox.Item key="go-live-gated" id="go-live-gated" textValue="Blocked by go-live checks">Blocked by go-live checks</ListBox.Item>
+                <ListBox.Item key="not-started" id="not-started" textValue="Not started">Not started</ListBox.Item>
               </ListBox>
             </Select.Popover>
           </Select>
@@ -274,7 +292,7 @@ export default function Rails() {
         <>
           <p className="mb-2 text-sm text-fg-muted">Showing {visible.length} of {rows.length} rows · {dedupedRails.length} rail{dedupedRails.length === 1 ? '' : 's'} · {routeRows.length} routes</p>
           <div >
-            <LedgerTable label="Rails and corridors">
+            <LedgerTable label="Rails and corridors" className="[&_td]:py-2 [&_th]:py-2">
                 <thead>
 <tr>
                   <th scope="col" style={NO_WORD_BREAK}>Rail</th>
@@ -288,6 +306,12 @@ export default function Rails() {
                 </tr>
 </thead>
                 <tbody>
+                  {visible.length === 0 ? (
+                    <tr><td colSpan={8} className="py-6 text-center text-sm text-fg-muted">
+                      No rails match your filters.{' '}
+                      <button type="button" className="font-semibold text-accent underline" onClick={() => setSearchParams(new URLSearchParams())}>Clear all filters</button>
+                    </td></tr>
+                  ) : null}
                   {visible.map(({ rail, corridor }) => {
                     if (!corridor) {
                       return (
@@ -307,17 +331,17 @@ export default function Rails() {
                           </Link>
                         </td>
                         <td style={NO_WORD_BREAK}>
-                          <Link className="text-accent underline" to={`/corridors?q=${encodeURIComponent(corridor.corridor)}`}>{corridor.corridor}</Link>
+                          <Link className="text-accent underline" to={`/corridors?q=${encodeURIComponent(corridor.corridor)}`}>{corridor.corridor.trim().toUpperCase()}</Link>
                         </td>
                         <td style={NO_WORD_BREAK}>{environmentLabelText(corridor.environment)}</td>
-                        <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainStatus(corridor.health)}</StatusBadge> : '—'}</td>
+                        <td style={NO_WORD_BREAK}>{corridor.health ? <StatusBadge status={corridor.health}>{plainHealth(corridor.health)}</StatusBadge> : '—'}</td>
                         <td style={NO_WORD_BREAK}>
                           {corridor.getStatus === 'live'
                             ? 'Yes'
                             : corridor.getStatus === 'stored-only'
-                              ? 'Stored status only'
+                              ? 'Last known only'
                               : corridor.getStatus === 'unreachable'
-                                ? 'No — unreachable'
+                                ? 'No'
                                 : '—'}
                         </td>
                         <td style={NO_WORD_BREAK}>
@@ -329,7 +353,7 @@ export default function Rails() {
                             {goLiveLabel(corridor.goLiveGate)}
                           </StatusBadge>
                           {corridor.goLiveGate !== 'live' && corridor.gateBlockingReason ? (
-                            <span className="block max-w-xs whitespace-normal text-xs text-fg-muted">{corridor.gateBlockingReason}</span>
+                            <span className="block max-w-56 whitespace-normal text-xs leading-snug text-fg-muted">{plainGateReason(corridor.gateBlockingReason)}</span>
                           ) : null}
                         </td>
                       </tr>

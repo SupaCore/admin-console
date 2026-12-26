@@ -27,16 +27,29 @@ import {
   type PeriodReport,
 } from '../api'
 import { formatLagosTime, formatMinor } from '../lib/money'
-import { collapseReportFigures, formatFigureValue, plainActor, plainFigureLabel, shortId, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
+import { collapseReportFigures, formatFigureValue, plainActor, plainFigureLabel, useInstitutionNames, useInstitutionOptions, cleanText } from './wave5-plain'
 import { ListBox, Select } from '../components/ui/Select'
 import { canonicalLabel } from '../lib/labels'
 
 function plainPerson(value: string | null | undefined): string {
-  const name = plainActor(value)
+  const name = plainActor(value).replace(/ \(ref [^)]+\)$/, '')
   return /^[a-z]+(?:[-_][a-z0-9]+)+$/.test(name) ? canonicalLabel(name) : name
 }
 function plainRole(role: string): string {
-  return canonicalLabel(/^[A-Z0-9_\s-]+$/.test(role.trim()) ? role.trim().toLowerCase() : role, 'Role not reported')
+  const key = role.trim().toLowerCase().replace(/^role[_:-]/, '')
+  const known: Record<string,string> = { admin:'Admin', super_admin:'Super admin', compliance_officer:'Compliance officer', read_only:'Read-only', signatory:'Signatory' }
+  return known[key] ?? canonicalLabel(key, 'Role not reported')
+}
+function plainFigureText(value: unknown): string {
+  const text = formatFigureValue(value)
+  if (text === 'unavailable') return 'Not reported'
+  if (/^[a-z]+(?:[_-][a-z0-9]+)+$/i.test(text)) return canonicalLabel(text.toLowerCase())
+  return text.replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (t) => t.replace(/_/g, ' '))
+}
+function plainSource(value: string | null | undefined): string {
+  const text = cleanText(value); if (!text) return ''
+  const known: Record<string,string> = { ledger:'Ledger', analytics:'Analytics', analytics_service:'Analytics', settlement_engine:'Settlements' }
+  return known[text.toLowerCase()] ?? canonicalLabel(text.toLowerCase())
 }
 
 /**
@@ -93,7 +106,8 @@ function reconciliationSignoffOf(row: MonthEndClose): string {
 }
 
 export default function Reports() {
-  const institutionName = useInstitutionNames()
+  const rawInstitutionName = useInstitutionNames()
+  const institutionName = (id: string | null | undefined) => rawInstitutionName(id).replace(/ \(ref [^)]+\)$/, '')
   const institutionOptions = useInstitutionOptions()
   const [period, setPeriod] = useState(currentPeriod())
   const [institutionId, setInstitutionId] = useState('')
@@ -142,7 +156,7 @@ export default function Reports() {
     requestMonthEndClose({ period: closePeriod.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
         setCloseResult(
-          `Month-end close requested for ${closePeriod.trim()} (request ${shortId(created.approvalId)}, ${canonicalLabel(created.status.toLowerCase())}). An admin and a compliance officer must sign off.`,
+          `Month-end close requested for ${closePeriod.trim()} (${canonicalLabel(created.status.toLowerCase())}). An admin and a compliance officer must sign off.`,
         )
         setCloseState(null)
         setClosePeriod('')
@@ -222,35 +236,35 @@ export default function Reports() {
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
     if (typeof minor !== 'number') return formatFigureValue(minor)
-    if (currency && currency !== 'MIXED') return formatMinor(minor, currency) ?? 'unavailable'
+    if (currency && currency !== 'MIXED') return formatMinor(minor, currency) ?? 'Not reported'
     if (volumeByCurrency && Object.keys(volumeByCurrency).length > 0) {
       return Object.entries(volumeByCurrency)
-        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? 'Unknown currency')
+        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? `${typeof v === 'number' ? v.toLocaleString('en-GB') : 'Amount'} smallest currency units · currency not reported`)
         .join(' · ')
     }
-    return `${minor.toLocaleString('en-GB')} minor units · currency not reported`
+    return `${minor.toLocaleString('en-GB')} smallest currency units · currency not reported`
   }
   // A day's volume must be that day's — never the whole period's
   // currency split repeated on every row.
   const formatDayVolume = (day: (typeof daily)[number]): string => {
     if (day.volumeByCurrency && Object.keys(day.volumeByCurrency).length > 0) {
       return Object.entries(day.volumeByCurrency)
-        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? 'Unknown currency')
+        .map(([cur, v]) => formatMinor(v, cur.toUpperCase()) ?? `${typeof v === 'number' ? v.toLocaleString('en-GB') : 'Amount'} smallest currency units · currency not reported`)
         .join(' · ')
     }
     if (day.currency && day.currency.toUpperCase() !== 'MIXED') {
-      return formatMinor(day.volume, day.currency) ?? 'unavailable'
+      return formatMinor(day.volume, day.currency) ?? 'Not reported'
     }
-    if (currency && currency !== 'MIXED') return formatMinor(day.volume, currency) ?? 'unavailable'
-    if (typeof day.volume !== 'number') return 'unavailable'
-    return `${day.volume.toLocaleString('en-GB')} minor units · mixed currencies, split not reported for this day`
+    if (currency && currency !== 'MIXED') return formatMinor(day.volume, currency) ?? 'Not reported'
+    if (typeof day.volume !== 'number') return 'Not reported'
+    return `${day.volume.toLocaleString('en-GB')} smallest currency units · mixed currencies, split not reported for this day`
   }
   // Both volume keys are minor units: money-format either one
   // (the collapsed row may carry totalVolumeMinor alone).
   const figureValue = (key: string, value: unknown): string =>
     key === 'totalVolume' || key === 'totalVolumeMinor'
       ? formatVolume(value)
-      : formatFigureValue(value)
+      : plainFigureText(value)
 
   const downloadCsv = () => {
     if (!report) return
@@ -279,9 +293,9 @@ export default function Reports() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={state.status === 'loading'} onRefresh={load} />
       <MetricsRow>
         <MetricCard label="Period" value={period || 'Not reported'} hint={`${period === currentPeriod() ? 'Month to date · ' : ''}${institutionId ? institutionName(institutionId) : 'All institutions'}`} />
-        <MetricCard label="Figures returned" value={report ? figureEntries.length : '—'} />
+        <MetricCard label="Figures shown" value={report ? figureEntries.length : '—'} />
         <MetricCard label="Days with activity" value={report ? daily.length : '—'} />
-        <MetricCard label="Closed periods" value={closedPage.totalItems} />
+        <MetricCard label="Closed periods" value={closedLoaded ? closedPage.totalItems : '—'} hint="All pages" />
       </MetricsRow>
 
       <FilterBar>
@@ -303,7 +317,7 @@ export default function Reports() {
               <Select.Popover>
                 <ListBox>
                   {institutionOptions.map((option) => (
-                    <ListBox.Item key={option.id} id={option.id}>
+                    <ListBox.Item key={option.id} id={option.id} textValue={option.label}>
                       {option.label}
                     </ListBox.Item>
                   ))}
@@ -336,17 +350,17 @@ export default function Reports() {
               {institutionId ? ` — ${institutionName(institutionId)}` : ' — all institutions'}</>}>
 <p className="mb-3 text-sm text-fg-muted">
               {report.from && report.to ? `${report.from} to ${report.to}` : ''}
-              {cleanText(report.figureSource) ? ` · Source: ${canonicalLabel(cleanText(report.figureSource))}` : ''}
+              {cleanText(report.figureSource) ? ` · Source: ${plainSource(report.figureSource)}` : ''}
               {(() => {
                 const mismatch = (report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u)))
                 const detail = typeof report.ledgerReconciliation?.detail === 'string' ? cleanText(report.ledgerReconciliation.detail) : null
                 if (mismatch) return ' · Ledger mismatch — analytics and ledger figures disagree.'
                 if (detail) return ` · Ledger check: ${detail}`
-                if ((report.unavailable ?? []).length > 0) return ' · Some figures unavailable.'
+                if ((report.unavailable ?? []).length > 0) return ' · Some figures could not be read.'
                 return ''
               })()}
             </p>
-<div className="grid items-start gap-6 lg:grid-cols-2">
+<div className="grid items-start gap-4 lg:grid-cols-2">
             <div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
               <p className="text-sm text-fg-muted">
@@ -354,7 +368,7 @@ No figures returned for this period.
               </p>
             ) : (
               <>
-                <LedgerTable label="Period report figures">
+                <LedgerTable label="Period report figures" className="[&_td]:py-2 [&_th]:py-2">
                   <thead>
 <tr>
                     <th scope="col">Figure</th>
@@ -384,7 +398,7 @@ No figures returned for this period.
             {daily.length > 0 ? (
               <>
                 <p className="text-sm font-medium">Day by day</p>
-                <LedgerTable label="Daily report breakdown">
+                <LedgerTable label="Daily report breakdown" className="[&_td]:py-2 [&_th]:py-2">
                   <thead>
 <tr>
                     <th scope="col">Date</th>
@@ -398,8 +412,8 @@ No figures returned for this period.
                       <tr key={day.date}>
                         <td>{day.date}</td>
                         <td>{formatDayVolume(day)}</td>
-                        <td>{formatFigureValue(day.completedCount ?? day.success)}</td>
-                        <td>{formatFigureValue(day.failedCount ?? day.failed)}</td>
+                        <td>{plainFigureText(day.completedCount ?? day.success)}</td>
+                        <td>{plainFigureText(day.failedCount ?? day.failed)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -410,7 +424,7 @@ No figures returned for this period.
             )}
             {institutionId ? (
               <p className="text-sm text-fg-muted">
-                Treasury: {report.treasuryReports ? 'returned' : 'unavailable'}
+                Treasury figures: {report.treasuryReports ? 'shown in the report' : 'not reported'}
               </p>
             ) : null}
             </div>
@@ -450,7 +464,7 @@ No figures returned for this period.
             <DataStateView state={closedState} onRetry={loadMonthEnds} />
           ) : (
             <>
-              <LedgerTable label="Closed month-end periods">
+              <LedgerTable label="Closed month-end periods" className="[&_td]:py-2 [&_th]:py-2">
                 <thead>
 <tr>
                   <th scope="col">Period</th>
@@ -472,9 +486,7 @@ No figures returned for this period.
                           .join(', ') || 'Not recorded'}
                       </td>
                       <td>{reconciliationSignoffOf(row)}</td>
-                      <td>
-                        <span className="font-mono">{row.approvalId ? shortId(row.approvalId) : '—'}</span>
-                      </td>
+                      <td>{row.approvalId ? 'Approved' : 'Not reported'}</td>
                       <td>{formatLagosTime(row.closedAt) ?? '—'}</td>
                     </tr>
                   ))}

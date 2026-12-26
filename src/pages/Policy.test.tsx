@@ -204,3 +204,21 @@ describe('Policy count scope hints (summary fallback labelling)', () => {
     expect(screen.getByText('Institutions').parentElement?.textContent).toContain('All institutions')
   })
 })
+
+describe('policy names are never UUIDs', () => {
+  it('a UUID policy name and snake_case limit scope render plainly', async () => {
+    const fetchMock = installFetchMock()
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/change-requests')) return Promise.resolve(jsonResponse({ data: [], page: PAGE }))
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: INSTITUTIONS }))
+      if (url.includes('/api/v1/admin/policy')) return Promise.resolve(jsonResponse({ data: [{ id: 'x', region: 'NG', name: '123e4567-e89b-12d3-a456-426614174000', status: 'PENDING_REVIEW', currentVersion: 1, limits: [{ scope: 'per_transaction', currency: 'NGN', maxAmountMinor: 10000 }] }] }))
+      return Promise.resolve(jsonResponse({ data: [] }))
+    })
+    renderWithRouter(<Policy />, '/policy', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText('Policy name not recorded')).toBeInTheDocument())
+    expect(screen.queryByText(/123e4567/)).not.toBeInTheDocument()
+    expect(screen.getAllByText(/Per Transaction/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Pending Review').length).toBeGreaterThan(0)
+    vi.unstubAllGlobals()
+  })
+})

@@ -57,6 +57,16 @@ const ALL_INSTITUTIONS = 'all'
  * record states one, else the scoped institution's break currency,
  * else say the currency was not reported — never invent one.
  */
+const CURRENCY_NAMES: Record<string, string> = {
+  NGN: 'Nigerian naira', USD: 'US dollar', EUR: 'Euro', GBP: 'British pound',
+  GHS: 'Ghanaian cedi', KES: 'Kenyan shilling', ZAR: 'South African rand',
+  AED: 'UAE dirham', TESTUSD: 'Test US dollar', TESTNGN: 'Test Nigerian naira',
+}
+export function currencyDisplayLabel(code?: string | null): string {
+  const clean = code?.trim().toUpperCase()
+  if (!clean || clean === 'XXX') return 'Currency not reported'
+  return CURRENCY_NAMES[clean] ? `${CURRENCY_NAMES[clean]} (${clean})` : clean
+}
 export function formatRunBalance(value: number | undefined, currency: string | undefined): string {
   if (value === undefined || value === null || Number.isNaN(value)) return 'unavailable'
   if (!currency?.trim()) {
@@ -316,7 +326,11 @@ export default function ReconciliationRuns() {
             <p className="mt-2 text-sm text-fg-muted">Other runs: {otherShown}</p>
           ) : null}
         </div>
-        <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => RUN_GROUP_LABEL[runGroup(r)]} centreLabel="shown" />
+        {visible.length > 0 ? (
+          <div className="min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+            <BreakdownDonut title="Runs shown by status" rows={visible} labelOf={(r) => RUN_GROUP_LABEL[runGroup(r)]} centreLabel="shown" />
+          </div>
+        ) : null}
       </div>
 
       <RoleGate action="mutate">
@@ -401,7 +415,14 @@ export default function ReconciliationRuns() {
         <DataStateView state={state} onRetry={load} />
       ) : null}
 
-      {hasData ? (
+      {hasData && visible.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">No runs on this page match “{search.trim()}”.</p>
+          <p className="text-sm text-fg-muted">Search covers the runs on this page only.</p>
+          <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+        </div>
+      ) : null}
+      {hasData && visible.length > 0 ? (
         <>
           <ExportShareBar filename="reconciliation-runs.csv" headers={['institution','type','status','currency','ledger balance','outside balance','difference','started','reference']} rows={visible.map((r) => [institutionName(r.institutionId), r.type ?? '', r.status ?? '', currencyFor(r) ?? '', r.ledgerBalance ?? '', r.externalBalance ?? '', r.variance ?? '', r.startedAt ?? '', r.runId ?? r.id])} />
           <div >
@@ -457,12 +478,12 @@ export default function ReconciliationRuns() {
               { term: 'Institution', value: institutionName(selectedRun.institutionId) },
               { term: 'Type', value: selectedRun.type ? plainStatus(selectedRun.type) : '—' },
               { term: 'Status', value: selectedRun.status ? <StatusBadge status={selectedRun.status}>{plainStatus(selectedRun.status)}</StatusBadge> : '—' },
-              { term: 'Rail', value: selectedRun.rail ?? 'Not reported' },
-              { term: 'Batch', value: selectedRun.batchId ?? 'Not reported' },
+              { term: 'Rail', value: selectedRun.rail ? plainStatus(selectedRun.rail) : 'Not reported' },
+              { term: 'Batch', value: selectedRun.batchId ? `Ref ${selectedRun.batchId.length > 12 ? `${selectedRun.batchId.slice(0, 8)}…` : selectedRun.batchId}` : 'Not reported' },
               {
                 term: 'Currency',
                 value: currencyFor(selectedRun)
-                  ? `${currencyFor(selectedRun)}${selectedRun.currency?.trim() ? ' (run record)' : " (from this institution's reconciliation breaks; the run record states none)"}`
+                  ? `${currencyDisplayLabel(currencyFor(selectedRun))}${selectedRun.currency?.trim() ? ' (run record)' : " (from this institution's reconciliation breaks; the run record states none)"}`
                   : 'Not reported',
               },
               { term: 'Ledger balance', value: formatRunBalance(selectedRun.ledgerBalance, currencyFor(selectedRun)) },

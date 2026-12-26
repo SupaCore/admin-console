@@ -32,18 +32,38 @@ import {
   type WebhookDelivery,
 } from '../api'
 import { formatLagosTime } from '../lib/money'
-import { plainEventType, plainServiceName, shortId } from './wave5-plain'
+import { plainEventType, plainServiceName } from './wave5-plain'
 import { canonicalLabel } from '../lib/labels'
 
-/** Backend error text in plain words: no snake_case, no raw host names. */
+/**
+ * Backend error text in plain words: no broker/queue terms, no
+ * host names, no UUIDs, no snake_case.
+ */
 function plainError(value: string | null | undefined): string {
   const text = (value ?? '').trim()
   if (!text) return 'No error recorded'
-  return text
-    .replace(/could not resolve [^\s:]+:\d+/gi, 'event broker unreachable (name resolution failed)')
-    .replace(/kafka:\d+/gi, 'event broker')
+  const cleaned = text
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '')
+    .replace(/could not resolve [^\s:]+:\d+/gi, 'the message service could not be reached')
+    .replace(/\bkafka\b[^\s]*/gi, 'message service')
+    .replace(/\b[a-z0-9-]+:\d{2,5}\b/gi, 'message service')
+    .replace(/dead[- ]letter(ed)?/gi, 'failed')
+    .replace(/\bpartitions?\b/gi, 'message groups')
+    .replace(/\bconsumers?\b/gi, 'service')
+    .replace(/\btopics?\b/gi, 'event type')
+    .replace(/\bbroker\b/gi, 'message service')
     .replace(/\b[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+\b/g, (token) => plainEventType(token))
     .replace(/\b[a-z]+(?:_[a-z]+)+\b/g, (token) => token.replace(/_/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim()
+  return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : 'No error recorded'
+}
+function plainEventStatus(status: string | null | undefined): string {
+  const k = (status ?? '').trim().toLowerCase()
+  if (['dead_letter','dead_lettered','dead','failed'].includes(k)) return 'Failed'
+  if (['pending','queued','retrying'].includes(k)) return 'Waiting to retry'
+  if (['delivered','success','succeeded'].includes(k)) return 'Delivered'
+  return canonicalLabel(k, 'Status not reported')
 }
 
 /**
@@ -121,7 +141,7 @@ export default function Events() {
     )
       .then((created) => {
         setReplayResult(
-          `Replay requested (request ${shortId(created.approvalId)}, ${canonicalLabel(created.status.toLowerCase())}). A different person must approve it before anything replays.`,
+          `Replay requested (${canonicalLabel(created.status.toLowerCase())}). A different person must approve it before anything replays.`,
         )
         setReplayState(null)
         setReplayTarget(null)
@@ -198,10 +218,10 @@ export default function Events() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={() => { load(); loadMessaging(); loadDeliveries() }} />
 
       <MetricsRow>
-        <MetricCard label="Failed events" value={page.totalItems} hint="Dead-letter queue only" />
-        <MetricCard label="On this page" value={items.length} />
-        <MetricCard label="Webhook failures" value={deliveryPage.totalItems} />
-        <MetricCard label="Messages waiting" value={messaging?.kafkaLag?.totals?.lagMessages ?? 'unavailable'} />
+        <MetricCard label="Failed events" value={loaded ? page.totalItems : '—'} hint="All pages" />
+        <MetricCard label="Failed events on this page" value={loaded ? items.length : '—'} />
+        <MetricCard label="Webhook failures" value={deliveryLoaded ? deliveryPage.totalItems : '—'} hint="All pages" />
+        <MetricCard label="Messages waiting" value={messaging?.kafkaLag?.totals?.lagMessages ?? '—'} hint={messaging?.kafkaLag?.totals?.lagMessages == null ? 'Could not be read' : undefined} />
       </MetricsRow>
       <SectionTabs
         tabs={[
@@ -283,19 +303,22 @@ Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check befor
             </tr>
 </thead>
             <tbody>
+              {items.length > 0 && items.every((row) => search.trim() && ![plainEventType(row.eventType), row.lastError, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())) ? (
+                <tr><td colSpan={7} className="py-6 text-center text-sm text-fg-muted">
+                  No failed events match your search.{' '}
+                  <button type="button" className="font-semibold text-accent underline" onClick={() => setSearch('')}>Clear search</button>
+                </td></tr>
+              ) : null}
               {items.filter((row) => !search.trim() || [plainEventType(row.eventType), row.lastError, row.status].filter(Boolean).join(' ').toLowerCase().includes(search.trim().toLowerCase())).map((row) => (
                 <tr key={row.id}>
                   <td>
                     {plainEventType(row.eventType)}
-                    <span className="block text-xs text-fg-muted">
-                      Ref <span className="font-mono">{shortId(row.id)}</span>
-                      {row.status ? <> · <StatusBadge status={row.status} /></> : null}
-                    </span>
+                    {row.status ? <span className="block text-xs text-fg-muted"><StatusBadge status={row.status}>{plainEventStatus(row.status)}</StatusBadge></span> : null}
                   </td>
                   <td>
                     {row.settlementId ? (
                       <Link className="text-accent underline" to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
-                        Settlement <span className="font-mono text-xs">{shortId(row.settlementId)}</span>
+                        View settlement
                       </Link>
                     ) : (
                       '—'
@@ -350,19 +373,19 @@ Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check befor
                     <strong>
                       {messaging.kafkaLag.totals?.lagMessages === null ||
                       messaging.kafkaLag.totals?.lagMessages === undefined
-                        ? 'unavailable'
+                        ? 'could not be read'
                         : messaging.kafkaLag.totals.lagMessages.toLocaleString('en-GB')}
                     </strong>
                     {messaging.kafkaLag.totals?.unknownPartitions
-                      ? ` (${messaging.kafkaLag.totals.unknownPartitions} partitions unknown)`
+                      ? ' (some message groups could not be read)'
                       : ''}
                   </p>
                   {(messaging.kafkaLag.partitions ?? []).length > 0 ? (
-                    <LedgerTable label="Messages waiting by consumer">
+                    <LedgerTable label="Messages waiting by service">
                       <thead>
 <tr>
-                        <th scope="col">Consumer</th>
-                        <th scope="col">Topic</th>
+                        <th scope="col">Service</th>
+                        <th scope="col">Event type</th>
                         <th scope="col">Messages waiting</th>
                       </tr>
 </thead>
@@ -373,7 +396,7 @@ Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check befor
                             <td>{part.topic ? plainEventType(part.topic) : '—'}</td>
                             <td>
                               {part.unknown || part.lagMessages === null || part.lagMessages === undefined
-                                ? 'Unknown'
+                                ? 'Could not be read'
                                 : part.lagMessages.toLocaleString('en-GB')}
                             </td>
                           </tr>
@@ -383,11 +406,11 @@ Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check befor
                   ) : null}
                 </>
               ) : (
-<p className="text-sm">Messages waiting: <strong>unavailable</strong></p>
+<p className="text-sm">Messages waiting could not be read.</p>
               )}
               <p className="text-sm text-fg-muted">
-                Cross-border adapters: {adapters.length} · Federation delivery:{' '}
-                {messaging.federationDelivery ? 'reported' : 'unavailable'}
+                Cross-border connections: {adapters.length} · Cross-border delivery:{' '}
+                {messaging.federationDelivery ? 'reported' : 'not reported'}
               </p>
             </>
           )}
@@ -419,17 +442,12 @@ Oldest failed event: {formatLagosTime(oldest)} ({days} days ago) — check befor
                     <tr key={row.id}>
                       <td>
                         {plainEventType(row.eventType)}
-                        <span className="block text-xs text-fg-muted">
-                          Ref <span className="font-mono">{shortId(row.id)}</span>
-                          {row.subscriptionId ? (
-                            <> · Subscription <span className="font-mono">{shortId(row.subscriptionId)}</span></>
-                          ) : null}
-                        </span>
+
                       </td>
                       <td>
-                        {row.status ? <StatusBadge status={row.status} /> : '—'}
+                        {row.status ? <StatusBadge status={row.status}>{plainEventStatus(row.status)}</StatusBadge> : 'Status not reported'}
                         {row.responseCode ? (
-                          <span className="block text-xs text-fg-muted">HTTP {row.responseCode}</span>
+                          <span className="block text-xs text-fg-muted">Server replied {row.responseCode}</span>
                         ) : null}
                       </td>
                       <td>{row.attemptCount ?? '—'}</td>

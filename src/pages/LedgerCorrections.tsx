@@ -34,6 +34,29 @@ import {
 import { formatLagosTime } from '../lib/money'
 import { plainActor, shortId } from './wave5-plain'
 import { summaryCount } from '../lib/summaryCounts'
+import { canonicalLabel } from '../lib/labels'
+
+/** Plain status/person label — raw tokens and opaque IDs never show. */
+export function plainCorrectionLabel(value?: string | null): string {
+  return value?.trim() ? canonicalLabel(value.trim().toLowerCase(), 'Not reported') : 'Not reported'
+}
+export function plainPerson(value?: string | null): string {
+  const text = value?.trim()
+  if (!text) return 'Name not reported'
+  const actor = plainActor(text)
+  // plainActor passes unknown opaque ids through; those are not names.
+  return /^[A-Za-z0-9]+(?:[-_][A-Za-z0-9]+)+$/.test(actor) || /^[0-9a-f-]{20,}$/i.test(actor)
+    ? `Name not reported (ref ${shortId(text)})`
+    : actor
+}
+/** Amount with its currency; without one, honest minor units — never "Unknown currency". */
+export function CorrectionAmount({ amountMinor, currency }: { amountMinor: number; currency?: string | null }) {
+  const code = currency?.trim().toUpperCase()
+  if (!code || code === 'XXX') {
+    return <span>{amountMinor.toLocaleString('en-GB')} minor units (currency not reported)</span>
+  }
+  return <Money amountMinor={amountMinor} currency={code} />
+}
 
 /**
  * A6 Corrections & reversals (`/ledger/corrections`) — Phase A1.
@@ -144,7 +167,10 @@ export default function LedgerCorrections() {
   // list's own total (meta.summary.total / page total) instead.
   useEffect(() => {
     let cancelled = false
-    setStatusTotals(null)
+    // Never reset settled counts to the page-count fallback while a
+    // recount is in flight — that flip was the transient disagreement.
+    // First load shows a counting state; later recounts keep the last
+    // settled full-set counts until the new ones land.
     const countFor = (status: string) =>
       fetchCorrections(
         { status, journalId: journalFilter || undefined },
@@ -155,7 +181,8 @@ export default function LedgerCorrections() {
         if (!cancelled) setStatusTotals({ pending, approved })
       })
       .catch(() => {
-        if (!cancelled) setStatusTotals(null)
+        // Keep last settled counts; with none yet the cards stay in
+        // their counting state rather than inventing page counts.
       })
     return () => {
       cancelled = true
@@ -189,7 +216,7 @@ export default function LedgerCorrections() {
     })
       .then((updated) => {
         setDecisionResult(
-          `Correction request ${shortId(deciding.row.id)} ${updated.status.toLowerCase()}` +
+          `Correction request ${shortId(deciding.row.id)}: ${plainCorrectionLabel(updated.status)}` +
             (updated.executeError ? ` — running it failed: ${updated.executeError}` : '') +
             '.',
         )
@@ -212,7 +239,7 @@ export default function LedgerCorrections() {
     setFormState({ status: 'loading' })
     createCorrection({ journalId: journalId.trim(), reason: reason.trim() }, { idempotencyKey: newIdempotencyKey() })
       .then((created) => {
-        setFormResult(`Correction request created (ID: ${created.id}). Status: pending approval by a different person.`)
+        setFormResult(`Correction request created (ref ${shortId(created.id)}). Status: pending approval by a different person.`)
         setShowForm(false)
         setFormState(null)
         setConfirming(false)
@@ -292,7 +319,7 @@ export default function LedgerCorrections() {
           {confirming ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Confirm correction request for journal <span className="font-mono">{journalId}</span>: “{reason}”.
+                Confirm correction request for journal <span className="font-mono">ref {shortId(journalId)}</span>: “{reason}”.
                 The journal itself is not changed by this request.
               </p>
               <div className="flex gap-2">
@@ -311,20 +338,22 @@ export default function LedgerCorrections() {
       ) : null}
       {formResult ? <p className="mb-4 text-sm text-fg">{formResult}</p> : null}
       {decisionResult ? <p className="mb-4 text-sm text-fg" role="status">{decisionResult}</p> : null}
-      {loaded ? (
-        <MetricsRow>
-          <MetricCard label="Requests matching" value={page.totalItems} hint="All pages" />
+      {loaded && items.length > 0 ? (
+        <MetricsRow className="items-start">
+          <MetricCard compact label="Requests matching" value={page.totalItems} hint="Current filters · all pages" />
           <MetricCard
+            compact
             label="Pending"
-            value={statusTotals ? statusTotals.pending : items.filter((r) => (r.status ?? '').toLowerCase() === 'pending').length}
-            hint={statusTotals ? 'All pages' : 'On this page'}
+            value={statusTotals ? statusTotals.pending : '…'}
+            hint={statusTotals ? 'All statuses · all pages' : 'Counting all pages…'}
           />
           <MetricCard
+            compact
             label="Approved"
-            value={statusTotals ? statusTotals.approved : items.filter((r) => (r.status ?? '').toLowerCase() === 'approved').length}
-            hint={statusTotals ? 'All pages' : 'On this page'}
+            value={statusTotals ? statusTotals.approved : '…'}
+            hint={statusTotals ? 'All statuses · all pages' : 'Counting all pages…'}
           />
-          <MetricCard label="On this page" value={items.length} />
+          <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
         </MetricsRow>
       ) : null}
 
@@ -333,7 +362,7 @@ export default function LedgerCorrections() {
           <Select
             aria-label="Status filter"
             selectedKey={statusFilter}
-            onSelectionChange={(key) => setStatusFilter(key == null ? '' : String(key))}
+            onSelectionChange={(key) => { setStatusFilter(key == null ? '' : String(key)); setPageNumber(1) }}
           >
             <Select.Trigger>
               <Select.Value />
@@ -343,7 +372,7 @@ export default function LedgerCorrections() {
               <ListBox>
                 {['', 'pending', 'approved', 'rejected', 'expired', 'executed'].map((s) => (
                   <ListBox.Item key={s} id={s}>
-                    {s === '' ? 'All statuses' : s}
+                    {s === '' ? 'All statuses' : plainCorrectionLabel(s)}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -354,7 +383,7 @@ export default function LedgerCorrections() {
           <Input aria-label="Search corrections" placeholder="Reason or maker ID" value={search} onChange={(e) => setSearch(e.target.value)} />
         </FilterField>
         <FilterField label="Journal reference">
-          <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => setJournalFilter(e.target.value)} />
+          <Input aria-label="Journal ID filter" value={journalFilter} onChange={(e) => { setJournalFilter(e.target.value); setPageNumber(1) }} />
         </FilterField>
       </FilterBar>
 
@@ -379,9 +408,9 @@ export default function LedgerCorrections() {
                 { term: 'Reason', value: <span className="whitespace-pre-wrap break-words">{row.reason}</span> },
                 { term: 'Status', value: row.status ? <StatusBadge status={row.status} /> : '—' },
                 { term: 'Original journal', value: <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>{shortId(row.journalId)}</Link> },
-                { term: 'Maker', value: row.maker ? plainActor(row.maker) : row.makerId ? plainActor(row.makerId) : 'Maker not reported' },
+                { term: 'Maker', value: row.maker || row.makerId ? plainPerson(row.maker ?? row.makerId) : 'Maker not reported' },
                 { term: 'Filed', value: formatLagosTime(row.createdAt) ?? '—' },
-                { term: 'Reference', value: <span className="font-mono text-xs">{row.id}</span> },
+                { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(row.id)}</span> },
               ]} />
             ) : (
               <><p className="text-sm text-fg-muted">{detailError || 'Loading correction detail…'}</p><p className="text-sm text-fg-muted">This correction is not on the current page of results. <Link className="font-semibold text-accent-text underline" to="/ledger/corrections">Open the corrections list</Link> and search by its reason or maker.</p></>
@@ -389,7 +418,14 @@ export default function LedgerCorrections() {
           </LedgerSection>
         )
       })() : null}
-      {hasData ? (
+      {hasData && visibleItems.length === 0 ? (
+        <div className="mb-4 flex flex-col items-start gap-3" role="status">
+          <p className="text-sm text-fg">No requests on this page match “{search.trim()}”.</p>
+          <p className="text-sm text-fg-muted">Search covers the requests on this page only.</p>
+          <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
+        </div>
+      ) : null}
+      {hasData && visibleItems.length > 0 ? (
         <>
           <div >
           <LedgerTable label="Correction and reversal requests">
@@ -430,11 +466,11 @@ export default function LedgerCorrections() {
                   </td>
 <td className="max-w-[16rem]"><span className="block truncate" title={row.reason}>{row.reason}</span><Link className="text-xs font-semibold text-accent-text underline" to={row.detailRoute?.startsWith('/ledger/corrections') ? row.detailRoute : `/ledger/corrections/${encodeURIComponent(row.id)}`}>View detail</Link></td>
                   <td>
-                    {row.maker ? plainActor(row.maker) : row.makerId ? plainActor(row.makerId) : 'Maker not reported'}
+                    {row.maker || row.makerId ? plainPerson(row.maker ?? row.makerId) : 'Maker not reported'}
                   </td>
                   <td>
                     {approver ? (
-                      <span title={row.approverId ?? undefined}>{plainActor(approver)}</span>
+                      <span>{plainPerson(approver)}</span>
                     ) : pending ? (
                       <span className="text-fg-muted">Awaiting approver</span>
                     ) : (
@@ -445,13 +481,13 @@ export default function LedgerCorrections() {
                     {hasImpact ? (
                       <span className="flex flex-col gap-0.5">
                         {row.amountMinor != null ? (
-                          <Money amountMinor={row.amountMinor} currency={row.currency ?? undefined} />
+                          <CorrectionAmount amountMinor={row.amountMinor} currency={row.currency} />
                         ) : null}
                         {row.debitMinor != null ? (
-                          <span>Debit <Money amountMinor={row.debitMinor} currency={row.currency ?? undefined} /></span>
+                          <span>Debit <CorrectionAmount amountMinor={row.debitMinor} currency={row.currency} /></span>
                         ) : null}
                         {row.creditMinor != null ? (
-                          <span>Credit <Money amountMinor={row.creditMinor} currency={row.currency ?? undefined} /></span>
+                          <span>Credit <CorrectionAmount amountMinor={row.creditMinor} currency={row.currency} /></span>
                         ) : null}
                         {row.accountId ? (
                           <Link
