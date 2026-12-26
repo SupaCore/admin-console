@@ -59,6 +59,8 @@ describe('Policies & risk limits (Wave 2)', () => {
     expect(screen.getByText('v3')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByText('NGN 500,000.00').length).toBeGreaterThan(0))
     expect(screen.getAllByText('Acme Bank').length).toBeGreaterThan(0)
+    // The session institution is preselected, and the picker says so.
+    expect(screen.getByText(/Your institution, preselected from your session/)).toBeInTheDocument()
   })
 
   it('one failing section does not hang the page', async () => {

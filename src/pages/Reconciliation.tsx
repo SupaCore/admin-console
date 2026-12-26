@@ -363,6 +363,13 @@ export default function Reconciliation() {
     countOnPage('resolved'),
   )
   const institutionLabel = institutionId ? institutionName(institutionId) : 'No institution chosen'
+  // With no institution in the URL the selector falls back to the
+  // session institution — say so in the selector itself, so the
+  // preselection is never a surprise.
+  const institutionSelectorLabel =
+    institutionId && institutionId === sessionInstitutionId && !searchParams.get('institutionId')
+      ? `${institutionLabel} (your institution)`
+      : institutionLabel
   const kpiScope = `${institutionLabel} · current filters`
   const summaryTotal = summaryCount(listSummary, 'total')
   const kpiContradiction =
@@ -416,7 +423,7 @@ export default function Reconciliation() {
               onSelectionChange={(key) => { setFilter('institutionId', key == null ? '' : String(key)); setPageNumber(1) }}
             >
               <Select.Trigger>
-                <Select.Value>{institutionLabel}</Select.Value>
+                <Select.Value>{institutionSelectorLabel}</Select.Value>
                 <Select.Indicator />
               </Select.Trigger>
               <Select.Popover>

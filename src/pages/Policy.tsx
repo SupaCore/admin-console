@@ -240,6 +240,11 @@ export default function Policy() {
             institutions={institutions.data ?? []}
             value={institutionId}
             onChange={setInstitutionId}
+            hint={
+              institutionId && institutionId === sessionInstitutionId
+                ? 'Your institution, preselected from your session — choose another if needed.'
+                : undefined
+            }
           />
           {institutions.state && !institutions.loading ? (
             <p className="mt-1 text-xs text-fg-muted">Institution list could not be read.</p>

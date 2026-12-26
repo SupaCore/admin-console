@@ -279,7 +279,11 @@ describe('Overview (A1)', () => {
     renderWithRouter(<Overview />)
     // Institution name leads, not the raw ID; status is a semantic pill.
     expect((await screen.findAllByText('Atlas Payments Ltd')).length).toBeGreaterThan(0)
-    expect(screen.getByText('98.6%')).toBeInTheDocument()
+    // Success rate is derived from the by-status population
+    // (5 completed of 5 + 1 failed), denominator labelled — not
+    // the analytics 98.6% whose denominator was never stated.
+    expect(screen.getByText('83.3%')).toBeInTheDocument()
+    expect(screen.getByText('5 completed of 6 completed + failed settlements')).toBeInTheDocument()
     expect(screen.getByText('Treasury Transfer Approval')).toBeInTheDocument()
     expect(screen.getByText('Settlement rail degraded')).toBeInTheDocument()
     expect(screen.getByText('USD 842,300.00')).toBeInTheDocument()
@@ -464,5 +468,55 @@ describe('Overview one settlement population (re-walk fix)', () => {
     // Empty rail/corridor value is compact text, not zero-width bars.
     expect(screen.getByText('No settlement value reported by rail yet.')).toBeInTheDocument()
     expect(screen.getByText('No settlement value reported by corridor yet.')).toBeInTheDocument()
+  })
+})
+
+describe('Overview slice B: volume bars, rail buckets, success denominator', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('string volumes and a single active day still render real bars; rail buckets sum to total', async () => {
+    const overview = {
+      settlementsByStatus: { confirmed: 9, failed: 1, pending: 2 },
+      settlementsTotal: 12,
+      valueByRail: [],
+      valueByCorridor: [],
+      counts: { institutions: 3, corridors: 2, network: 8, rails: 6 },
+      railHealth: {
+        rails: 6,
+        integrations: 8,
+        byHealth: { healthy: 2, degraded: 1, unknown: 1, 'not-deployed': 1, 'not-activated': 1 },
+        healthy: 2, degraded: 1, unhealthy: 0, unknown: 1,
+      },
+      analyticsExecutive: {
+        settlementSuccessRate: 0.5,
+        daily: [
+          { date: '2026-12-25T00:00:00Z', volume: '0' },
+          { date: '2026-12-26', volume: '7000' },
+          { date: '2026-12-26', volume: '3000' },
+        ],
+      },
+    }
+    fetchMock.mockImplementation((input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/api/v1/admin/overview')) return Promise.resolve(jsonResponse({ data: overview }))
+      if (url.includes('/api/v1/admin/health')) return Promise.resolve(jsonResponse({ data: { services: [], gateway: { status: 'ok' } } }))
+      if (url.includes('/api/v1/admin/treasury')) return Promise.resolve(jsonResponse({ data: { positions: [] } }))
+      return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 6, totalItems: 0, totalPages: 0 } }))
+    })
+    renderWithRouter(<Overview />)
+    // Bars, not a blank area plot: duplicate day merged to 10,000.
+    expect(await screen.findByTestId('volume-chart')).toBeInTheDocument()
+    const bars = screen.getAllByTestId('volume-bar')
+    expect(bars).toHaveLength(2)
+    expect(bars[1].style.height).toBe('100%')
+    expect(screen.getByText('2026-12-26: 10,000')).toBeInTheDocument()
+    // Every rail bucket shown; parts sum to the 6-rail headline.
+    expect(screen.getAllByText(/2 healthy · 1 degraded · 1 unknown · 1 not deployed · 1 not activated · of 6 rails/).length).toBeGreaterThan(0)
+    // Success rate derived from the same population, denominator named:
+    // 9 / (9 + 1) = 90.0%, not the unlabelled analytics 50%.
+    expect(screen.getByText('90.0%')).toBeInTheDocument()
+    expect(screen.getByText('9 completed of 10 completed + failed settlements')).toBeInTheDocument()
   })
 })

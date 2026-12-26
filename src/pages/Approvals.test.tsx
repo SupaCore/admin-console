@@ -25,6 +25,10 @@ describe('Approvals (Wave B)', () => {
     expect(screen.getByText(/1 of 2 sign-offs/)).toBeInTheDocument()
     expect(screen.getAllByText('Pending').length).toBeGreaterThanOrEqual(2)
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
+    // Count + noun as one string, never glued ("2requests").
+    expect(screen.getByText(/2 requests matching/)).toBeInTheDocument()
+    expect(screen.getByText(/2 shown of 2 matching requests/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/\drequests|\dshown/)
   })
 
   it('search filters by name reactively and status filter is sent as a query param', async () => {
@@ -70,6 +74,77 @@ describe('Approvals (Wave B)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: { ...ROWS[0], decisions: null, requiredSignoffs: null } })))
     renderAt(<ApprovalDetail />, '/approvals/:id', '/approvals/ap_1')
     await waitFor(() => expect(screen.getByText(/total not reported/)).toBeInTheDocument())
+  })
+
+  it('raw JSON status/reason/error render as plain labels, never as JSON', async () => {
+    const row = {
+      ...ROWS[0],
+      status: '{"status":"PENDING","code":"pending"}',
+      reason: '{"message":"Rail outage on swift."}',
+      executeError: '{"error":"rail_unavailable"}',
+      requiredSignoffRoles: ['admin', 'offline_access'],
+    }
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(jsonResponse({ data: [row], page: { ...PAGE, totalItems: 1 } })),
+    )
+    renderWithRouter(<Approvals />, '/approvals')
+    await screen.findByRole('link', { name: 'Pause everything (kill switch)' })
+    expect(screen.getAllByText('Pending').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getByText('Rail outage on swift.')).toBeInTheDocument()
+    expect(screen.getByText(/Running it failed: rail unavailable/i)).toBeInTheDocument()
+    expect(screen.getByText(/needs Admin/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('{')
+    expect(document.body.textContent).not.toContain('"status"')
+    expect(document.body.textContent).not.toMatch(/offline/i)
+    // Default action filter reads as all, not a placeholder.
+    expect(screen.getByRole('button', { name: /Action filter/ })).toHaveTextContent('All actions')
+  })
+
+  it('detail: JSON status and nested payload never render raw JSON', async () => {
+    const row = {
+      ...ROWS[0],
+      status: '{"status":"PENDING"}',
+      reason: '{"message":"Rail outage on swift."}',
+      executeError: '{"message":"Rail is unavailable"}',
+      payload: {
+        name: 'Demo Bank',
+        limits: { dailyLimit: 5000, currency: 'NGN' },
+        status: { code: 'PENDING_REVIEW' },
+      },
+    }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: row })))
+    renderAt(<ApprovalDetail />, '/approvals/:id', '/approvals/ap_1')
+    await waitFor(() => expect(screen.getByText('What changes')).toBeInTheDocument())
+    expect(screen.getAllByText('Pending').length).toBeGreaterThanOrEqual(1)
+    // Pending token still drives the decision actions.
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
+    expect(screen.getByText(/Running it failed: Rail is unavailable/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('{')
+    expect(document.body.textContent).not.toContain('"dailyLimit"')
+    expect(document.body.textContent).not.toContain('PENDING_REVIEW')
+  })
+
+  it('detail: stringified-JSON payload value with no human field never renders raw JSON', async () => {
+    const row = {
+      ...ROWS[0],
+      payload: {
+        name: 'Demo Bank',
+        limits: '{"daily":5000}',
+        config: { limits: '{"daily":5000}', note: 'Verified by ops' },
+        summary: 'limits: {"daily":5000}',
+      },
+    }
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: row })))
+    renderAt(<ApprovalDetail />, '/approvals/:id', '/approvals/ap_1')
+    await waitFor(() => expect(screen.getByText('What changes')).toBeInTheDocument())
+    // Plain summary / placeholder instead of the raw stringified JSON,
+    // with the human values around it kept.
+    expect(screen.getByText('Daily: 5000')).toBeInTheDocument()
+    expect(screen.getByText(/Limits: Daily: 5000; Note: Verified by ops/)).toBeInTheDocument()
+    expect(screen.getByText('Details recorded')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('{')
+    expect(document.body.textContent).not.toContain('}')
+    expect(document.body.textContent).not.toContain('"daily"')
   })
 
   it('403 on the list', async () => {

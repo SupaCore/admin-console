@@ -166,11 +166,11 @@ describe('Keys & certificates (A23, E107/E108)', () => {
     await waitFor(() => expect(screen.getByText('Hook secret')).toBeInTheDocument())
     expect(screen.getAllByText('Unhealthy').length).toBeGreaterThan(0)
     for (const badge of screen.getAllByText('Unhealthy')) {
-      expect(badge.closest('td')?.className).toContain('min-w-[8rem]')
+      expect(badge.closest('td')?.className).toContain('min-w-[7rem]')
     }
-    expect(screen.getByText('Due').closest('td')?.className).toContain('min-w-[9.5rem]')
-    expect(screen.getByRole('button', { name: 'Request rotation' }).closest('td')?.className).toContain('min-w-[11rem]')
-    expect(screen.getByRole('button', { name: 'Copy full key reference' }).closest('td')?.className).toContain('min-w-[11rem]')
+    expect(screen.getByText('Due').closest('td')?.className).toContain('min-w-[7rem]')
+    expect(screen.getByRole('button', { name: 'Request rotation' }).closest('td')?.className).toContain('min-w-[6.5rem]')
+    expect(screen.getByRole('button', { name: 'Copy full key reference' }).closest('td')?.className).toContain('min-w-[8.25rem]')
     expect(screen.getByText('Partial')).toBeInTheDocument()
     expect(screen.queryByText(/Some sources unavailable/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Secret health check failing/)).not.toBeInTheDocument()
@@ -209,5 +209,34 @@ describe('Keys sticky action + plain slugs (re-walk fix)', () => {
     expect(screen.getByText('RS256')).toBeInTheDocument()
     expect(screen.queryByText(/federation-registry|rotation_due/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Kind filter')).toHaveAttribute('placeholder', 'e.g. Trust anchor')
+    // Desktop fit at 1024px (verifier blocker 3): the 240px
+    // sidebar plus main's 64px padding leave a ~720px (45rem)
+    // content column. Six stacked columns (owner under the key,
+    // rotation under status/severity) whose minimums sum to
+    // 41.5rem (664px) fit inside it — with room for the scroll
+    // region's border/vertical scrollbar and min-content — so
+    // the table does not overflow sideways and the pinned Rotate
+    // column cannot sit on top of the rotation state. The old
+    // eight columns summed to 60rem (960px) and only fit above
+    // ~1264px viewport.
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent)
+    expect(headers).toEqual([
+      'Key / certificate', 'Fingerprint / algorithm',
+      'Valid from · Created', 'Status · Severity · Rotation',
+      'Expires', 'Rotate',
+    ])
+    const rotationHeader = screen.getByRole('columnheader', { name: 'Status · Severity · Rotation' })
+    expect(rotationHeader.className).not.toContain('sticky')
+    // Rotate no longer forces a wide nowrap column: the button
+    // wraps inside its 6.5rem column.
+    expect(cell.className).not.toContain('whitespace-nowrap')
+    expect(button.className).toContain('whitespace-normal')
+    const row = button.closest('tr') as HTMLElement
+    const minSum = [...row.querySelectorAll('td')].reduce((sum, td) => {
+      const match = /min-w-\[([\d.]+)rem\]/.exec(td.className)
+      return sum + (match ? Number(match[1]) : 0)
+    }, 0)
+    expect(minSum).toBeLessThanOrEqual(42)
+    expect(screen.getByText(/Last rotated not reported|Never rotated/)).toBeInTheDocument()
   })
 })

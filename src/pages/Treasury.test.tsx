@@ -307,6 +307,19 @@ describe('Treasury & liquidity (A11, D-57 PR-B)', () => {
     expect(screen.queryByText(new RegExp(instId))).not.toBeInTheDocument()
   })
 
+  it('session institution preselected with no URL param is labelled yours', async () => {
+    const sessionInst = '11111111-1111-4111-8111-111111111111'
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/api/v1/admin/institutions')) return Promise.resolve(jsonResponse({ data: [{ id: sessionInst, name: 'Acme Bank' }] }))
+      if (url.includes('/api/v1/admin/approvals')) return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 1 } }))
+      return Promise.resolve(jsonResponse({ data: { ...TREASURY, institutionId: sessionInst } }))
+    })
+    renderWithRouter(<Treasury />, '/treasury')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Institution')).toHaveTextContent('Acme Bank (your institution)'),
+    )
+  })
+
   it('raw UUIDs stay out: accounts, journal and filings are name-first; filings card compact', async () => {
     const instId = '22222222-2222-4222-8222-222222222222'
     const acctId = '33333333-3333-4333-8333-333333333333'

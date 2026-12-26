@@ -43,17 +43,34 @@ const LANDING_SECTIONS = [
   { value: 'settings', label: 'Settings' },
 ]
 
+/**
+ * Console roles that may be shown on the profile, in plain words.
+ * Everything else in the session claims is internal and hidden:
+ * identity-provider roles (offline_access, uma_authorization,
+ * default-roles-*) and other portals' roles (issuer, developer)
+ * are never displayed here, raw or plain-labelled.
+ */
 const ROLE_NAMES: Record<string,string> = {
-  admin:'Admin', super_admin:'Super admin', operator:'Operator', ops:'Operations',
-  auditor:'Auditor', compliance:'Compliance', compliance_officer:'Compliance officer',
-  treasury:'Treasury', read_only:'Read-only', readonly:'Read-only', viewer:'Viewer',
-  issuer:'Issuer', developer:'Developer', support:'Support', sms:'SMS',
+  admin:'Admin', super_admin:'Super admin', operator:'Operator', ops:'Operator',
+  auditor:'Auditor', audit:'Auditor', compliance:'Compliance',
+  compliance_officer:'Compliance officer',
+  treasury:'Treasury', read_only:'Read-only', readonly:'Read-only',
 }
-/** Role in plain words: ROLE_ADMIN / admin:read / compliance-officer alike. */
+/**
+ * Role in plain words: ROLE_ADMIN / admin:read / compliance-officer
+ * alike. Returns '' for an internal or unknown role, which the
+ * caller hides instead of rendering.
+ */
 export function plainRoleName(role: string | null | undefined): string {
-  const key = (role ?? '').trim().toLowerCase().replace(/^role[_:-]/, '').replace(/[:/]/g, '_').replace(/-/g, '_')
-  if (!key) return 'Role not reported'
-  return ROLE_NAMES[key] ?? canonicalLabel(key, 'Role not reported')
+  const key = (role ?? '').trim().toLowerCase().replace(/^role[_:-]/, '').replace(/-/g, '_')
+  if (!key) return ''
+  // A scoped claim (admin:read) names the role before the scope.
+  const base = key.split(/[:/]/)[0]
+  return ROLE_NAMES[key] ?? ROLE_NAMES[base] ?? ''
+}
+/** The signed-in user's visible console roles, plain and de-duplicated. */
+export function visibleRoleNames(roles: readonly string[] | null | undefined): string[] {
+  return [...new Set((roles ?? []).map(plainRoleName).filter(Boolean))]
 }
 function plainProfileSource(source: string | null | undefined): string {
   const key = (source ?? '').trim().toLowerCase()
@@ -299,7 +316,7 @@ export default function Settings() {
             </div>
             <div className="grid gap-3 text-sm sm:grid-cols-2">
               <p><span className="block text-fg-muted">Email</span>{profileEmail ?? 'Not reported'}</p>
-              <p><span className="block text-fg-muted">Role</span>{sessionUser?.roles?.length ? [...new Set(sessionUser.roles.map(plainRoleName))].join(', ') : 'Not reported'}</p>
+              <p><span className="block text-fg-muted">Role</span>{visibleRoleNames(sessionUser?.roles).join(', ') || 'Not reported'}</p>
             </div>
             {profileReadOnly ? (
               <p className="text-sm text-fg-muted">

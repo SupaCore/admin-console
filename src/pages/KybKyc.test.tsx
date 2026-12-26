@@ -127,13 +127,18 @@ describe('KYB overlap fix', () => {
     expect(institutionCell.className).not.toContain('sticky')
     expect(institutionCell.className).not.toContain('right-0')
     const actionHeader = screen.getByRole('columnheader', { name: 'Action' })
-    expect(actionHeader.className).toContain('sticky')
-    expect(actionHeader.className).toContain('right-0')
+    // Pinned from sm up only (slice C): below sm a pinned
+    // Action column overlapped Decided-by at narrow width.
+    expect(actionHeader.className).toContain('sm:sticky')
+    expect(actionHeader.className).toContain('sm:right-0')
+    expect(actionHeader.className).not.toMatch(/(^|\s)sticky(\s|$)/)
+    expect(actionHeader.className).not.toMatch(/(^|\s)right-0(\s|$)/)
     expect(actionHeader.className).toContain('z-30')
     const view = screen.getAllByRole('link', { name: 'View' })[0]
     const actionCell = view.closest('td') as HTMLElement
-    expect(actionCell.className).toContain('sticky')
-    expect(actionCell.className).toContain('right-0')
+    expect(actionCell.className).toContain('sm:sticky')
+    expect(actionCell.className).toContain('sm:right-0')
+    expect(actionCell.className).not.toMatch(/(^|\s)sticky(\s|$)/)
     expect(actionCell.className).toContain('bg-canvas-elevated')
   })
 })

@@ -38,8 +38,27 @@ describe('Users & roles (Wave B)', () => {
     renderWithRouter(<Users />, '/users')
     await waitFor(() => expect(screen.getByText('Alice Ops')).toBeInTheDocument())
     expect(screen.getByText('Bob Treasury')).toBeInTheDocument()
+    // Count and noun keep their space ("2 people", never "2people"):
+    // JSX trims the leading space of a text chunk that ends in a
+    // newline before the next expression.
+    expect(screen.getByText(/2 people/)).toBeInTheDocument()
+    expect(screen.queryByText(/2people/)).not.toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('Who can do what')).toBeInTheDocument())
     expect(screen.queryByText(/Planned/)).not.toBeInTheDocument()
+    // Narrow-width overlap (slice C): Actions pins from sm up
+    // only, header and cell together; below sm neither pins
+    // over Sessions/Last-seen, and the row menu opens in
+    // flow instead of overlaying neighbouring columns.
+    const actionsHeader = screen.getByRole('columnheader', { name: 'Actions' })
+    expect(actionsHeader.className).toContain('sm:sticky')
+    expect(actionsHeader.className).toContain('sm:right-0')
+    expect(actionsHeader.className).not.toMatch(/(^|\s)sticky(\s|$)/)
+    const actionsCell = screen.getByLabelText('Actions for Alice Ops').closest('td') as HTMLElement
+    expect(actionsCell.className).toContain('sm:sticky')
+    expect(actionsCell.className).toContain('sm:right-0')
+    expect(actionsCell.className).not.toMatch(/(^|\s)sticky(\s|$)/)
+    const menu = screen.getAllByRole('button', { name: 'View sessions' })[0].closest('span') as HTMLElement
+    expect(menu.className).toContain('max-sm:static')
     await user.type(screen.getByLabelText('Search people'), 'u_bob')
     await waitFor(() => expect(screen.queryByText('Alice Ops')).not.toBeInTheDocument())
     expect(screen.getByText('Bob Treasury')).toBeInTheDocument()

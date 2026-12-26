@@ -9,7 +9,7 @@ import {
   stateForError,
   type DataState,
 } from '../components/ui'
-import { AreaChart } from '../components/charts/AreaChart'
+import { VolumeBarChart } from '../components/charts/VolumeBarChart'
 import { ChartCard } from '../components/charts/ChartCard'
 import { DonutChart } from '../components/charts/DonutChart'
 import { HorizontalBars } from '../components/charts/HorizontalBars'
@@ -489,11 +489,43 @@ export default function Overview() {
     pendingKybCount(overview?.counts?.kybByStatus) ??
     overview?.counts?.kybPending ??
     null
+  // Success rate over ONE named population: completed out of the
+  // terminal settlements (completed + failed) in the same
+  // by-status population as the cards/donut. The analytics rate
+  // alone never stated its denominator (and its ingestion
+  // population can lag the settlement record), so it is only the
+  // fallback, labelled as denominator-not-reported.
+  const backendSuccess = (
+    overview as
+      | (OverviewData & {
+          successRate?: {
+            completed?: number | null
+            failed?: number | null
+            denominator?: number | null
+            ratePercent?: number | null
+          } | null
+        })
+      | null
+  )?.successRate
+  const successNumerator = backendSuccess?.completed ?? confirmed
+  const successDenominator =
+    backendSuccess?.denominator ??
+    (confirmed != null && failed != null ? confirmed + failed : null)
   const successRate = executive?.settlementSuccessRate
   const successText =
-    successRate == null
-      ? null
-      : `${(successRate <= 1 ? successRate * 100 : successRate).toFixed(1)}%`
+    successNumerator != null && successDenominator != null && successDenominator > 0
+      ? `${((successNumerator / successDenominator) * 100).toFixed(1)}%`
+      : successDenominator === 0
+        ? null
+        : successRate == null
+          ? null
+          : `${(successRate <= 1 ? successRate * 100 : successRate).toFixed(1)}%`
+  const successHint =
+    successNumerator != null && successDenominator != null && successDenominator > 0
+      ? `${successNumerator.toLocaleString('en-US')} completed of ${successDenominator.toLocaleString('en-US')} completed + failed settlements`
+      : successDenominator === 0
+        ? 'No completed or failed settlements yet'
+        : 'Analytics rate — denominator not reported'
   const today = overview?.today
   const settledToday = settledVolumeToday(executive)
   const todayVolumeText =
@@ -512,12 +544,35 @@ export default function Overview() {
             .join(' · ')
 
   const daily: AnalyticsDailyPoint[] | undefined = executive?.daily
-  const areaData =
-    daily?.filter((point) => point != null).map((point) => ({
-      label: point.date,
-      value: point.volume ?? 0,
-      valueText: (point.volume ?? 0).toLocaleString('en-US'),
-    })) ?? []
+  // Derive the plotted series defensively: analytics has sent
+  // volume as a numeric string (a string dataKey plots as NaN —
+  // the blank chart), duplicate dates as split rows, and
+  // timestamp dates. Coerce to numbers, merge same-day rows by
+  // summing, sort by day; a non-numeric volume is dropped, never
+  // plotted as an invented zero-height day with a fake label.
+  const areaData = (() => {
+    const byDay = new Map<string, number>()
+    for (const point of daily ?? []) {
+      if (point == null || !point.date) continue
+      const day = String(point.date).slice(0, 10)
+      const raw = point.volume as unknown
+      const value =
+        typeof raw === 'number'
+          ? raw
+          : typeof raw === 'string' && raw.trim() !== ''
+            ? Number(raw)
+            : NaN
+      if (!Number.isFinite(value)) continue
+      byDay.set(day, (byDay.get(day) ?? 0) + Math.max(0, value))
+    }
+    return [...byDay.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([label, value]) => ({
+        label,
+        value,
+        valueText: value.toLocaleString('en-US'),
+      }))
+  })()
   // An empty series, a missing series, or a series of zeros has
   // nothing to plot: a flat line on the axis read as a blank chart
   // card in the re-walk. Those states get one compact honest line.
@@ -557,6 +612,73 @@ export default function Overview() {
     return [...groups.values()]
   })()
   const railRows = dedupeBy(rails.data ?? [], (row) => row.rail?.toLowerCase())
+  // Rail-health buckets must sum to the rail total they sit
+  // under. The backend counts distinct rails per effective
+  // health (healthy/degraded/unhealthy/unknown/not-deployed/
+  // not-activated/suspended/deprecated); rendering only
+  // healthy+degraded+unhealthy left the rest unaccounted for, so
+  // the parts never added up to the headline. Render every
+  // bucket the backend sent, plus an explicit remainder for a
+  // legacy payload whose buckets fall short of its own total.
+  const railHealthBuckets = (() => {
+    const health = overview?.railHealth as
+      | (NonNullable<OverviewData['railHealth']> & {
+          notDeployed?: number | null
+          notActivated?: number | null
+          suspended?: number | null
+          deprecated?: number | null
+        })
+      | undefined
+    if (!health) return null
+    const labels: Record<string, string> = {
+      healthy: 'healthy',
+      up: 'healthy',
+      degraded: 'degraded',
+      unhealthy: 'unhealthy',
+      down: 'unhealthy',
+      unknown: 'unknown',
+      'not-deployed': 'not deployed',
+      notDeployed: 'not deployed',
+      'not-activated': 'not activated',
+      notActivated: 'not activated',
+      suspended: 'suspended',
+      deprecated: 'deprecated',
+    }
+    const buckets = new Map<string, number>()
+    const add = (key: string, value: unknown) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return
+      const label = labels[key] ?? key.replace(/[-_]+/g, ' ')
+      buckets.set(label, (buckets.get(label) ?? 0) + value)
+    }
+    if (health.byHealth && Object.keys(health.byHealth).length > 0) {
+      for (const [key, value] of Object.entries(health.byHealth)) add(key, value)
+    } else {
+      add('healthy', health.healthy ?? health.up)
+      add('degraded', health.degraded)
+      add('unhealthy', health.unhealthy ?? health.down)
+      add('unknown', health.unknown)
+      add('notDeployed', health.notDeployed)
+      add('notActivated', health.notActivated)
+      add('suspended', health.suspended)
+      add('deprecated', health.deprecated)
+    }
+    if (buckets.size === 0) return null
+    const total =
+      typeof health.rails === 'number'
+        ? health.rails
+        : typeof overview?.counts?.rails === 'number'
+          ? overview.counts.rails
+          : null
+    const summed = [...buckets.values()].reduce((sum, value) => sum + value, 0)
+    if (total != null && summed < total) {
+      buckets.set('not classified', (buckets.get('not classified') ?? 0) + (total - summed))
+    }
+    const order = ['healthy', 'degraded', 'unhealthy', 'unknown', 'not deployed', 'not activated', 'suspended', 'deprecated', 'not classified']
+    const parts = [...buckets.entries()]
+      .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+      .map(([label, value]) => `${value} ${label}`)
+    return { text: parts.join(' · '), total, summed: Math.max(summed, total ?? summed) }
+  })()
   // One bar per corridor + currency: split rows summed, never duplicate bars.
   const corridorBars = (() => {
     const byKey = new Map<string, { corridor: string; currency: string; amountMinor: number }>()
@@ -666,7 +788,7 @@ export default function Overview() {
               <MetricCard
                 label="Success rate"
                 value={successText ?? <Unavailable />}
-                hint={failed != null ? `${failed} failed · from analytics` : 'From analytics'}
+                hint={successHint}
                 href="/settlements?status=failed"
               />
               <MetricCard
@@ -720,8 +842,8 @@ export default function Overview() {
                 label="Rails"
                 value={overview.counts.rails ?? overview.railHealth?.rails ?? <Unavailable />}
                 hint={
-                  overview.railHealth?.healthy != null
-                    ? `${overview.railHealth.healthy} healthy · ${overview.railHealth.degraded ?? '—'} degraded · ${overview.railHealth.unhealthy ?? '—'} unhealthy`
+                  railHealthBuckets
+                    ? `${railHealthBuckets.text}${railHealthBuckets.total != null ? ` · of ${railHealthBuckets.total} rails` : ''}`
                     : 'Rail health unavailable'
                 }
                 href="/rails"
@@ -755,7 +877,7 @@ export default function Overview() {
           {seriesUnavailable ? (
             <Empty>Daily volume unavailable.</Empty>
           ) : hasDailyVolume ? (
-            <AreaChart compact data={areaData} valueLabel="Volume" emptyText="No daily volume yet." />
+            <VolumeBarChart data={areaData} valueLabel="Volume" emptyText="No daily volume yet." />
           ) : (
             <Empty>No daily settlement volume reported yet.</Empty>
           )}
@@ -789,10 +911,7 @@ export default function Overview() {
               />
               {backendTotal != null && backendTotal !== statusTotal ? (
                 <p className="pt-3 text-xs text-fg-muted">
-                  These statuses add to {statusTotal.toLocaleString('en-US')}. The backend
-                  reports {backendTotal.toLocaleString('en-US')} settlements in total, so{' '}
-                  {Math.abs(backendTotal - statusTotal).toLocaleString('en-US')} are outside
-                  the statuses above.
+                  {`These statuses add to ${statusTotal.toLocaleString('en-US')}. The backend reports ${backendTotal.toLocaleString('en-US')} settlements in total, so ${Math.abs(backendTotal - statusTotal).toLocaleString('en-US')} are outside the statuses above.`}
                 </p>
               ) : null}
             </>
@@ -889,7 +1008,7 @@ export default function Overview() {
           title="Pending approvals"
           actions={
             pendingApprovals != null ? (
-              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{pendingApprovals} waiting</StatusBadge>
+              <StatusBadge status="pending" variant={pendingApprovals === 0 ? 'neutral' : undefined}>{`${pendingApprovals} waiting`}</StatusBadge>
             ) : undefined
           }
           loading={approvals.loading}
@@ -982,7 +1101,7 @@ export default function Overview() {
           {overview?.openBreaks ? (
             <p className="mt-3 text-xs text-fg-muted">
               <Link to="/reconciliation" className="font-medium text-accent-text hover:underline">
-                Open breaks: {overview.openBreaks.count}
+                {`Open breaks: ${overview.openBreaks.count}`}
               </Link>
               {overview.openBreaks.oldestAgeDays != null
                 ? ` · oldest ${overview.openBreaks.oldestAgeDays} days`
@@ -990,7 +1109,7 @@ export default function Overview() {
             </p>
           ) : null}
           {overview?.failedEvents ? (
-            <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{overview.failedEvents.count} failed events</Link></p>
+            <p className="mt-1 text-xs text-fg-muted"><Link to="/events" className="font-medium text-accent-text hover:underline">{`${overview.failedEvents.count} failed events`}</Link></p>
           ) : null}
           {(() => {
             const services = health.data?.services ?? []
@@ -1032,7 +1151,7 @@ export default function Overview() {
               {liquidityByCurrency.map((row) => (
                 <li key={row.currency} className="flex items-center justify-between gap-3 py-2.5">
                   <span className="text-sm font-medium text-fg">
-                    {row.currency} available
+                    {`${row.currency} available`}
                     <span className="block text-xs font-normal text-fg-muted">
                       Treasury position{user?.institutionId ? ` · ${institutionName(user.institutionId)}` : ''}
                     </span>
@@ -1042,7 +1161,7 @@ export default function Overview() {
                       {row.known ? (formatMinor(row.available, row.currency) ?? <Unavailable />) : <Unavailable />}
                     </span>
                     <span className="block text-xs text-fg-muted">
-                      {formatMinor(row.reserved, row.currency)} reserved
+                      {`${formatMinor(row.reserved, row.currency) ?? 'unavailable'} reserved`}
                     </span>
                   </span>
                 </li>
@@ -1059,14 +1178,14 @@ export default function Overview() {
           onRetry={rails.reload}
         >
           {railRows.length === 0 ? (
-            overview?.railHealth ? (
+            railHealthBuckets ? (
               <p className="py-4 text-sm text-fg">
-                {overview.railHealth.healthy ?? overview.railHealth.up ?? '—'} healthy ·{' '}
-                {overview.railHealth.degraded ?? '—'} degraded ·{' '}
-                {overview.railHealth.unhealthy ?? overview.railHealth.down ?? '—'} unhealthy ·{' '}
-                {overview.railHealth.unknown ?? '—'} unknown
-                {overview.railHealth.integrations != null
-                  ? ` (of ${overview.railHealth.integrations} integrations)`
+                {railHealthBuckets.text}
+                {railHealthBuckets.total != null
+                  ? ` · of ${railHealthBuckets.total} rails`
+                  : ''}
+                {overview?.railHealth?.integrations != null
+                  ? ` (${overview.railHealth.integrations} integrations)`
                   : ''}
               </p>
             ) : (

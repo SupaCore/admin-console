@@ -15,14 +15,19 @@ import { mergeCountsByLabel } from '../lib/dedupe'
  * is "waiting for a second admin", never shown as done.
  */
 
-/** Name first, code as a small secondary reference. */
+/**
+ * Name first, code as a small secondary reference. The code is
+ * shown in full and wraps: truncating a corridor code to its
+ * first 8 characters ("NGN-USD-…") hid the part that tells
+ * corridors apart, and a hover title is not a label.
+ */
 export function NameCell({ name, code }: { name: string; code?: string }) {
   return (
     <span>
-      <span className="font-medium">{name}</span>
+      <span className="font-medium break-words">{name}</span>
       {code && code !== name ? (
-        <span className="block font-mono text-xs text-fg-muted" title={code}>
-          {code.length > 24 ? `${code.slice(0, 8)}…` : code}
+        <span className="block font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">
+          {code}
         </span>
       ) : null}
     </span>

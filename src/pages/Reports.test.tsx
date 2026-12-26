@@ -181,3 +181,55 @@ describe('Reporting & statements (A21, E100–E102)', () => {
     expect(screen.queryByText(/minor units, as returned/)).not.toBeInTheDocument()
   })
 })
+
+describe('Reports slice B: one reconciling population', () => {
+  let fetchMock: ReturnType<typeof vi.fn>
+  beforeEach(() => { fetchMock = installFetchMock() })
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
+
+  it('daily sums, other column, days-with-activity and population equation agree', async () => {
+    const now = new Date()
+    const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/month-end')) {
+        return Promise.resolve(jsonResponse({ data: [], page: { page: 1, pageSize: 25, totalItems: 0, totalPages: 0 } }))
+      }
+      return Promise.resolve(jsonResponse({ data: {
+        period: `${period}-01/${period}-28`, from: `${period}-01`, to: `${period}-28`,
+        figures: {
+          totalVolume: 30000, currency: 'USD', settlements: 10, succeeded: 6, failed: 3, other: 1,
+          days: 28, daysWithActivity: 2,
+          kpis: [{ key: 'settlements', value: 10 }],
+          dailyTotals: { volume: 30000, count: 10 },
+          daily: [
+            { date: `${period}-02`, volume: 10000, count: 4, success: 3, failed: 1, other: 0 },
+            { date: `${period}-03`, volume: 20000, count: 6, success: 3, failed: 2, other: 1 },
+            // Zero-filled elapsed day: shown, but not activity.
+            { date: `${period}-04`, volume: 0, count: 0, success: 0, failed: 0, other: 0 },
+            // Another month's row must not pollute this period.
+            { date: '2020-01-15', volume: 99900, count: 9, success: 9, failed: 0, other: 0 },
+          ],
+        },
+        figureSource: 'ledger',
+        ledgerReconciliation: {
+          mismatch: true,
+          detail: 'Ledger check mismatch on ledger journals (4 journals for 6 succeeded settlements — every completed settlement should post one journal). The figures shown come from the ledger.',
+        },
+      }, meta: { unavailable: ['ledger reconciliation mismatch: analytics and ledger figures disagree on journals'] } }))
+    })
+    renderWithRouter(<Reports />, '/reports')
+    expect(await screen.findByText(/10 settlements = 6 succeeded \+ 3 failed \+ 1 other/)).toBeInTheDocument()
+    expect(screen.getByText(/Overview counts every settlement to date/)).toBeInTheDocument()
+    // Daily totals footer: volume and counts sum to the figures.
+    expect(screen.getByText('Total')).toBeInTheDocument()
+    expect(screen.getAllByText(/USD 300\.00/).length).toBeGreaterThan(0)
+    // Days with activity counts active days (2), not elapsed rows (3).
+    expect(screen.getByText('of 3 elapsed days shown')).toBeInTheDocument()
+    // Structured meta keys are not figures.
+    expect(screen.queryByText('Kpis')).not.toBeInTheDocument()
+    expect(screen.queryByText(/see detail below/)).not.toBeInTheDocument()
+    // Mismatch explained from the backend detail, not mislabelled.
+    expect(screen.getByText(/4 journals for 6 succeeded settlements/)).toBeInTheDocument()
+    expect(screen.queryByText(/analytics and ledger figures disagree\./)).not.toBeInTheDocument()
+  })
+})

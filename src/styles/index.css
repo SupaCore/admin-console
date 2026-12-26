@@ -355,4 +355,25 @@ input[type='month'] {
     .ledger-table td { padding: 8px 10px; }
     .table-scroll { max-height: min(68dvh, 56rem); }
   }
+  /* Narrow widths: the pinned last action column overlapped the
+     column beneath it (KYB Decided-by, Users Sessions) and hid
+     its text. Below sm nothing pins sideways — the table
+     scrolls horizontally with its hint and each column is
+     fully readable in turn. Pages pin with sm:sticky to match;
+     this rule also cancels the automatic :has(button, a) pin
+     above, which page classes alone cannot override. The
+     sticky header (top) is unaffected for data cells; header
+     cells keep top-stickiness from the thead rule. */
+  @media (max-width: 639.98px) {
+    .ledger-table td:last-child:has(button, a),
+    .ledger-table td.sticky-action {
+      position: static;
+      box-shadow: none;
+    }
+    .ledger-table thead th:last-child:has(button, a),
+    .ledger-table th.sticky-action {
+      right: auto;
+      box-shadow: none;
+    }
+  }
 }

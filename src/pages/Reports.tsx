@@ -203,11 +203,25 @@ export default function Reports() {
   }, [loadMonthEnds])
 
   const rawFigureEntries = report
-    ? Object.entries(report.figures ?? {}).filter(([key]) => !['daily', 'currency', 'volumeByCurrency', 'generatedAt', 'period', 'institutionId', 'figureSource', 'source'].includes(key))
+    ? Object.entries(report.figures ?? {}).filter(
+        ([key, value]) =>
+          ![
+            'daily', 'currency', 'volumeByCurrency', 'generatedAt', 'period',
+            'institutionId', 'figureSource', 'source', 'kpis', 'dailyTotals',
+            'definitions', 'volumeByCurrencyDetail', 'dailySource',
+            'currencyLabel', 'currencyKnown',
+          ].includes(key) &&
+          (typeof value === 'number' || typeof value === 'string'),
+      )
     : []
   const allDaily = report?.figures?.daily ?? []
   const today = new Date().toISOString().slice(0, 10)
-  const dailyInRange = allDaily.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) && String(d.date) <= today)
+  const dailyInRange = allDaily.filter(
+    (d) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)) &&
+      String(d.date) <= today &&
+      (!/^\d{4}-\d{2}$/.test(period) || String(d.date).startsWith(period)),
+  )
   const droppedDaily = allDaily.length - dailyInRange.length
   // Duplicate dates are merged (summed) so a day never repeats.
   const daily = [...dailyInRange.reduce((byDate, day) => {
@@ -231,7 +245,31 @@ export default function Reports() {
   // daysWithActivity) must not repeat the same figure, and
   // "Days with activity" is the daily table's day count — the
   // same single figure as the metric card above.
-  const figureEntries = collapseReportFigures(rawFigureEntries, daily.length)
+  const num = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? value
+      : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))
+        ? Number(value)
+        : 0
+  const dayCompleted = (day: (typeof daily)[number]) => num(day.completedCount ?? day.success)
+  const dayFailed = (day: (typeof daily)[number]) => num(day.failedCount ?? day.failed)
+  const dayOther = (day: (typeof daily)[number]) => {
+    const other = (day as { other?: unknown }).other
+    if (typeof other === 'number' && Number.isFinite(other)) return other
+    // Derive from the day's own count when the backend sent one:
+    // other = settlements that day - completed - failed.
+    return Math.max(0, num(day.count) - dayCompleted(day) - dayFailed(day))
+  }
+  const daysWithActivity = daily.filter(
+    (day) => num(day.count) > 0 || dayCompleted(day) > 0 || dayFailed(day) > 0 || num(day.volume) !== 0,
+  ).length
+  const dailyTotals = {
+    volume: daily.reduce((sum, day) => sum + num(day.volume), 0),
+    completed: daily.reduce((sum, day) => sum + dayCompleted(day), 0),
+    failed: daily.reduce((sum, day) => sum + dayFailed(day), 0),
+    other: daily.reduce((sum, day) => sum + dayOther(day), 0),
+  }
+  const figureEntries = collapseReportFigures(rawFigureEntries, daysWithActivity)
   const currency = report?.figures?.currency
   const volumeByCurrency = report?.figures?.volumeByCurrency ?? null
   const formatVolume = (minor: unknown): string => {
@@ -272,9 +310,9 @@ export default function Reports() {
     for (const [key, value] of figureEntries) {
       lines.push(`${plainFigureLabel(key)},${figureValue(key, value).replace(/,/g, '')}`)
     }
-    lines.push('', 'date,volume,completed,failed')
+    lines.push('', 'date,volume,completed,failed,other')
     for (const day of daily) {
-      lines.push(`${day.date},${formatDayVolume(day).replace(/,/g, '')},${day.completedCount ?? day.success ?? ''},${day.failedCount ?? day.failed ?? ''}`)
+      lines.push(`${day.date},${formatDayVolume(day).replace(/,/g, '')},${day.completedCount ?? day.success ?? ''},${day.failedCount ?? day.failed ?? ''},${dayOther(day)}`)
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv' })
     const url = URL.createObjectURL(blob)
@@ -294,7 +332,7 @@ export default function Reports() {
       <MetricsRow>
         <MetricCard label="Period" value={period || 'Not reported'} hint={`${period === currentPeriod() ? 'Month to date · ' : ''}${institutionId ? institutionName(institutionId) : 'All institutions'}`} />
         <MetricCard label="Figures shown" value={report ? figureEntries.length : '—'} />
-        <MetricCard label="Days with activity" value={report ? daily.length : '—'} />
+        <MetricCard label="Days with activity" value={report ? daysWithActivity : '—'} hint={report ? `of ${daily.length} elapsed days shown` : undefined} />
         <MetricCard label="Closed periods" value={closedLoaded ? closedPage.totalItems : '—'} hint="All pages" />
       </MetricsRow>
 
@@ -354,8 +392,8 @@ export default function Reports() {
               {(() => {
                 const mismatch = (report.unavailable ?? []).some((u) => /mismatch|disagree/i.test(String(u)))
                 const detail = typeof report.ledgerReconciliation?.detail === 'string' ? cleanText(report.ledgerReconciliation.detail) : null
-                if (mismatch) return ' · Ledger mismatch — analytics and ledger figures disagree.'
                 if (detail) return ` · Ledger check: ${detail}`
+                if (mismatch) return ' · Ledger mismatch — the figures shown come from the ledger.'
                 if ((report.unavailable ?? []).length > 0) return ' · Some figures could not be read.'
                 return ''
               })()}
@@ -384,6 +422,23 @@ No figures returned for this period.
                     ))}
                   </tbody>
                 </LedgerTable>
+                {(() => {
+                  const settlements = num(report?.figures?.settlements)
+                  const succeeded = num(report?.figures?.succeeded)
+                  const failed = num(report?.figures?.failed)
+                  const other = num(report?.figures?.other)
+                  if (!report?.figures || report.figures.settlements == null) return null
+                  const parts = succeeded + failed + other
+                  return (
+                    <p className="text-sm text-fg-muted">
+                      {settlements.toLocaleString('en-GB')} settlements = {succeeded.toLocaleString('en-GB')} succeeded +{' '}
+                      {failed.toLocaleString('en-GB')} failed + {other.toLocaleString('en-GB')} other
+                      {parts === settlements ? '.' : ` — the parts add to ${parts.toLocaleString('en-GB')}, so the backend figures do not reconcile.`}{' '}
+                      These figures cover settlements created in {period}; Overview counts every settlement to
+                      date, so the two totals match only when all settlements fall in this period.
+                    </p>
+                  )
+                })()}
                 <div>
                   <Button variant="secondary" size="sm" onPress={downloadCsv}>
                     Download CSV
@@ -405,6 +460,7 @@ No figures returned for this period.
                     <th scope="col" className="num">Volume{currency && currency.toUpperCase() !== 'MIXED' ? ` (${currency.trim().toUpperCase()})` : ''}</th>
                     <th scope="col">Completed</th>
                     <th scope="col">Failed</th>
+                    <th scope="col">Other</th>
                   </tr>
 </thead>
                   <tbody>
@@ -414,9 +470,19 @@ No figures returned for this period.
                         <td>{formatDayVolume(day)}</td>
                         <td>{plainFigureText(day.completedCount ?? day.success)}</td>
                         <td>{plainFigureText(day.failedCount ?? day.failed)}</td>
+                        <td>{dayOther(day).toLocaleString('en-GB')}</td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr>
+                      <td>Total</td>
+                      <td>{formatVolume(dailyTotals.volume)}</td>
+                      <td>{dailyTotals.completed.toLocaleString('en-GB')}</td>
+                      <td>{dailyTotals.failed.toLocaleString('en-GB')}</td>
+                      <td>{dailyTotals.other.toLocaleString('en-GB')}</td>
+                    </tr>
+                  </tfoot>
                 </LedgerTable>
               </>
             ) : (

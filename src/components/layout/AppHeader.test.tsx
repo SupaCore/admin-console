@@ -49,7 +49,9 @@ describe('AppHeader (Wave A shell)', () => {
     expect(logo?.parentElement?.className).toContain('bg-white')
     expect(screen.getByText('SupaCore')).toBeInTheDocument()
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
-    expect(screen.getByTestId('session-user')).toHaveTextContent('admin')
+    // Plain role label in theme text tokens (contrast in both
+    // themes), never the raw lowercase backend token.
+    expect(screen.getByTestId('session-user').children[1]).toHaveTextContent(/^Admin$/)
     // Icon toggle: labelled by action, no Light/Dark text button.
     expect(screen.getByRole('button', { name: /switch to (light|dark) theme/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Light' })).not.toBeInTheDocument()
@@ -61,7 +63,12 @@ describe('AppHeader (Wave A shell)', () => {
     // Profile menu holds Settings + Sign out.
     await userEvent.click(screen.getByRole('button', { name: /profile — ada admin/i }))
     expect(screen.getByRole('menuitem', { name: /settings/i })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('menuitem', { name: /sign out/i }))
+    const signOut = screen.getByRole('menuitem', { name: /sign out/i })
+    // Theme-token text on the elevated surface: readable in light
+    // and dark, no hard-coded colour.
+    expect(signOut.className).toContain('text-fg')
+    expect(signOut.className).not.toMatch(/text-(white|black|gray|zinc)/)
+    await userEvent.click(signOut)
     expect(onSignOut).toHaveBeenCalledTimes(1)
   })
 

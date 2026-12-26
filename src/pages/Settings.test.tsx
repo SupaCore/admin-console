@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import Settings, { plainRoleName } from './Settings'
+import Settings, { plainRoleName, visibleRoleNames } from './Settings'
 import { ThemeProvider } from '../theme/ThemeProvider'
 import {
   errorResponse,
   installFetchMock,
   jsonResponse,
   renderWithRouter,
+  sessionUserWithRoles,
 } from '../test-helpers'
 
 const DEFAULTS = {
@@ -134,5 +135,47 @@ describe('plain role names', () => {
     expect(plainRoleName('ROLE_SUPER_ADMIN')).toBe('Super admin')
     expect(plainRoleName('compliance-officer')).toBe('Compliance officer')
     expect(plainRoleName('read_only')).toBe('Read-only')
+    expect(plainRoleName('admin')).toBe('Admin')
+    expect(plainRoleName('operator')).toBe('Operator')
+  })
+
+  it('internal identity-provider roles are hidden, never shown plain or raw', () => {
+    expect(plainRoleName('offline_access')).toBe('')
+    expect(plainRoleName('uma_authorization')).toBe('')
+    expect(plainRoleName('default-roles-supacore-staging')).toBe('')
+    expect(
+      visibleRoleNames([
+        'admin',
+        'operator',
+        'offline_access',
+        'uma_authorization',
+        'default-roles-supacore-staging',
+        'issuer',
+        'developer',
+        'admin',
+      ]),
+    ).toEqual(['Admin', 'Operator'])
+  })
+
+  it('profile shows only plain console roles', async () => {
+    const fetchMock = installFetchMock()
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse({ data: DEFAULTS })))
+    renderWithRouter(
+      <ThemeProvider>
+        <Settings />
+      </ThemeProvider>,
+      '/settings',
+      sessionUserWithRoles([
+        'admin',
+        'operator',
+        'offline_access',
+        'uma_authorization',
+        'default-roles-supacore-staging',
+      ]),
+    )
+    await waitFor(() => expect(screen.getByText(/Admin, Operator/)).toBeInTheDocument())
+    expect(document.body.textContent).not.toMatch(/offline|uma|default[- ]roles/i)
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
   })
 })

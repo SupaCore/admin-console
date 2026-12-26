@@ -87,6 +87,135 @@ describe('Network (Wave 3)', () => {
     const patch = fetchMock.mock.calls.find(([, init]) => (init as RequestInit)?.method === 'PATCH')
     expect(JSON.parse(String((patch?.[1] as RequestInit).body))).toEqual({ reason: 'rename', name: 'Circle USDC renamed' })
   })
+  it('filters default to all, actually apply, and clear back to all', async () => {
+    const user = userEvent.setup()
+    const activeRow = {
+      ...ROW,
+      integrationId: 'swift-gbp',
+      name: 'SWIFT GBP',
+      category: 'banking',
+      networkOrRail: 'SWIFT',
+      environment: 'production',
+      activationStatus: 'active',
+      supportedCorridors: ['GH-GB'],
+      supportedJurisdictions: ['GB'],
+    }
+    // Backend returns both rows whatever the query says: the page
+    // must still only show rows matching the chosen filters.
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
+      if (url.includes('/admin/integrations'))
+        return Promise.resolve(jsonResponse({ data: [ROW, activeRow], page: { ...PAGE, totalItems: 2 } }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Network />, '/network')
+    await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
+    expect(screen.getByText('SWIFT GBP')).toBeInTheDocument()
+    // Default is clear/all, labelled as such, with no filter params sent.
+    expect(screen.getByRole('button', { name: /Category filter/ })).toHaveTextContent('All categories')
+    expect(screen.getByRole('button', { name: /Status filter/ })).toHaveTextContent('All statuses')
+    expect(screen.getByRole('button', { name: /Environment filter/ })).toHaveTextContent('All environments')
+    const firstListCall = fetchMock.mock.calls
+      .map(([url]) => String(url))
+      .find((url) => url.includes('/admin/integrations'))
+    expect(firstListCall).not.toMatch(/[?&](category|status|environment|jurisdiction|corridorId)=/)
+
+    // Status filter: sent to the backend and applied to the rows shown.
+    await user.click(screen.getByRole('button', { name: /Status filter/ }))
+    await user.click(await screen.findByRole('option', { name: 'Active' }))
+    await waitFor(() => expect(screen.queryByText('Circle USDC')).not.toBeInTheDocument())
+    expect(screen.getByText('SWIFT GBP')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('status=active')),
+    ).toBe(true)
+
+    // Back to All statuses: both rows return, no status param sent.
+    await user.click(screen.getByRole('button', { name: /Status filter/ }))
+    await user.click(await screen.findByRole('option', { name: 'All statuses' }))
+    await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
+    expect(screen.getByText('SWIFT GBP')).toBeInTheDocument()
+
+    // Country filter applies too.
+    await user.type(screen.getByLabelText('Jurisdiction filter'), 'GB')
+    await waitFor(() => expect(screen.queryByText('Circle USDC')).not.toBeInTheDocument())
+    expect(screen.getByText('SWIFT GBP')).toBeInTheDocument()
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('jurisdiction=GB')),
+    ).toBe(true)
+
+    // Clear all filters restores the all/default view.
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }))
+    await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
+    expect(screen.getByText('SWIFT GBP')).toBeInTheDocument()
+    expect(screen.getByLabelText('Jurisdiction filter')).toHaveValue('')
+    expect(screen.getByRole('button', { name: /Status filter/ })).toHaveTextContent('All statuses')
+  })
+
+  // Missing-field decision: no filter field is "not applicable" to
+  // an integration, so a row missing/blank on the filtered field
+  // (or with an empty supported list) is excluded, never shown as
+  // matching. The matching count is the visible rows on this page,
+  // not the backend totalItems (99 here), which counts rows this
+  // page filtered out / rows on other pages.
+  it.each([
+    ['status', 'status=planned'],
+    ['category', 'category=stablecoins'],
+    ['environment', 'environment=sandbox'],
+    ['country', 'jurisdiction=US'],
+    ['corridor', 'corridorId=NG-US'],
+  ])(
+    'count agrees with visible rows and missing-field rows are excluded (%s filter)',
+    async (_label, query) => {
+      const missingRow = { integrationId: 'mystery-rail', name: 'Mystery Rail' }
+      const blankRow = {
+        integrationId: 'blank-rail', name: 'Blank Fields Rail', category: '',
+        environment: '', activationStatus: '', supportedJurisdictions: [], supportedCorridors: [],
+      }
+      fetchMock.mockImplementation((url: string) => {
+        if (url.includes('/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
+        if (url.includes('/admin/integrations'))
+          return Promise.resolve(jsonResponse({
+            data: [ROW, missingRow, blankRow],
+            page: { ...PAGE, totalItems: 99, totalPages: 4 },
+          }))
+        return Promise.resolve(jsonResponse({ data: {} }))
+      })
+      renderWithRouter(<Network />, `/network?${query}`)
+      await waitFor(() => expect(screen.getByText('Circle USDC')).toBeInTheDocument())
+      expect(screen.queryByText('Mystery Rail')).not.toBeInTheDocument()
+      expect(screen.queryByText('Blank Fields Rail')).not.toBeInTheDocument()
+      // Metric = the 1 visible row, page-scoped — not backend 99.
+      expect(screen.getByText('Matching filters on this page').parentElement?.textContent)
+        .toBe('Integrations1Matching filters on this page')
+      expect(screen.getByText('Showing 1 of 3 on this page matching the chosen filters'))
+        .toBeInTheDocument()
+      expect(screen.queryByText(/99 matching filters/)).not.toBeInTheDocument()
+    },
+  )
+
+  it('search count agrees with visible rows on this page, not backend totalItems', async () => {
+    const user = userEvent.setup()
+    const otherRow = { ...ROW, integrationId: 'swift-gbp', name: 'SWIFT GBP', networkOrRail: 'SWIFT' }
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/network/summary')) return Promise.resolve(jsonResponse({ data: SUMMARY }))
+      if (url.includes('/admin/integrations'))
+        return Promise.resolve(jsonResponse({
+          data: [ROW, otherRow],
+          page: { ...PAGE, totalItems: 99, totalPages: 4 },
+        }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Network />, '/network')
+    await waitFor(() => expect(screen.getByText('SWIFT GBP')).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Search integrations'), 'Circle')
+    await waitFor(() => expect(screen.queryByText('SWIFT GBP')).not.toBeInTheDocument())
+    expect(screen.getByText('Circle USDC')).toBeInTheDocument()
+    expect(screen.getByText('Matching search on this page').parentElement?.textContent)
+      .toBe('Integrations1Matching search on this page')
+    expect(screen.getByText('Showing 1 of 2 on this page matching “Circle”')).toBeInTheDocument()
+    expect(screen.queryByText(/99 matching filters/)).not.toBeInTheDocument()
+  })
+
   it('403 state', async () => {
     fetchMock.mockResolvedValue(errorResponse('insufficient role', 'no', 403))
     renderWithRouter(<Network />, '/network')
