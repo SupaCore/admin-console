@@ -54,7 +54,7 @@ export function currencyDisplayLabel(code?: string | null): string {
   return CURRENCY_NAMES[clean] ? `${CURRENCY_NAMES[clean]} (${clean})` : clean
 }
 /** Plain difference label: direction in words, amount as money. */
-export function varianceLabel(minor: number | null | undefined, currency?: string | null): string {
+export function varianceLabel(minor: number | null | undefined): string {
   if (minor === null || minor === undefined) return 'Difference not reported'
   if (minor === 0) return 'No difference'
   return minor > 0 ? 'Rail side is higher by' : 'Ledger side is higher by'
@@ -543,7 +543,7 @@ export default function Reconciliation() {
                         <span>No difference</span>
                       ) : (
                         <span>
-                          <span className="block text-xs text-fg-muted">{varianceLabel(row.varianceMinor, row.currency)}</span>
+                          <span className="block text-xs text-fg-muted">{varianceLabel(row.varianceMinor)}</span>
                           {row.currency?.trim() && row.currency.trim().toUpperCase() !== 'XXX' ? (
                             <Money amountMinor={Math.abs(row.varianceMinor)} currency={row.currency} />
                           ) : (
@@ -596,7 +596,7 @@ export default function Reconciliation() {
                     'none'
                   ) : (
                     <>
-                      {varianceLabel(detail.varianceMinor, detail.currency)}{' '}
+                      {varianceLabel(detail.varianceMinor)}{' '}
                       {detail.currency?.trim() && detail.currency.trim().toUpperCase() !== 'XXX' ? (
                         <Money amountMinor={Math.abs(detail.varianceMinor)} currency={detail.currency} />
                       ) : (
