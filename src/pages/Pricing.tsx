@@ -120,7 +120,18 @@ export default function Pricing() {
             <Skeleton className="h-4 w-40" />
           </div>
         ) : (
-          <InstitutionPicker institutions={institutions.data ?? []} value={institutionId} onChange={setInstitutionId} label="Institution" />
+          <InstitutionPicker
+            institutions={institutions.data ?? []}
+            value={institutionId}
+            onChange={setInstitutionId}
+            label="Institution"
+            hint={
+              institutionId &&
+              institutionId === sessionInstitutionDefault(institutions.data, sessionInstitutionId)
+                ? 'Your institution, preselected from your session — choose another if needed.'
+                : undefined
+            }
+          />
         )}
       </div>
       <MetricsRow className="items-start">
@@ -154,7 +165,19 @@ export default function Pricing() {
         </div>
       ) : null}
       {!sectionsLoading ? (
-        <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
+        /* Export works on exactly the fee/route rows shown.
+           With zero rows the button is disabled (ExportCsvButton
+           disables on an empty row set) and must LOOK disabled:
+           the shared disabled wash (subtle bg, muted text) is
+           near-identical to an enabled secondary button, so
+           this bar adds a dashed border and reduced opacity
+           for its disabled button, plus the reason as a title. */
+        <div
+          title={visibleFees.length + visibleRouting.length === 0 ? 'Nothing to export — no fee or routing rows are shown' : undefined}
+          className="[&_button:disabled]:border-dashed [&_button:disabled]:opacity-60! [&_button:disabled]:cursor-not-allowed!"
+        >
+          <ExportShareBar filename="fees-and-routing.csv" headers={['kind','name','detail','rate/priority']} rows={[...visibleFees.map((r) => ['fee', r.name ?? r.feeType ?? '', r.currency ?? '', r.rateBps ?? '']), ...visibleRouting.map((r) => ['route', r.name ?? '', r.corridor ?? '', r.priority ?? ''])]} />
+        </div>
       ) : null}
       <SectionCard
         title="Exchange rates"

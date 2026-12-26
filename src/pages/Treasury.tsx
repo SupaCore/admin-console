@@ -674,9 +674,11 @@ export default function Treasury() {
                 <Select.Trigger>
                   <Select.Value>
                     {scopeInstitutionId
-                      ? institutionName(scopeInstitutionId)
+                      ? !searchParams.get('institutionId') && scopeInstitutionId === sessionInstitutionId
+                        ? `${institutionName(scopeInstitutionId)} (your institution)`
+                        : institutionName(scopeInstitutionId)
                       : sessionInstitutionId
-                        ? institutionName(sessionInstitutionId)
+                        ? `${institutionName(sessionInstitutionId)} (your institution)`
                         : 'Pick an institution'}
                   </Select.Value>
                   <Select.Indicator />

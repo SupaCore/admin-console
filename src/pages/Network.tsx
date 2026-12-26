@@ -176,6 +176,68 @@ function hasCounts(counts: Record<string, number> | null | undefined): boolean {
   return Boolean(counts && Object.values(counts).some((v) => typeof v === 'number' && v > 0))
 }
 
+/** Sentinel key for an "All …" filter option ('' means no selection). */
+const ALL_FILTER = '__all__'
+
+function filterKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase().replace(/[-_\s]+/g, '')
+}
+
+const PLANNED_STATUSES = new Set(['planned', 'notactivated', 'underdevelopment'])
+
+/**
+ * Does a returned row match the chosen filters? Filters are sent
+ * to the backend AND applied here, so the table never shows rows
+ * outside the chosen filter even if the backend ignores a param.
+ *
+ * Missing-field decision (explicit, no exemptions): when a filter
+ * is set, a row that does not report that field — missing, blank
+ * or an empty supported list — is NOT a match and is excluded.
+ * None of status, category, environment, country or corridor is
+ * "not applicable" to an integration, and an empty supported list
+ * does not prove support for the chosen country/corridor, so no
+ * field gets a pass for being absent. Planned synonyms
+ * (planned / not-activated / under-development) are one state.
+ */
+function rowMatchesFilters(
+  row: Integration,
+  filters: { category?: string; status?: string; environment?: string; jurisdiction?: string; corridorId?: string },
+): boolean {
+  if (filters.status) {
+    if (!row.activationStatus?.trim()) return false
+    const wanted = filterKey(filters.status)
+    const actual = filterKey(row.activationStatus)
+    const matches = PLANNED_STATUSES.has(wanted)
+      ? PLANNED_STATUSES.has(actual)
+      : wanted === actual
+    if (!matches) return false
+  }
+  if (filters.category) {
+    const candidates = [row.category, row.categoryName, row.integrationCategory, row.categoryLabel]
+      .map(filterKey)
+      .filter(Boolean)
+    if (!candidates.includes(filterKey(filters.category))) return false
+  }
+  if (filters.environment) {
+    if (!row.environment?.trim()) return false
+    const synonyms: Record<string, string> = { prod: 'production', live: 'production', dev: 'development' }
+    const wanted = synonyms[filterKey(filters.environment)] ?? filterKey(filters.environment)
+    const actual = synonyms[filterKey(row.environment)] ?? filterKey(row.environment)
+    if (wanted !== actual) return false
+  }
+  if (filters.jurisdiction) {
+    if (!row.supportedJurisdictions?.length) return false
+    const wanted = filters.jurisdiction.trim().toUpperCase()
+    if (!row.supportedJurisdictions.some((c) => c.trim().toUpperCase() === wanted)) return false
+  }
+  if (filters.corridorId) {
+    if (!row.supportedCorridors?.length) return false
+    const wanted = filters.corridorId.trim().toUpperCase()
+    if (!row.supportedCorridors.some((c) => c.trim().toUpperCase() === wanted)) return false
+  }
+  return true
+}
+
 export default function Network() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [state, setState] = useState<DataState>({ status: 'loading' })
@@ -197,20 +259,25 @@ export default function Network() {
   const [capabilities, setCapabilities] = useState<AdapterCapabilities | null>(null)
   const [detailState, setDetailState] = useState<DataState | null>(null)
 
-  const filters = useMemo(
-    () => ({
-      category: searchParams.get('category') ?? undefined,
-      status: searchParams.get('status') ?? undefined,
-      environment: searchParams.get('environment') ?? undefined,
-      jurisdiction: searchParams.get('jurisdiction') ?? undefined,
-      corridorId: searchParams.get('corridorId') ?? undefined,
-    }),
-    [searchParams],
-  )
+  const filters = useMemo(() => {
+    // Default is clear/all: an absent, empty or sentinel param is
+    // no filter at all, and is never sent to the backend.
+    const read = (key: string) => {
+      const value = searchParams.get(key)?.trim()
+      return value && value !== ALL_FILTER ? value : undefined
+    }
+    return {
+      category: read('category'),
+      status: read('status'),
+      environment: read('environment'),
+      jurisdiction: read('jurisdiction'),
+      corridorId: read('corridorId'),
+    }
+  }, [searchParams])
   const setFilter = useCallback(
     (key: string, value: string) => {
       const next = new URLSearchParams(searchParams)
-      if (value) next.set(key, value)
+      if (value && value !== ALL_FILTER) next.set(key, value)
       else next.delete(key)
       setSearchParams(next)
       setPageNumber(1)
@@ -259,13 +326,14 @@ export default function Network() {
   const duplicateRowsRemoved = items.length - uniqueItems.length
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return uniqueItems
-    return uniqueItems.filter((row) =>
-      [integrationName(row), row.integrationId, row.category, row.categoryName, row.categoryLabel, row.networkOrRail, row.type,
+    return uniqueItems.filter((row) => {
+      if (!rowMatchesFilters(row, filters)) return false
+      if (!q) return true
+      return [integrationName(row), row.integrationId, row.category, row.categoryName, row.categoryLabel, row.networkOrRail, row.type,
         ...(row.supportedCurrencies ?? []), ...(row.supportedCorridors ?? [])]
-        .filter(Boolean).join(' ').toLowerCase().includes(q),
-    )
-  }, [uniqueItems, search])
+        .filter(Boolean).join(' ').toLowerCase().includes(q)
+    })
+  }, [uniqueItems, search, filters])
 
   const openDetail = (id: string) => {
     setSelectedId(id)
@@ -288,6 +356,21 @@ export default function Network() {
   }
 
   const hasData = loaded && items.length > 0
+  // The matching count is the visible rows themselves. Search and
+  // the filter re-check above only ever see the loaded page, so
+  // the count is page-scoped and labelled as such — never the
+  // backend page.totalItems, which counts rows this page may have
+  // filtered out (or that sit on other pages) and so can disagree
+  // with the rows actually shown. page.totalItems is left to
+  // PaginationControls, where it drives backend page navigation.
+  const hasActiveFilters = Object.values(filters).some(Boolean)
+  const matchingHint = search.trim()
+    ? hasActiveFilters
+      ? 'Matching search & filters on this page'
+      : 'Matching search on this page'
+    : hasActiveFilters
+      ? 'Matching filters on this page'
+      : 'On this page'
 
   return (
     <>
@@ -298,7 +381,7 @@ export default function Network() {
 
       <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
         <MetricsRow className="lg:col-span-2">
-          <MetricCard label="Integrations" value={loaded ? page.totalItems : '—'} hint="Matching filters" />
+          <MetricCard label="Integrations" value={loaded ? visible.length : '—'} hint={matchingHint} />
           <MetricCard
             label="Active"
             value={groupCount(summary?.countsByStatus, 'active') ?? groupCount(listSummary?.byStatus, 'active') ?? '—'}
@@ -394,13 +477,13 @@ export default function Network() {
         <FilterField label="Category">
           <Select
             aria-label="Category filter"
-            selectedKey={filters.category ?? ''}
+            selectedKey={filters.category ?? ALL_FILTER}
             onSelectionChange={(key) => setFilter('category', key == null ? '' : String(key))}
           >
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                <ListBox.Item key="" id="">All categories</ListBox.Item>
+                <ListBox.Item key={ALL_FILTER} id={ALL_FILTER} textValue="All categories">All categories</ListBox.Item>
                 {(() => {
                   // Filter values stay raw category codes; the label
                   // prefers the backend categoryLabel/categoryName
@@ -457,17 +540,21 @@ export default function Network() {
         <FilterField label="Status">
           <Select
             aria-label="Status filter"
-            selectedKey={filters.status ?? ''}
+            selectedKey={filters.status ?? ALL_FILTER}
             onSelectionChange={(key) => setFilter('status', key == null ? '' : String(key))}
           >
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {statusFilterOptions(
-                  filters.status && !STATUS_OPTIONS.includes(filters.status)
-                    ? [...STATUS_OPTIONS, filters.status]
-                    : STATUS_OPTIONS,
-                ).map(({ value: s, label }) => (
+                {[
+                  { value: ALL_FILTER, label: 'All statuses' },
+                  ...statusFilterOptions(
+                    (filters.status && !STATUS_OPTIONS.includes(filters.status)
+                      ? [...STATUS_OPTIONS, filters.status]
+                      : STATUS_OPTIONS
+                    ).filter(Boolean),
+                  ),
+                ].map(({ value: s, label }) => (
                   <ListBox.Item key={s} id={s} textValue={label}>{label}</ListBox.Item>
                 ))}
               </ListBox>
@@ -477,14 +564,14 @@ export default function Network() {
         <FilterField label="Environment">
           <Select
             aria-label="Environment filter"
-            selectedKey={filters.environment ?? ''}
+            selectedKey={filters.environment ?? ALL_FILTER}
             onSelectionChange={(key) => setFilter('environment', key == null ? '' : String(key))}
           >
             <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
             <Select.Popover>
               <ListBox>
                 {[
-                  '',
+                  ALL_FILTER,
                   'sandbox',
                   'testnet',
                   'staging',
@@ -497,9 +584,9 @@ export default function Network() {
                   <ListBox.Item
                     key={env}
                     id={env}
-                    textValue={env === '' ? 'All environments' : environmentLabelText(env)}
+                    textValue={env === ALL_FILTER ? 'All environments' : environmentLabelText(env)}
                   >
-                    {env === '' ? 'All environments' : environmentLabelText(env)}
+                    {env === ALL_FILTER ? 'All environments' : environmentLabelText(env)}
                   </ListBox.Item>
                 ))}
               </ListBox>
@@ -527,8 +614,10 @@ export default function Network() {
         <>
           <p className="mb-2 text-sm text-fg-muted">
             {search.trim()
-              ? `Showing ${visible.length} of ${uniqueItems.length} on this page matching “${search.trim()}” · ${page.totalItems} matching filters`
-              : `Showing ${visible.length} of ${uniqueItems.length} on this page · ${page.totalItems} matching filters`}
+              ? `Showing ${visible.length} of ${uniqueItems.length} on this page matching “${search.trim()}”${hasActiveFilters ? ' and the chosen filters' : ''}`
+              : hasActiveFilters
+                ? `Showing ${visible.length} of ${uniqueItems.length} on this page matching the chosen filters`
+                : `Showing ${visible.length} of ${uniqueItems.length} on this page`}
             {duplicateRowsRemoved > 0
               ? ` ${duplicateRowsRemoved} duplicate row${duplicateRowsRemoved === 1 ? '' : 's'} removed.`
               : ''}
@@ -551,7 +640,9 @@ export default function Network() {
                   {visible.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="text-fg-muted">
-No integrations on this page match “{search.trim()}”.
+{search.trim()
+                          ? `No integrations on this page match “${search.trim()}”.`
+                          : 'No integrations on this page match these filters.'}
                       </td>
                     </tr>
                   ) : null}
@@ -819,7 +910,7 @@ function EditIntegrationForm({
             <Alert.Indicator />
             <Alert.Content>
               <Alert.Title>Edit applied</Alert.Title>
-              <Alert.Description>{integrationDisplayName(result.integration)} updated.</Alert.Description>
+              <Alert.Description>{`${integrationDisplayName(result.integration)} updated.`}</Alert.Description>
             </Alert.Content>
           </Alert>
         )

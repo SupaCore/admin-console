@@ -388,7 +388,7 @@ export default function Users() {
             </FilterField>
           </FilterBar>
           <p className="py-2 text-sm text-fg" aria-live="polite">
-            {summaryCount(listSummary, 'total') ?? page.totalItems} people
+            {`${summaryCount(listSummary, 'total') ?? page.totalItems} people`}
             {summaryCount(listSummary, 'withLiveSessions') !== undefined
               ? ` · ${summaryCount(listSummary, 'withLiveSessions')} with a live session`
               : ''}
@@ -415,7 +415,13 @@ export default function Users() {
                   <th scope="col">Last login</th>
                   <th scope="col">Last seen</th>
                   <th scope="col">Sessions</th>
-                  <th scope="col">Actions</th>
+                  {/* Pinned from sm up only, matching the cell
+                      below: below sm a pinned Actions column sat
+                      on top of Sessions/Last-seen and hid them,
+                      and its header scrolled away from the pinned
+                      cells. Narrow screens scroll sideways with
+                      the table hint instead. */}
+                  <th scope="col" className="sm:sticky sm:right-0 z-30 bg-canvas-subtle sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -438,10 +444,14 @@ export default function Users() {
                     <td>{formatLagosTime(row.lastLoginAt) ?? 'Not recorded'}</td>
                     <td>{formatLagosTime(row.lastSeenAt) ?? 'Not recorded'}</td>
                     <td>{row.liveSessionCount ?? 'Not reported'}</td>
-                    <td>
+                    <td className="sm:sticky sm:right-0 z-10 bg-canvas-elevated sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                       <details className="relative inline-block text-left">
                         <summary aria-label={`Actions for ${displayName(row)}`} className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line bg-canvas-elevated text-lg leading-none text-fg hover:bg-canvas-subtle [&::-webkit-details-marker]:hidden">⋯</summary>
-                        <span className="absolute right-0 z-30 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-line bg-canvas-elevated p-2 shadow-[var(--shadow)]">
+                        {/* Below sm the menu opens in flow, not as
+                            an overlay: the absolute 12rem menu
+                            covered the neighbouring columns (and
+                            was clipped by the scroll region). */}
+                        <span className="absolute right-0 z-30 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-line bg-canvas-elevated p-2 shadow-[var(--shadow)] max-sm:static max-sm:shadow-none">
                         <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
                           View sessions
                         </Button>

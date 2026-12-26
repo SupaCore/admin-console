@@ -147,8 +147,10 @@ describe('Reconciliation breaks (A9)', () => {
     expect(screen.queryByText(/11111111-1111/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Institution filter')).toBeInTheDocument()
     releaseDirectory?.()
+    // No institution in the URL: the session institution is
+    // preselected and the selector labels it as yours.
     await waitFor(() =>
-      expect(screen.getByLabelText('Institution filter')).toHaveTextContent('TEST Institution A'),
+      expect(screen.getByLabelText('Institution filter')).toHaveTextContent('TEST Institution A (your institution)'),
     )
     expect(screen.queryByText(/Loading choice/)).not.toBeInTheDocument()
     expect(screen.queryByText(/11111111-1111/)).not.toBeInTheDocument()

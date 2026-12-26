@@ -46,6 +46,16 @@ describe('Corridors (Wave 3)', () => {
     expect(screen.queryByText('live')).not.toBeInTheDocument()
     expect(screen.getAllByText('Corridors by status')[0]).toBeInTheDocument()
   })
+  it('long corridor code is shown in full, never cut to 8 characters', async () => {
+    const longRow = { ...ROW, corridorId: 'NGN-USD-STELLAR-SANDBOX-01' }
+    fetchMock.mockImplementation((url: string) => {
+      if (url.includes('/admin/corridors')) return Promise.resolve(jsonResponse({ data: [longRow], page: PAGE }))
+      return Promise.resolve(jsonResponse({ data: {} }))
+    })
+    renderWithRouter(<Corridors />, '/corridors')
+    await waitFor(() => expect(screen.getByText('NGN-USD-STELLAR-SANDBOX-01')).toBeInTheDocument())
+    expect(screen.queryByText('NGN-USD-…')).not.toBeInTheDocument()
+  })
   it('search filters by name/route', async () => {
     mockAll(); const user = userEvent.setup(); renderWithRouter(<Corridors />, '/corridors')
     await waitFor(() => expect(screen.getByText('NG-US')).toBeInTheDocument())

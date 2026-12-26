@@ -45,6 +45,24 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     expect(screen.getByText('NG-USD primary')).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByText(/Last updated: never/)).not.toBeInTheDocument())
     expect(screen.getByText('expired — stale rate, do not use')).toBeInTheDocument()
+    // The session institution was preselected — the picker
+    // says so instead of looking like a choice already made.
+    expect(
+      screen.getByText('Your institution, preselected from your session — choose another if needed.'),
+    ).toBeInTheDocument()
+  })
+
+  it('export disables when search leaves zero fee/route rows, enables again when cleared', async () => {
+    mockPricing()
+    const user = userEvent.setup()
+    renderWithRouter(<Pricing />, '/pricing', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText('settlement')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Export CSV' })).not.toBeDisabled()
+    await user.type(screen.getByLabelText('Search fees and routes'), 'zzz-no-match')
+    await waitFor(() => expect(screen.getByText('0 rows shown')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled()
+    await user.clear(screen.getByLabelText('Search fees and routes'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Export CSV' })).not.toBeDisabled())
   })
 
   it('one failing section does not hang the page', async () => {
@@ -157,5 +175,16 @@ describe('Pricing zero vs unavailable', () => {
     expect(screen.getByLabelText('Institution')).toBeInTheDocument()
     expect(screen.queryByText('Institutions')).not.toBeInTheDocument()
     expect(screen.queryByText('Nothing shown to chart')).not.toBeInTheDocument()
+    // Zero exportable rows: Export CSV is disabled AND styled
+    // as disabled (dashed/faded via the bar wrapper), with the
+    // reason on the wrapper — never an enabled-looking button
+    // that downloads an empty file.
+    const exportButton = screen.getByRole('button', { name: 'Export CSV' })
+    expect(exportButton).toBeDisabled()
+    expect(screen.getByText('0 rows shown')).toBeInTheDocument()
+    const bar = exportButton.closest('div[title]') as HTMLElement
+    expect(bar.getAttribute('title')).toMatch(/Nothing to export/)
+    expect(bar.className).toContain('[&_button:disabled]:border-dashed')
+    expect(bar.className).toContain('[&_button:disabled]:opacity-60!')
   })
 })

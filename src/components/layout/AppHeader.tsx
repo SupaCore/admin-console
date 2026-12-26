@@ -36,7 +36,13 @@ function initials(name: string): string {
  * count cannot be read), light/dark icon toggle, profile menu.
  */
 export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderProps) {
-  const primaryRole = consoleRoles(user?.roles)[0]?.replace('-', ' ')
+  // Plain role label ("Admin", "Read-only") — internal identity
+  // roles are already filtered out by consoleRoles, and the raw
+  // lowercase backend token is never shown.
+  const rawPrimaryRole = consoleRoles(user?.roles)[0]
+  const primaryRole = rawPrimaryRole
+    ? rawPrimaryRole.charAt(0).toUpperCase() + rawPrimaryRole.slice(1)
+    : undefined
   const env = environmentLabel()
   const [profileOpen, setProfileOpen] = useState(false)
   const profileRef = useRef<HTMLDivElement>(null)

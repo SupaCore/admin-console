@@ -127,11 +127,14 @@ export function InstitutionPicker({
   value,
   onChange,
   label = 'Institution',
+  hint,
 }: {
   institutions: InstitutionSummary[]
   value: string
   onChange: (id: string) => void
   label?: string
+  /** Why this institution is already chosen, when it was preselected. */
+  hint?: string
 }) {
   if (institutions.length === 0) {
     return (
@@ -144,6 +147,7 @@ export function InstitutionPicker({
           placeholder="Institution name or reference"
         />
         <span className="text-xs">No institution list was returned, so type the reference.</span>
+        {hint ? <span className="text-xs">{hint}</span> : null}
       </label>
     )
   }
@@ -179,6 +183,7 @@ export function InstitutionPicker({
           </ListBox>
         </Select.Popover>
       </Select>
+      {hint ? <span className="text-xs">{hint}</span> : null}
     </label>
   )
 }

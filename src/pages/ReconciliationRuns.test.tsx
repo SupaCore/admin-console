@@ -24,6 +24,8 @@ describe('Reconciliation runs (Wave 3 hung-page fix)', () => {
     mockAll(); renderWithRouter(<ReconciliationRuns />, '/reconciliation/runs')
     await waitFor(() => expect(screen.getAllByText(/Acme Bank/).length).toBeGreaterThanOrEqual(1))
     expect(screen.getAllByText('Acme Bank').length).toBeGreaterThan(0)
+    // Session institution preselected (no URL param) and labelled.
+    expect(screen.getByLabelText('Institution filter')).toHaveTextContent('Acme Bank (your institution)')
     expect(screen.queryByText(/your session institution, which is why/)).not.toBeInTheDocument()
     expect(screen.queryByText(/all pages, current filters/)).not.toBeInTheDocument()
     expect(screen.getByText('Matched runs').parentElement?.textContent).toContain('1')

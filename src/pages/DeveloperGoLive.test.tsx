@@ -66,6 +66,18 @@ describe('Developer go-live approver UI', () => {
     expect(screen.getAllByText('Waiting for a decision').length).toBeGreaterThanOrEqual(1)
     expect(screen.getByText('Production keys locked')).toBeInTheDocument()
     expect(fetchCallsTo(fetchMock, '/api/v1/admin/developer-go-live/requests?status=pending_review')).toHaveLength(1)
+    // One page of one: Previous/Next are disabled and visibly
+    // styled as disabled (dashed/faded wrapper), not merely
+    // inert enabled-looking buttons.
+    const previous = screen.getByRole('button', { name: 'Previous' })
+    const next = screen.getByRole('button', { name: 'Next' })
+    expect(previous).toBeDisabled()
+    expect(next).toBeDisabled()
+    expect(screen.getByText(/Page 1 of 1/)).toBeInTheDocument()
+    const paginationBar = previous.closest('div[class*="button:disabled"]') as HTMLElement
+    expect(paginationBar.className).toContain('[&_button:disabled]:border-dashed')
+    expect(paginationBar.className).toContain('[&_button:disabled]:opacity-60!')
+    expect(paginationBar.className).toContain('[&_button:disabled]:cursor-not-allowed!')
   })
 
   it('no descriptive filler; missing support contact is omitted, no truncated ID label', async () => {

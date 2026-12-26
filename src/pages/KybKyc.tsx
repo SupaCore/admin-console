@@ -351,10 +351,14 @@ export default function KybKyc() {
                   <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Onboarding status</th>
                   <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Submitted</th>
                   <th scope="col" className="whitespace-nowrap! [overflow-wrap:normal]!">Decided by</th>
-                  {/* Action stays pinned to the right edge and never
-                      breaks mid-word, so Onboard/View/Activate is
-                      always visible without sideways scrolling. */}
-                  <th scope="col" className="sticky right-0 z-30 min-w-[7rem] whitespace-nowrap! bg-canvas-subtle shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)] [overflow-wrap:normal]! [word-break:normal]!">Action</th>
+                  {/* Action pins to the right edge from sm up and
+                      never breaks mid-word. Below sm it is NOT
+                      pinned: at phone width the pinned column sat
+                      on top of the Decided-by column and hid it.
+                      Narrow screens scroll sideways (with the
+                      table's scroll hint) and every column is
+                      fully readable in turn. */}
+                  <th scope="col" className="sm:sticky sm:right-0 z-30 min-w-[7rem] whitespace-nowrap! bg-canvas-subtle sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)] [overflow-wrap:normal]! [word-break:normal]!">Action</th>
                 </tr>
               </thead>
               <tbody>
@@ -416,7 +420,7 @@ export default function KybKyc() {
                           </span>
                         ) : null}
                       </td>
-                      <td className="sticky right-0 z-10 min-w-[7rem] whitespace-nowrap bg-canvas-elevated shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
+                      <td className="sm:sticky sm:right-0 z-10 min-w-[7rem] whitespace-nowrap bg-canvas-elevated sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                         <Link
                           className="font-semibold whitespace-nowrap text-accent-text underline"
                           title={action === 'activate' ? 'KYB approved — activate on the institution page' : undefined}

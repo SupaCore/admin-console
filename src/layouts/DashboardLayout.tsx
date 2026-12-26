@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useState } from 'react'
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useLocation } from 'react-router-dom'
 import { AppHeader } from '../components/layout/AppHeader'
 import { AppSidebar } from '../components/layout/AppSidebar'
 import { DataStateView, LoadingPage, stateForError, type DataState } from '../components/ui'
@@ -79,8 +79,8 @@ function SectionTopTabs({ pathname, roles }: { pathname: string; roles?: string[
  */
 export default function DashboardLayout() {
   const { pathname, search } = useLocation()
-  const navigate = useNavigate()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [sessionError, setSessionError] = useState<DataState | null>(null)
   const context = titleForPathname(pathname)
@@ -134,9 +134,29 @@ export default function DashboardLayout() {
   }, [pathname])
 
   const handleSignOut = () => {
-    void logout().finally(() => {
-      navigate('/login?signedOut=1', { replace: true })
-    })
+    if (signingOut) return
+    // Take the dashboard down at once: while the BFF logout runs
+    // and the browser leaves for the identity service, only the
+    // full-page loader (theme tokens, readable in light and dark)
+    // is on screen — no dashboard flash, no console /login
+    // interstitial to click through. Sign-out is an explicit user
+    // action, so it also clears the automatic-redirect loop guard:
+    // the straight-to-sign-in navigation is never blocked by it.
+    setSigningOut(true)
+    clearLoginRedirectGuard()
+    void logout()
+      .catch(() => {
+        // Even if the BFF call fails, the local session is dropped
+        // (logout invalidates it in its finally) and the user still
+        // lands on the identity sign-in, not back on the dashboard.
+      })
+      .finally(() => {
+        loginNavigator.go(loginUrl('/'))
+      })
+  }
+
+  if (signingOut) {
+    return <LoadingPage fullPage label="Signing out…" />
   }
 
   if (sessionError) {
@@ -218,7 +238,11 @@ export default function DashboardLayout() {
                   <div className="mx-auto w-full max-w-2xl" role="alert">
                     <h1 className="text-lg font-semibold text-fg">Not available for your role</h1>
                     <p className="mt-2 text-sm text-fg-muted">
-                      Your signed-in role ({consoleRoles(user.roles).join(', ') || 'none'}) does not include this
+                      Your signed-in role (
+                      {consoleRoles(user.roles)
+                        .map((role) => role.charAt(0).toUpperCase() + role.slice(1))
+                        .join(', ') || 'none'}
+                      ) does not include this
                       screen. This is a visibility rule only — the backend independently enforces
                       every permission.
                     </p>

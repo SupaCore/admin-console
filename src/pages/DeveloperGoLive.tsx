@@ -263,7 +263,15 @@ export default function DeveloperGoLive() {
               })}
             </tbody>
           </LedgerTable>
-          <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />
+          {/* Disabled Previous/Next must look disabled, not just
+              be disabled: the shared disabled wash (subtle bg,
+              muted text, full opacity) reads as an enabled
+              secondary button. Dashed border + reduced opacity
+              + not-allowed cursor make the state visible at a
+              glance on this queue's pagination. */}
+          <div className="[&_button:disabled]:border-dashed [&_button:disabled]:opacity-60! [&_button:disabled]:cursor-not-allowed!">
+            <PaginationControls page={page} onPageChange={setPageNumber} onPageSizeChange={(size) => { setPageSize(size); setPageNumber(1) }} />
+          </div>
         </>
       )}
     </>

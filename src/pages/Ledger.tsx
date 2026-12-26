@@ -213,6 +213,13 @@ export default function Ledger() {
   const selectedCreateInstitution = createInstitutions.find(
     (row) => (row.institutionId ?? row.id) === createInstitutionId,
   )
+  // The create form preselects the session institution; the
+  // selector is labelled as such (below) while that preselection
+  // stands, so it never looks like a choice the operator made.
+  const sessionCreateInstitutionId = sessionInstitutionDefault(
+    createInstitutions,
+    sessionInstitutionId,
+  )
   const createCurrencyAssets = useMemo(
     () =>
       createAssets
@@ -512,11 +519,18 @@ export default function Ledger() {
         </FilterField>
       </FilterBar>
       {loaded && items.length > 0 ? (
+        /* Every page-scoped count is taken from the rows the
+           table actually shows (visibleItems), never the
+           unsearched page: a no-match search used to leave
+           non-zero currency/zero-balance counts above an
+           empty table. The one wider count (Accounts
+           matching) says its scope plainly when a search is
+           narrowing the table below it. */
         <MetricsRow className="items-start">
-          <MetricCard compact label="Accounts matching" value={accountId ? items.length : page.totalItems} hint="All pages" />
+          <MetricCard compact label="Accounts matching" value={accountId ? items.length : page.totalItems} hint={search.trim() ? 'All pages, before search' : 'All pages'} />
           <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
-          <MetricCard compact label="Currencies on this page" value={new Set(items.map((r) => r.currency).filter(Boolean)).size} />
-          <MetricCard compact label="Zero balances on this page" value={items.filter((r) => r.availableMinor === 0).length} hint="Account exists, nothing in it" />
+          <MetricCard compact label="Currencies on this page" value={new Set(visibleItems.map((r) => r.currency).filter(Boolean)).size} hint={search.trim() ? 'After search on this page' : undefined} />
+          <MetricCard compact label="Zero balances on this page" value={visibleItems.filter((r) => r.availableMinor === 0).length} hint={search.trim() ? 'After search on this page' : 'Account exists, nothing in it'} />
         </MetricsRow>
       ) : null}
       {accountId ? (
@@ -580,8 +594,10 @@ export default function Ledger() {
                 <tr key={row.accountId}>
                   <td>
                     <span className="font-medium">
-                      {institutionName(row.institutionId)} · {row.currency ? row.currency.trim().toUpperCase() : '—'}{' '}
-                      {row.type ? plainLedgerLabel(row.type) : 'Account'} account
+                      {/* One string: JSX fragments around the
+                          expressions glued words together
+                          ("NGNOperating account"). */}
+                      {`${institutionName(row.institutionId)} · ${row.currency ? row.currency.trim().toUpperCase() : '—'} ${row.type ? plainLedgerLabel(row.type) : 'Account'} account`}
                     </span>
                     <span className="block font-mono text-xs text-fg-muted" title={row.accountId}>
                       ref {shortId(row.accountId)}
@@ -743,19 +759,26 @@ export default function Ledger() {
                 </div>
               ) : null}
               <div className="grid gap-3 md:grid-cols-2">
-                <NamePicker
-                  label="Institution"
-                  required
-                  options={createInstitutionOptions}
-                  value={createInstitutionId}
-                  onChange={(id) => {
-                    setCreateInstitutionId(id)
-                    setCreateAssetId('')
-                    setCreateError('')
-                  }}
-                  disabled={createBusy || createReferenceLoading}
-                  placeholder="Search institution by name"
-                />
+                <div className="flex flex-col gap-1">
+                  <NamePicker
+                    label="Institution"
+                    required
+                    options={createInstitutionOptions}
+                    value={createInstitutionId}
+                    onChange={(id) => {
+                      setCreateInstitutionId(id)
+                      setCreateAssetId('')
+                      setCreateError('')
+                    }}
+                    disabled={createBusy || createReferenceLoading}
+                    placeholder="Search institution by name"
+                  />
+                  {createInstitutionId && createInstitutionId === sessionCreateInstitutionId ? (
+                    <span className="text-xs text-fg-muted">
+                      Your institution, preselected from your session — choose another if needed.
+                    </span>
+                  ) : null}
+                </div>
                 <NamePicker
                   label="Currency / asset"
                   required
@@ -1008,27 +1031,37 @@ function JournalView() {
           <Button variant="primary" size="sm" onPress={() => setSearch('')}>Clear search</Button>
         </div>
       ) : null}
-      {hasData && visibleItems.length > 0 ? (
-        <>
-          <MetricsRow className="items-start">
-            <MetricCard compact label="Journals matching" value={page.totalItems} hint="All pages" />
-            <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
-            <MetricCard compact
-              label="Trial balance (this page)"
-              value={
-                trial.rows.length === 0
+      {hasData ? (
+        /* Summary stays up on a no-match search with scoped
+           counts that agree with the empty table (0 on this
+           page; the all-pages count labelled before-search),
+           instead of vanishing or describing unsearched rows. */
+        <MetricsRow className="items-start">
+          <MetricCard compact label="Journals matching" value={page.totalItems} hint={search.trim() ? 'All pages, before search' : 'All pages'} />
+          <MetricCard compact label="On this page" value={visibleItems.length} hint={search ? 'After search on this page' : undefined} />
+          <MetricCard compact
+            label="Trial balance (this page)"
+            value={
+              visibleItems.length === 0
+                ? '—'
+                : trial.rows.length === 0
                   ? 'Unavailable'
                   : trial.rows.every((r) => r.debitMinor === r.creditMinor)
                     ? 'Balanced'
                     : 'Not balanced'
-              }
-              hint={
-                trial.rows.length === 0
+            }
+            hint={
+              visibleItems.length === 0
+                ? 'No journals match the search'
+                : trial.rows.length === 0
                   ? 'List reports no lines or totals'
                   : `${trial.reported} of ${visibleItems.length} journals report totals`
-              }
-            />
-          </MetricsRow>
+            }
+          />
+        </MetricsRow>
+      ) : null}
+      {hasData && visibleItems.length > 0 ? (
+        <>
           {trial.rows.length > 0 ? (
             <div className="mb-4">
               <LedgerTable label="Trial balance by currency for journals on this page">
@@ -1055,7 +1088,7 @@ function JournalView() {
                           </span>
                         )}
                         <span className="block text-xs text-fg-muted">
-                          {row.journals} journal{row.journals === 1 ? '' : 's'} on this page
+                          {`${row.journals} journal${row.journals === 1 ? '' : 's'} on this page`}
                         </span>
                       </td>
                     </tr>
@@ -1064,8 +1097,7 @@ function JournalView() {
               </LedgerTable>
               {trial.reported < visibleItems.length ? (
                 <p className="mt-2 text-sm text-fg-muted">
-                  {visibleItems.length - trial.reported} journal{visibleItems.length - trial.reported === 1 ? '' : 's'} on this page report{visibleItems.length - trial.reported === 1 ? 's' : ''} no lines or
-                  totals, so this check covers only the journals that do — open a journal for its lines.
+                  {`${visibleItems.length - trial.reported} journal${visibleItems.length - trial.reported === 1 ? '' : 's'} on this page report${visibleItems.length - trial.reported === 1 ? 's' : ''} no lines or totals, so this check covers only the journals that do — open a journal for its lines.`}
                 </p>
               ) : null}
             </div>
@@ -1101,7 +1133,7 @@ function JournalView() {
                       </Link>
                       {row.lines ? (
                         <span className="block text-xs text-fg-muted">
-                          {row.lines.length} line{row.lines.length === 1 ? '' : 's'}
+                          {`${row.lines.length} line${row.lines.length === 1 ? '' : 's'}`}
                         </span>
                       ) : null}
                     </td>

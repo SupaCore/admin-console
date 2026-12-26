@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { render } from '@testing-library/react'
 import DashboardLayout from './DashboardLayout'
@@ -60,7 +61,8 @@ describe('DashboardLayout session gate (B-03)', () => {
     renderLayout()
     await screen.findByText('overview content')
     expect(screen.getByTestId('session-user')).toHaveTextContent('Ada Admin')
-    expect(screen.getByTestId('session-user')).toHaveTextContent('admin')
+    // Plain role label, never the raw backend token.
+    expect(screen.getByTestId('session-user').children[1]).toHaveTextContent(/^Admin$/)
     expect(screen.getByRole('button', { name: /profile — ada admin/i })).toBeInTheDocument()
     // Session probe + the rail's pause-state read (settlement-ledger shell).
     expect(fetchMock.mock.calls[0][0]).toContain('/api/v1/auth/session')
@@ -157,6 +159,34 @@ describe('DashboardLayout session gate (B-03)', () => {
     await screen.findByText(/stopped redirecting/i)
     expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument()
     expect(goSpy).not.toHaveBeenCalled()
+    goSpy.mockRestore()
+  })
+
+  it('sign out goes straight to the identity sign-in — no interstitial, no dashboard left up', async () => {
+    const goSpy = vi.spyOn(loginNavigator, 'go').mockImplementation(() => {})
+    const user = userEvent.setup()
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        String(url).includes('/api/v1/auth/logout')
+          ? jsonResponse({ data: {} })
+          : jsonResponse({ data: SESSION_USER }),
+      ),
+    )
+    renderLayout()
+    await screen.findByText('overview content')
+    await user.click(screen.getByRole('button', { name: /profile — ada admin/i }))
+    await user.click(screen.getByRole('menuitem', { name: /sign out/i }))
+    await vi.waitFor(() =>
+      expect(goSpy).toHaveBeenCalledWith(`${GATEWAY}/api/v1/auth/login?next=%2F`),
+    )
+    // The BFF logout ran, and neither the dashboard nor the console
+    // /login interstitial is left on screen while navigating away.
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/api/v1/auth/logout')),
+    ).toBe(true)
+    expect(screen.queryByText('overview content')).not.toBeInTheDocument()
+    expect(screen.queryByText('login page')).not.toBeInTheDocument()
+    expect(screen.getByTestId('full-page-loader')).toBeInTheDocument()
     goSpy.mockRestore()
   })
 

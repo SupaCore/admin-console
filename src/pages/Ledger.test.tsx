@@ -8,6 +8,7 @@ import {
   jsonResponse,
   lastFetchCall,
   renderWithRouter,
+  TEST_SESSION_USER,
 } from '../test-helpers'
 
 const PAGE = { page: 1, pageSize: 25, totalItems: 3, totalPages: 1 }
@@ -42,6 +43,11 @@ describe('Ledger accounts & balances (A4)', () => {
     expect(screen.getByText('(account exists, zero balance)')).toBeInTheDocument()
     // Missing balance: "unavailable", never a zero.
     expect(screen.getAllByText('Amount not reported').length).toBeGreaterThan(0)
+    // Account label is one string — no glued words around the
+    // currency/type expressions.
+    const accountCell = screen.getByText('ref acct_1').closest('td') as HTMLElement
+    expect(accountCell.textContent).toContain('· NGN Operating account')
+    expect(accountCell.textContent).not.toContain('NGNOperating')
   })
 
   it('shows the empty state when an institution has no accounts', async () => {
@@ -222,6 +228,24 @@ describe('Ledger accounts & balances (A4)', () => {
           (url as string).includes('currency=TESTUSD'),
       ),
     ).toBe(true)
+  })
+
+  it('create form labels the session institution as preselected, not chosen', async () => {
+    mockCreateAccount()
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger', { ...TEST_SESSION_USER, institutionId: 'inst_a' })
+    await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    // Preselected from the session and labelled as such,
+    // without the operator picking anything.
+    await waitFor(() =>
+      expect(
+        screen.getByText('Your institution, preselected from your session — choose another if needed.'),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.getByLabelText('Institution')).toHaveValue(
+      'TEST Institution — Sandbox Issuer (TEST)',
+    )
   })
 
   it('rejects TESTZERO fractions and non-zero opening balances without sending a POST', async () => {
@@ -421,8 +445,41 @@ describe('Ledger search no-match (re-walk fix)', () => {
     await waitFor(() => expect(screen.getByText(/No accounts on this page match/)).toBeInTheDocument())
     expect(screen.queryByText('By currency')).not.toBeInTheDocument()
     expect(screen.queryByText('Nothing shown to chart.')).not.toBeInTheDocument()
+    // Summary agrees with the empty table (slice C): every
+    // page-scoped count is zero after the search; the wider
+    // all-pages count is labelled before-search, so no card
+    // describes rows the table is not showing. (Fixtures:
+    // 3 accounts, 2 currencies, 1 zero balance unsearched.)
+    expect(screen.getByText('On this page').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Currencies on this page').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Currencies on this page').parentElement?.textContent).toContain('After search on this page')
+    expect(screen.getByText('Zero balances on this page').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Accounts matching').parentElement?.textContent).toContain('3')
+    expect(screen.getByText('Accounts matching').parentElement?.textContent).toContain('All pages, before search')
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
     await waitFor(() => expect(screen.getByText('ref acct_1')).toBeInTheDocument())
+    vi.unstubAllGlobals()
+  })
+  it('journals search no-match summary shows scoped zero counts', async () => {
+    const fetchMock = installFetchMock()
+    fetchMock.mockImplementation((url: string) =>
+      Promise.resolve(
+        url.includes('/ledger/journals')
+          ? jsonResponse({
+              data: [{ journalId: 'j_1', createdAt: '2026-11-27T08:00:00Z', status: 'posted', currency: 'NGN' }],
+              page: { page: 1, pageSize: 25, totalItems: 1, totalPages: 1 },
+            })
+          : jsonResponse({ data: [] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithRouter(<Ledger />, '/ledger?view=journals')
+    await waitFor(() => expect(screen.getByRole('link', { name: 'j_1' })).toBeInTheDocument())
+    await user.type(screen.getByLabelText('Search journals'), 'zzz-no-match')
+    await waitFor(() => expect(screen.getByText(/No journals on this page match/)).toBeInTheDocument())
+    expect(screen.getByText('On this page').parentElement?.textContent).toContain('0')
+    expect(screen.getByText('Journals matching').parentElement?.textContent).toContain('All pages, before search')
+    expect(screen.getByText('Trial balance (this page)').parentElement?.textContent).toContain('No journals match the search')
     vi.unstubAllGlobals()
   })
   it('plain labels: full currency name + code, no snake_case', () => {

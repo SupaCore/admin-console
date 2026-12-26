@@ -303,7 +303,7 @@ export default function SecurityKeys() {
       state.status === 'not-configured' ? (
         <DataStateView state={state} onRetry={load} />
       ) : loading && !loaded ? (
-        <SkeletonTable cols={8} />
+        <SkeletonTable cols={6} />
       ) : !hasData ? (
         <DataStateView state={state} onRetry={load} />
       ) : null}
@@ -317,47 +317,60 @@ export default function SecurityKeys() {
           <LedgerTable label="Keys and certificates">
             <thead>
 <tr>
+              {/* Six columns, related facts stacked in one cell
+                  (owner under the name/kind/ref, rotation state
+                  under status/severity): at a 1024px viewport the
+                  240px sidebar plus main's 64px padding leave a
+                  ~720px content column, and the previous eight
+                  columns' minimums summed to 60rem (960px), so the
+                  table overflowed and the pinned Rotate column sat
+                  on top of Rotation state at 1024-1200px. Column
+                  minimums now sum to 41.5rem (664px) — inside
+                  720px even after the scroll region's border and
+                  vertical scrollbar, with spare room for
+                  min-content (ref + Copy, longest badge/header
+                  words) — so every column, rotation included, is
+                  fully visible without sideways scrolling and the
+                  sticky Rotate column overlaps nothing. The Rotate
+                  button wraps to two lines instead of forcing a
+                  10.5rem nowrap column. */}
               <th scope="col">Key / certificate</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Owner</th>
               <th scope="col">Fingerprint / algorithm</th>
-              <th scope="col">Valid from</th>
-              <th scope="col">Created</th>
-              <th scope="col">Status</th>
-              <th scope="col">Severity</th>
+              <th scope="col">Valid from · Created</th>
+              <th scope="col">Status · Severity · Rotation</th>
               <th scope="col">Expires</th>
-              <th scope="col">Last rotated</th>
-              <th scope="col">Rotation state</th>
-              <th scope="col" className="sticky right-0 z-30 min-w-[11rem] whitespace-nowrap bg-canvas-subtle shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">Rotate</th>
+              <th scope="col" className="sticky right-0 z-30 min-w-[6.5rem] bg-canvas-subtle shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">Rotate</th>
             </tr>
 </thead>
             <tbody>
               {visibleItems.map((row) => (
                 <tr key={row.id}>
-                  <td className="min-w-[11rem]">
+                  <td className="min-w-[8.25rem]">
                     {plainSlug(row.name, 'Name not reported')}
+                    <span className="block text-xs text-fg-muted">{plainSlug(row.kind, 'Kind not reported')}</span>
                     <span className="block text-xs text-fg-muted">Ref <CopyableRef id={row.id} label="key reference" /></span>
-                  </td>
-                  <td className="min-w-[9rem]">{plainSlug(row.kind, 'Kind not reported')}</td>
-                  <td>
-                    {plainSlug(row.owner, '') || plainSlug(row.ownerName, '') || (
+                    <span className="block text-xs text-fg-muted">Owner: <span className="text-fg">{plainSlug(row.owner, '') || plainSlug(row.ownerName, '') || (
                       cleanText(row.ownerId) ? (
                         <CopyableRef id={row.ownerId!} label="owner reference" />
                       ) : (
                         plainSlug(row.source, 'Owner not reported')
                       )
-                    )}
+                    )}</span></span>
                   </td>
-                  <td>{cleanText(row.fingerprint) ? <span className="font-mono text-xs" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{plainSlug(row.algorithm, 'Algorithm not reported')}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
-                  <td>{formatLagosTime(row.notBefore) ?? 'Not reported'}</td>
-                  <td>{formatLagosTime(row.createdAt) ?? 'Not reported'}</td>
-                  <td className="min-w-[8rem]">
-                    {row.status ? <StatusBadge status={row.status} /> : '—'}
+                  <td className="min-w-[6.75rem]">{cleanText(row.fingerprint) ? <span className="font-mono text-xs break-all" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{plainSlug(row.algorithm, 'Algorithm not reported')}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
+                  <td className="min-w-[6.5rem]">
+                    <span className="block">{formatLagosTime(row.notBefore) ?? 'Valid-from not reported'}</span>
+                    <span className="block text-xs text-fg-muted">Created {formatLagosTime(row.createdAt) ?? 'not reported'}</span>
                   </td>
-                  <td className="min-w-[8rem]">
-                    {row.severity ? <StatusBadge status={row.severity} /> : '—'}
+                  <td className="min-w-[7rem]">
+                    <span className="flex flex-col items-start gap-1">
+                      {row.status ? <StatusBadge status={row.status} /> : '—'}
+                      {row.severity ? <StatusBadge status={row.severity} /> : null}
+                      {row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{plainSlug(row.rotationStateLabel, '') || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : plainSlug(row.rotationState, 'Current'))}</StatusBadge> : 'Not reported'}
+                      <span className="text-xs text-fg-muted">{row.lastRotatedAt ? `Last rotated ${formatLagosTime(row.lastRotatedAt) ?? 'not reported'}` : row.lastRotatedAt === null ? 'Never rotated' : 'Last rotated not reported'}</span>
+                    </span>
                   </td>
-                  <td>
+                  <td className="min-w-[6.5rem]">
                     {formatLagosTime(row.expiresAt) ?? 'Expiry not reported'}
                     {daysLeft(row.expiresAt) !== null ? (
                       <span className="block text-xs text-fg-muted">
@@ -367,11 +380,9 @@ export default function SecurityKeys() {
                       </span>
                     ) : null}
                   </td>
-                  <td>{formatLagosTime(row.lastRotatedAt) ?? (row.lastRotatedAt === null ? 'Never rotated' : 'Not reported')}</td>
-                  <td className="min-w-[9.5rem]">{row.rotated === true || row.lastRotatedAt ? <StatusBadge status="rotated">Rotated</StatusBadge> : row.rotationDue ? <StatusBadge status="rotation_due">Rotation due</StatusBadge> : cleanText(row.rotationStateLabel) || cleanText(row.rotationState) ? <StatusBadge status={row.rotationState ?? 'current'}>{plainSlug(row.rotationStateLabel, '') || (/rotation[-_ ]due/i.test(row.rotationState!) ? 'Due' : plainSlug(row.rotationState, 'Current'))}</StatusBadge> : 'Not reported'}</td>
-                  <td className="sticky right-0 z-10 min-w-[11rem] whitespace-nowrap bg-canvas-elevated shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
+                  <td className="sticky right-0 z-10 min-w-[6.5rem] bg-canvas-elevated shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                     <RoleGate action="mutate">
-                      <Button variant="secondary" size="sm" className="whitespace-nowrap" onPress={() => setRotateTarget(row)}>
+                      <Button variant="secondary" size="sm" className="h-auto whitespace-normal px-2 py-1.5 text-center leading-tight" onPress={() => setRotateTarget(row)}>
                         Request rotation
                       </Button>
                     </RoleGate>

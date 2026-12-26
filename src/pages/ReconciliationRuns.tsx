@@ -373,7 +373,7 @@ export default function ReconciliationRuns() {
             onSelectionChange={(key) => setParam('institutionId', key == null ? ALL_INSTITUTIONS : String(key))}
           >
             <Select.Trigger>
-              <Select.Value>{isAllInstitutions ? 'All institutions' : institutionName(institutionId)}</Select.Value>
+              <Select.Value>{isAllInstitutions ? 'All institutions' : !institutionParam && institutionId === sessionInstitutionId ? `${institutionName(institutionId)} (your institution)` : institutionName(institutionId)}</Select.Value>
               <Select.Indicator />
             </Select.Trigger>
             <Select.Popover>
