@@ -26,7 +26,7 @@ export function PageHeader({ title, actions, breadcrumbs, className }: PageHeade
     <div className={cn('mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between', className)}>
       <div className="min-w-0">
         {breadcrumbs && breadcrumbs.length > 0 ? (
-          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-[13px] text-fg-muted">
+          <nav aria-label="Breadcrumb" className="mb-1 flex flex-wrap items-center gap-1.5 text-label text-fg-muted">
             {breadcrumbs.map((crumb, index) => (
               <span key={`${crumb.label}-${index}`} className="flex items-center gap-1.5">
                 {index > 0 ? <span aria-hidden>/</span> : null}
@@ -41,7 +41,7 @@ export function PageHeader({ title, actions, breadcrumbs, className }: PageHeade
             ))}
           </nav>
         ) : null}
-        <h1 className="text-[26px] font-semibold tracking-[-0.02em] leading-tight tracking-[-0.01em] text-fg">{title}</h1>
+        <h1 className="text-display font-semibold tracking-tight leading-tight tracking-tight text-fg">{title}</h1>
       </div>
       {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
     </div>

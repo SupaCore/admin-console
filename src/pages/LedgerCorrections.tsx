@@ -306,7 +306,7 @@ export default function LedgerCorrections() {
               </Alert.Description>
             </Alert.Content>
           </Alert>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Journal ID
               <Input aria-label="Journal ID" value={journalId} onChange={(e) => setJournalId(e.target.value)} placeholder="journal_…" />
@@ -319,7 +319,7 @@ export default function LedgerCorrections() {
           {confirming ? (
             <div className="flex flex-col gap-2">
               <p className="text-sm">
-                Confirm correction request for journal <span className="font-mono">ref {shortId(journalId)}</span>: “{reason}”.
+                Confirm correction request for journal <span>ref {shortId(journalId)}</span>: “{reason}”.
                 The journal itself is not changed by this request.
               </p>
               <div className="flex gap-2">
@@ -407,10 +407,10 @@ export default function LedgerCorrections() {
               <LedgerDl rows={[
                 { term: 'Reason', value: <span className="whitespace-pre-wrap break-words">{row.reason}</span> },
                 { term: 'Status', value: row.status ? <StatusBadge status={row.status} /> : '—' },
-                { term: 'Original journal', value: <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>{shortId(row.journalId)}</Link> },
+                { term: 'Original journal', value: <Link className="text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>{shortId(row.journalId)}</Link> },
                 { term: 'Maker', value: row.maker || row.makerId ? plainPerson(row.maker ?? row.makerId) : 'Maker not reported' },
                 { term: 'Filed', value: formatLagosTime(row.createdAt) ?? '—' },
-                { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(row.id)}</span> },
+                { term: 'Reference', value: <span className="text-xs">Ref {shortId(row.id)}</span> },
               ]} />
             ) : (
               <><p className="text-sm text-fg-muted">{detailError || 'Loading correction detail…'}</p><p className="text-sm text-fg-muted">This correction is not on the current page of results. <Link className="font-semibold text-accent-text underline" to="/ledger/corrections">Open the corrections list</Link> and search by its reason or maker.</p></>
@@ -452,7 +452,7 @@ export default function LedgerCorrections() {
                 return (
                 <tr key={row.id}>
                   <td>
-                    <span className="font-mono" title={rows.map((r) => r.id).join(', ')}>{shortId(row.id)}</span>
+                    <span title={rows.map((r) => r.id).join(', ')}>{shortId(row.id)}</span>
                     {rows.length > 1 ? (
                       <span className="block text-xs font-semibold text-fg-muted">
                         {rows.length} duplicate filings grouped
@@ -460,7 +460,7 @@ export default function LedgerCorrections() {
                     ) : null}
                   </td>
                   <td>
-                    <Link className="font-mono text-accent-text underline" title={row.journalId} to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
+                    <Link className="text-accent-text underline" title={row.journalId} to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}>
                       {shortId(row.journalId)}
                     </Link>
                   </td>
@@ -491,7 +491,7 @@ export default function LedgerCorrections() {
                         ) : null}
                         {row.accountId ? (
                           <Link
-                            className="font-mono text-xs text-accent-text underline"
+                            className="text-xs text-accent-text underline"
                             title={row.accountId}
                             to={`/ledger?accountId=${encodeURIComponent(row.accountId)}`}
                           >
@@ -510,7 +510,7 @@ export default function LedgerCorrections() {
                   </td>
                   <td>
                     {row.compensatingJournalId ? (
-                      <Link className="font-mono text-accent-text underline" title={row.compensatingJournalId} to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
+                      <Link className="text-accent-text underline" title={row.compensatingJournalId} to={`/ledger/journals/${encodeURIComponent(row.compensatingJournalId)}`}>
                         {shortId(row.compensatingJournalId)}
                       </Link>
                     ) : (
@@ -604,7 +604,7 @@ export default function LedgerCorrections() {
           <div className="flex flex-col gap-3">
             <p className="text-sm">
               {deciding.decision === 'approve' ? 'Approve' : 'Reject'} the correction of journal{' '}
-              <span className="font-mono">{shortId(deciding.row.journalId)}</span> — “{deciding.row.reason}”
+              <span>{shortId(deciding.row.journalId)}</span> — “{deciding.row.reason}”
               {deciding.decision === 'approve'
                 ? ' Approving runs the compensating journal; the original journal is never edited.'
                 : ' Rejecting leaves the original journal as it stands.'}

@@ -5,12 +5,12 @@ export const statusBadgeVariants = {
   // (table-row hover), where the light success/warning/info fills
   // themselves fall below 4.5:1. The *-text tokens pass on all
   // three surfaces in both themes (rewalk23-a contrast audit).
-  neutral: 'bg-accent/10 text-accent-text border-accent/30',
-  success: 'bg-success/10 text-success-text border-success/30',
-  warning: 'bg-warning/10 text-warning-text border-warning/30',
-  danger: 'bg-danger/10 text-danger-text border-danger/30',
-  info: 'bg-info/10 text-info-text border-info/30',
-  accent: 'bg-accent/10 text-accent-text border-accent/30',
+  neutral: 'bg-transparent text-fg-muted border-line-strong',
+  success: 'bg-transparent text-success-text border-success/40',
+  warning: 'bg-transparent text-warning-text border-warning/40',
+  danger: 'bg-transparent text-danger-text border-danger/40',
+  info: 'bg-transparent text-info-text border-line-strong',
+  accent: 'bg-transparent text-accent-text border-accent/40',
 } as const
 
 export type StatusBadgeVariant = keyof typeof statusBadgeVariants

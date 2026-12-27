@@ -357,7 +357,7 @@ export default function SecurityKeys() {
                       )
                     )}</span></span>
                   </td>
-                  <td className="min-w-[6.75rem]">{cleanText(row.fingerprint) ? <span className="font-mono text-xs break-all" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{plainSlug(row.algorithm, 'Algorithm not reported')}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
+                  <td className="min-w-[6.75rem]">{cleanText(row.fingerprint) ? <span className="text-xs break-all" title={row.fingerprint}>{row.fingerprint!.slice(0, 24)}…</span> : 'Fingerprint not reported'}{cleanText(row.algorithm) ? <span className="block text-xs text-fg-muted">{plainSlug(row.algorithm, 'Algorithm not reported')}</span> : <span className="block text-xs text-fg-muted">Algorithm not reported</span>}</td>
                   <td className="min-w-[6.5rem]">
                     <span className="block">{formatLagosTime(row.notBefore) ?? 'Valid-from not reported'}</span>
                     <span className="block text-xs text-fg-muted">Created {formatLagosTime(row.createdAt) ?? 'not reported'}</span>

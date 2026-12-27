@@ -233,7 +233,7 @@ export default function SettlementDetail() {
         <MetricCard compact label="Institution" value={institutionDisplay} hint={institutionRef ? `Ref ${institutionRef}` : undefined} />
         <MetricCard compact label="Created" value={formatLagosTime(detail.createdAt) ?? 'Not reported'} hint={detail.rail ? railLabel(detail.rail) : undefined} />
       </MetricsRow>
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-6 grid-12 lg:grid-12-2">
         <LedgerSection title={<>Summary</>}>
 <div className="flex flex-col gap-2.5 text-sm leading-relaxed">
             {detail.rail || isInternalSettlement(detail) ? (
@@ -247,7 +247,7 @@ export default function SettlementDetail() {
             {detail.completedAt ? <p>Completed: {formatLagosTime(detail.completedAt) ?? 'Not reported'}</p> : null}
             {detail.settledAt ? <p>Settled: {formatLagosTime(detail.settledAt) ?? 'Not reported'}</p> : null}
             {detail.failedAt ? <p>Failed: {formatLagosTime(detail.failedAt) ?? 'Not reported'}</p> : null}
-            {detail.idempotencyKey ? <p>Idempotency key: <span className="font-mono">{shortId(detail.idempotencyKey)}</span></p> : null}
+            {detail.idempotencyKey ? <p>Idempotency key: <span>{shortId(detail.idempotencyKey)}</span></p> : null}
             {detail.fx && (detail.fx.fromCurrency || detail.fx.toCurrency || detail.fx.rate || detail.fx.quoteId) ? (
               <p>
                 FX:{' '}
@@ -270,12 +270,12 @@ export default function SettlementDetail() {
               <p className="text-fg-muted">{feeAbsenceLabel(detail) === 'Fee not reported' ? 'Fees: not reported.' : `${feeAbsenceLabel(detail)}.`}</p>
             )}
             {detail.railReference ? (
-              <p>Rail reference: <span className="font-mono">{detail.railReference}</span></p>
+              <p>Rail reference: <span>{detail.railReference}</span></p>
             ) : null}
             {detail.journalId ? (
               <p>
                 Journal:{' '}
-                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(detail.journalId)}`}>
+                <Link className="text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(detail.journalId)}`}>
                   {shortId(detail.journalId)}
                 </Link>
               </p>
@@ -324,7 +324,7 @@ export default function SettlementDetail() {
                   if (!step) return null
                   return (
                     <li key={stepName} className="flex flex-wrap items-baseline gap-x-2 border-b border-line py-1.5 last:border-0">
-                      <span className="font-mono text-xs text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="text-xs text-fg-muted">{String(index + 1).padStart(2, '0')}</span>
                       <span className="font-medium text-fg">{STEP_LABEL[stepName] ?? plainWords(stepName)}</span>
                       <span className="text-fg-muted">{STEP_STATUS_LABEL[step.status?.toLowerCase()] ?? plainWords(step.status)}</span>
                       {step.startedAt || step.endedAt ? (
@@ -450,7 +450,7 @@ export default function SettlementDetail() {
                 <Alert.Content>
                   <Alert.Title>Confirm cancellation</Alert.Title>
                   <Alert.Description>
-                    This cancels settlement <span className="font-mono">{shortId(detail.id)}</span> before
+                    This cancels settlement <span>{shortId(detail.id)}</span> before
                     submission.
                   </Alert.Description>
                 </Alert.Content>
@@ -459,7 +459,7 @@ export default function SettlementDetail() {
                 Reason (required)
                 <input
                   aria-label="Cancel reason"
-                  className="rounded border border-line bg-canvas px-2 py-1 text-sm text-fg"
+                  className="rounded-[var(--radius-control)] border border-line bg-canvas px-2 py-1 text-sm text-fg"
                   value={cancelReason}
                   onChange={(event) => setCancelReason(event.target.value)}
                   placeholder="Why is this settlement being cancelled?"

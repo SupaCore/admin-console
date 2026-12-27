@@ -151,7 +151,7 @@ function SideTable({ title, side }: { title: string; side: Record<string, unknow
                       typeof side.currency === 'string' && side.currency.trim() ? (
                         <Money amountMinor={value} currency={side.currency} />
                       ) : (
-                        <span className="font-mono text-xs">{value.toLocaleString()} minor units (currency not reported)</span>
+                        <span className="text-xs">{value.toLocaleString()} minor units (currency not reported)</span>
                       )
                     ) : (
 <span>{sideValueText(key, value)}</span>
@@ -498,7 +498,7 @@ export default function Reconciliation() {
       ) : null}
       {hasData && visibleItems.length > 0 ? (
         <>
-          <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+          <div className="mb-4 grid min-w-0 items-start gap-4 grid-12 lg:grid-12-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
             {listSummary?.byStatus && Object.values(listSummary.byStatus).some((v) => v > 0) ? (
               <CountsDonut title="Breaks by status (all pages)" counts={listSummary.byStatus} centreLabel="breaks" labelOf={(key) => plainStatus(key)} />
             ) : (
@@ -534,7 +534,7 @@ export default function Reconciliation() {
                     </td>
                     <td>
                       {row.settlementId ? (
-                        <Link className="font-mono text-accent underline" title={row.settlementId} to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
+                        <Link className="text-accent underline" title={row.settlementId} to={`/settlements/${encodeURIComponent(row.settlementId)}`}>
                           {row.settlementId.length > 12 ? `${row.settlementId.slice(0, 8)}…` : row.settlementId}
                         </Link>
                       ) : (
@@ -629,7 +629,7 @@ export default function Reconciliation() {
                   <RoleGate action="mutate">
                   <div className="flex flex-col gap-3 border-t border-line pt-4">
                     <h3 className="text-sm font-semibold">Resolve this break</h3>
-                    <div className="grid gap-3 md:grid-cols-2">
+                    <div className="grid gap-3 grid-12 md:grid-12-2">
                       <label className="flex flex-col gap-1 text-sm text-fg-muted">
                         Resolution
                         <Select

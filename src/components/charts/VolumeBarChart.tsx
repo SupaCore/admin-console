@@ -47,7 +47,7 @@ export function VolumeBarChart({
         {/* Y axis: max / mid / zero ticks */}
         <div
           aria-hidden
-          className="flex h-40 w-12 shrink-0 flex-col justify-between pb-6 text-right text-[11px] tabular-nums text-fg-muted"
+          className="flex h-40 w-12 shrink-0 flex-col justify-between pb-6 text-right text-caption tabular-nums text-fg-muted"
         >
           <span>{compactTick(max)}</span>
           <span>{compactTick(mid)}</span>
@@ -64,7 +64,7 @@ export function VolumeBarChart({
                 <div
                   data-testid="volume-bar"
                   data-label={point.label}
-                  className="w-full max-w-10 rounded-t bg-accent"
+                  className="w-full max-w-10 rounded-t-[var(--radius-control)] bg-accent"
                   style={{
                     height: point.value > 0 ? `${Math.max(3, (point.value / max) * 100)}%` : '0%',
                   }}
@@ -73,7 +73,7 @@ export function VolumeBarChart({
             ))}
           </div>
           {/* X axis: first / middle / last day labels */}
-          <div aria-hidden className="flex justify-between pt-1.5 text-[11px] text-fg-muted">
+          <div aria-hidden className="flex justify-between pt-1.5 text-caption text-fg-muted">
             <span>{shortDate(points[0].label)}</span>
             {points.length > 2 ? <span>{shortDate(points[Math.floor(points.length / 2)].label)}</span> : null}
             {points.length > 1 ? <span>{shortDate(points[points.length - 1].label)}</span> : null}

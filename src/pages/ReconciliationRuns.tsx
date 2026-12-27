@@ -314,8 +314,8 @@ export default function ReconciliationRuns() {
 
       {/* Cards, chart and table all read the same visible runs, so
           they can never disagree. */}
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+      <div className="mb-4 grid items-start gap-4 grid-12 lg:grid-12-3">
+        <div className="lg:col-span-8">
           <MetricsRow className="items-start">
             <MetricCard compact label="Runs shown" value={loaded ? visible.length : '—'} />
             <MetricCard compact label="Matched runs" value={loaded ? matchedShown : '—'} />
@@ -496,7 +496,7 @@ export default function ReconciliationRuns() {
               ...(runContradiction(selectedRun)
                 ? [{ term: 'Check', value: runContradiction(selectedRun) as string }]
                 : []),
-              { term: 'Reference', value: <span className="font-mono text-xs">{(selectedRun.runId ?? selectedRun.id).length > 12 ? `${(selectedRun.runId ?? selectedRun.id).slice(0, 8)}…` : (selectedRun.runId ?? selectedRun.id)}</span> },
+              { term: 'Reference', value: <span className="text-xs">{(selectedRun.runId ?? selectedRun.id).length > 12 ? `${(selectedRun.runId ?? selectedRun.id).slice(0, 8)}…` : (selectedRun.runId ?? selectedRun.id)}</span> },
             ]}
           />
         </Drawer>

@@ -570,7 +570,7 @@ export default function Ledger() {
       ) : null}
       {hasData && visibleItems.length > 0 ? (
         <>
-          <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+          <div className="mb-4 grid min-w-0 items-start gap-4 grid-12 lg:grid-12-2 xl:grid-12-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
             <BreakdownDonut title="By currency" rows={visibleItems} labelOf={(r) => currencyDisplayLabel(r.currency)} centreLabel="shown" />
             <BreakdownDonut title="By type" rows={visibleItems} labelOf={(r) => plainLedgerLabel(r.type)} centreLabel="shown" />
             <BreakdownDonut title="By status" rows={visibleItems} labelOf={(r) => plainLedgerLabel(r.status)} centreLabel="shown" />
@@ -599,7 +599,7 @@ export default function Ledger() {
                           ("NGNOperating account"). */}
                       {`${institutionName(row.institutionId)} · ${row.currency ? row.currency.trim().toUpperCase() : '—'} ${row.type ? plainLedgerLabel(row.type) : 'Account'} account`}
                     </span>
-                    <span className="block font-mono text-xs text-fg-muted" title={row.accountId}>
+                    <span className="block text-xs text-fg-muted" title={row.accountId}>
                       ref {shortId(row.accountId)}
                     </span>
                   </td>
@@ -730,7 +730,7 @@ export default function Ledger() {
                   {
                     term: 'Reference',
                     value: (
-                      <span className="font-mono text-xs">
+                      <span className="text-xs">
                         {createdAccount.accountId ? `Ref ${shortId(createdAccount.accountId)}` : 'Not reported'}
                       </span>
                     ),
@@ -758,7 +758,7 @@ export default function Ledger() {
                   </Button>
                 </div>
               ) : null}
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 grid-12 md:grid-12-2">
                 <div className="flex flex-col gap-1">
                   <NamePicker
                     label="Institution"
@@ -880,7 +880,7 @@ export default function Ledger() {
                   ),
               },
               { term: 'Status', value: selectedAccount.status ? <StatusBadge status={selectedAccount.status} /> : '—' },
-              { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(selectedAccount.accountId)}</span> },
+              { term: 'Reference', value: <span className="text-xs">Ref {shortId(selectedAccount.accountId)}</span> },
             ]}
           />
           </>
@@ -1125,7 +1125,7 @@ function JournalView() {
                   <tr key={row.journalId}>
                     <td>
                       <Link
-                        className="font-mono text-accent-text underline"
+                        className="text-accent-text underline"
                         title={row.journalId}
                         to={`/ledger/journals/${encodeURIComponent(row.journalId)}`}
                       >
@@ -1163,7 +1163,7 @@ function JournalView() {
                     <td>
                       {row.settlementId ? (
                         <Link
-                          className="font-mono text-accent-text underline"
+                          className="text-accent-text underline"
                           title={row.settlementId}
                           to={`/settlements/${encodeURIComponent(row.settlementId)}`}
                         >

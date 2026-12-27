@@ -200,7 +200,7 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
               error={touched.name ? errors.name : null}
               onBlur={() => touch('name')}
             />
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 grid-12 sm:grid-12-2">
               <TextField
                 label="Legal name"
                 value={legalName}
@@ -267,7 +267,7 @@ export function InstitutionOperations({ onChanged }: { onChanged: () => void }) 
           </div>
         ) : step === 2 ? (
           <div className="flex flex-col gap-4">
-            <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+            <div className="grid-12 gap-4 [&>*:first-child]:sm:col-span-3 [&>*:last-child]:sm:col-span-9">
               <SelectField
                 label="Limit currency"
                 value={limitCurrency}

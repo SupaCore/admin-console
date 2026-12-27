@@ -212,10 +212,10 @@ export default function Rails() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-4 grid gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid gap-4 grid-12 lg:grid-12-3">
         {/* 2x2 inside the third-width column: 4-across here squeezed each
             card until labels truncated ("Live rou…", "Down r…"). */}
-        <MetricsRow className="lg:col-span-1 lg:grid-cols-2">
+        <MetricsRow className="lg:col-span-4">
           <MetricCard
             label="Rails"
             value={loaded ? (allRailsReturned ? dedupedRails.length : (summaryCount(listSummary, 'total') ?? dedupedRails.length)) : '—'}
@@ -235,8 +235,8 @@ export default function Rails() {
           />
           <MetricCard label="Down routes" value={loaded ? routeRows.filter(({ corridor }) => corridor?.health === 'down').length : '—'} hint={allRailsReturned ? 'All rails' : 'Returned rails only'} />
         </MetricsRow>
-        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by health" counts={healthCounts} labelOf={(k) => k} /> : <section className="rounded-lg border border-line bg-canvas-elevated p-4"><h2 className="text-[15px] font-semibold">Routes by health</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
-        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by go-live state" counts={gateCounts} labelOf={(k) => k} /> : <section className="rounded-lg border border-line bg-canvas-elevated p-4"><h2 className="text-[15px] font-semibold">Routes by go-live state</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
+        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by health" counts={healthCounts} labelOf={(k) => k} /> : <section className="rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-4"><h2 className="text-base font-semibold">Routes by health</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
+        {loaded && routeRows.length > 0 ? <CountsChart title="Routes by go-live state" counts={gateCounts} labelOf={(k) => k} /> : <section className="rounded-[var(--radius-panel)] border border-line bg-canvas-elevated p-4"><h2 className="text-base font-semibold">Routes by go-live state</h2><p className="mt-1 text-sm text-fg-muted">{loaded ? 'No routes to chart.' : 'Loading…'}</p></section>}
       </div>
 
       <FilterBar

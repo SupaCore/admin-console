@@ -47,7 +47,7 @@ function SectionTopTabs({ pathname, roles }: { pathname: string; roles?: string[
   const group = groupedNav(visible).find((g) => g.section === active.section)
   if (!group || group.items.length < 2) return null
   return (
-    <div className="shrink-0 overflow-x-auto border-b border-line bg-canvas-elevated px-4 md:px-8">
+    <div className="glass shrink-0 overflow-x-auto border-b border-line px-4 md:px-8">
       <nav aria-label={`${active.section} pages`} className="mx-auto flex w-full max-w-[1280px] gap-1">
         {group.items.map((item) => {
           const isActive = item.href === active.href

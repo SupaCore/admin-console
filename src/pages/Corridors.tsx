@@ -531,8 +531,8 @@ export default function Corridors() {
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
       {loaded && items.length > 0 ? (
-        <div className="mb-4 grid min-w-0 items-start gap-4 lg:grid-cols-3 [&>*]:min-w-0">
-          <MetricsRow className="items-start lg:col-span-2 lg:grid-cols-3">
+        <div className="mb-4 grid min-w-0 items-start gap-4 grid-12 lg:grid-12-3 [&>*]:min-w-0">
+          <MetricsRow className="items-start lg:col-span-8">
             <MetricCard compact label="Corridors shown" value={visible.length} />
             <MetricCard compact label="Active corridors" value={summaryActive ?? activeOnPage} />
             <MetricCard compact label="Matching corridors" value={page.totalItems} />
@@ -765,7 +765,7 @@ export default function Corridors() {
                   const route = corridorRoute(detail)
                   const settled = settledFor(detail)
                   const rows: Array<[string, React.ReactNode]> = [
-                    ['Corridor code', <span className="font-mono">{detail.corridorId}</span>],
+                    ['Corridor code', <span>{detail.corridorId}</span>],
                     ['Status', <><StatusBadge status={corridorStatusKey(corridorStatus(detail))}>{activationLabelText(detail.activationLabel, corridorStatus(detail))}</StatusBadge>{corridorStatusConflict(detail) ? <span className="block text-xs text-fg-muted">{corridorStatusConflict(detail)}</span> : null}</>],
                   ]
                   const missing: string[] = []
@@ -935,7 +935,7 @@ function CreateCorridorForm({ onFiled, onCancel }: { onFiled: () => void; onCanc
           return <ApprovalReceipt approval={approval} what={`Creating corridor ${form.id.trim()}`} />
         }}
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 grid-12 md:grid-12-3">
           <FormField label="Corridor code" value={form.id} onChange={set('id')} placeholder="e.g. NG-US" hint="Short code you choose. It cannot be changed later." />
           <FormField label="From country code (new corridor)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
           <FormField label="To country code (new corridor)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />
@@ -1025,7 +1025,7 @@ function EditCorridorForm({
         )
       }}
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 grid-12 md:grid-12-2">
         <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />
         <FormField label="From country code (needs second admin)" value={form.origin} onChange={set('origin')} placeholder="e.g. NG" />
         <FormField label="To country code (needs second admin)" value={form.destination} onChange={set('destination')} placeholder="e.g. US" />

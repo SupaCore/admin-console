@@ -23,5 +23,5 @@ export function Money({
       </span>
     )
   }
-  return <span className="font-mono">{formatted}</span>
+  return <span>{formatted}</span>
 }

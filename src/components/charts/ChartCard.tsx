@@ -30,13 +30,13 @@ export function ChartCard({
   return (
     <section
       className={cn(
-        'flex h-auto min-w-0 self-start flex-col rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] md:p-5',
+        'panel glass flex h-auto min-w-0 self-start flex-col rounded-[var(--radius-panel)] border border-line p-4 shadow-[var(--shadow)] md:p-5',
         className,
       )}
     >
       <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+          <h2 className="text-base font-semibold text-fg">{title}</h2>
         </div>
         {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
       </div>

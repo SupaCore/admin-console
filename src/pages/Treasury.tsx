@@ -158,7 +158,7 @@ function Picker({ label, value, onChange, options, optional }: {
     <label className="flex flex-col gap-1 text-sm text-fg-muted">
       {label}
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-        className="min-h-10 rounded-lg border border-border bg-canvas-elevated px-3 text-fg">
+        className="min-h-10 rounded-[var(--radius-panel)] border border-border bg-canvas-elevated px-3 text-fg">
         {optional ? <option value="">Not supplied</option> : null}
         {!optional && !options.some((o) => o.id === value) ? <option value={value}>{value ? 'Selected' : 'Select'}</option> : null}
         {options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
@@ -652,7 +652,7 @@ export default function Treasury() {
       />
 
       <LedgerSection>
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 grid-12 md:grid-12-2">
           <label className="flex flex-col gap-1 text-sm text-fg-muted">
             Institution
             {!directorySettled ? (
@@ -721,7 +721,7 @@ export default function Treasury() {
         </MetricsRow>
       ) : null}
       {hasData && (positions.length > 0 || visibleApprovals.length > 0 || movements.length > 0) ? (
-        <div className="mb-6 mt-6 grid min-w-0 items-start gap-6 lg:grid-cols-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
+        <div className="mb-6 mt-6 grid min-w-0 items-start gap-6 grid-12 lg:grid-12-3 [&>*]:min-w-0 [&_ul]:max-h-40 [&_ul]:overflow-y-auto">
           {positions.length > 0 ? (
             <BreakdownDonut title="Balance accounts by currency" rows={positions} labelOf={(r) => currencyDisplayLabel(r.currency)} centreLabel="accounts" />
           ) : null}
@@ -819,7 +819,7 @@ export default function Treasury() {
           <RoleGate action="mutate">
           <LedgerSection title={<>Add money to a treasury account</>}>
 <div className="flex flex-col gap-3">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 grid-12 md:grid-12-2">
                 <Picker label="Fund institution" value={fund.institutionId} onChange={(v) => setFund({ ...fund, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Fund amount" value={fund.amount} currency={fund.currency} onChange={(v) => setFund({ ...fund, amount: v })} />
                 <Picker label="Fund currency / asset" value={fund.currency} onChange={(v) => setFund({ ...fund, currency: v, account: '', sourceAccount: '' })} options={(currencies.length ? currencies : ['NGN', 'USD']).map((c) => ({ id: c, label: c }))} />
@@ -869,7 +869,7 @@ export default function Treasury() {
           <RoleGate action="mutate">
           <LedgerSection title={<>Move money between treasury accounts</>}>
 <div className="flex flex-col gap-3">
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 grid-12 md:grid-12-2">
                 <Picker label="Transfer institution" value={transfer.institutionId} onChange={(v) => setTransfer({ ...transfer, institutionId: v })} options={institutionOptions.length ? institutionOptions : [{ id: scopeInstitutionId, label: institutionName(scopeInstitutionId) }]} />
                 <MoneyInput label="Transfer amount" value={transfer.amount} currency={transfer.currency} onChange={(v) => setTransfer({ ...transfer, amount: v })} />
                 <Picker label="Transfer currency / asset" value={transfer.currency} onChange={(v) => setTransfer({ ...transfer, currency: v, fromAccount: '', toAccount: '' })} options={(currencies.length ? currencies : ['NGN', 'USD']).map((c) => ({ id: c, label: c }))} />

@@ -238,7 +238,7 @@ export default function RailDetail() {
           </LedgerSection>
 
           <RoleGate action="mutate">
-            <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            <div className="mt-6 grid gap-6 grid-12 lg:grid-12-2">
               <ReasonAction
                 title="Pause new settlements"
                 description="A second admin must approve. New settlements then stop; ones already moving finish."
@@ -254,7 +254,7 @@ export default function RailDetail() {
                   return <ApprovalReceipt approval={approval} what={pauseScope === 'rail' ? `Pausing ${railLabel(rail)}` : `Pausing corridor ${pauseCorridor}`} />
                 }}
               >
-                <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-3 grid-12 md:grid-12-2">
                   <label className="flex flex-col gap-1 text-sm text-fg-muted">
                     Pause what?
                     <Select

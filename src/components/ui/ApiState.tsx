@@ -25,7 +25,7 @@ function RequestIdNote({ requestId }: { requestId?: string | null }) {
   if (!requestId) return null
   return (
     <p className="text-xs text-fg-muted">
-      Request ID: <span className="font-mono">{requestId}</span> — quote this when reporting the failure.
+      Request ID: <span>{requestId}</span> — quote this when reporting the failure.
     </p>
   )
 }

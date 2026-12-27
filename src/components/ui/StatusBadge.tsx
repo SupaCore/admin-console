@@ -326,11 +326,20 @@ export function StatusBadge({
       : typeof children === 'string' && children.trim()
         ? statusVariantFor(children)
         : 'neutral')
+  // Meaningful status only gets a pill (success / warning /
+  // danger). Roles, categories, planned/sandbox and other
+  // informational labels are plain text with a dot — no
+  // decorative badge, label and count unchanged.
+  const meaningful = resolved === 'success' || resolved === 'warning' || resolved === 'danger'
   return (
     <span
       className={cn(
-        'inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap rounded-[2px] border px-2 py-0.5 text-[11.5px] font-bold leading-tight',
+        'inline-flex max-w-full shrink-0 items-center gap-1.5 whitespace-nowrap text-caption leading-tight',
+        meaningful
+          ? 'rounded-full border px-2 py-0.5 font-semibold'
+          : 'font-medium',
         statusBadgeVariants[resolved],
+        !meaningful && 'border-0',
         className,
       )}
     >

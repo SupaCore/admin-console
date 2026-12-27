@@ -173,7 +173,7 @@ export default function ComplianceCaseDetail() {
                   ? [
                       {
                         term: 'Screening reference',
-                        value: <span className="font-mono text-xs">{shortRef(row.screeningRef)}</span>,
+                        value: <span className="text-xs">{shortRef(row.screeningRef)}</span>,
                       },
                     ]
                   : []),
@@ -184,13 +184,13 @@ export default function ComplianceCaseDetail() {
                   ? [
                       {
                         term: 'Alert reference',
-                        value: <span className="font-mono text-xs">{shortRef(row.alertRef)}</span>,
+                        value: <span className="text-xs">{shortRef(row.alertRef)}</span>,
                       },
                     ]
                   : []),
                 {
                   term: 'Reference',
-                  value: <span className="font-mono text-xs">{shortRef(complianceCaseId(row))}</span>,
+                  value: <span className="text-xs">{shortRef(complianceCaseId(row))}</span>,
                 },
               ]}
             />

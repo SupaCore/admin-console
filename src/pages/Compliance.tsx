@@ -641,7 +641,7 @@ export default function Compliance() {
                 sanctions match is the most serious finding and is never
                 hidden under a KYB label (B-19 corrected shape).
               </p>
-              <dl className="grid gap-3 text-sm md:grid-cols-4">
+              <dl className="grid gap-3 text-sm grid-12 md:grid-12-4">
                 <div>
                   <dt className="text-fg-muted">Open holds</dt>
                   <dd>

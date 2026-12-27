@@ -59,13 +59,13 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="ledger-modal relative max-h-[92dvh] w-full max-w-[620px] overflow-y-auto rounded-[var(--radius-modal)] bg-canvas-elevated shadow-[0_24px_64px_rgba(16,10,36,0.3)] outline-none"
+        className="ledger-modal glass-strong relative max-h-[92dvh] w-full max-w-[620px] overflow-y-auto rounded-[var(--radius-modal)] border border-line shadow-[var(--shadow)] outline-none"
       >
         <div className="border-b-2 border-fg px-6 pb-3 pt-5">
           {eyebrow ? (
-            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-fg-muted">{eyebrow}</p>
+            <p className="text-caption uppercase tracking-widest text-fg-muted">{eyebrow}</p>
           ) : null}
-          <h2 className="text-[20px] tracking-[-0.01em] font-semibold leading-tight text-fg">{title}</h2>
+          <h2 className="text-title tracking-tight font-semibold leading-tight text-fg">{title}</h2>
         </div>
         <div className="px-6 py-4">
           {steps && steps.length > 0 ? (

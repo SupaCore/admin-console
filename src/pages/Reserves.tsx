@@ -450,13 +450,13 @@ export default function Reserves() {
       </div>
 
       {noReserves ? (
-        <section className="mb-4 rounded-xl border border-line bg-canvas-elevated px-6 py-8 text-center shadow-[var(--shadow)]">
+        <section className="panel glass mb-4 rounded-[var(--radius-panel)] border border-line px-6 py-8 text-center shadow-[var(--shadow)]">
           <h2 className="text-base font-semibold text-fg">No attestations for {selectedAssetLabel}</h2>
           <p className="mt-1 text-sm text-fg-muted">No reserves recorded yet.</p>
         </section>
       ) : assetId ? (
-        <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
-          <MetricsRow className={dedupedItems.length > 0 ? 'lg:col-span-2 lg:grid-cols-2' : 'lg:col-span-3'}>
+        <div className="mb-4 grid items-start gap-4 grid-12 lg:grid-12-3">
+          <MetricsRow className={dedupedItems.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'}>
             <MetricCard label={`Reserve ratio (${selectedAssetLabel})`} value={ratioText} />
             <MetricCard label="Backing" value={ratioEmpty ? 'No attestation yet' : backing.label} />
             {(() => {
@@ -504,9 +504,9 @@ export default function Reserves() {
       {ratio && !noReserves ? (
         <LedgerSection className="mb-4" title={<>Latest ratio · {assetDisplayLabel(ratio.assetId ?? assetId, assetDirectory, ratio.symbol)}</>}>
 <div>
-            <dl className="grid grid-cols-2 gap-3 text-sm xl:grid-cols-5">
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Ratio</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-fg">{ratioText}</dd></div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3">
+            <dl className="grid-12 grid-12-2 gap-3 text-sm xl:grid-12-5">
+              <div className="rounded-[var(--radius-panel)] bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Ratio</dt><dd className="mt-1 text-lg font-semibold tabular-nums text-fg">{ratioText}</dd></div>
+              <div className="rounded-[var(--radius-panel)] bg-canvas-subtle px-3.5 py-3">
                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Reserves held</dt>
                 <dd>
                   {ratio.reserveMinor === null || ratio.reserveMinor === undefined
@@ -516,7 +516,7 @@ export default function Reserves() {
                       : ratio.reserveMinor.toLocaleString()}
                 </dd>
               </div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3">
+              <div className="rounded-[var(--radius-panel)] bg-canvas-subtle px-3.5 py-3">
                 <dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Issued</dt>
                 <dd>
                   {ratio.liabilityMinor === null || ratio.liabilityMinor === undefined
@@ -526,8 +526,8 @@ export default function Reserves() {
                       : ratio.liabilityMinor.toLocaleString()}
                 </dd>
               </div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verifier</dt><dd className="mt-1 font-medium text-fg">{headlineVerifier}</dd></div>
-              <div className="rounded-lg bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verified at</dt><dd className="mt-1 font-medium text-fg">{reserveDateText(ratio.verifiedAt)}</dd></div>
+              <div className="rounded-[var(--radius-panel)] bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verifier</dt><dd className="mt-1 font-medium text-fg">{headlineVerifier}</dd></div>
+              <div className="rounded-[var(--radius-panel)] bg-canvas-subtle px-3.5 py-3"><dt className="text-xs font-medium uppercase tracking-wide text-fg-muted">Verified at</dt><dd className="mt-1 font-medium text-fg">{reserveDateText(ratio.verifiedAt)}</dd></div>
             </dl>
             {ratio.ratio !== null && ratio.ratio !== undefined && ratio.reserveMinor != null && ratio.liabilityMinor != null && ratio.liabilityMinor !== 0 && Math.abs(Number(ratio.ratio) - ratio.reserveMinor / ratio.liabilityMinor) > 0.0001 ? (
               <p className="mt-2 text-sm font-medium text-danger-text">
@@ -605,7 +605,7 @@ export default function Reserves() {
               <Input aria-label="Search attestations" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Verifier, status or reference" />
             </FilterField>
           </FilterBar>
-          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+          <div className="mb-4 grid gap-4 grid-12 lg:grid-12-2">
             <ChartCard title="Ratio over time">
               {(() => {
                 const points = visible

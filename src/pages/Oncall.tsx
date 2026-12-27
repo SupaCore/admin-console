@@ -407,7 +407,7 @@ export default function Oncall() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={refreshAll} />
 
-      <p role="status" className="mb-4 rounded-lg border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured and works. SMS is not configured (held until incorporation) — SMS contacts will not be paged. Webhook is not configured.</p>
+      <p role="status" className="mb-4 rounded-[var(--radius-panel)] border border-warning/40 bg-canvas-elevated px-4 py-3 text-sm text-fg">Email paging is configured and works. SMS is not configured (held until incorporation) — SMS contacts will not be paged. Webhook is not configured.</p>
       <MetricsRow>
         <MetricCard label="Contacts" value={contacts.length} hint="On this page" />
         <MetricCard label="Enabled contacts" value={contacts.filter((c) => c.enabled).length} hint="On this page" />
@@ -416,13 +416,13 @@ export default function Oncall() {
       </MetricsRow>
 
       {visibleContacts.length > 0 || escalations.length > 0 ? (
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-3">
+      <div className="mb-4 grid items-start gap-4 grid-12 lg:grid-12-3">
         {visibleContacts.length > 0 ? <BreakdownDonut title="Contacts shown by severity" rows={visibleContacts} labelOf={(c) => c.severity} centreLabel="shown" /> : null}
         {visibleContacts.length > 0 ? <BreakdownDonut title="Contacts shown by channel" rows={visibleContacts} labelOf={(c) => plainCode(c.channel) === 'SMS' ? 'SMS channel' : plainCode(c.channel)} centreLabel="shown" /> : null}
         {escalations.length > 0 ? <BreakdownDonut title="Escalations by status" rows={escalations} labelOf={(e) => plainCode(e.status)} centreLabel="escalations" /> : null}
       </div>
       ) : null}
-      {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return contacts.length && (solo||missing.length)?<p role="alert" className="mb-4 rounded-lg border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact${solo===1?'':'s'} hold multiple tiers.`:''}{missing.length?` No enabled ${missing.map((r)=>plainCode(r)).join(' / ')} contact on this page.`:''}</p>:null })()}
+      {(() => { const byAddr=new Map<string,Set<string>>(); contacts.filter(c=>c.enabled).forEach(c=>{const s=byAddr.get(c.address)??new Set(); s.add(c.role); byAddr.set(c.address,s)}); const solo=[...byAddr.values()].filter(s=>s.size>1).length; const roles=new Set(contacts.filter(c=>c.enabled).map(c=>c.role)); const missing=ROLES.filter(r=>!roles.has(r)); return contacts.length && (solo||missing.length)?<p role="alert" className="mb-4 rounded-[var(--radius-panel)] border border-warning/40 px-4 py-3 text-sm">Coverage warning:{solo?` ${solo} contact${solo===1?'':'s'} hold multiple tiers.`:''}{missing.length?` No enabled ${missing.map((r)=>plainCode(r)).join(' / ')} contact on this page.`:''}</p>:null })()}
       <LedgerSection>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex min-w-64 flex-col gap-1 text-sm text-fg-muted">
@@ -559,7 +559,7 @@ export default function Oncall() {
                 {institutionName(editTarget.institutionId)} · {editTarget.severity}. Institution and
                 severity cannot change.
               </p>
-              <div className="grid gap-3 md:grid-cols-4">
+              <div className="grid gap-3 grid-12 md:grid-12-4">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Display name
                   <Input aria-label="Edit contact display name" value={editForm.displayName} onChange={(e) => setEditForm({ ...editForm, displayName: e.target.value })} />
@@ -589,7 +589,7 @@ export default function Oncall() {
           <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
 <p className="text-sm font-medium">Add a contact</p>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 grid-12 md:grid-12-3">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">
                 Institution (by name) *
                 {institutionOptions.length > 0 ? (
@@ -711,7 +711,7 @@ Defaults: P1 acknowledge 5 min, escalate 10 min · P2 15/30 min · P3 4 hours, t
           <RoleGate action="mutate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
 <p className="text-sm font-medium">Save a policy for {appliedInstitution ? institutionName(appliedInstitution) : 'the platform'}</p>
-            <div className="grid gap-3 md:grid-cols-4">
+            <div className="grid gap-3 grid-12 md:grid-12-4">
               <Picker
                 label="Policy severity"
                 value={policySeverity}
@@ -827,9 +827,9 @@ Defaults: P1 acknowledge 5 min, escalate 10 min · P2 15/30 min · P3 4 hours, t
           <RoleGate action="operate">
           <div className="flex flex-col gap-3 border-t border-line pt-3">
 <p className="text-sm font-medium">Test escalation{appliedInstitution ? ` — ${institutionName(appliedInstitution)}` : ''}</p>
-            <div className="grid gap-3 md:grid-cols-3">
+            <div className="grid gap-3 grid-12 md:grid-12-3">
               <Picker label="Test severity" value={testSeverity} options={SEVERITIES} onChange={(v) => setTestSeverity(v as OncallSeverity)} />
-              <label className="flex flex-col gap-1 text-sm text-fg-muted md:col-span-2">
+              <label className="flex flex-col gap-1 text-sm text-fg-muted md:col-span-8">
                 Title
                 <Input aria-label="Test escalation title" value={testTitle} onChange={(e) => setTestTitle(e.target.value)} />
               </label>

@@ -165,8 +165,8 @@ function labelKeyCounts(
 /** Empty chart = one compact line, never a long empty card. */
 function CompactChartCard({ title, text }: { title: string; text: string }) {
   return (
-    <section className="rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] md:p-5">
-      <h2 className="text-[15px] font-semibold text-fg">{title}</h2>
+    <section className="panel glass rounded-[var(--radius-panel)] border border-line p-4 shadow-[var(--shadow)] md:p-5">
+      <h2 className="text-base font-semibold text-fg">{title}</h2>
       <p className="mt-1 text-sm text-fg-muted">{text}</p>
     </section>
   )
@@ -379,8 +379,8 @@ export default function Network() {
       />
       <RefreshBar lastUpdated={lastUpdated} fetchMs={fetchMs} loading={loading} onRefresh={load} />
 
-      <div className="mb-6 grid items-start gap-6 lg:grid-cols-3">
-        <MetricsRow className="lg:col-span-2">
+      <div className="mb-6 grid items-start gap-6 grid-12 lg:grid-12-3">
+        <MetricsRow className="lg:col-span-8">
           <MetricCard label="Integrations" value={loaded ? visible.length : '—'} hint={matchingHint} />
           <MetricCard
             label="Active"
@@ -410,7 +410,7 @@ export default function Network() {
           )
         })()}
       </div>
-      <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
+      <div className="mb-6 grid items-start gap-6 grid-12 lg:grid-12-2">
         {(() => {
           // Backend byCategoryLabelled labels render verbatim;
           // raw category counts are the fallback for older backends.
@@ -833,7 +833,7 @@ function CreateIntegrationForm({ onDone }: { onDone: () => void }) {
           )
         }}
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 grid-12 md:grid-12-3">
           <FormField label="Name" value={form.name} onChange={set('name')} placeholder="Provider name" />
           <FormField label="Code" value={form.id} onChange={set('id')} placeholder="e.g. circle-usdc" />
           <FormField label="Category (new integration)" value={form.category} onChange={set('category')} placeholder="e.g. Stablecoins" />
@@ -916,7 +916,7 @@ function EditIntegrationForm({
         )
       }}
     >
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 grid-12 md:grid-12-2">
         <FormField label="Name (applies at once)" value={form.name} onChange={set('name')} />
         <FormField label="Version (applies at once)" value={form.version} onChange={set('version')} />
         <FormField label="Notes (applies at once)" value={form.notes} onChange={set('notes')} placeholder="Anything a reviewer should know" />

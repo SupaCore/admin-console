@@ -61,7 +61,7 @@ export function AreaChart({
     <div className={`${heightClass} w-full min-w-0 flex-1`} data-testid="area-chart" role="img" aria-label={`${valueLabel} over time`}>
       <ResponsiveContainer width="100%" height="100%">
         <RechartsAreaChart data={data} margin={{ top: 8, right: 16, left: 4, bottom: 4 }}>
-          {/* Ledger graph paper, flat brand fill — no gradient. */}
+          {/* Flat brand fill only. */}
           <CartesianGrid stroke="var(--line)" />
           <XAxis
             dataKey="label"

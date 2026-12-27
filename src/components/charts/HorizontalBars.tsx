@@ -5,22 +5,22 @@ import type { ChartBar, ChartTone } from './BarChart'
 
 const BAR_PALETTE = [
   'var(--accent)',
-  'var(--info)',
-  'var(--success)',
-  'var(--warning)',
-  '#0e7490',
-  '#a21caf',
-  'var(--danger)',
+  '#8b5cff',
+  '#a98aff',
+  'var(--accent-deep)',
+  'var(--fg)',
   'var(--fg-muted)',
+  '#a1a1aa',
+  '#c4b0ff',
 ]
 
 const TONE_FILL: Record<ChartTone, string> = {
   accent: 'var(--accent)',
-  success: 'var(--success)',
+  success: 'var(--accent-deep)',
   danger: 'var(--danger)',
-  warning: 'var(--warning)',
-  info: 'var(--info)',
-  muted: 'var(--fg-muted)',
+  warning: '#a98aff',
+  info: 'var(--fg-muted)',
+  muted: '#a1a1aa',
 }
 
 /**
@@ -49,7 +49,7 @@ export function HorizontalBars({
           <>
             <div className="mb-1 flex items-baseline justify-between gap-2 text-sm">
               <span className="min-w-0 break-words text-fg">{bar.label}</span>
-              <span className="shrink-0 font-mono text-xs text-fg-muted">{bar.valueText}</span>
+              <span className="shrink-0 text-xs text-fg-muted">{bar.valueText}</span>
             </div>
             <div className="h-[3px] overflow-hidden bg-canvas-subtle">
               <div

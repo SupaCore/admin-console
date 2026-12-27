@@ -106,7 +106,7 @@ export default function DeveloperRevocationApprovalDetail() {
       </div>
 
       <LedgerSection title="The filing">
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+        <dl className="grid-12 gap-x-8 gap-y-3 text-sm sm:grid-12-2">
           <div><dt className="text-fg-muted">Key</dt><dd className="font-semibold">{row.key_name || 'Unnamed key'}</dd></div>
           <div>
             <dt className="text-fg-muted">Status</dt>
@@ -116,13 +116,13 @@ export default function DeveloperRevocationApprovalDetail() {
               </StatusBadge>
             </dd>
           </div>
-          <div><dt className="text-fg-muted">Key prefix</dt><dd className="font-mono">{row.key_prefix ? `${row.key_prefix}…` : '—'}</dd></div>
+          <div><dt className="text-fg-muted">Key prefix</dt><dd>{row.key_prefix ? `${row.key_prefix}…` : '—'}</dd></div>
           <div><dt className="text-fg-muted">Environment</dt><dd>{row.key_environment || '—'}</dd></div>
           <div><dt className="text-fg-muted">Institution</dt><dd>{institutionName(row.institution_id)}</dd></div>
           <div><dt className="text-fg-muted">Filed by</dt><dd>{plainActor(row.maker_subject)}</dd></div>
           <div><dt className="text-fg-muted">Filed</dt><dd>{formatLagosTime(row.created_at) ?? row.created_at}</dd></div>
           <div><dt className="text-fg-muted">Expires</dt><dd>{formatLagosTime(row.expires_at) ?? row.expires_at}</dd></div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-12">
             <dt className="text-fg-muted">Reason</dt>
             <dd className="whitespace-pre-wrap">{row.reason || 'No reason given.'}</dd>
           </div>
@@ -139,13 +139,13 @@ export default function DeveloperRevocationApprovalDetail() {
             <Button variant="primary" size="sm" isDisabled={approveBlocker != null} onPress={() => setModal('approve')}>
               Approve — revoke this key
             </Button>
-            {approveBlocker ? <span className="text-[13px] text-fg-muted">{approveBlocker}</span> : null}
+            {approveBlocker ? <span className="text-label text-fg-muted">{approveBlocker}</span> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" isDisabled={rejectBlocker != null} onPress={() => setModal('reject')}>
               Reject — key stays active
             </Button>
-            {rejectBlocker ? <span className="text-[13px] text-fg-muted">{rejectBlocker}</span> : null}
+            {rejectBlocker ? <span className="text-label text-fg-muted">{rejectBlocker}</span> : null}
           </div>
         </div>
       </LedgerSection>

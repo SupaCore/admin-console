@@ -1,4 +1,46 @@
-# SupaCore Admin Console — Design Guide (Waves A+B+C)
+# SupaCore Admin Console — Design Guide
+
+## Founder 12 rules (27 Dec 2026) — whole app, light/dark, mobile/desktop
+
+1. No gradients — flat fills only.
+2. Real icons (react-icons hi2), never emojis or symbol glyphs as icons.
+3. Badges only for meaningful status (success/warning/danger pills);
+   roles, categories, planned/sandbox labels are plain text with a dot.
+4. No cards-in-cards — a panel/metric/table inside a panel flattens
+   to hairline separation (`.panel` descendant rules in index.css).
+5. Concentric radius: modal 16 → panel 12 → inner 8 → control 6 → pill.
+6. No looping animation; finite 150ms transitions; reduced-motion wins.
+   Loading is a finite bar / one fade-in, never a pulse or endless spin.
+7. Every block layout is the one 12-column grid (`grid-12` +
+   `grid-12-2/3/4/5` span variants; explicit `col-span-*` wins).
+8. One type scale (11/12/13/14/16/20/28, weights 400/500/600),
+   4px spacing scale, one radius system (rule 5).
+9. Hierarchy: in a metrics row the first number leads at 32px,
+   the rest step back to 20px/500.
+10. One typeface (system sans, tabular numerals — no mono/serif),
+    one accent #6B2BFF, one neutral tone. Charts are a purple tonal
+    scale + neutrals; red is kept only for danger, semantic text
+    colours only where status meaning needs them.
+11. Frosted glass layers (`.glass`/`.glass-strong`: translucent +
+    backdrop blur + hairline + one shadow), separation by layer,
+    not by colour fills.
+12. Same mobile/desktop: same components, same order; columns
+    collapse on the 12-grid, sidebar becomes a drawer of the same nav.
+
+Shared implementation: `src/styles/tokens.css` (tokens),
+`src/styles/index.css` design-system layer (grid/glass/flatten/
+hierarchy/motion), shared components (MetricCard/MetricsRow,
+LedgerSection, ChartCard, StatusBadge, Modal, Drawer, Skeleton,
+LoadingPage). Pages use these; no page-level design hacks.
+
+Keycloak sign-in (login/TOTP/enrolment/error/signed-out) uses the
+shared `supacore` login theme in the backend repo
+(`infra/kubernetes/staging/09-keycloak.yaml`, ConfigMap
+`keycloak-login-theme`, mounted `/opt/keycloak/themes/supacore/login`;
+Admin realm `supacore-staging` `loginTheme=supacore`). It is shared
+by all surfaces — one owner edits it, others coordinate; deploying
+it needs `kubectl apply` + Keycloak rollout (annotation bump rolls
+the pod). Original logo unaltered on white, purple #6B2BFF.
 
 Exact references. No drifting to other styles (no serif/paper/ledger
 theme, no ink rail, no gradients).

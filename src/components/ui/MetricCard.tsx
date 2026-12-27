@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { Children, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '../../lib/cn'
 
@@ -21,15 +21,15 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
   const displayValue = typeof value === 'number' ? value.toLocaleString('en-GB') : value
   const body = (
     <>
-      <p className="text-[13px] font-medium leading-snug text-fg-muted break-words">{label}</p>
-      <div className={compact ? 'mt-1 text-base font-semibold leading-snug text-fg break-words' : 'mt-1 text-[22px] font-semibold leading-tight tracking-[-0.01em] text-fg break-words sm:text-[28px]'}>
+      <p className="text-label font-medium leading-snug text-fg-muted break-words">{label}</p>
+      <div className={compact ? 'metric-value mt-1 text-base font-semibold leading-snug text-fg break-words' : 'metric-value mt-1 text-title leading-tight tracking-tight text-fg break-words'}>
         {displayValue}
       </div>
       {hint ? <div className="mt-1 text-xs leading-snug text-fg-muted break-words">{hint}</div> : null}
     </>
   )
   const shellClass = cn(
-    'block h-auto min-w-0 self-start rounded-lg border border-line bg-canvas-elevated px-4 py-3.5 shadow-[var(--shadow)] transition-colors',
+    'metric-card glass block h-auto min-w-0 self-start rounded-[var(--radius-panel)] border border-line px-4 py-3.5 shadow-[var(--shadow)] transition-colors', compact && 'metric-compact',
     href &&
       'hover:border-line-strong hover:bg-canvas-subtle/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus',
     className,
@@ -40,7 +40,7 @@ export function MetricCard({ label, value, hint, href, className, compact }: Met
 
 export function MetricsRow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid grid-cols-1 items-start gap-4 min-[420px]:grid-cols-2 lg:grid-cols-4', className)}>
+    <div className={cn('metrics-row grid-12 items-start gap-4 min-[420px]:grid-12-2', Children.count(children) <= 1 ? 'lg:grid-12' : Children.count(children) === 2 ? 'lg:grid-12-2' : Children.count(children) === 3 ? 'lg:grid-12-3' : 'lg:grid-12-4', className)}>
       {children}
     </div>
   )

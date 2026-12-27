@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { HiOutlineArrowRight } from 'react-icons/hi2'
 import {
   DataStateView,
   MetricCard,
@@ -113,7 +114,7 @@ const APPROVAL_LABELS: Record<string, string> = {
 }
 
 function Unavailable() {
-  return <span className="text-sm text-fg-muted">unavailable</span>
+  return <span className="text-fg-muted">unavailable</span>
 }
 
 function Empty({ children }: { children: ReactNode }) {
@@ -125,8 +126,9 @@ function Empty({ children }: { children: ReactNode }) {
 
 function ViewAll({ href, label = 'View all' }: { href: string; label?: string }) {
   return (
-    <Link to={href} className="text-sm font-medium text-accent-text hover:underline">
-      {label} →
+    <Link to={href} className="inline-flex items-center gap-1 text-sm font-medium text-accent-text hover:underline">
+      {label}
+      <HiOutlineArrowRight className="h-3.5 w-3.5" aria-hidden />
     </Link>
   )
 }
@@ -723,7 +725,7 @@ export default function Overview() {
       <td>
         <StatusBadge status={row.status}>{STATUS_LABELS[row.status?.toLowerCase()] ?? plainAction(row.status ?? 'unknown')}</StatusBadge>
       </td>
-      <td className="text-right font-mono text-xs text-fg-muted">
+      <td className="text-right text-xs text-fg-muted">
         {formatLagosTime(row.createdAt ?? row.updatedAt) ?? '—'}
       </td>
     </tr>
@@ -755,7 +757,7 @@ export default function Overview() {
           {loading ? (
             <SkeletonMetrics count={4} />
           ) : (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            <div className="metrics-row grid-12 grid-12-2 gap-4 lg:grid-12-4">
               <MetricCard
                 label="Settled volume today"
                 value={
@@ -807,7 +809,7 @@ export default function Overview() {
             source was unavailable, shown as unavailable, not zero. */}
         {overview?.counts ? (
           <div className="col-span-12">
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+            <div className="metrics-row grid-12 grid-12-2 gap-4 lg:grid-12-4">
               <MetricCard
                 label="Institutions"
                 value={overview.counts.institutions ?? <Unavailable />}
@@ -1022,7 +1024,7 @@ export default function Overview() {
             <ol className="border-t border-line">
               {approvalRows.map((row: ApprovalRecord, index: number) => (
                 <li key={row.approvalId} className="flex items-center gap-3 border-b border-line py-2.5">
-                  <span aria-hidden className="w-7 shrink-0 text-[15px] font-medium text-fg-muted">
+                  <span aria-hidden className="w-7 shrink-0 text-base font-medium text-fg-muted">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -1033,7 +1035,7 @@ export default function Overview() {
                   </div>
                   <Link
                     to="/approvals"
-                    className="shrink-0 rounded-[var(--radius-control)] border border-accent bg-accent px-3 py-1.5 text-[13px] font-semibold text-accent-fg hover:bg-accent-deep"
+                    className="shrink-0 rounded-[var(--radius-control)] border border-accent bg-accent px-3 py-1.5 text-label font-semibold text-accent-fg hover:bg-accent-deep"
                   >
                     Review
                   </Link>
@@ -1123,7 +1125,7 @@ export default function Overview() {
             return (
               <p
                 role={down.length > 0 ? 'alert' : undefined}
-                className={`mt-2 rounded-lg border px-3 py-2 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}
+                className={`mt-2 rounded-[var(--radius-panel)] border px-3 py-2 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}
               >
                 {down.length > 0 ? `${down.length} service${down.length === 1 ? '' : 's'} down` : 'No deployed service is down'}
                 {notDeployed.length > 0
@@ -1274,7 +1276,7 @@ export default function Overview() {
                       <td>
                         <StatusBadge status={row.result} />
                       </td>
-                      <td className="text-right font-mono text-xs text-fg-muted">
+                      <td className="text-right text-xs text-fg-muted">
                         {formatLagosTime(row.createdAt) ?? '—'}
                       </td>
                     </tr>

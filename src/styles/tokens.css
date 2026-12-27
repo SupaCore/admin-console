@@ -1,9 +1,10 @@
 :root {
   color-scheme: light;
-  /* Wave A — exact references, no drifting: Mercury calm neutral
-     surfaces, Vercel hairlines/top tabs, Linear dense rows,
-     Stripe money hierarchy. SupaCore purple #6B2BFF is the only
-     brand accent (flat, never gradient). */
+  /* Design system (27 Dec 2026, founder 12 rules): one typeface,
+     one accent — SupaCore purple #6B2BFF, flat only — one neutral
+     tone, frosted-glass layers separated by blur + hairline +
+     shadow rather than colour fills. Semantic status colours are
+     kept only where they carry meaning (success/warning/danger). */
   --canvas: #fafafa;
   --canvas-elevated: #ffffff;
   --canvas-subtle: #f4f4f5;
@@ -40,9 +41,18 @@
   --scrim: rgba(24, 24, 27, 0.4);
   --focus: #6b2bff;
   --shadow: 0 1px 2px rgba(24, 24, 27, 0.05), 0 8px 24px -12px rgba(24, 24, 27, 0.12);
+  /* Frosted glass: translucent elevated surface over the canvas.
+     Layer separation comes from backdrop blur + hairline + the
+     one shadow, not from a different fill colour. */
+  --glass: rgba(255, 255, 255, 0.72);
+  --glass-strong: rgba(255, 255, 255, 0.86);
+  /* Concentric radius system: each nested layer steps down by
+     its inset — modal 16 → panel 12 → inner surface 8 →
+     control 6 → pill. No other corner values in the app. */
   --radius-control: 0.375rem;
+  --radius-inner: 0.5rem;
   --radius-panel: 0.75rem;
-  --radius-modal: 0.75rem;
+  --radius-modal: 1rem;
   /* HeroUI semantic tokens mapped onto the console tokens.
      Without this, HeroUI components (alerts, cards, fields in
      modals/portals/login, placeholders, soft chips) render on
@@ -121,6 +131,8 @@
   --scrim: rgba(0, 0, 0, 0.65);
   --focus: #8b5cff;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+  --glass: rgba(28, 28, 32, 0.72);
+  --glass-strong: rgba(28, 28, 32, 0.88);
   /* Same HeroUI mapping as light — see :root. Dark HeroUI
      defaults left fields on #18181b with a transparent border
      and soft-foreground mixes below 4.5:1 on --accent-soft. */
@@ -158,9 +170,23 @@
 }
 
 @theme {
+  /* One typeface for everything, including figures and refs:
+     tabular numerals (set on body) keep numbers aligned, so no
+     second mono/serif face is needed anywhere. */
   --font-sans: -apple-system, "Segoe UI", Inter, Roboto, ui-sans-serif, system-ui, sans-serif;
   --font-serif: -apple-system, "Segoe UI", Inter, Roboto, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "IBM Plex Mono", Consolas, monospace;
+  --font-mono: -apple-system, "Segoe UI", Inter, Roboto, ui-sans-serif, system-ui, sans-serif;
+  /* One type scale: 11 caption / 12 xs / 13 label / 14 sm (body) /
+     16 base / 20 title / 28 display. Weights 400/500/600 only.
+     Spacing is the 4px scale (4/8/12/16/24/32) throughout. */
+  --text-caption: 0.6875rem;
+  --text-caption--line-height: 1rem;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.75rem;
+  --text-display: 1.75rem;
+  --text-display--line-height: 2.125rem;
   --color-canvas: var(--canvas);
   --color-canvas-elevated: var(--canvas-elevated);
   --color-canvas-subtle: var(--canvas-subtle);
@@ -190,5 +216,7 @@
   --color-scrim: var(--scrim);
   --color-focus: var(--focus);
   --radius-control: var(--radius-control);
+  --radius-inner: var(--radius-inner);
   --radius-panel: var(--radius-panel);
+  --radius-modal: var(--radius-modal);
 }

@@ -39,16 +39,16 @@ export type ChartBar = {
 
 const TONE_FILL: Record<ChartTone, string> = {
   accent: '#6b2bff',
-  success: '#1f9d55',
+  success: '#571ed6',
   danger: '#d92d20',
-  warning: '#dc6803',
-  info: '#175cd3',
-  muted: '#71717a',
+  warning: '#a98aff',
+  info: '#71717a',
+  muted: '#a1a1aa',
 }
 
 const BAR_PALETTE = [
-  '#6b2bff', '#175cd3', '#1f9d55', '#dc6803',
-  '#0e7490', '#a21caf', '#d92d20', '#71717a',
+  '#6b2bff', '#8b5cff', '#a98aff', '#571ed6',
+  '#3f3f46', '#71717a', '#a1a1aa', '#c4b0ff',
 ]
 
 export function BarChart({
@@ -78,12 +78,12 @@ export function BarChart({
                   column truncated/overlapped long corridor and
                   category names (22 Dec re-walk). */}
               <span className="min-w-0 break-words text-fg">{bar.label}</span>
-              <span className="shrink-0 font-mono text-xs text-fg-muted">{bar.valueText}</span>
+              <span className="shrink-0 text-xs text-fg-muted">{bar.valueText}</span>
             </div>
-            <div className="h-2 overflow-hidden rounded bg-canvas-subtle" aria-hidden>
+            <div className="h-2 overflow-hidden rounded-[var(--radius-control)] bg-canvas-subtle" aria-hidden>
               <div
                 data-testid="bar-chart-fill"
-                className="h-full rounded"
+                className="h-full rounded-[var(--radius-control)]"
                 style={{ width: `${width}%`, background: fill }}
               />
             </div>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Spinner } from '@heroui/react'
+import { Button } from '@heroui/react'
 
 /**
  * Full-page / route loading state with a hard stop.
@@ -127,10 +127,10 @@ export function LoadingPage({
         data-testid="full-page-loader"
         className="flex min-h-dvh w-full flex-col items-center justify-center gap-4 bg-canvas px-4 text-fg-muted"
       >
-        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-white ring-1 ring-black/5">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[var(--radius-panel)] bg-white ring-1 ring-black/5">
           <img src="/brand/mark.png" alt="" width={44} height={44} className="h-11 w-11 object-contain" />
         </span>
-        <Spinner color="accent" aria-label={label} />
+        <span className="loading-bar" aria-hidden><span /></span>
         <p className="text-sm">{label}</p>
       </div>
     )
@@ -138,7 +138,7 @@ export function LoadingPage({
 
   return (
     <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 text-fg-muted">
-      <Spinner color="accent" aria-label={label} />
+      <span className="loading-bar" aria-hidden><span /></span>
       <p className="text-sm">{label}</p>
     </div>
   )

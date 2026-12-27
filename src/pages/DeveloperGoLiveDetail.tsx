@@ -190,7 +190,7 @@ export default function DeveloperGoLiveDetail() {
       </div>
 
       <LedgerSection title="The request">
-        <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+        <dl className="grid-12 gap-x-8 gap-y-3 text-sm sm:grid-12-2">
           <div><dt className="text-fg-muted">Institution</dt><dd className="font-semibold break-words">{institution}</dd></div>
           <div><dt className="text-fg-muted">Status</dt><dd>{status ? <GoLiveBadge status={status} /> : <StatusBadge status="unknown">{plainStateWords(row.status)}</StatusBadge>}</dd></div>
           <div><dt className="text-fg-muted">Asked by</dt><dd>{!institutionKnown && (requester === 'Name not reported' || requester === 'Not reported') ? '—' : requester}</dd></div>
@@ -204,12 +204,12 @@ export default function DeveloperGoLiveDetail() {
                 : 'Not decided yet'}
             </dd>
           </div>
-          <div className="sm:col-span-2">
+          <div className="sm:col-span-12">
             <dt className="text-fg-muted">Why they want to go live</dt>
             <dd className="whitespace-pre-wrap">{row.notes || 'No note given.'}</dd>
           </div>
           {row.decision_note ? (
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-12">
               <dt className="text-fg-muted">Decision note</dt>
               <dd className="whitespace-pre-wrap">{row.decision_note}</dd>
             </div>
@@ -223,7 +223,7 @@ export default function DeveloperGoLiveDetail() {
           <Button variant="secondary" size="sm" isDisabled={decideBlocker != null} onPress={() => setModal('reject')}>
             Reject go-live
           </Button>
-          {decideBlocker ? <span className="text-[13px] text-fg-muted">{decideBlocker}</span> : null}
+          {decideBlocker ? <span className="text-label text-fg-muted">{decideBlocker}</span> : null}
         </div>
       </LedgerSection>
 
@@ -244,13 +244,13 @@ export default function DeveloperGoLiveDetail() {
             <Button variant="primary" size="sm" isDisabled={grantBlocker != null} onPress={() => setModal('grant')}>
               Grant production access
             </Button>
-            {grantBlocker ? <span className="text-[13px] text-fg-muted">{grantBlocker}</span> : null}
+            {grantBlocker ? <span className="text-label text-fg-muted">{grantBlocker}</span> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" isDisabled={revokeBlocker != null} onPress={() => setModal('revoke')}>
               Revoke production access
             </Button>
-            {revokeBlocker ? <span className="text-[13px] text-fg-muted">{revokeBlocker}</span> : null}
+            {revokeBlocker ? <span className="text-label text-fg-muted">{revokeBlocker}</span> : null}
           </div>
         </div>
       </LedgerSection>

@@ -106,7 +106,7 @@ describe('cards, sidebar drawer and table CSS (code-level responsive)', () => {
     expect(card?.className).toContain('self-start')
     expect(card?.className).not.toContain('h-full')
     expect(card?.parentElement?.className).toContain('items-start')
-    expect(card?.parentElement?.className).toContain('grid-cols-1')
+    expect(card?.parentElement?.className).toContain('grid-12')
   })
   it('sidebar drawer caps at 85vw', () => {
     render(
