@@ -48,7 +48,7 @@ export default function RefreshBar({
   }, [live])
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 font-mono text-xs text-fg-muted">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 text-xs text-fg-muted">
       <span aria-live="polite">
         <span
           aria-hidden
@@ -62,7 +62,7 @@ export default function RefreshBar({
         {live ? ' · live, refreshing every 30s' : stale ? ` · stale — ${ageMinutes} min old, refresh before acting` : ''}
       </span>
       <span className="flex items-center gap-3">
-        <label className="flex cursor-pointer items-center gap-1.5 font-sans text-[13px] font-medium text-fg">
+        <label className="flex cursor-pointer items-center gap-1.5 font-sans text-label font-medium text-fg">
           <input
             type="checkbox"
             aria-label="Live refresh every 30 seconds"
@@ -73,7 +73,7 @@ export default function RefreshBar({
           Live
         </label>
         {refreshStuck ? (
-          <span role="status" className="font-sans text-[13px] text-warning">
+          <span role="status" className="font-sans text-label text-warning">
             Refresh is taking long — try again
           </span>
         ) : null}

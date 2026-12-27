@@ -72,7 +72,7 @@ export function NamePicker({
         aria-label={label}
         aria-required={required || undefined}
         aria-invalid={error ? true : undefined}
-        className="rounded-md border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
+        className="rounded-[var(--radius-control)] border border-line bg-canvas-elevated px-3 py-2 text-fg disabled:cursor-not-allowed disabled:bg-canvas-subtle disabled:text-fg-muted"
         disabled={disabled}
         placeholder={placeholder ?? `Search ${label.toLowerCase()} by name`}
         value={open ? query : (chosenLabel ?? query)}
@@ -94,7 +94,7 @@ export function NamePicker({
       {open && !disabled ? (
         <ul
           aria-label={`${label} options`}
-          className="absolute top-full z-20 mt-1 max-h-56 w-full min-w-0 overflow-auto rounded-md border border-line bg-canvas-elevated shadow-lg"
+          className="glass-strong absolute top-full z-20 mt-1 max-h-56 w-full min-w-0 overflow-auto rounded-[var(--radius-inner)] border border-line shadow-[var(--shadow)]"
         >
           {matches.length === 0 ? (
             <li className="px-3 py-2 text-fg-muted">{emptyText}</li>

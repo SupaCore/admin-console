@@ -138,7 +138,7 @@ describe('Fees, exchange rates & routing (Wave 2)', () => {
     expect(screen.queryByText(/0 rows shown/)).not.toBeInTheDocument()
     expect(screen.queryByText(/platform-wide/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Fees below are/)).not.toBeInTheDocument()
-    expect(screen.getAllByText('Exchange rates')[0].parentElement?.querySelector('.animate-pulse')).not.toBeNull()
+    expect(screen.getAllByText('Exchange rates')[0].parentElement?.querySelector('.skeleton-block')).not.toBeNull()
     // Settle everything (fees fetch starts once the institution lands).
     for (let i = 0; i < 6 && releases.length > 0; i += 1) {
       releases.splice(0).forEach((release) => release())

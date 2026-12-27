@@ -194,7 +194,7 @@
   .boot-loader { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--canvas); color: var(--fg-muted); font-family: var(--font-sans); padding: 16px; box-sizing: border-box; text-align: center; }
   .boot-logo { width: 56px; height: 56px; background: #ffffff; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.05); }
   .boot-logo img { width: 44px; height: 44px; object-fit: contain; }
-  .boot-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: boot-spin 0.8s linear infinite; }
+  .boot-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--accent-soft); border-top-color: var(--accent); animation: boot-spin 0.8s linear 2; }
   @keyframes boot-spin { to { transform: rotate(360deg); } }
   .boot-loading { color: var(--fg-muted); font-size: 14px; margin: 0; }
   .boot-reload { font: inherit; font-size: 14px; font-weight: 600; color: var(--accent-fg, #ffffff); background: var(--accent); border: 0; border-radius: var(--radius-control); padding: 8px 16px; cursor: pointer; }
@@ -375,5 +375,128 @@ input[type='month'] {
       right: auto;
       box-shadow: none;
     }
+  }
+}
+
+/* ============================================================
+   Design system layer — 27 Dec 2026 (founder 12 rules).
+   Shared tokens/components only; pages do not hand-roll these.
+   1 flat fills only  2 real icons (hi2)  3 meaningful status
+   pills only  4 no cards-in-cards  5 concentric radius
+   (16 modal / 12 panel / 8 inner / 6 control / pill)
+   6 finite motion, reduced-motion respected  7 one 12-column
+   grid  8 one type/spacing/radius scale  9 one number leads
+   10 one typeface, one accent #6B2BFF, one neutral tone
+   11 frosted-glass layers, not colour  12 same mobile/desktop
+   (same components and order; columns collapse, nothing hides
+   except the sidebar becoming a drawer of the same nav).
+   ============================================================ */
+
+/* 7 — the one grid. Every block layout is 12 columns; the
+   -N variants say how many equal blocks sit in a row at that
+   breakpoint (children span 12/N). :where() keeps specificity
+   at zero so an explicit col-span-* on a child always wins. */
+@utility grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  :where(&) > * { grid-column: span 12 / span 12; min-width: 0; }
+}
+@utility grid-12-2 { :where(&) > * { grid-column: span 6 / span 6; } }
+@utility grid-12-3 { :where(&) > * { grid-column: span 4 / span 4; } }
+@utility grid-12-4 { :where(&) > * { grid-column: span 3 / span 3; } }
+@utility grid-12-5 {
+  :where(&) > * { grid-column: span 2 / span 2; }
+  :where(&) > :last-child { grid-column: span 4 / span 4; }
+}
+
+@layer utilities {
+  /* 11 — frosted glass layer separation. */
+  .glass {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    background-image: none;
+  }
+  .glass-strong {
+    background: var(--glass-strong);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+    background-image: none;
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass, .glass-strong { background: var(--canvas-elevated); }
+  }
+  /* 4 — flatten cards-in-cards: a panel/metric/table inside a
+     panel loses its own fill, border, shadow and radius; a
+     hairline is the only separation left. */
+  .panel .panel,
+  .panel .metric-card {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: transparent;
+    box-shadow: none;
+    border-radius: var(--radius-inner);
+  }
+  .panel .metric-card { padding-inline: 0; }
+  .panel .table-scroll {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  /* 9 — hierarchy: in a metrics row the first number leads at
+     display size; the rest step back to title size. */
+  .metrics-row > :first-child:not(.metric-compact) .metric-value {
+    font-size: 2rem;
+    line-height: 2.375rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .metrics-row > :not(:first-child) .metric-value { font-weight: 500; }
+  /* Definition rows on the same 12 columns (label 4 / value 8;
+     diff rows label 3 / before 4 / after 5). */
+  .dl-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .dl-grid > dt { grid-column: span 4 / span 4; }
+  .dl-grid > dd { grid-column: span 8 / span 8; }
+  .diff-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+  .diff-grid > :nth-child(1) { grid-column: span 3 / span 3; }
+  .diff-grid > :nth-child(2) { grid-column: span 4 / span 4; }
+  .diff-grid > :nth-child(3) { grid-column: span 5 / span 5; }
+  /* 6 — finite loading bar (replaces looping spinners). */
+  .loading-bar {
+    width: 8rem; height: 3px; overflow: hidden;
+    border-radius: var(--radius-control); background: var(--accent-soft);
+  }
+  .loading-bar > span {
+    display: block; height: 100%; width: 100%; background: var(--accent);
+    transform-origin: left; animation: loading-fill 2s ease-out 1 forwards;
+  }
+  @keyframes loading-fill { from { transform: scaleX(0); } to { transform: scaleX(0.85); } }
+  .skeleton-block { animation: ledger-fade-in 180ms ease-out 1; }
+}
+
+@layer base {
+  /* 6 — no looping animation anywhere, including library
+     components; every transition is finite and short. The
+     reduced-motion block above still wins over all of this. */
+  *, *::before, *::after { animation-iteration-count: 1 !important; }
+  button, a, input, select, textarea, [role='button'] {
+    transition-property: background-color, border-color, color, opacity, transform;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+  }
+}
+
+@layer utilities {
+  /* 1 — library gradients killed too: HeroUI shimmer/scroll-fade/
+     colour-swatch gradients never render in this console. */
+  .skeleton--shimmer::before, .skeleton--shimmer::after,
+  .scroll-shadow, .scroll-shadow::before, .scroll-shadow::after,
+  .color-swatch, .color-slider__track::before {
+    background-image: none !important;
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
   }
 }

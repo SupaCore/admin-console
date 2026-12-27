@@ -22,24 +22,24 @@ export type DonutSlice = {
  */
 export const SEGMENT_PALETTE = [
   '#6b2bff',
-  '#175cd3',
-  '#1f9d55',
-  '#dc6803',
-  '#d92d20',
-  '#0e7490',
-  '#a21caf',
-  '#0891b2',
-  '#b54708',
-  '#027a48',
+  '#8b5cff',
+  '#a98aff',
+  '#c4b0ff',
+  '#571ed6',
+  '#3f3f46',
+  '#71717a',
+  '#a1a1aa',
+  '#d4d4d8',
+  '#241547',
 ]
 
 const TONE_FILL: Record<ChartTone, string> = {
   accent: '#6b2bff',
-  success: '#1f9d55',
+  success: '#571ed6',
   danger: '#d92d20',
-  warning: '#dc6803',
-  info: '#175cd3',
-  muted: '#71717a',
+  warning: '#a98aff',
+  info: '#71717a',
+  muted: '#a1a1aa',
 }
 
 /** Colour for one slice: semantic tone first, palette by position. */
@@ -106,7 +106,7 @@ export function DonutChart({
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-semibold tabular-nums text-fg">{total.toLocaleString('en-US')}</span>
-          <span className="text-[11px] text-fg-muted">{centreLabel ?? 'total'}</span>
+          <span className="text-caption text-fg-muted">{centreLabel ?? 'total'}</span>
         </div>
       </div>
       <ul className="w-full min-w-0 divide-y divide-line" data-testid="donut-legend">

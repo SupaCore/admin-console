@@ -292,7 +292,7 @@ export default function Config() {
           ) : null}
 
           {history.length > 0 ? (
-          <div className="mb-4 mt-4 grid items-start gap-4 lg:grid-cols-2">
+          <div className="mb-4 mt-4 grid items-start gap-4 grid-12 lg:grid-12-2">
             <BreakdownDonut title="Pause history by action" rows={history} labelOf={(r) => plainPauseAction(r.action)} centreLabel="events" />
             <BreakdownDonut title="Pause history by person" rows={history} labelOf={(r) => plainPerson(r.actor ?? r.actorId)} centreLabel="events" />
           </div>

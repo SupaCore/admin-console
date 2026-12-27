@@ -83,7 +83,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
   }, [profileOpen])
 
   return (
-    <header data-testid="app-header" className="sticky top-0 z-30 flex h-14 w-full max-w-none shrink-0 items-center gap-3 border-b border-line bg-canvas-elevated px-3 sm:px-4 md:px-6">
+    <header data-testid="app-header" className="glass sticky top-0 z-30 flex h-14 w-full max-w-none shrink-0 items-center gap-3 border-b border-line px-3 sm:px-4 md:px-6">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           className="md:hidden"
@@ -96,8 +96,8 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
           <HiOutlineBars3 className="h-5 w-5" />
         </Button>
         <Link to="/" className="flex shrink-0 items-center gap-2.5" aria-label={`${portalApp.orgLabel} ${portalApp.name} — home`}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-white ring-1 ring-black/5"><img src="/brand/mark.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" /></span>
-          <span className="hidden text-[15px] font-semibold tracking-[-0.01em] text-fg sm:block">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-white ring-1 ring-black/5"><img src="/brand/mark.png" alt="" width={28} height={28} className="h-7 w-7 object-contain" /></span>
+          <span className="hidden text-base font-semibold tracking-tight text-fg sm:block">
             {portalApp.orgLabel}
           </span>
         </Link>
@@ -105,7 +105,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
         <span
           data-testid="environment-label"
           className={cn(
-            'hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-semibold sm:inline-block',
+            'hidden shrink-0 rounded-full border px-2 py-0.5 text-caption font-semibold sm:inline-block',
             env === 'Production'
               ? 'border-line-strong text-fg-muted'
               : 'border-accent/40 bg-accent-soft text-accent-text',
@@ -126,11 +126,11 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
                 ? `Notifications — ${incidentCount} incident${incidentCount === 1 ? '' : 's'}`
                 : 'Notifications'
             }
-            className="relative grid h-8 w-8 place-items-center rounded-md text-fg-muted transition-colors hover:bg-canvas-subtle hover:text-fg"
+            className="relative grid h-8 w-8 place-items-center rounded-[var(--radius-control)] text-fg-muted transition-colors hover:bg-canvas-subtle hover:text-fg"
           >
             <HiOutlineBell className="h-[18px] w-[18px]" aria-hidden />
             {incidentCount !== null && incidentCount > 0 ? (
-              <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-[10px] font-bold leading-none text-white">
+              <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-danger px-1 text-caption font-semibold leading-none text-white">
                 {incidentCount > 99 ? '99+' : incidentCount}
               </span>
             ) : null}
@@ -145,20 +145,20 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
               aria-expanded={profileOpen}
               aria-label={`Profile — ${user.name}`}
               onClick={() => setProfileOpen((v) => !v)}
-              className="flex items-center gap-2 rounded-md py-1 pl-1 pr-1.5 transition-colors hover:bg-canvas-subtle"
+              className="flex items-center gap-2 rounded-[var(--radius-control)] py-1 pl-1 pr-1.5 transition-colors hover:bg-canvas-subtle"
             >
               <span
                 aria-hidden
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-bold text-white"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-accent text-caption font-semibold text-white"
               >
                 {initials(user.name)}
               </span>
               <span className="hidden min-w-0 text-left xl:block" data-testid="session-user">
-                <span className="block max-w-[140px] truncate text-[13px] font-medium leading-tight text-fg">
+                <span className="block max-w-[140px] truncate text-label font-medium leading-tight text-fg">
                   {user.name}
                 </span>
                 {primaryRole ? (
-                  <span className="block truncate text-[11px] leading-tight text-fg-muted">
+                  <span className="block truncate text-caption leading-tight text-fg-muted">
                     {primaryRole}
                   </span>
                 ) : null}
@@ -168,7 +168,7 @@ export function AppHeader({ context, onMenuPress, user, onSignOut }: AppHeaderPr
             {profileOpen ? (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-40 mt-1.5 w-56 overflow-hidden rounded-lg border border-line bg-canvas-elevated py-1 shadow-[var(--shadow)]"
+                className="glass-strong absolute right-0 top-full z-40 mt-1.5 w-56 overflow-hidden rounded-[var(--radius-panel)] border border-line py-1 shadow-[var(--shadow)]"
               >
                 <div className="border-b border-line px-3.5 py-2.5" data-testid="session-user-menu">
                   <p className="truncate text-sm font-medium text-fg">{user.name}</p>

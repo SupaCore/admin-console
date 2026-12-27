@@ -17,7 +17,7 @@ export default function RouteError() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
-      <div className="w-full max-w-md rounded-lg border border-line bg-canvas-elevated p-6 text-center shadow-sm">
+      <div className="panel glass w-full max-w-md rounded-[var(--radius-panel)] border border-line p-6 text-center shadow-[var(--shadow)]">
         <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">SupaCore</p>
         <h1 className="mt-1 text-lg font-semibold text-fg">Something went wrong</h1>
         <p className="mt-2 text-sm text-fg-muted">
@@ -26,14 +26,14 @@ export default function RouteError() {
         <div className="mt-4 flex justify-center gap-3">
           <button
             type="button"
-            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-white"
+            className="rounded-[var(--radius-control)] bg-accent px-4 py-2 text-sm font-medium text-white"
             onClick={() => window.location.reload()}
           >
             Reload
           </button>
           <Link
             to="/"
-            className="rounded-md border border-line px-4 py-2 text-sm font-medium text-fg"
+            className="rounded-[var(--radius-control)] border border-line px-4 py-2 text-sm font-medium text-fg"
           >
             Go to overview
           </Link>

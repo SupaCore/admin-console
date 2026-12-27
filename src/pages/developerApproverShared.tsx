@@ -70,14 +70,14 @@ export function RoleNotice() {
   const { canDecide, reason } = useApproverAuthority()
   if (canDecide) {
     return (
-      <p className="border border-line bg-canvas-subtle px-3 py-2 text-[13px] text-fg-muted" role="note">
+      <p className="border border-line bg-canvas-subtle px-3 py-2 text-label text-fg-muted" role="note">
         You are signed in as a SupaCore admin with your authenticator, so you can decide here.
         You cannot decide a request you made yourself — another admin must decide that one.
       </p>
     )
   }
   return (
-    <p className="border border-warning/50 bg-warning/10 px-3 py-2 text-[13px] text-fg" role="note">
+    <p className="border border-warning/50 bg-warning/10 px-3 py-2 text-label text-fg" role="note">
       {reason}
     </p>
   )
@@ -201,7 +201,7 @@ export function DecisionModal({
           />
         </label>
         {error ? (
-          <p role="alert" className="border border-danger/50 bg-danger/10 px-3 py-2 text-[13px]">
+          <p role="alert" className="border border-danger/50 bg-danger/10 px-3 py-2 text-label">
             {error}
           </p>
         ) : null}

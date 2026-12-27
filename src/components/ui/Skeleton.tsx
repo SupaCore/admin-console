@@ -1,10 +1,10 @@
 import { cn } from '../../lib/cn'
 
-/** Base pulse block for loading placeholders. */
+/** Base loading block: one finite fade-in, never a looping pulse. */
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
-      className={cn('animate-pulse rounded-[var(--radius-control)] bg-canvas-subtle', className)}
+      className={cn('skeleton-block rounded-[var(--radius-control)] bg-canvas-subtle', className)}
       aria-hidden
     />
   )
@@ -23,7 +23,7 @@ export function SkeletonText({ className, lines = 1 }: { className?: string; lin
 export function SkeletonMetrics({ count = 4 }: { count?: number }) {
   return (
     <div
-      className="grid grid-cols-2 border-b border-line-strong lg:grid-cols-4"
+      className="grid-12 grid-12-2 border-b border-line-strong lg:grid-12-4"
       role="status"
       aria-label="Loading metrics"
     >

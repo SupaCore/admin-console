@@ -460,7 +460,7 @@ export default function RuleChangeForm(props: Props) {
 
   const form = (
 <div className="flex flex-col gap-3">
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 grid-12 md:grid-12-2">
           {props.kinds.length > 1 ? (
             <Choice
               label="What are you changing?"

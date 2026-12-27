@@ -33,7 +33,7 @@ export function PendingToast({
     <div
       role={toast.kind === 'error' ? 'alert' : 'status'}
       aria-live="polite"
-      className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 rounded-md border bg-canvas-elevated px-4 py-3 shadow-lg ${KIND_CLASSES[toast.kind]}`}
+      className={`fixed bottom-4 right-4 z-50 flex max-w-sm items-start gap-3 glass-strong rounded-[var(--radius-panel)] border px-4 py-3 shadow-[var(--shadow)] ${KIND_CLASSES[toast.kind]}`}
     >
       <span className="text-xs font-semibold uppercase tracking-wide">
         {KIND_LABEL[toast.kind]}

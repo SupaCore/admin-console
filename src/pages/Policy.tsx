@@ -144,7 +144,7 @@ export default function Policy() {
       </FilterBar>
 
       {visiblePolicies.length > 0 || (risk.data ?? []).length > 0 ? (
-      <div className="mb-4 grid items-start gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid items-start gap-4 grid-12 lg:grid-12-2">
         {visiblePolicies.length > 0 ? (
           !search.trim() && policiesPage.data?.meta?.summary?.byStatus && Object.values(policiesPage.data.meta.summary.byStatus).some((v) => v > 0) ? (
             <CountsDonut title={`Policies in ${REGION_NAMES[region] ?? region} by status`} counts={policiesPage.data.meta.summary.byStatus} centreLabel="policies" labelOf={plainStatusLabel} />

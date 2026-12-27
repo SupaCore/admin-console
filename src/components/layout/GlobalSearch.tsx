@@ -153,10 +153,10 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
             go(suggestions[highlight] ?? suggestions[0])
           }
         }}
-        className="w-full h-8 rounded-md border border-line bg-canvas-subtle py-1.5 transition-colors focus:bg-canvas-elevated pl-9 pr-3 sm:pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
+        className="w-full h-8 rounded-[var(--radius-control)] border border-line bg-canvas-subtle py-1.5 transition-colors focus:bg-canvas-elevated pl-9 pr-3 sm:pr-14 text-sm text-fg placeholder:text-fg-muted focus:border-accent focus:outline-none"
       />
       <kbd
-        className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-canvas-elevated px-1.5 py-0.5 font-mono text-[11px] text-fg-muted sm:block"
+        className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded-[var(--radius-control)] border border-line bg-canvas-elevated px-1.5 py-0.5 text-caption text-fg-muted sm:block"
         aria-hidden
       >
         ⌘K
@@ -165,7 +165,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
         <ul
           id="global-search-results"
           role="listbox"
-          className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-[70dvh] overflow-y-auto overflow-x-hidden rounded-lg border border-line bg-canvas-elevated py-1 shadow-[var(--shadow)]"
+          className="glass-strong absolute inset-x-0 top-full z-40 mt-1.5 max-h-[70dvh] overflow-y-auto overflow-x-hidden rounded-[var(--radius-panel)] border border-line py-1 shadow-[var(--shadow)]"
         >
           {suggestions.map((suggestion, index) => (
             <li key={`${suggestion.href}-${suggestion.label}`} role="option" aria-selected={index === highlight}>
@@ -179,7 +179,7 @@ export function GlobalSearch({ roles }: { roles?: string[] }) {
                   index === highlight && 'bg-canvas',
                 )}
               >
-                <span className="w-[58px] shrink-0 min-[420px]:w-[86px] font-mono text-[10.5px] uppercase tracking-[0.1em] text-accent-text">
+                <span className="w-[58px] shrink-0 min-[420px]:w-[86px] text-caption uppercase tracking-widest text-accent-text">
                   {suggestion.kind}
                 </span>
                 <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>

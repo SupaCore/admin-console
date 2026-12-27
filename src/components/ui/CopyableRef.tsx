@@ -39,14 +39,14 @@ export function CopyableRef({
   }
   return (
     <span className={cn('inline-flex items-center gap-1', className)}>
-      <span className="font-mono text-xs" title={clean}>
+      <span className="text-xs" title={clean}>
         {shortRef(clean)}
       </span>
       <button
         type="button"
         onClick={copy}
         aria-label={`Copy full ${label}`}
-        className="rounded px-1 text-[11px] font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline"
+        className="rounded-[var(--radius-control)] px-1 text-caption font-medium text-fg-muted underline-offset-2 hover:text-fg hover:underline"
       >
         {copied ? 'Copied' : 'Copy'}
       </button>

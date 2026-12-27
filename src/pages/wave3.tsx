@@ -26,7 +26,7 @@ export function NameCell({ name, code }: { name: string; code?: string }) {
     <span>
       <span className="font-medium break-words">{name}</span>
       {code && code !== name ? (
-        <span className="block font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">
+        <span className="block text-xs text-fg-muted [overflow-wrap:anywhere]">
           {code}
         </span>
       ) : null}
@@ -90,7 +90,7 @@ export function ApprovalReceipt({
         <Alert.Title>Filed — waiting for a second admin</Alert.Title>
         <Alert.Description>
           {what} has not happened yet. Request{' '}
-          <span className="font-mono" title={approval.approvalId}>
+          <span title={approval.approvalId}>
             {approval.approvalId.length > 12 ? `${approval.approvalId.slice(0, 8)}…` : approval.approvalId}
           </span>{' '}
           is{' '}

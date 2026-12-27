@@ -36,10 +36,10 @@
       .dark .boot-loader{background:#0a0a0b;color:#a1a1aa}
       .boot-logo{width:56px;height:56px;background:#ffffff;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 0 0 1px rgba(0,0,0,.05)}
       .boot-logo img{width:44px;height:44px;object-fit:contain}
-      .boot-spinner{width:28px;height:28px;border-radius:50%;border:3px solid #f0eaff;border-top-color:#6b2bff;animation:boot-spin .8s linear infinite}
+      .boot-spinner{width:28px;height:28px;border-radius:50%;border:3px solid #f0eaff;border-top-color:#6b2bff;animation:boot-spin .8s linear 2}
       .dark .boot-spinner{border-color:#241547;border-top-color:#9d7bff}
       @keyframes boot-spin{to{transform:rotate(360deg)}}
-      @media (prefers-reduced-motion:reduce){.boot-spinner{animation-duration:2.4s}}
+      @media (prefers-reduced-motion:reduce){.boot-spinner{animation:none}}
       .boot-loading{font-size:14px;margin:0}
       .boot-reload{font:inherit;font-size:14px;font-weight:600;color:#ffffff;background:#6b2bff;border:0;border-radius:6px;padding:8px 16px;cursor:pointer}
     </style>

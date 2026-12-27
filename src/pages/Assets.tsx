@@ -536,7 +536,7 @@ export default function Assets() {
       <RoleGate action="mutate">
       <Modal open={openPanel === 'create'} title="Create asset" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <TextField label="Asset name" required value={name} onChange={setName} placeholder="e.g. Test Dollar" />
             <TextField
               label="Asset code"
@@ -585,7 +585,7 @@ export default function Assets() {
       <Modal open={openPanel === 'filing'} title="Mint / redeem filing" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">Filing records the request for the issuer — it does not mint or redeem. Staff cannot execute directly; the issuer executes in the Issuer Portal.</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <SelectField
               label="Filing type"
               value={filingKind}
@@ -681,7 +681,7 @@ export default function Assets() {
       <Modal open={openPanel === 'lifecycle'} title="Suspend / resume asset" eyebrow="Assets" onClose={() => setOpenPanel(null)}>
 <div className="flex flex-col gap-4">
           <p className="text-sm text-fg-muted">A second approver must decide before the status changes.</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <NamePicker
               label="Asset to suspend or resume" required
               options={assetOptions}
@@ -750,7 +750,7 @@ export default function Assets() {
           <LedgerDl
             rows={[
               { term: 'Name', value: selectedAsset.name },
-              { term: 'Code', value: <span className="font-mono">{selectedAsset.symbol}</span> },
+              { term: 'Code', value: <span>{selectedAsset.symbol}</span> },
               { term: 'Issuer', value: issuerLabel(selectedAsset) },
               {
                 term: 'Denomination',
@@ -769,7 +769,7 @@ export default function Assets() {
                 term: 'Status',
                 value: selectedAsset.status ? <StatusBadge status={selectedAsset.status} /> : '—',
               },
-              { term: 'Reference', value: <span className="font-mono text-xs">{selectedAsset.id}</span> },
+              { term: 'Reference', value: <span className="text-xs">{selectedAsset.id}</span> },
             ]}
           />
             {pendingDenominationFor(selectedAsset.id) ? (

@@ -141,21 +141,21 @@ export default function JournalDetail() {
           </LedgerTable>
         </div>
       ) : null}
-      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+      <div className="mb-4 grid gap-4 grid-12 lg:grid-12-2">
         <BreakdownDonut title="Lines by side" rows={lines} labelOf={(l) => l.side.toLowerCase()} centreLabel="lines" />
         <BreakdownDonut title="Lines by currency" rows={lines} labelOf={(l) => l.currency} centreLabel="lines" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 grid-12 lg:grid-12-2">
         <LedgerSection title={<>Record</>}>
 <div className="flex flex-col gap-1 text-sm">
             <p>
-              Hash: {journal.hash ? <span className="font-mono break-all">{journal.hash}</span> : 'not reported'}
+              Hash: {journal.hash ? <span className="break-all">{journal.hash}</span> : 'not reported'}
             </p>
             <p>Created: {formatLagosTime(journal.createdAt) ?? '—'}</p>
             <p>
               Linked settlement:{' '}
               {journal.settlementId ? (
-                <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(journal.settlementId)}`}>
+                <Link className="text-accent-text underline" to={`/settlements/${encodeURIComponent(journal.settlementId)}`}>
                   {journal.settlementId}
                 </Link>
               ) : (
@@ -165,7 +165,7 @@ export default function JournalDetail() {
             <p>
               Reversal of journal:{' '}
               {journal.reversalOfJournalId ? (
-                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.reversalOfJournalId)}`}>
+                <Link className="text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.reversalOfJournalId)}`}>
                   {journal.reversalOfJournalId}
                 </Link>
               ) : (
@@ -175,7 +175,7 @@ export default function JournalDetail() {
             <p>
               Compensating journal:{' '}
               {journal.compensatingJournalId ? (
-                <Link className="font-mono text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.compensatingJournalId)}`}>
+                <Link className="text-accent-text underline" to={`/ledger/journals/${encodeURIComponent(journal.compensatingJournalId)}`}>
                   {journal.compensatingJournalId}
                 </Link>
               ) : (
@@ -209,7 +209,7 @@ export default function JournalDetail() {
                     <tr key={`${line.accountId}-${line.side}-${index}`}>
                       <td>
                         <Link
-                          className="font-mono text-accent-text underline"
+                          className="text-accent-text underline"
                           title={line.accountId}
                           to={`/ledger?accountId=${encodeURIComponent(line.accountId)}`}
                         >

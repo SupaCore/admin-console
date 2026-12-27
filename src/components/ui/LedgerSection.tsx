@@ -26,13 +26,13 @@ export function LedgerSection({
     <section
       id={id}
       className={cn(
-        'mt-6 h-auto min-w-0 self-start rounded-lg border border-line bg-canvas-elevated p-4 shadow-[var(--shadow)] first:mt-0 md:p-5',
+        'panel glass mt-6 h-auto min-w-0 self-start rounded-[var(--radius-panel)] border border-line p-4 shadow-[var(--shadow)] first:mt-0 md:p-5',
         className,
       )}
     >
       {title || actions ? (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          {title ? <h2 className="text-[15px] font-semibold leading-tight text-fg">{title}</h2> : <span />}
+          {title ? <h2 className="text-base font-semibold leading-tight text-fg">{title}</h2> : <span />}
           {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
       ) : null}

@@ -276,7 +276,7 @@ export default function InstitutionDetail() {
                     <span id="activation-gate-reason" className="text-sm text-fg-muted">{activateBlocked}</span>
                   ) : null}
                 </div>
-                <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+                <div className="grid max-w-2xl gap-3 grid-12 sm:grid-12-2">
                   <label className="flex flex-col gap-1 text-sm text-fg-muted">
                     New status
                     <Select
@@ -392,7 +392,7 @@ export default function InstitutionDetail() {
                         : '—',
                   },
                   { term: 'Created', value: formatLagosTime(detail.createdAt) ?? '—' },
-                  { term: 'Reference', value: <span className="font-mono text-xs">Ref {shortId(id)}</span> },
+                  { term: 'Reference', value: <span className="text-xs">Ref {shortId(id)}</span> },
                 ]}
               />
               <p className="mt-3 text-sm">
@@ -519,7 +519,7 @@ export default function InstitutionDetail() {
                       <td>{formatLagosTime(row.createdAt) ?? '—'}</td>
                       <td>
                         <Link
-                          className="font-mono text-xs font-semibold text-accent-text underline"
+                          className="text-xs font-semibold text-accent-text underline"
                           to={`/settlements/${row.id}`}
                         >
                           {shortId(row.id)}
@@ -571,7 +571,7 @@ export default function InstitutionDetail() {
                         <tr key={row.accountId}>
                           <td>
                             {`${plainInstitutionText(row.type, 'Account')} · ${currencyDisplayLabel(row.currency)}`}
-                            <span className="block font-mono text-[11.5px] text-fg-muted">
+                            <span className="block text-caption text-fg-muted">
                               {shortId(row.accountId)}
                             </span>
                           </td>

@@ -309,7 +309,7 @@ export default function ApprovalDetail() {
                 value: (
                   <>
                     {record.targetType === 'institution' ? <Link className="font-semibold text-accent-text underline" to={`/institutions/${record.targetId}`}>{plainApprovalText((record.payload as any)?.name) ?? institutionName(record.targetId)}</Link> : (plainApprovalText((record.payload as any)?.name) ?? plainApprovalText((record.payload as any)?.legalName) ?? plainApprovalText((record.payload as any)?.email) ?? canonicalLabel(plainApprovalText(record.targetType), 'Target not reported'))}{' '}
-                    <span className="font-mono text-xs">{record.targetId}</span>
+                    <span className="text-xs">{record.targetId}</span>
                   </>
                 ),
               },
@@ -323,7 +323,7 @@ export default function ApprovalDetail() {
                 term: 'Sign-offs',
                 value: plainSignoffLabel(decisions, record.requiredSignoffs, record.requiredSignoffRoles),
               },
-              { term: 'Reference', value: <span className="font-mono text-xs">{record.approvalId}</span> },
+              { term: 'Reference', value: <span className="text-xs">{record.approvalId}</span> },
             ]}
           />
           {record.executeError ? (

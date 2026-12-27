@@ -650,12 +650,12 @@ No alerts on this page match “{search.trim()}”.
                 return (
                   <tr key={row.id}>
                     <td>
-                      {plainRecordText(row.title) ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
+                      {plainRecordText(row.title) ?? 'Alert'}{count > 1 ? <span className="ml-2 rounded-[var(--radius-control)] bg-canvas-elevated px-1.5 py-0.5 text-xs">×{count} duplicates grouped</span> : null}
                       {plainRecordText(row.detail) ? (
                         <span className="block text-xs text-fg-muted">{plainRecordText(row.detail)}</span>
                       ) : null}
                       <span className="block text-xs text-fg-muted">
-                        Ref <span className="font-mono">{shortId(row.id)}</span>
+                        Ref <span>{shortId(row.id)}</span>
                         {link ? (
                           <>
                             {' · '}
@@ -812,7 +812,7 @@ No alerts on this page match “{search.trim()}”.
                 {plainRecordText(assignTarget.title) ?? 'Incident'}{' '}
                 <span className="text-xs text-fg-muted">Ref <CopyableRef id={assignTarget.id} label="incident reference" /></span>
               </p>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid gap-3 grid-12 md:grid-12-2">
                 <label className="flex flex-col gap-1 text-sm text-fg-muted">
                   Owner (user ID)
                   <Input aria-label="Incident owner ID" value={ownerId} onChange={(e) => setOwnerId(e.target.value)} placeholder="Owner user ID" />
@@ -841,7 +841,7 @@ No alerts on this page match “{search.trim()}”.
       <RoleGate action="operate">
       <LedgerSection className="mb-4" title={<>Create an incident from an alert</>}>
 <div className="flex flex-col gap-3">
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Title
               <Input aria-label="Incident title" value={createTitle} onChange={(e) => setCreateTitle(e.target.value)} placeholder="e.g. Settlement failed at rail dispatch" />
@@ -885,7 +885,7 @@ No alerts on this page match “{search.trim()}”.
       <LedgerSection className="mb-4" title={<>Send a message manually</>}>
 <div className="flex flex-col gap-3">
 <p className="text-sm text-fg-muted">Operational or institutional only — system notifications cannot be sent by hand.</p>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid gap-3 grid-12 md:grid-12-2">
             <label className="flex flex-col gap-1 text-sm text-fg-muted">
               Institution *
               {institutionOptions.length > 0 ? (
@@ -1010,7 +1010,7 @@ No alerts on this page match “{search.trim()}”.
             Message *
             <textarea
               aria-label="Message body"
-              className="min-h-24 rounded border border-line bg-canvas px-2 py-1 text-sm text-fg"
+              className="min-h-24 rounded-[var(--radius-control)] border border-line bg-canvas px-2 py-1 text-sm text-fg"
               value={sendForm.body}
               onChange={(e) => setSendForm({ ...sendForm, body: e.target.value })}
               placeholder="Write the message exactly as the recipient should read it."
@@ -1144,7 +1144,7 @@ No alerts on this page match “{search.trim()}”.
                       <td>
                         {plainRecordText(row.subject) ?? (row.category ? plainCodeLabel(row.category) : 'Notification')}
                         <span className="block text-xs text-fg-muted">
-                          Ref <span className="font-mono">{shortId(row.id)}</span>
+                          Ref <span>{shortId(row.id)}</span>
                         </span>
                       </td>
                       <td>

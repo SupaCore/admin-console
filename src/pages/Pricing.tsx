@@ -158,7 +158,7 @@ export default function Pricing() {
       </FilterBar>
 
       {!sectionsLoading && (visibleFx.length > 0 || visibleFees.length > 0 || visibleRouting.length > 0) ? (
-        <div className="mb-4 grid gap-4 lg:grid-cols-3">
+        <div className="mb-4 grid gap-4 grid-12 lg:grid-12-3">
           {visibleFx.length > 0 ? <BreakdownDonut title="Rates shown by freshness" rows={visibleFx} labelOf={(q) => freshness(q) === 'unknown' ? 'expiry not reported' : freshness(q)} centreLabel="shown" /> : null}
           {visibleFees.length > 0 ? <BreakdownDonut title="Fees shown by currency" rows={visibleFees} labelOf={(r) => (r.currency ? r.currency.toUpperCase() : 'currency not reported')} centreLabel="shown" /> : null}
           {visibleRouting.length > 0 ? <BreakdownDonut title="Routes shown by rail" rows={visibleRouting} labelOf={(r) => (r.rail ? railLabel(r.rail) : r.provider ?? 'rail not reported')} centreLabel="shown" /> : null}
@@ -203,7 +203,7 @@ export default function Pricing() {
                     {quote.pair ?? `${quote.fromCurrency ?? '—'} → ${quote.toCurrency ?? '—'}`}
                   </td>
                   <td>
-                    <span className="font-mono">{quote.rate ?? 'unavailable'}</span>
+                    <span>{quote.rate ?? 'unavailable'}</span>
                   </td>
                   <td>{quote.source ?? 'Source not reported'}</td>
                   <td>{formatLagosTime(quote.quotedAt) ?? 'Not reported'}</td>

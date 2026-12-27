@@ -15,7 +15,7 @@ export function ThemeToggle({ compact = false }: { compact?: boolean }) {
         isIconOnly
         onPress={toggle}
         aria-label={`Switch to ${next} theme`}
-        className="h-8 w-8 min-w-8 rounded-md text-fg-muted hover:bg-canvas-subtle hover:text-fg"
+        className="h-8 w-8 min-w-8 rounded-[var(--radius-control)] text-fg-muted hover:bg-canvas-subtle hover:text-fg"
       >
         {resolved === 'dark' ? (
           <HiOutlineSun className="h-[18px] w-[18px]" aria-hidden />

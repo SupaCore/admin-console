@@ -446,12 +446,12 @@ export default function Users() {
                     <td>{row.liveSessionCount ?? 'Not reported'}</td>
                     <td className="sm:sticky sm:right-0 z-10 bg-canvas-elevated sm:shadow-[-8px_0_8px_-8px_rgba(0,0,0,0.25)]">
                       <details className="relative inline-block text-left">
-                        <summary aria-label={`Actions for ${displayName(row)}`} className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line bg-canvas-elevated text-lg leading-none text-fg hover:bg-canvas-subtle [&::-webkit-details-marker]:hidden">⋯</summary>
+                        <summary aria-label={`Actions for ${displayName(row)}`} className="flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-[var(--radius-control)] border border-line bg-canvas-elevated text-lg leading-none text-fg hover:bg-canvas-subtle [&::-webkit-details-marker]:hidden">⋯</summary>
                         {/* Below sm the menu opens in flow, not as
                             an overlay: the absolute 12rem menu
                             covered the neighbouring columns (and
                             was clipped by the scroll region). */}
-                        <span className="absolute right-0 z-30 mt-1 flex w-48 flex-col gap-1 rounded-lg border border-line bg-canvas-elevated p-2 shadow-[var(--shadow)] max-sm:static max-sm:shadow-none">
+                        <span className="absolute right-0 z-30 mt-1 flex w-48 flex-col gap-1 glass-strong rounded-[var(--radius-panel)] border border-line p-2 shadow-[var(--shadow)] max-sm:static max-sm:shadow-none">
                         <Button variant="secondary" size="sm" onPress={() => loadSessions(row)}>
                           View sessions
                         </Button>
@@ -557,7 +557,7 @@ export default function Users() {
               <tbody>
                 {sessions.map((s) => (
                   <tr key={s.sessionId}>
-                    <td className="font-mono text-xs">{s.sessionId}</td>
+                    <td className="text-xs">{s.sessionId}</td>
                     <td>{businessRoles(s.roles).map(roleLabel).join(', ') || '—'}</td>
                     <td>{s.mfa ? 'Yes' : s.mfa === false ? 'No' : '—'}</td>
                     <td>{formatLagosTime(s.createdAt) ?? '—'}</td>

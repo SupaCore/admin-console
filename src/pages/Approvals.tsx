@@ -356,8 +356,8 @@ export default function Approvals() {
                       </Link>
                       <span className="block text-xs text-fg-muted">
                         {plainApprovalText((row.payload as any)?.name) ?? plainApprovalText((row.payload as any)?.legalName) ?? plainApprovalText((row.payload as any)?.email) ?? (row.targetType === 'institution' ? institutionName(row.targetId) : canonicalLabel(plainApprovalText(row.targetType), 'Target not reported'))}
-                        {row.targetId ? <> · Ref <span className="font-mono">{shortId(row.targetId)}</span></> : null}
-                        {' '}· Request <span className="font-mono">{shortId(row.approvalId)}</span>
+                        {row.targetId ? <> · Ref <span>{shortId(row.targetId)}</span></> : null}
+                        {' '}· Request <span>{shortId(row.approvalId)}</span>
                       </span>
                     </td>
                     <td>{plainApprovalText(row.reason) ?? '—'}</td>

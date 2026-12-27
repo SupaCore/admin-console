@@ -307,14 +307,14 @@ export default function Settings() {
         // a preferences failure must not hide a working profile
         // (or the other way round), so each section renders — or
         // reports its own failure — independently.
-        <div className="grid items-start gap-6 xl:grid-cols-2">
+        <div className="grid items-start gap-6 grid-12 xl:grid-12-2">
         <LedgerSection className="mt-0" title={<>Profile</>}>
           <div className="flex flex-col gap-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-3 grid-12 sm:grid-12-2">
               <label className="flex flex-col gap-1 text-sm text-fg-muted">First name<Input aria-label="First name" value={firstName ?? savedFirst} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" disabled={!profile || profileBusy || profileReadOnly} /></label>
               <label className="flex flex-col gap-1 text-sm text-fg-muted">Last name<Input aria-label="Last name" value={lastName ?? savedLast} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" disabled={!profile || profileBusy || profileReadOnly} /></label>
             </div>
-            <div className="grid gap-3 text-sm sm:grid-cols-2">
+            <div className="grid gap-3 text-sm grid-12 sm:grid-12-2">
               <p><span className="block text-fg-muted">Email</span>{profileEmail ?? 'Not reported'}</p>
               <p><span className="block text-fg-muted">Role</span>{visibleRoleNames(sessionUser?.roles).join(', ') || 'Not reported'}</p>
             </div>
@@ -336,7 +336,7 @@ export default function Settings() {
             <div><Button variant="primary" size="sm" isDisabled={passwordBusy} onPress={emailPasswordLink}>{passwordBusy ? 'Sending…' : 'Email me a password reset link'}</Button></div>
           </div>
         </LedgerSection>
-        <LedgerSection className="mt-0 xl:col-span-2" title={<>Your preferences</>}>
+        <LedgerSection className="mt-0 xl:col-span-12" title={<>Your preferences</>}>
         {draft === null ? (
           <DataStateView state={state} onRetry={load} />
         ) : (
@@ -347,7 +347,7 @@ export default function Settings() {
                 : 'Showing defaults — you have not saved preferences yet.'}
             </p>
 <div className="flex flex-col gap-4">
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 grid-12 md:grid-12-2">
               <Picker
                 label="Theme (applies immediately)"
                 value={mode}

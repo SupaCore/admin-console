@@ -99,17 +99,17 @@ export function AppSidebar({
     <aside
       className={cn(
         // Below the full-width header (h-14): stick under it, not over it.
-        'sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-line bg-sidebar',
+        'glass sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[240px] max-w-[85vw] shrink-0 flex-col overflow-hidden border-r border-line',
         className,
       )}
     >
       <div className="shrink-0 px-4 pb-3 pt-4">
         {canSeePause ? (
           <div
-            className="rounded-lg border border-line bg-canvas-elevated px-3 py-2.5"
+            className="border-b border-line px-1 pb-3"
             role="status"
           >
-            <p className="flex items-center gap-2 text-[13px] font-medium text-fg">
+            <p className="flex items-center gap-2 text-label font-medium text-fg">
               <span
                 aria-hidden
                 className={cn(
@@ -148,7 +148,7 @@ export function AppSidebar({
                 type="button"
                 aria-expanded={open}
                 onClick={() => toggle(group.section)}
-                className="flex w-full items-center justify-between rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-rail-muted transition-colors hover:text-fg"
+                className="flex w-full items-center justify-between rounded-[var(--radius-control)] px-2 py-1 text-caption font-semibold uppercase tracking-wide text-rail-muted transition-colors hover:text-fg"
               >
                 {group.section}
                 <HiOutlineChevronDown
@@ -165,12 +165,12 @@ export function AppSidebar({
                         key={item.href}
                         to={item.href}
                         onClick={() => {
-                          if (item.href === pathname) window.scrollTo({ top: 0, behavior: 'smooth' })
+                          if (item.href === pathname) window.scrollTo({ top: 0 })
                           onNavigate?.()
                         }}
                         aria-current={item.href === activeItem?.href ? 'page' : undefined}
                         className={cn(
-                          'flex h-8 items-center gap-2.5 rounded-md px-2 text-sm text-rail-fg transition-colors',
+                          'flex h-8 items-center gap-2.5 rounded-[var(--radius-control)] px-2 text-sm text-rail-fg transition-colors',
                           'hover:bg-canvas-subtle hover:text-fg',
                           item.href === activeItem?.href &&
                             'bg-accent-soft font-medium text-accent-text hover:bg-accent-soft hover:text-accent-text',
@@ -188,8 +188,8 @@ export function AppSidebar({
         })}
       </nav>
       {quickActions.length > 0 ? (
-        <div className="relative z-10 shrink-0 border-t border-line bg-sidebar px-4 py-3 shadow-[0_-8px_16px_-12px_rgba(0,0,0,0.35)]">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-rail-muted">
+        <div className="relative z-10 shrink-0 border-t border-line px-4 py-3">
+          <p className="mb-2 text-caption font-semibold uppercase tracking-wide text-rail-muted">
             Quick actions
           </p>
           <div className="flex flex-col gap-1">
@@ -198,7 +198,7 @@ export function AppSidebar({
                 key={action.href}
                 to={action.href}
                 onClick={onNavigate}
-                className="flex h-8 items-center gap-2 rounded-md border border-line bg-canvas-elevated px-2.5 text-[13px] font-medium text-fg transition-colors hover:bg-canvas-subtle"
+                className="flex h-8 items-center gap-2 rounded-[var(--radius-control)] px-2.5 text-label font-medium text-fg transition-colors hover:bg-canvas-subtle"
               >
                 {action.creates ? (
                   <HiOutlinePlus className="h-3.5 w-3.5 shrink-0 text-fg-muted" aria-hidden />

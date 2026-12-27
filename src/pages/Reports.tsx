@@ -398,7 +398,7 @@ export default function Reports() {
                 return ''
               })()}
             </p>
-<div className="grid items-start gap-4 lg:grid-cols-2">
+<div className="grid items-start gap-4 grid-12 lg:grid-12-2">
             <div className="flex flex-col gap-3">
             {figureEntries.length === 0 ? (
               <p className="text-sm text-fg-muted">

@@ -113,7 +113,7 @@ export default function Health() {
           </MetricsRow>
 
           {down.length > 0 || degraded.length > 0 ? (
-            <p role={down.length > 0 ? 'alert' : undefined} className={`mb-4 rounded-lg border bg-canvas-elevated px-4 py-3 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}>
+            <p role={down.length > 0 ? 'alert' : undefined} className={`mb-4 rounded-[var(--radius-panel)] border bg-canvas-elevated px-4 py-3 text-sm text-fg ${down.length > 0 ? 'border-danger/40' : 'border-line'}`}>
               <strong className="text-fg">
                 {down.length} service{down.length === 1 ? '' : 's'} down:
               </strong>{' '}

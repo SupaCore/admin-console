@@ -62,12 +62,12 @@ export default function Login() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
-      <Card className="w-full max-w-sm border border-line bg-canvas-elevated shadow-sm">
+      <Card className="panel glass w-full max-w-sm rounded-[var(--radius-panel)] border border-line shadow-[var(--shadow)]">
         <Card.Header className="border-b border-line pb-4">
           <div className="flex items-center justify-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-white ring-1 ring-black/5"><img src="/brand/mark.png" alt="" width={32} height={32} className="h-8 w-8 object-contain" /></span>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-inner)] bg-white ring-1 ring-black/5"><img src="/brand/mark.png" alt="" width={32} height={32} className="h-8 w-8 object-contain" /></span>
             <span className="text-left">
-              <span className="block text-[15px] font-semibold leading-tight text-fg">SupaCore</span>
+              <span className="block text-base font-semibold leading-tight text-fg">SupaCore</span>
               <span className="block text-xs leading-tight text-fg-muted">Admin Console</span>
             </span>
           </div>
@@ -95,7 +95,7 @@ export default function Login() {
             </Alert>
           ) : null}
           <Button variant="primary" className="w-full">
-            <Link href={loginUrl(next)} onPress={() => clearLoginRedirectGuard()}>
+            <Link className="text-accent-fg" href={loginUrl(next)} onPress={() => clearLoginRedirectGuard()}>
               {error ? 'Sign in again' : 'Sign in'}
             </Link>
           </Button>

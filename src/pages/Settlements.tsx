@@ -389,7 +389,7 @@ export default function Settlements() {
                 </Alert.Description>
               </Alert.Content>
             </Alert>
-            <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-3 grid-12 md:grid-12-2">
               <FilterField label="Institution">
                 {institutionOptions.length > 0 ? (
                   <Select
@@ -443,14 +443,14 @@ export default function Settlements() {
             {initConfirm ? (
               <div className="flex flex-col gap-2">
                 <p className="text-sm">
-                  Confirm sandbox initiation: <span className="font-mono">{initForm.institutionId}</span> —{' '}
+                  Confirm sandbox initiation: <span>{initForm.institutionId}</span> —{' '}
                   <Money amountMinor={amountMinor() ?? 0} currency={initForm.currency.trim().toUpperCase()} /> —{' '}
                   {initForm.assetClass}
                   {initForm.assetId ? ` (${initForm.assetId})` : ''}.
                 </p>
                 <p className="text-sm">
-                  From account: <span className="font-mono">{initForm.fromAccountId}</span> → To account:{' '}
-                  <span className="font-mono">{initForm.toAccountId}</span>.
+                  From account: <span>{initForm.fromAccountId}</span> → To account:{' '}
+                  <span>{initForm.toAccountId}</span>.
                 </p>
                 <div className="flex gap-2">
                   <Button variant="primary" size="sm" onPress={submitInitiate}>Confirm initiation</Button>
@@ -647,7 +647,7 @@ export default function Settlements() {
       ) : null}
 
       {hasData ? (
-        <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <div className="mb-4 grid gap-4 grid-12 lg:grid-12-2">
           {listSummary?.byStatus ? (
             <CountsDonut
               title="By status"
@@ -723,7 +723,7 @@ export default function Settlements() {
               {items.map((row) => (
                 <tr key={row.id}>
                   <td>
-                    <Link className="font-mono text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`} title={row.id}>
+                    <Link className="text-accent-text underline" to={`/settlements/${encodeURIComponent(row.id)}`} title={row.id}>
                       {shortId(row.id)}
                     </Link>
                   </td>
